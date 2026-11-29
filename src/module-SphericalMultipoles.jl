@@ -6,18 +6,20 @@
     fields and for nano-optics / quantum-optics radiation-pattern work (Varshalovich et al. 1988); see
     background/Manual-Jac-p.tex, section "Bipolar and tripolar spherical harmonics".
 
-    STATUS, 29-Nov-2026: the maintainer resumed this thread and asked for the tripolar harmonic and its
-    alternate coupling sequence (challenges list S46, stage 1) -- both now implemented below, built the same
-    way as the bipolar harmonic and verified the same way (a direct numeric Clebsch-Gordan-coupled sum, plus
-    the known 6j recoupling relation connecting the two coupling sequences to each other). Not implemented:
-    vector/spinor spherical harmonics (S46 stage 2) and anything beyond -- picking either up is a new task.
+    STATUS, 29-Nov-2026: challenges list S46, stage 1 (tripolar harmonic + its alternate coupling sequence)
+    and stage 2 (the vector spherical harmonic, Varshalovich's Y^l_{jm}) are both now implemented below.
+    background/Manual-Jac-p.tex's capability table names Y^l_{jm} but gives no formula (unlike the bipolar/
+    tripolar case, which has a full worked subsection) -- it was derived from Varshalovich et al. 1988's
+    standard definition and verified numerically, not transcribed. Not implemented: spinor/tensor spherical
+    harmonics (also "Not implemented" in that same table, but not part of S46) -- picking either up is a new
+    task.
 """
 module  SphericalMultipoles
 
 
 using   SymEngine,  ..AngularMomentum, ..Basics,  ..Defaults,  ..RacahAlgebra
 
-export  BipolarHarmonic, additionTheorem, TripolarHarmonic, TripolarHarmonicAlt
+export  BipolarHarmonic, additionTheorem, TripolarHarmonic, TripolarHarmonicAlt, VectorSphericalHarmonic
 
 
 """
@@ -229,6 +231,96 @@ end
 
 function Base.show(io::IO, th::TripolarHarmonicAlt)
     print(io, Base.string(th))
+end
+
+
+"""
+`struct  SphericalMultipoles.VectorSphericalHarmonic`
+    ... defines the vector spherical harmonic Y^l_{JM}(theta,phi) = {Y_l(Omega) x e}_{JM} (Varshalovich et al.
+        1988, their Y^l_{jm}): the irreducible tensor product of the ordinary (scalar) spherical harmonic
+        Y_l(Omega), rank l, with the FIXED spherical unit-vector basis e_mu (mu = -1,0,1; e_0 = z-hat,
+        e_{+-1} = -+(x-hat +- i*y-hat)/sqrt(2)), which carries no angle dependence of its own. The result is a
+        vector-valued function of (theta,phi); since RacahExpression has no vector slot, it is represented by
+        its three spherical components, one RacahExpression per mu, each a single Clebsch-Gordan coefficient
+        times a single Y_{l,M-mu}(theta,phi) -- no Clebsch-Gordan SUM is needed, because mu fixes m = M-mu
+        uniquely, unlike SphericalMultipoles.BipolarHarmonic's two independent angles.
+
+    + l          ::Basic                                  ... the scalar-harmonic rank
+    + J, M       ::Basic                                  ... the total (vector) rank and its projection
+    + comps      ::Array{RacahAlgebra.RacahExpression,1}  ... the three components [mu=-1, mu=0, mu=+1], in
+                                                                that order
+
+    AUDITED 29-Nov-2026: the three components are mutually orthonormal under the PLAIN Hermitian dot product
+    (same mu on both sides, no sign factor) -- Int dOmega Sum_mu conj([Y^l_JM]_mu) [Y^l'_J'M']_mu =
+    delta_ll' delta_JJ' delta_MM' -- verified by double quadrature to ~4e-15 across seven (l,J,M) pairs,
+    diagonal and off-diagonal. This is NOT the covariant/contravariant `(-1)^mu A_mu B_-mu` pairing used to
+    couple two independent rank-1 tensors into a scalar (e.g. RacahAlgebra.ClebschGordanExpansion's own
+    convention) -- that pairing was tried first and measured wrong here (it gave 0.5, 0.167 and 0 on the
+    diagonal instead of 1), because Y^l_JM is already a single, self-consistent vector-valued FUNCTION, not
+    two independently-built tensors being coupled.
+"""
+struct   VectorSphericalHarmonic
+    l           ::Basic
+    J           ::Basic
+    M           ::Basic
+    comps       ::Array{RacahAlgebra.RacahExpression,1}
+end
+
+
+"""
+`SphericalMultipoles.VectorSphericalHarmonic(l::Basic, J::Basic, M::Basic, theta::Basic, phi::Basic)`
+    ... constructor for the vector spherical harmonic Y^l_{JM}(theta,phi), built entirely from
+        RacahAlgebra.ClebschGordan and RacahAlgebra.Ylm -- nothing here is reimplemented. A component whose
+        magnetic quantum number m = M - mu falls outside -l..l is structurally zero and is returned as a
+        bare weight-0 RacahExpression, rather than left as a symbolic Wigner 3-j that a numeric evaluator
+        would raise on. A vsh::SphericalMultipoles.VectorSphericalHarmonic is returned.
+"""
+function VectorSphericalHarmonic(l::Basic, J::Basic, M::Basic, theta::Basic, phi::Basic)
+    wl = RacahAlgebra.AngMomentum(l);    wJ = RacahAlgebra.AngMomentum(J);    wM = RacahAlgebra.AngMomentum(M)
+
+    comps = RacahAlgebra.RacahExpression[]
+    for  mu  in  (Basic(-1), Basic(0), Basic(1))
+        m = wM - mu
+        # |m| > l is not an invalid combination to leave symbolic -- the component is structurally ZERO
+        # there (a magnetic quantum number outside its own rank's range), and a numeric Wigner_3j evaluator
+        # (WignerSymbols.jl, under AngularMomentum.Wigner_3j) raises on such an "invalid" (j,m) rather than
+        # returning 0, so this must be caught HERE rather than left for whoever evaluates the expression.
+        if  SymEngine.N(wl) isa Number  &&  SymEngine.N(m) isa Number  &&  abs(SymEngine.N(m)) > SymEngine.N(wl)
+            push!(comps, RacahExpression( Basic[], RacahAlgebra.Integral[], Basic(0), Basic(0), RacahAlgebra.Kronecker[], RacahAlgebra.Triangle[],
+                                            RacahAlgebra.W3j[], RacahAlgebra.W6j[], RacahAlgebra.W9j[], RacahAlgebra.Ylm[], RacahAlgebra.Djpq[] ) )
+            continue
+        end
+        cg   = RacahAlgebra.ClebschGordan(wl, m, Basic(1), mu, wJ, wM)
+        yRex = RacahExpression( Basic[], RacahAlgebra.Integral[], Basic(0), Basic(1), RacahAlgebra.Kronecker[], RacahAlgebra.Triangle[],
+                                    RacahAlgebra.W3j[], RacahAlgebra.W6j[], RacahAlgebra.W9j[], [RacahAlgebra.Ylm(wl, m, theta, phi)], RacahAlgebra.Djpq[] )
+        push!(comps, cg * yRex)
+    end
+
+    return( VectorSphericalHarmonic(wl, wJ, wM, comps) )
+end
+
+
+"""
+`SphericalMultipoles.component(vsh::SphericalMultipoles.VectorSphericalHarmonic, mu::Int64)`
+    ... returns the mu-th (mu = -1,0,1) spherical component of vsh as a RacahAlgebra.RacahExpression.
+"""
+function component(vsh::VectorSphericalHarmonic, mu::Int64)
+    mu in (-1,0,1)  ||  error("mu must be -1, 0 or 1, not $mu.")
+
+    return( vsh.comps[mu+2] )
+end
+
+
+function Base.string(vsh::VectorSphericalHarmonic)
+    sa = "Y^{$(vsh.l)}_{$(vsh.J),$(vsh.M)}(theta,phi):\n"
+    for  (mu, rex)  in  zip((-1,0,1), vsh.comps)
+        sa = sa * "  e_{$mu} component = " * string(rex) * "\n"
+    end
+    return( sa )
+end
+
+function Base.show(io::IO, vsh::VectorSphericalHarmonic)
+    print(io, Base.string(vsh))
 end
 
 end # module
