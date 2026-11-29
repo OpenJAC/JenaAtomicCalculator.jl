@@ -125,7 +125,7 @@ export AbstractComputeTheme, AbstractConfigurationRestriction, AbstractConfigura
        LandeZeeman, LeadingConfiguration, LeadingConfigurationR, LeftCircular, Level, LevelSelection,
        LevelSymmetry, LineSelection, Liouville, LSjj, LSjjSettings,
        M1, M2, M3, M4, ManyElectron, MeanConfiguration, MeanFieldBasis, MeanFieldMultiplet, MeanFieldSettings,
-       MeanOccupation, MuonicAtom, minus, Model, MultiPhotonDE, MultiPhotonIonization,
+       MeanOccupation, MieScattering, MuonicAtom, minus, Model, MultiPhotonDE, MultiPhotonIonization,
        MultiPhotonTransition, MultiPI, Multiplet, Multiplicity, MultipoleAmplitude, MultipoleMoment,
        MultipolePolarizibility,
        NistCalibration, NoneQed, NonrelativisticBasis, NoProcess, Nuclear, NuclearShielding, NumberOfElectrons,
@@ -179,6 +179,9 @@ include("module-Nuclear.jl");           using ..Nuclear
 # Specialized functions/methods to manipulate these data
 include("module-AngularMomentum.jl")
 include("module-AngularCorrelation.jl"); using ..AngularCorrelation
+# Classical Mie scattering -- no dependency on any other JAC module; see its own docstring for why it
+# is here at all.
+include("module-MieScattering.jl");     using ..MieScattering
 # The Ratip2013 angular-coefficient module -- a Julia wrapper around the old Fortran
 # implementation -- was RETIRED on 30-Aug-2026. Its source was already absent from src/ and this
 # include already disabled; every call site sat behind Defaults.saRatip(), hardcoded false.
