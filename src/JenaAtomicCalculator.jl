@@ -87,7 +87,7 @@ export AbstractComputeTheme, AbstractConfigurationRestriction, AbstractConfigura
        AbstractDisplayTheme, AbstractEeInteraction, AbstractEmpiricalSettings, AbstractLineShiftSettings,
        AbstractNuclearModel, AbstractPlasmaModel, AbstractPlotTheme,
        AbstractProcessSettings, AbstractPropertySettings, AbstractQedModel, AbstractStartOrbitals,
-       add, AddElectrons, AdjustedLevels, AllShells, AlphaVariation, analyze, AngularJ64, AngularM64, AngularMomentum,
+       add, AddElectrons, AdjustedLevels, AllShells, AlphaVariation, analyze, AngularCorrelation, AngularJ64, AngularM64, AngularMomentum,
        Application, AsfSettings, Atomic, AtomicFeatures, AtomicModel, AtomicState,
        Auger, AugerInPlasma, AutoIonization,
        Basics, Basis, Beam, BeamPhotoExcitation, BiOrthogonal, BreitInteraction, Bsplines, ByMultipoles, ByNumber, ByParity,
@@ -178,6 +178,7 @@ include("module-Nuclear.jl");           using ..Nuclear
 
 # Specialized functions/methods to manipulate these data
 include("module-AngularMomentum.jl")
+include("module-AngularCorrelation.jl"); using ..AngularCorrelation
 # The Ratip2013 angular-coefficient module -- a Julia wrapper around the old Fortran
 # implementation -- was RETIRED on 30-Aug-2026. Its source was already absent from src/ and this
 # include already disabled; every call site sat behind Defaults.saRatip(), hardcoded false.
