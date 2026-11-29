@@ -1119,6 +1119,24 @@ deciding. An existing date is never erased by a failed attempt; the attempt is r
 4. After commit: **wait again** for explicit push approval before `git push`.
    (CLAUDE.md rules "never commit / never push without explicit approval" are never bypassed.)
 
+### /pulls
+**Triage open pull requests on GitHub.** Needs `gh` authenticated (`gh auth status`); a PR that touches
+`.github/workflows/*.yml` additionally needs the `workflow` OAuth scope (`gh auth refresh -s workflow`) beyond
+the default `repo`/`gist`/`read:org`.
+
+1. `gh pr list --state open` and read each one's diff (`gh pr diff <n>`). Classify every PR as either
+   **mechanical** (a dependabot/CompatHelper bound widening touching only `Project.toml` or a workflow file,
+   no logic change) or **substantive** (any real change under `src/`, `test/`, or `examples/`).
+2. **Mechanical PRs**: show the one-line diff, wait for explicit approval, then
+   `gh pr merge <n> --squash --delete-branch`.
+3. **A mechanical PR that is CONFLICTING against master** cannot be rebased from here — a bot's branch is not
+   ours to rewrite. Close it with a comment explaining why, then apply the identical change directly as a
+   fresh one-line commit (same commit/push approval steps as `/push JAC`).
+4. **Substantive PRs are never merged on diff-reading alone** — the physics or the logic is the maintainer's
+   judgement, exactly as for any other `src/` change (see the Reference file update protocol). Summarize what
+   the PR changes and wait; do not classify it as mechanical to avoid that wait.
+5. Re-run `gh pr list --state open` at the end and report exactly what remains, so the count is never assumed.
+
 ### /audit ModuleName
 **Check one source module for convention violations.**
 Read `src/module-<Name>.jl` and report anomalies as a bullet list (no changes made):
