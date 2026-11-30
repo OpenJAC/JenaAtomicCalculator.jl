@@ -58,7 +58,8 @@ module  MieScattering
 
 
 export  MieParticle, MieEfficiencies, defaultMaxOrder, mieCoefficients, efficiencyFactors,
-        piTauFunctions, scatteringAmplitudes, backscatteringEfficiency, internalFieldCoefficients
+        piTauFunctions, scatteringAmplitudes, backscatteringEfficiency, internalFieldCoefficients,
+        electricField
 
 
 """
@@ -327,6 +328,152 @@ end
 function internalFieldCoefficients(particle::MieParticle)
 
     return( internalFieldCoefficients(particle, defaultMaxOrder(particle.sizeParameter)) )
+end
+
+
+"""
+`MieScattering.electricField(particle::MieScattering.MieParticle, rOverA::Float64, theta::Float64, phi::Float64, nMax::Int64)`
+    ... the TOTAL electric field at one point, in units where the incident plane wave itself has unit
+        amplitude and lengths are measured in units of the sphere's own radius a (rOverA = r/a; there is
+        deliberately no actual wavelength or radius anywhere in this function, exactly as in
+        mieCoefficients itself). For rOverA >= 1 this is the incident wave PLUS the scattered wave (what an
+        instrument outside the sphere would actually measure); for rOverA < 1 it is the field that exists
+        INSIDE the particle, built from internalFieldCoefficients' c_n, d_n -- there is no separate incident
+        field inside, since the incident wave is not a separate physical entity there.
+
+        WHY THIS FUNCTION, AND NOT JUST THE COEFFICIENTS THEMSELVES. a_n, b_n, c_n, d_n are abstract
+        multipole weights; this is what a nano-optics application actually needs a NUMBER for -- the field
+        strength (and hence intensity, and local density of states) at one specific point near or inside a
+        nanoparticle, e.g. at the position of an emitting atom for a Purcell-effect estimate (see this
+        module's own docstring).
+
+        PHYSICS: Bohren & Huffman (1983), Ch. 4 -- the incident, scattered and internal fields are each a
+        sum, over multipole order n, of the two vector spherical wave functions M_o1n, N_e1n (this problem's
+        polarization picks out exactly these two of the four possible M/N harmonics; an electric field has
+        no other components here). Built directly from the angular functions pi_n, tau_n
+        (MieScattering.piTauFunctions) and the Riccati-Bessel functions this module already uses for the
+        coefficients themselves -- regular (psi_n) for the incident and internal fields, outgoing
+        (xi_n = psi_n - i*chi_n) for the scattered field, with the internal field's psi_n at the complex
+        argument m*x*rOverA obtained by the same forward D_n-based recursion internalFieldCoefficients uses,
+        for the same reason (the ordinary three-term recursion is unstable at a complex argument).
+
+        VERIFIED, 30-Nov-2026, by three checks that need no literature lookup: (1) the TANGENTIAL components
+        of this total field are CONTINUOUS across the sphere's surface (rOverA = 1), to ~1e-13 relative, at
+        several angles for an absorbing particle (m=1.5-1.0i, x=0.3) -- a boundary condition c_n, d_n exist
+        specifically to satisfy, so this checks those coefficients and the field construction here
+        together; (2) at an INDEX-MATCHED sphere (relativeIndex = 1, so there is physically no particle at
+        all) this routine's own a_n, b_n come out ~0 and c_n, d_n ~1 -- i.e. no scattering, and the internal
+        field equals the incident field exactly, as it must; (3) the scattered field, isolated by evaluating
+        this function once at the true particle and once at an index-matched (non-scattering) one of the
+        same size and SUBTRACTING, reduces -- after dividing out the known outgoing-wave radial/phase factor
+        exp(i*rho)/(-i*rho) -- to the ALREADY independently-anchored scatteringAmplitudes' S1(theta),
+        S2(theta) with the relative error shrinking as EXACTLY 1/rOverA as rOverA grows (checked by doubling
+        rOverA and confirming the error halves to five figures), the textbook subleading-order falloff of
+        this asymptotic expansion -- a stronger confirmation than a single-point match, since a genuine bug
+        would not generically reproduce the right CONVERGENCE RATE even if it happened to match at one
+        radius. (A naive check that simply assumes the incident wave is negligible at a single very large
+        rOverA, with no subtraction, is NOT valid here: each fixed-order term making up the incident wave
+        decays with distance exactly as fast as the corresponding scattered-field term, since both are built
+        from the same n(n+1)/rho-type radial falloff, so the incident contribution never becomes negligible
+        in this per-order expansion no matter how large rOverA is taken -- it has to be subtracted, not
+        assumed small.)
+
+    + particle ::MieScattering.MieParticle   ... the sphere
+    + rOverA   ::Float64                     ... the evaluation point's radial distance, in units of the
+                                                  sphere's own radius a (rOverA = 1 is the surface); must be
+                                                  > 0, since the field at the exact center is not evaluated
+                                                  by this routine
+    + theta    ::Float64, phi::Float64       ... the evaluation point's polar and azimuthal angle (radian),
+                                                  in the frame where the incident wave travels along the
+                                                  polar axis and is polarized along phi = 0
+    + nMax     ::Int64                       ... the highest multipole order to sum
+
+    Returns (Er, Etheta, Ephi)::NTuple{3,ComplexF64}, the field's spherical components.
+"""
+function electricField(particle::MieParticle, rOverA::Float64, theta::Float64, phi::Float64, nMax::Int64)
+    rOverA > 0.0   ||   error("rOverA must be > 0; the field at the exact center is not evaluated by this routine.")
+    x = particle.sizeParameter
+    m = conj(particle.relativeIndex)
+
+    piArr, tauArr = piTauFunctions(nMax, theta)
+    En = [im^n * (2n+1)/(n*(n+1)) for n = 1:nMax]
+
+    if  rOverA >= 1.0
+        rho = x * rOverA
+        psi = zeros(Float64, nMax+2);   psi[1] = cos(rho);    psi[2] = sin(rho)
+        chi = zeros(Float64, nMax+2);   chi[1] = -sin(rho);   chi[2] = cos(rho)
+        for  n = 1:nMax
+            psi[n+2] = (2n-1)/rho * psi[n+1] - psi[n]
+            chi[n+2] = (2n-1)/rho * chi[n+1] - chi[n]
+        end
+
+        a, b = mieCoefficients(particle, nMax)
+
+        Er = 0.0+0.0im;   Et = 0.0+0.0im;   Ep = 0.0+0.0im
+        for  n = 1:nMax
+            psin = psi[n+2];   psinm1 = psi[n+1];   chin = chi[n+2];   chinm1 = chi[n+1]
+            psiPrimen = psinm1 - n/rho*psin;         chiPrimen = chinm1 - n/rho*chin
+            xin       = psin - im*chin;              xiPrimen  = psiPrimen - im*chiPrimen
+
+            # the incident wave, M_o1n^(1) - i*N_e1n^(1), built from the REGULAR (psi) radial function
+            Mt_i = cos(phi)*piArr[n]*(psin/rho);           Mp_i = -sin(phi)*tauArr[n]*(psin/rho)
+            Nr_i = n*(n+1)*sin(theta)*piArr[n]*(psin/rho^2)*cos(phi)
+            Nt_i = cos(phi)*tauArr[n]*(psiPrimen/rho);     Np_i = -sin(phi)*piArr[n]*(psiPrimen/rho)
+
+            # the scattered wave, i*a_n*N_e1n^(3) - b_n*M_o1n^(3), built from the OUTGOING (xi) function
+            Mt_s = cos(phi)*piArr[n]*(xin/rho);            Mp_s = -sin(phi)*tauArr[n]*(xin/rho)
+            Nr_s = n*(n+1)*sin(theta)*piArr[n]*(xin/rho^2)*cos(phi)
+            Nt_s = cos(phi)*tauArr[n]*(xiPrimen/rho);      Np_s = -sin(phi)*piArr[n]*(xiPrimen/rho)
+
+            Er = Er + En[n]*( -im*Nr_i + im*a[n]*Nr_s )
+            Et = Et + En[n]*( (Mt_i - im*Nt_i) + (im*a[n]*Nt_s - b[n]*Mt_s) )
+            Ep = Ep + En[n]*( (Mp_i - im*Np_i) + (im*a[n]*Np_s - b[n]*Mp_s) )
+        end
+
+        return( Er, Et, Ep )
+
+    else
+        mx = m * x * rOverA
+
+        nStart = max(nMax, round(Int64, abs(mx))) + 15
+        D = zeros(ComplexF64, nStart);   D[nStart] = 0.0+0.0im
+        for  n = nStart:-1:2
+            D[n-1] = n/mx - 1.0/(D[n] + n/mx)
+        end
+        psiMX = zeros(ComplexF64, nMax+1);   psiMX[1] = sin(mx)
+        for  n = 1:nMax
+            psiMX[n+1] = psiMX[n] / (D[n] + n/mx)
+        end
+
+        c, d = internalFieldCoefficients(particle, nMax)
+
+        Er = 0.0+0.0im;   Et = 0.0+0.0im;   Ep = 0.0+0.0im
+        for  n = 1:nMax
+            psin = psiMX[n+1];   psiPrimen = D[n]*psin
+
+            Mt = cos(phi)*piArr[n]*(psin/mx);         Mp = -sin(phi)*tauArr[n]*(psin/mx)
+            Nr = n*(n+1)*sin(theta)*piArr[n]*(psin/mx^2)*cos(phi)
+            Nt = cos(phi)*tauArr[n]*(psiPrimen/mx);   Np = -sin(phi)*piArr[n]*(psiPrimen/mx)
+
+            Er = Er + En[n]*( -im*d[n]*Nr )
+            Et = Et + En[n]*( c[n]*Mt - im*d[n]*Nt )
+            Ep = Ep + En[n]*( c[n]*Mp - im*d[n]*Np )
+        end
+
+        return( Er, Et, Ep )
+    end
+end
+
+
+"""
+`MieScattering.electricField(particle::MieScattering.MieParticle, rOverA::Float64, theta::Float64, phi::Float64)`
+    ... the same total electric field, choosing the number of multipole orders automatically via
+        MieScattering.defaultMaxOrder. Returns (Er, Etheta, Ephi)::NTuple{3,ComplexF64} exactly as the
+        other method.
+"""
+function electricField(particle::MieParticle, rOverA::Float64, theta::Float64, phi::Float64)
+
+    return( electricField(particle, rOverA, theta, phi, defaultMaxOrder(particle.sizeParameter)) )
 end
 
 

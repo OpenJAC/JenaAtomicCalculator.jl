@@ -46,4 +46,31 @@ elseif false
         println("n=$n:  a_n=$(a[n])  b_n=$(b[n])  c_n=$(c[n])  d_n=$(d[n])")
     end
     #
+elseif false
+    # Last successful:  unknown ...
+    # The reconstructed electric field itself (electricField), close to the sphere: the TANGENTIAL
+    # components must be continuous across the surface (rOverA = 1), which is exactly the boundary
+    # condition internalFieldCoefficients' c_n, d_n were built to satisfy -- a strong, literature-free check
+    # of the whole chain (coefficients + field construction) at once. See electricField's own docstring.
+    particle = MieScattering.MieParticle(0.3, 1.5 - 1.0im)
+    theta = 1.0;   phi = 0.5
+    Er_ext, Et_ext, Ep_ext = MieScattering.electricField(particle, 1.0,          theta, phi, 8)
+    Er_int, Et_int, Ep_int = MieScattering.electricField(particle, 1.0 - 1.0e-9, theta, phi, 8)
+    println("just outside: Er=$Er_ext  Etheta=$Et_ext  Ephi=$Ep_ext")
+    println("just inside:  Er=$Er_int  Etheta=$Et_int  Ephi=$Ep_int")
+    println("|Etheta diff|=", abs(Et_ext-Et_int), "  |Ephi diff|=", abs(Ep_ext-Ep_int), "  (both must be ~0)")
+    #
+elseif false
+    # Last successful:  unknown ...
+    # An INDEX-MATCHED sphere (relativeIndex = 1, physically no particle at all): a_n, b_n must vanish (no
+    # scattering) and c_n, d_n must equal 1 (the internal field is simply the unobstructed incident wave) --
+    # both provable identities, no literature needed.
+    particleNoIndex = MieScattering.MieParticle(2.5, 1.0 + 0.0im)
+    a, b = MieScattering.mieCoefficients(particleNoIndex, 3)
+    c, d = MieScattering.internalFieldCoefficients(particleNoIndex, 3)
+    println("a_n (must be ~0) = ", a)
+    println("b_n (must be ~0) = ", b)
+    println("c_n (must be ~1) = ", c)
+    println("d_n (must be ~1) = ", d)
+    #
 end

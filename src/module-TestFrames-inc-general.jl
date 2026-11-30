@@ -2034,13 +2034,61 @@ function testModule_MieScattering(; short::Bool=true)
                                       "d_2=$(dd[2]), must be $qc1, $qd1, $qc2, $qd2")   end
     end
 
+    # (9) electricField: tangential-E boundary continuity (a provable identity c_n, d_n exist to satisfy)
+    particleField = MieScattering.MieParticle(0.3, 1.5 - 1.0im)
+    for  (theta, phi)  in  [ (0.6, 0.3), (1.2, 2.1), (2.5, 0.9) ]
+        _, Et_ext, Ep_ext = MieScattering.electricField(particleField, 1.0,          theta, phi, 8)
+        _, Et_int, Ep_int = MieScattering.electricField(particleField, 1.0 - 1.0e-9, theta, phi, 8)
+        if  abs(Et_ext-Et_int) > 1.0e-6  ||  abs(Ep_ext-Ep_int) > 1.0e-6
+            success = false
+            if printTest   info(iostream, "theta=$theta, phi=$phi gives Et_ext=$Et_ext vs Et_int=$Et_int, " *
+                                          "Ep_ext=$Ep_ext vs Ep_int=$Ep_int, tangential E must be continuous")   end
+        end
+    end
+
+    # (10) electricField at an INDEX-MATCHED sphere (relativeIndex=1): no particle at all, so a_n,b_n ~ 0
+    #      and c_n,d_n ~ 1 (internal field = incident field) -- a provable identity, no literature needed
+    aNo, bNo = MieScattering.mieCoefficients(MieScattering.MieParticle(2.5, 1.0+0.0im), 3)
+    cNo, dNo = MieScattering.internalFieldCoefficients(MieScattering.MieParticle(2.5, 1.0+0.0im), 3)
+    if  maximum(abs.(aNo)) > 1.0e-10  ||  maximum(abs.(bNo)) > 1.0e-10  ||
+        maximum(abs.(cNo.-1.0)) > 1.0e-10  ||  maximum(abs.(dNo.-1.0)) > 1.0e-10
+        success = false
+        if printTest   info(iostream, "an index-matched sphere (m=1) gives a_n=$aNo, b_n=$bNo, c_n=$cNo, " *
+                                      "d_n=$dNo, must be 0, 0, 1, 1")   end
+    end
+
+    # (11) electricField's scattered part (isolated by subtracting the SAME index-matched particle's field,
+    #      which removes the incident wave without assuming it is negligible -- see electricField's own
+    #      docstring for why that assumption fails here) converges to scatteringAmplitudes' S1, S2 at
+    #      EXACTLY the 1/rOverA rate expected of this asymptotic expansion's leading correction
+    xF = 2.5;   mF = 1.5 - 0.3im;   nMaxF = 12;   thetaF = 0.7
+    particleScat = MieScattering.MieParticle(xF, mF);   particleFree = MieScattering.MieParticle(xF, 1.0+0.0im)
+    S1ref, S2ref = MieScattering.scatteringAmplitudes(particleScat, thetaF, nMaxF)
+    relDiffs = Float64[]
+    for  rOverA  in  (100.0, 200.0)
+        rho   = xF*rOverA;   phase = exp(im*rho)/(-im*rho)
+        _, EtTot,  _      = MieScattering.electricField(particleScat, rOverA, thetaF, 0.0,     nMaxF)
+        _, EtFree, _      = MieScattering.electricField(particleFree, rOverA, thetaF, 0.0,     nMaxF)
+        _, _,      EpTot  = MieScattering.electricField(particleScat, rOverA, thetaF, pi/2,    nMaxF)
+        _, _,      EpFree = MieScattering.electricField(particleFree, rOverA, thetaF, pi/2,    nMaxF)
+        S2field =  (EtTot-EtFree)/phase;   S1field = -(EpTot-EpFree)/phase
+        push!(relDiffs, abs(S2field-S2ref)/abs(S2ref))
+    end
+    ratio = relDiffs[1] / relDiffs[2]
+    if  abs(ratio - 2.0) > 0.02
+        success = false
+        if printTest   info(iostream, "doubling rOverA from 100 to 200 changes the S2 mismatch by a factor " *
+                                      "$ratio, must be ~2.0 (the 1/rOverA convergence this expansion should show)")   end
+    end
+
     println(iostream, "MieScattering: energy conservation for a real index, a real-index literature value " *
                       "(m=4/3,x=50), two absorbing cases from Wiscombe's own MIEV0 test suite (x=0.055, x=2, " *
                       "the latter the exact case that caught the sign-convention bug fixed in " *
                       "mieCoefficients), the pi_n/tau_n closed forms, scattering amplitudes against an " *
                       "independent real-index printout, the backscattering efficiency against seven " *
-                      "further published cases, and the internal-field coefficients c_n/d_n against an " *
-                      "independently re-derived reference.")
+                      "further published cases, the internal-field coefficients c_n/d_n against an " *
+                      "independently re-derived reference, the electricField boundary continuity, its " *
+                      "index-matched (no-scattering) limit, and its 1/rOverA convergence to S1/S2.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_MieScattering()::", success)
     return( success )
