@@ -13,8 +13,8 @@ the date of the earliest such commit rather than a hand-remembered one:
 <!-- BEGIN generated: development record -->
 | | |
 |---|---|
-| commits in the whole history | 1452 |
-| of those, carrying an AI co-author trailer | **1119** |
+| commits in the whole history | 1510 |
+| of those, carrying an AI co-author trailer | **1174** |
 
 | year | commits | carrying the trailer |
 |---|---|---|
@@ -25,11 +25,11 @@ the date of the earliest such commit rather than a hand-remembered one:
 | 2023 | 17 | 0 |
 | 2024 | 14 | 0 |
 | 2025 | 40 | 0 |
-| 2026 | 1179 | 1119 |
+| 2026 | 1237 | 1174 |
 
 Of the commits carrying the trailer, the earliest carries author date **9 June 2026**.
 
-*Measured 16 November 2026 at commit `d4cc7939`; regenerate with `julia --project=. tools/measureDevelopmentRecord.jl --write`.*
+*Measured 30 November 2026 at commit `6c14a677`; regenerate with `julia --project=. tools/measureDevelopmentRecord.jl --write`.*
 <!-- END generated: development record -->
 
 The physics judgements, the priorities, and the decisions not to proceed are the maintainer's.
