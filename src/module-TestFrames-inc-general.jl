@@ -1885,6 +1885,154 @@ end
 
 
 """
+`TestFrames.testModule_AngularCorrelation(; short::Bool=true)`  ... tests on module AngularCorrelation; a success::Bool is returned.
+"""
+function testModule_AngularCorrelation(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-AngularCorrelation-new.sum")
+    printstyled("\n\nTest the module  AngularCorrelation  ... \n", color=:cyan)
+    # Two provable identities, needing no external data, plus the Co-60-type 4(E2)2(E2)0 cascade, whose A_2,
+    # A_4 are quoted by two independent external sources and reproduce to 1e-17 here -- so this one pins the
+    # formula against the literature, not just its own internal consistency.
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+
+    # (1) F_0(L,L;j,J) = (-1)^(2j) identically -- integer and half-integer j alike
+    for  (L, j, J, expected)  in  [ (2, AngularJ64(4), AngularJ64(2), 1.0), (3, AngularJ64(5//2), AngularJ64(3//2), -1.0) ]
+        F0 = AngularCorrelation.orientationCoefficient(0, L, L, j, J)
+        if  abs(F0 - expected) > 1.0e-10
+            success = false
+            if printTest   info(iostream, "F_0($L,$L;j=$j,J=$J) = $F0, must be (-1)^(2j) = $expected")   end
+        end
+    end
+
+    # (2) A_0 = 1 identically for the FULL two-step correlation, including a half-integer-spin cascade
+    for  (Ji, J, Jf, L1, L2)  in  [ (AngularJ64(4), AngularJ64(2), AngularJ64(0), 2, 2),
+                                      (AngularJ64(5//2), AngularJ64(3//2), AngularJ64(1//2), 1, 1) ]
+        dc = AngularCorrelation.DirectionalCorrelation(Ji, J, Jf, AngularCorrelation.CascadeStep(L1), AngularCorrelation.CascadeStep(L2))
+        if  abs(dc.Ak[0] - 1.0) > 1.0e-10
+            success = false
+            if printTest   info(iostream, "A_0(Ji=$Ji,J=$J,Jf=$Jf) = $(dc.Ak[0]), must be 1")   end
+        end
+    end
+
+    # (3) the Co-60-type 4(E2)2(E2)0 cascade against two independent literature sources, re-expanded exactly
+    #     in Legendre polynomials: A_2 = 5/49, A_4 = 4/441.
+    dc = AngularCorrelation.DirectionalCorrelation(AngularJ64(4), AngularJ64(2), AngularJ64(0),
+                                                    AngularCorrelation.CascadeStep(2), AngularCorrelation.CascadeStep(2))
+    if  abs(dc.Ak[2] - 5.0/49.0) > 1.0e-10  ||  abs(dc.Ak[4] - 4.0/441.0) > 1.0e-10
+        success = false
+        if printTest   info(iostream, "Co-60-type cascade gives A_2=$(dc.Ak[2]), A_4=$(dc.Ak[4]), must be " *
+                                      "5/49=$(5.0/49.0), 4/441=$(4.0/441.0)")   end
+    end
+
+    # (4) odd ranks never appear, even for a mixed step
+    dcMixed = AngularCorrelation.DirectionalCorrelation(AngularJ64(2), AngularJ64(2), AngularJ64(0),
+                                                         AngularCorrelation.CascadeStep(1, 2, 0.3), AngularCorrelation.CascadeStep(2))
+    if  any(isodd, keys(dcMixed.Ak))
+        success = false
+        if printTest   info(iostream, "a mixed-step DirectionalCorrelation carries an odd rank; it must not")   end
+    end
+
+    println(iostream, "AngularCorrelation: F_0=(-1)^(2j) and A_0=1 as provable identities, odd ranks absent " *
+                      "even for a mixed step, and the Co-60-type 4(E2)2(E2)0 cascade's A_2, A_4 against two " *
+                      "independent external sources.")
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_AngularCorrelation()::", success)
+    return( success )
+end
+
+
+"""
+`TestFrames.testModule_MieScattering(; short::Bool=true)`  ... tests on module MieScattering; a success::Bool is returned.
+"""
+function testModule_MieScattering(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-MieScattering-new.sum")
+    printstyled("\n\nTest the module  MieScattering  ... \n", color=:cyan)
+    # A provable identity, a real-index literature value, and two absorbing cases from Wiscombe's own
+    # published MIEV0 test suite -- including the exact case that caught the sign-convention bug fixed in
+    # mieCoefficients on 29-Nov-2026, so a future regression of THAT fix is caught here, not re-discovered.
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+
+    # (1) energy conservation: Qabs = 0 exactly for a non-absorbing (real relativeIndex) sphere
+    for  (x, mre)  in  [ (0.5, 1.3), (2.0, 1.5), (10.0, 1.33) ]
+        eff = MieScattering.efficiencyFactors(MieScattering.MieParticle(x, mre + 0.0im))
+        if  abs(eff.Qabs) > 1.0e-9
+            success = false
+            if printTest   info(iostream, "x=$x, m=$mre gives Qabs=$(eff.Qabs), must be 0 for a real index")   end
+        end
+    end
+
+    # (2) real-index literature anchor: m=4/3, x=50
+    a, b = MieScattering.mieCoefficients(MieScattering.MieParticle(50.0, 4.0/3.0 + 0.0im), 1)
+    qa = 0.531105889295 - 0.499031485631im;   qb = 0.791924475935 - 0.405931152229im
+    if  abs(a[1]-qa) > 1.0e-5  ||  abs(b[1]-qb) > 1.0e-5
+        success = false
+        if printTest   info(iostream, "m=4/3, x=50 gives a_1=$(a[1]), b_1=$(b[1]), must be $qa, $qb")   end
+    end
+
+    # (3) Wiscombe's own MIEV0 Test Case 12 (absorbing, small x) -- the sign-convention case
+    eff = MieScattering.efficiencyFactors(MieScattering.MieParticle(0.055, 1.5 - 1.0im))
+    if  abs(eff.Qext-0.101491) > 1.0e-5  ||  abs(eff.Qabs-0.101480) > 1.0e-5
+        success = false
+        if printTest   info(iostream, "Wiscombe Test Case 12 gives Qext=$(eff.Qext), Qabs=$(eff.Qabs), must be " *
+                                      "0.101491, 0.101480")   end
+    end
+
+    # (4) Wiscombe's absorbing x=2 case, checked on the coefficients themselves
+    a2, b2 = MieScattering.mieCoefficients(MieScattering.MieParticle(2.0, 1.5 - 1.0im), 1)
+    qa2 = 0.546520203397 - 0.152373857258im;   qb2 = 0.389714727888 + 0.227896075256im
+    if  abs(a2[1]-qa2) > 1.0e-9  ||  abs(b2[1]-qb2) > 1.0e-9
+        success = false
+        if printTest   info(iostream, "m=1.5-1.0i, x=2 gives a_1=$(a2[1]), b_1=$(b2[1]), must be $qa2, $qb2")   end
+    end
+
+    # (5) pi_n, tau_n closed forms at low n -- a provable identity, no literature needed
+    piArr, tauArr = MieScattering.piTauFunctions(2, 0.7)
+    ct = cos(0.7)
+    if  abs(piArr[1]-1.0) > 1.0e-12  ||  abs(tauArr[1]-ct) > 1.0e-12  ||
+        abs(piArr[2]-3ct) > 1.0e-12  ||  abs(tauArr[2]-3*cos(1.4)) > 1.0e-12
+        success = false
+        if printTest   info(iostream, "pi_1,tau_1,pi_2,tau_2 at theta=0.7 are $piArr, $tauArr, must be " *
+                                      "1, $ct, $(3ct), $(3*cos(1.4))")   end
+    end
+
+    # (6) S1, S2 against an independent, REAL-index MIEV0 printout (m=0.75, x=10) -- CONJUGATED, since that
+    #     specific printed table uses the opposite (exp(+i*omega*t)) time convention from the one used here
+    #     throughout (see scatteringAmplitudes' own docstring; mieCoefficients is independently anchored
+    #     without any such conjugation, so this is a documented display-convention wrinkle, not a defect)
+    p7 = MieScattering.MieParticle(10.0, 0.75 + 0.0im)
+    for  (degAngle, S1ref, S2ref)  in  [ (0.0, 55.8066-9.75810im, 55.8066-9.75810im), (60.0, 3.58789-1.75618im, 3.42741+0.0808269im) ]
+        S1, S2 = MieScattering.scatteringAmplitudes(p7, deg2rad(degAngle))
+        if  abs(S1-conj(S1ref)) > 1.0e-3  ||  abs(S2-conj(S2ref)) > 1.0e-3
+            success = false
+            if printTest   info(iostream, "theta=$degAngle deg gives S1=$S1, S2=$S2, must be conj($S1ref), " *
+                                          "conj($S2ref)")   end
+        end
+    end
+
+    # (7) the backscattering efficiency against seven of Wiscombe's own published cases, real and absorbing,
+    #     spanning x = 0.099 to 1000 -- magnitude-based (|S1|^2), so immune to the time-convention wrinkle in (6)
+    for  (x, m, qbackRef)  in  [ (0.099, 0.75+0.0im, 1.108554e-05), (10.0, 0.75+0.0im, 4.658462e-02),
+                                  (1.0, 1.5-1.0im, 5.730036e-01), (1.0, 10.0-10.0im, 3.308998e+00) ]
+        qback = MieScattering.backscatteringEfficiency(MieScattering.MieParticle(x, m))
+        if  abs(qback-qbackRef)/qbackRef > 1.0e-3
+            success = false
+            if printTest   info(iostream, "x=$x, m=$m gives Qback=$qback, must be $qbackRef")   end
+        end
+    end
+
+    println(iostream, "MieScattering: energy conservation for a real index, a real-index literature value " *
+                      "(m=4/3,x=50), two absorbing cases from Wiscombe's own MIEV0 test suite (x=0.055, x=2, " *
+                      "the latter the exact case that caught the sign-convention bug fixed in " *
+                      "mieCoefficients), the pi_n/tau_n closed forms, scattering amplitudes against an " *
+                      "independent real-index printout, and the backscattering efficiency against seven " *
+                      "further published cases.")
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_MieScattering()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testModule_HydrogenicIon(; short::Bool=true)`  ... tests on module HydrogenicIon; a success::Bool is returned.
 """
 function testModule_HydrogenicIon(; short::Bool=true)

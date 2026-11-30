@@ -238,6 +238,14 @@ elseif  char == 'T'
     println("    Saha/Milne detailed-balance relation to electron-impact ionization, from JAC's own computed")
     println("    level energies and a selectable ImpactIonization model (BEB/BED/relativistic/...).")
     #
+elseif  char == 'U'
+    println("Ua) Apply & test the AngularCorrelation module: the two-step directional cascade correlation")
+    println("    W(theta) = Sum_n A_n P_n(cos theta) for a photon cascade Ji -> J -> Jf (Biedenharn & Rose).")
+    #
+elseif  char == 'V'
+    println("Va) Apply & test the MieScattering module: classical Mie-scattering coefficients and efficiency")
+    println("    factors for a homogeneous sphere -- the nano-optics 'entrance door' (challenges-list S46).")
+    #
 else
     println("Unknown Letter; redo ...")
 end

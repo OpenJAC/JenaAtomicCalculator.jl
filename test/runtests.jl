@@ -46,6 +46,10 @@ end
                                                         ## ABSOLUTE scale -- sum f = N, which no wrongly scaled
                                                         ## spectrum can satisfy
         @test TestFrames.testModule_AngularMomentum()   ## the four added 28-Aug-2026 are closed-form or
+        @test TestFrames.testModule_AngularCorrelation()  ## added 29-Nov-2026; S46 stage 3 -- a provable
+        @test TestFrames.testModule_MieScattering()       ## identity plus two independent literature anchors
+                                                           ## each, the Mie one including the sign-convention
+                                                           ## case that caught a real bug
         @test TestFrames.testModule_HydrogenicIon()     ## identity checks: inverses, limits, orthogonality
         @test TestFrames.testModule_Nuclear()           ## and exact hydrogenic values -- so none of them
         @test TestFrames.testModule_RadialIntegrals()   ## can pass on a stale stored reference

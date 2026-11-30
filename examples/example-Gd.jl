@@ -25,6 +25,39 @@ if  true
     #
 elseif false
     # Last successful:  unknown ...
-    # Compute 
+    # SphericalMultipoles.BipolarHarmonic and its l1=l2,L=M=0 special case, the spherical-harmonic ADDITION
+    # THEOREM -- the Clebsch-Gordan-coupled product of two ordinary spherical harmonics at two INDEPENDENT
+    # solid angles, represented as a RacahExpression. additionTheorem's own result is, after
+    # RacahAlgebra.evaluate() simplifies it, a single Legendre polynomial P_l(cos gamma) times a constant,
+    # where gamma is the angle between the two directions (Varshalovich et al. 1988).
+    bh = SphericalMultipoles.BipolarHarmonic(Basic(1), Basic(2), Basic(2), Basic(0), theta1, phi1, theta2, phi2)
+    println("bh = $bh")
+    at = SphericalMultipoles.additionTheorem(Basic(3), theta1, phi1, theta2, phi2)
+    println("at = $at")
+    #
+elseif false
+    # Last successful:  unknown ...
+    # SphericalMultipoles.TripolarHarmonic and TripolarHarmonicAlt -- the two different ways to couple
+    # three ordinary spherical harmonics to one common total rank L (coupling l2,l3 first, or l1,l2 first).
+    # The two are related by a Wigner 6j recoupling coefficient, verified numerically to machine precision
+    # when this module was built (see CLAUDE.md's challenges-list entry S46).
+    th1 = SphericalMultipoles.TripolarHarmonic(Basic(1), Basic(1), Basic(2), Basic(1), Basic(2), Basic(0),
+                                                 theta1, phi1, theta2, phi2, theta, phi)
+    println("th1 (l2,l3 coupled first)   = $th1")
+    th2 = SphericalMultipoles.TripolarHarmonicAlt(Basic(1), Basic(1), Basic(2), Basic(1), Basic(2), Basic(0),
+                                                    theta1, phi1, theta2, phi2, theta, phi)
+    println("th2 (l1,l2 coupled first)   = $th2")
+    #
+elseif false
+    # Last successful:  unknown ...
+    # SphericalMultipoles.VectorSphericalHarmonic, Varshalovich's Y^l_{jm} -- the electromagnetic
+    # multipole-field building block behind the challenges-list S46 nano-optics exploration (see also
+    # module-AngularCorrelation.jl and module-MieScattering.jl, built the same session). Represented by
+    # its three spherical components e_{-1}, e_0, e_{+1}.
+    vsh = SphericalMultipoles.VectorSphericalHarmonic(Basic(1), Basic(2), Basic(1), theta1, phi1)
+    println("vsh = $vsh")
+    for  mu  in  (-1, 0, 1)
+        println("  e_{$mu} component = $(SphericalMultipoles.component(vsh, mu))")
+    end
     #
 end

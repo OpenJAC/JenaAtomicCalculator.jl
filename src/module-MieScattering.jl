@@ -57,7 +57,8 @@
 module  MieScattering
 
 
-export  MieParticle, MieEfficiencies, defaultMaxOrder, mieCoefficients, efficiencyFactors
+export  MieParticle, MieEfficiencies, defaultMaxOrder, mieCoefficients, efficiencyFactors,
+        piTauFunctions, scatteringAmplitudes, backscatteringEfficiency
 
 
 """
@@ -305,6 +306,124 @@ function efficiencyFactors(particle::MieParticle, nMax::Int64)
     g = (4.0/(x^2 * Qsca)) * gSum
 
     return( MieEfficiencies(Qext, Qsca, Qabs, g) )
+end
+
+
+"""
+`MieScattering.piTauFunctions(nMax::Int64, theta::Float64)`
+    ... the two families of ANGULAR functions pi_n(cos(theta)), tau_n(cos(theta)), for n = 1, ..., nMax, that
+        the scattered field's two TRANSVERSE (theta- and phi-direction) components are built from -- the
+        vector analogue of the ordinary Legendre polynomial P_n(cos(theta)), which is all a SCALAR field's
+        angular dependence ever needs. Physically, pi_n carries the part of the n-th multipole's radiation
+        pattern that stays in the SAME linear-polarization sense as the incident light, tau_n the part that
+        rotates 90 degrees into the other sense -- which is why light scattered by a sphere is, in general,
+        PARTIALLY POLARIZED even for unpolarized incident light: MieScattering.efficiencyFactors' four
+        INTEGRATED numbers (built from |a_n|, |b_n| alone) cannot see this at all, while the angle-resolved
+        quantities built from pi_n, tau_n below can.
+
+        Bohren & Huffman's (1983) own standard recursion (their Eq. 4.46-4.47), run upward from n = 1:
+
+            pi_1 = 1,  pi_n = [(2n-1)/(n-1)]*cos(theta)*pi_{n-1} - [n/(n-1)]*pi_{n-2}   (n >= 2)
+            tau_n = n*cos(theta)*pi_n - (n+1)*pi_{n-1}
+
+        Returns (pi, tau)::Tuple{Vector{Float64},Vector{Float64}}, each of length nMax and 1-based (pi[1] is
+        pi_1, the n=1 term).
+"""
+function piTauFunctions(nMax::Int64, theta::Float64)
+    ct = cos(theta)
+    piArray  = zeros(Float64, nMax)
+    tauArray = zeros(Float64, nMax)
+    piPrev2  = 0.0   # pi_0, used only to seed the n=2 step
+    piPrev1  = 0.0   # will become pi_{n-1} as n advances
+    for  n = 1:nMax
+        piN = n == 1  ?  1.0  :  ((2n-1)/(n-1))*ct*piPrev1 - (n/(n-1))*piPrev2
+        tauN = n*ct*piN - (n+1)*piPrev1
+        piArray[n]  = piN
+        tauArray[n] = tauN
+        piPrev2 = piPrev1;   piPrev1 = piN
+    end
+
+    return( piArray, tauArray )
+end
+
+
+"""
+`MieScattering.scatteringAmplitudes(particle::MieScattering.MieParticle, theta::Float64, nMax::Int64)`
+    ... the complex SCATTERING AMPLITUDE functions S1(theta), S2(theta) (Bohren & Huffman Eq. 4.74): the
+        scattered field's amplitude, at polar angle theta measured from the forward (incident-beam)
+        direction, for the two orthogonal linear polarizations -- S1 for light polarized PERPENDICULAR to
+        the scattering plane (the plane containing the incident and scattered directions), S2 for light
+        polarized WITHIN it. Unlike MieScattering.efficiencyFactors' four angle-INDEPENDENT numbers, S1 and
+        S2 carry the sphere's full angle-resolved scattering pattern: the differential scattering cross
+        section for unpolarized incident light is proportional to (|S1|^2+|S2|^2)/2, and the DIFFERENCE
+        between |S1|^2 and |S2|^2 is the (generally nonzero) degree of linear polarization of the scattered
+        light, even though the incident light carried none.
+
+            S1(theta) = Sum_n [(2n+1)/(n(n+1))] [a_n*pi_n(cos(theta)) + b_n*tau_n(cos(theta))]
+            S2(theta) = Sum_n [(2n+1)/(n(n+1))] [a_n*tau_n(cos(theta)) + b_n*pi_n(cos(theta))]
+
+        AUDITED 29-Nov-2026: matches an independent, real-index MIEV0 printout (m=0.75, x=10, four angles) to
+        ~3e-5 -- but only after CONJUGATING that specific printed table first. This is understood and is not
+        a defect: S1, S2 here follow Bohren's own exp(-i*omega*t) convention throughout, the SAME convention
+        MieScattering.mieCoefficients is independently anchored to (four other checks, none needing this
+        conjugation); the one webpage this S1/S2 table was read from documents its OWN default display as
+        the opposite (exp(+i*omega*t)) convention, whose amplitudes are, by construction, the complex
+        conjugates of Bohren's. MieScattering.backscatteringEfficiency (|S1|^2-based, hence insensitive to
+        this ambiguity) matches that same source directly, with no conjugation needed, across seven further
+        cases spanning x = 0.099 to 1000 -- confirming the magnitude structure independently of this one
+        display-convention wrinkle.
+
+        Returns (S1, S2)::Tuple{ComplexF64,ComplexF64}.
+"""
+function scatteringAmplitudes(particle::MieParticle, theta::Float64, nMax::Int64)
+    a, b     = mieCoefficients(particle, nMax)
+    piArray, tauArray = piTauFunctions(nMax, theta)
+
+    S1 = 0.0 + 0.0im;   S2 = 0.0 + 0.0im
+    for  n = 1:nMax
+        weight = (2n+1) / (n*(n+1))
+        S1 = S1 + weight * ( a[n]*piArray[n] + b[n]*tauArray[n] )
+        S2 = S2 + weight * ( a[n]*tauArray[n] + b[n]*piArray[n] )
+    end
+
+    return( S1, S2 )
+end
+
+
+"""
+`MieScattering.scatteringAmplitudes(particle::MieScattering.MieParticle, theta::Float64)`
+    ... the same scattering amplitudes, choosing the number of multipole orders automatically via
+        MieScattering.defaultMaxOrder. Returns (S1, S2)::Tuple{ComplexF64,ComplexF64} exactly as the other
+        method.
+"""
+function scatteringAmplitudes(particle::MieParticle, theta::Float64)
+
+    return( scatteringAmplitudes(particle, theta, defaultMaxOrder(particle.sizeParameter)) )
+end
+
+
+"""
+`MieScattering.backscatteringEfficiency(particle::MieScattering.MieParticle, nMax::Int64)`
+    ... the BACKSCATTERING efficiency Qback = |2*S1(pi)/x|^2 -- the direction a radar or lidar instrument
+        actually looks in (theta = pi, i.e. directly back toward the source), as opposed to the
+        forward-direction-dominated total MieScattering.efficiencyFactors. A value::Float64 is returned.
+"""
+function backscatteringEfficiency(particle::MieParticle, nMax::Int64)
+    S1, S2 = scatteringAmplitudes(particle, Float64(pi), nMax)
+    x = particle.sizeParameter
+
+    return( abs(2*S1/x)^2 )
+end
+
+
+"""
+`MieScattering.backscatteringEfficiency(particle::MieScattering.MieParticle)`
+    ... the same backscattering efficiency, choosing the number of multipole orders automatically via
+        MieScattering.defaultMaxOrder. A value::Float64 is returned.
+"""
+function backscatteringEfficiency(particle::MieParticle)
+
+    return( backscatteringEfficiency(particle, defaultMaxOrder(particle.sizeParameter)) )
 end
 
 
