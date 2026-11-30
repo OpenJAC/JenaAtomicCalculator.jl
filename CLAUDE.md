@@ -112,6 +112,7 @@ Keyword parameters in the signature use `Union{Nothing,T}=nothing` (e.g. `calcK:
 | `work/` | Running JAC; `.sum` output files | Yes |
 | `tools/` | Assistant-maintained diagnostics and cross-code comparison harnesses | Yes |
 | `internal/maintainance/` | The maintainer's standing discussion with the assistant, compiled over months | Yes, on request |
+| `manuscripts/` | Papers in preparation that belong to JAC itself rather than to one `apps/` collaborator | Yes, on request |
 | Any other project directory | Reference only | **Never** |
 
 `work/` is **gitignored**: it is scratch, and anything left there is lost on the next clean. `tools/` is
@@ -125,6 +126,15 @@ assistant's analyses, and the decisions that came out of them, numbered `b26.NN-
 and correspondence, which Rule 14 keeps out of anything git carries. So material moves *out* of this folder into
 the repository only after being rewritten to Rule 14's standard, and a draft intended for git is kept in
 `internal/maintainance/drafts-for-git/` until it is approved. The rest of `internal/` remains reference-only.
+
+`manuscripts/` holds a paper in preparation, one subdirectory per manuscript, for the case -- `apps/`'s own rule
+does not cover it -- where the paper is not owed to a named collaborator but belongs to JAC's own development
+(the code paper, item 3 on the priority list; a process/experience report). It is **gitignored**, for the same
+reason as `internal/`: a manuscript in progress is unpublished work, which Rule 14 keeps out of anything git
+carries, and a journal's own LaTeX class or style file carries a licence of its own that has no business in an
+MIT-licensed public repository. A subdirectory follows the same `b26.NN-topic` numbering as `internal/maintainance/`
+when it grew out of that discussion, and carries its own `drafts-for-git/` for anything that should eventually
+land in the tracked repository (a measurement script graduating to `tools/`, a link once the paper is published).
 
 Files outside the JAC project root are **read-only**.
 Information exchange between projects is always read-only.
