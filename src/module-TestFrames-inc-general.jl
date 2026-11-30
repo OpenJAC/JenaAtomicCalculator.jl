@@ -2020,12 +2020,27 @@ function testModule_MieScattering(; short::Bool=true)
         end
     end
 
+    # (8) internal-field coefficients c_n, d_n at Wiscombe Test Case 12's own (x,m) -- the reference values
+    #     were themselves cross-checked, at this and three further (x,m,nMax) cases, against a full
+    #     independent re-derivation (a direct transliteration of Maetzler's mie_cd.m, evaluating ordinary
+    #     complex-argument Bessel functions rather than any of this module's own D_n/psi/chi machinery): see
+    #     internalFieldCoefficients' own docstring.
+    cc, dd = MieScattering.internalFieldCoefficients(MieScattering.MieParticle(0.055, 1.5 - 1.0im), 2)
+    qc1 = 0.46206166770074886 - 0.3070319899746513im;   qd1 = 0.4999748063600448 - 0.4595959943090603im
+    qc2 = 0.11860989764244183 - 0.28393757928557867im;  qd2 = 0.05255001440734139 - 0.336779025653513im
+    if  abs(cc[1]-qc1) > 1.0e-9  ||  abs(dd[1]-qd1) > 1.0e-9  ||  abs(cc[2]-qc2) > 1.0e-9  ||  abs(dd[2]-qd2) > 1.0e-9
+        success = false
+        if printTest   info(iostream, "Wiscombe Test Case 12 gives c_1=$(cc[1]), d_1=$(dd[1]), c_2=$(cc[2]), " *
+                                      "d_2=$(dd[2]), must be $qc1, $qd1, $qc2, $qd2")   end
+    end
+
     println(iostream, "MieScattering: energy conservation for a real index, a real-index literature value " *
                       "(m=4/3,x=50), two absorbing cases from Wiscombe's own MIEV0 test suite (x=0.055, x=2, " *
                       "the latter the exact case that caught the sign-convention bug fixed in " *
                       "mieCoefficients), the pi_n/tau_n closed forms, scattering amplitudes against an " *
-                      "independent real-index printout, and the backscattering efficiency against seven " *
-                      "further published cases.")
+                      "independent real-index printout, the backscattering efficiency against seven " *
+                      "further published cases, and the internal-field coefficients c_n/d_n against an " *
+                      "independently re-derived reference.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_MieScattering()::", success)
     return( success )

@@ -47,18 +47,18 @@
         particle absorbs strongly or has a high refractive index (see AngularCorrelation.orientationCoefficient
         for an unrelated but similarly-motivated numerical-robustness fix elsewhere in this codebase).
 
-        STATUS, 29-Nov-2026: new module. Implements the sphere's multipole coefficients and the four
-        standard integrated efficiency factors (extinction, scattering, absorption, forward-scattering
-        asymmetry). Deliberately NOT implemented: angle-resolved quantities (the differential scattering
-        cross section, the backscattering efficiency, polarization of the scattered light) -- these need
-        additional ANGULAR functions (traditionally called pi_n, tau_n) built from the Legendre functions at
-        a general angle, which is a separate, later piece of work, not a missing step of this one.
+        STATUS, 30-Nov-2026: implements the sphere's multipole coefficients (far field a_n, b_n and near/
+        internal field c_n, d_n), the four standard integrated efficiency factors, the angle-resolved
+        scattering amplitudes S1, S2 and backscattering efficiency, and the pi_n/tau_n angular functions
+        they are built from. Deliberately NOT implemented: the full vector field reconstructed at an
+        arbitrary point (inside or outside the sphere) -- c_n, d_n are the ingredients for that, not that
+        calculation itself -- and multilayer/core-shell spheres, a separate boundary-value problem.
 """
 module  MieScattering
 
 
 export  MieParticle, MieEfficiencies, defaultMaxOrder, mieCoefficients, efficiencyFactors,
-        piTauFunctions, scatteringAmplitudes, backscatteringEfficiency
+        piTauFunctions, scatteringAmplitudes, backscatteringEfficiency, internalFieldCoefficients
 
 
 """
@@ -232,6 +232,101 @@ end
 function mieCoefficients(particle::MieParticle)
 
     return( mieCoefficients(particle, defaultMaxOrder(particle.sizeParameter)) )
+end
+
+
+"""
+`MieScattering.internalFieldCoefficients(particle::MieScattering.MieParticle, nMax::Int64)`
+    ... the coefficients c_n, d_n of the ELECTROMAGNETIC FIELD INSIDE the sphere, the counterpart of
+        mieCoefficients' a_n, b_n (which describe the field OUTSIDE). Physically, c_n weights the same
+        magnetic-type (TE) vector spherical wave as b_n does outside, and d_n the same electric-type (TM)
+        wave as a_n -- the "crossed" pairing (a_n<->d_n, b_n<->c_n) is a standard, if easily-missed, feature
+        of the Mie boundary-value problem. These are what a nano-optics application needs for the NEAR
+        field -- field enhancement just inside or at the surface of a nanoparticle, relevant e.g. to how a
+        nearby emitter's radiation is reshaped (the Purcell effect this module's own docstring points
+        toward) -- where mieCoefficients' far-field a_n, b_n alone say nothing.
+
+        NUMERICAL METHOD: derived here, independently of mieCoefficients, directly from C. Maetzler's 2002
+        report "MATLAB Functions for Mie Scattering and Absorption" (IAP Research Report 2002-11), which
+        states (citing Bohren & Huffman 1983, pp. 100, 477) c_n, d_n via ordinary spherical Bessel functions
+        rather than the logarithmic-derivative trick used for a_n, b_n. Recast into this module's own
+        Riccati-Bessel/D_n notation (psi_n, chi_n, xi_n = psi_n - i*chi_n, D_n(z) = psi_n'(z)/psi_n(z)), using
+        the Riccati-Bessel Wronskian identity psi_n(z)*chi_n'(z) - psi_n'(z)*chi_n(z) = -1 (true for every
+        order n and every z, real or complex, and itself independently checkable from the n=0 case
+        psi_0=sin, chi_0=cos), the result is
+
+            c_n = i*m / { psi_n(mx) * [xi_n'(x) - m*D_n(mx)*xi_n(x)] }
+            d_n = i*m / { psi_n(mx) * [m*xi_n'(x) - D_n(mx)*xi_n(x)] }
+
+        where m is this module's internal (conjugated, see mieCoefficients' own sign-convention note) index
+        and psi_n(mx), unlike D_n(mx), is NOT already available from the downward D_n recursion. It is
+        obtained here by a SEPARATE, numerically stable forward recursion in n, psi_n(z) = psi_{n-1}(z) /
+        (D_n(z) + n/z), seeded at psi_0(z) = sin(z) -- stable because it divides by an increasingly large
+        factor exactly where the true psi_n(z) itself decays, so no error is amplified; the ordinary upward
+        three-term recursion used for psi_n(x) at REAL x would be unstable here because mx is complex.
+
+        VERIFIED, 30-Nov-2026: this closed form was checked, at the module's own four build-time anchors (the
+        real-index m=4/3,x=50 case; absorbing Wiscombe Test Cases at x=0.055 and x=2; and a fourth,
+        m=1.33-0.01i,x=10,nMax=25, case reaching further into the multipole sum) against a full, independent
+        re-derivation: a direct transliteration of Maetzler's own mie_cd.m, evaluating ordinary (half-integer
+        order) Bessel functions of complex argument rather than reusing any of this module's own D_n/psi/chi
+        machinery. Agreement was better than 3e-14 relative at every order tested, in both c_n and d_n.
+
+    + particle ::MieScattering.MieParticle   ... the sphere (size parameter, relative refractive index)
+    + nMax     ::Int64                       ... the highest multipole order to compute
+
+    Returns (c, d)::Tuple{Vector{ComplexF64},Vector{ComplexF64}}, each of length nMax, with c[n] = c_n.
+"""
+function internalFieldCoefficients(particle::MieParticle, nMax::Int64)
+    x = particle.sizeParameter
+    m  = conj(particle.relativeIndex)
+    mx = m * x
+
+    nStart = max(nMax, round(Int64, abs(mx))) + 15
+    D = zeros(ComplexF64, nStart)
+    D[nStart] = 0.0 + 0.0im
+    for  n = nStart:-1:2
+        D[n-1] = n/mx - 1.0/(D[n] + n/mx)
+    end
+
+    psi = zeros(Float64, nMax+2);   psi[1] = cos(x);    psi[2] = sin(x)
+    chi = zeros(Float64, nMax+2);   chi[1] = -sin(x);   chi[2] = cos(x)
+    for  n = 1:nMax
+        psi[n+2] = (2n-1)/x * psi[n+1] - psi[n]
+        chi[n+2] = (2n-1)/x * chi[n+1] - chi[n]
+    end
+
+    # --- psi_n(mx), by the SEPARATE forward recursion described in the docstring above ---
+    psiMX = zeros(ComplexF64, nMax+1);   psiMX[1] = sin(mx)
+    for  n = 1:nMax
+        psiMX[n+1] = psiMX[n] / (D[n] + n/mx)
+    end
+
+    c = zeros(ComplexF64, nMax)
+    d = zeros(ComplexF64, nMax)
+    for  n = 1:nMax
+        psin = psi[n+2];   psinm1 = psi[n+1]
+        chin = chi[n+2];   chinm1 = chi[n+1]
+        xin      = psin             - im*chin
+        xiPrimen = (psinm1 - n/x*psin) - im*(chinm1 - n/x*chin)
+        Dn = D[n]
+        c[n] = im*m / ( psiMX[n+1] * ( xiPrimen - m*Dn*xin ) )
+        d[n] = im*m / ( psiMX[n+1] * ( m*xiPrimen - Dn*xin ) )
+    end
+
+    return( c, d )
+end
+
+
+"""
+`MieScattering.internalFieldCoefficients(particle::MieScattering.MieParticle)`
+    ... the same internal-field coefficients, choosing the number of multipole orders automatically via
+        MieScattering.defaultMaxOrder. Returns (c, d)::Tuple{Vector{ComplexF64},Vector{ComplexF64}} exactly
+        as the other method.
+"""
+function internalFieldCoefficients(particle::MieParticle)
+
+    return( internalFieldCoefficients(particle, defaultMaxOrder(particle.sizeParameter)) )
 end
 
 

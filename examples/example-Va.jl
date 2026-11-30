@@ -33,4 +33,17 @@ elseif false
     println(particle)
     println(MieScattering.efficiencyFactors(particle))
     #
+elseif false
+    # Last successful:  unknown ...
+    # The internal-field coefficients c_n, d_n (the near-field counterpart of a_n, b_n), again at Wiscombe
+    # Test Case 12 (m=1.5-1.0i, x=0.055) so the printed numbers can be compared directly against the first
+    # branch's a_n, b_n. See internalFieldCoefficients' own docstring for how c_n, d_n were independently
+    # cross-checked against a direct Bessel-function re-derivation.
+    particle = MieScattering.MieParticle(0.055, 1.5 - 1.0im)
+    a, b = MieScattering.mieCoefficients(particle, 2)
+    c, d = MieScattering.internalFieldCoefficients(particle, 2)
+    for  n = 1:2
+        println("n=$n:  a_n=$(a[n])  b_n=$(b[n])  c_n=$(c[n])  d_n=$(d[n])")
+    end
+    #
 end
