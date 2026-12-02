@@ -121,7 +121,8 @@ end
         @test  TestFrames.testModule_Hfs()             ## re-enabled 16-Aug-2026; the blocker was calcHfMultiplet, not calcNondiagonal
         @test TestFrames.testModule_LandeZeeman() 
         @test TestFrames.testModule_IsotopeShift()   
-        @test TestFrames.testModule_AlphaVariation() 
+        @test TestFrames.testModule_AlphaVariation()
+        @test TestFrames.testModule_QedTwoLoop()
         @test TestFrames.testModule_FormFactor() 
         @test TestFrames.testModule_DecayYield()
         @test TestFrames.testModule_MultipolePolarizibility()

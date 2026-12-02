@@ -189,4 +189,26 @@ elseif  false
         println(">>   mc shift  = $(lvQed.mc - lvNone.mc)")
     end
 
+elseif  false
+    # Last visit:  02-Dec-2026   ## 1s contribution -0.15946 eV in all three levels (occupation 2), 2s-2p1/2
+    #                          ## two-loop transition +0.0146025 eV, 2s-2p3/2 +0.0122925 eV (bands +/- 0.21-0.36 eV,
+    #                          ## ratio-estimated pieces; module STATUS block applies). Last successful: PENDING.
+    # Branch 7 (two-loop QED level shifts, module QedTwoLoop): Li-like Xe (Z=54), common [He]2s + [He]2p
+    # basis, Coulomb-only CI, then the occupation-weighted two-loop post-hoc shift per level. SESE and
+    # SVPE(1s) are tabulated all-order pieces; SEVP/VPVP are uranium-1s anchors carried on 1s only; the
+    # 2s/2p bands carry the SEVP/VPVP envelope. The module's STATUS block (pending human verification)
+    # applies to every number printed here.
+    refConfigs = [Configuration("[He] 2s"), Configuration("[He] 2p")]
+    nModel     = Nuclear.Model(54.)
+    grid       = Radial.Grid(true)
+
+    settingsNone = AsfSettings()
+    mpNone = SelfConsistent.performSCF(refConfigs, nModel, grid, settingsNone; printout=false)
+    basis  = mpNone.levels[1].basis
+    mpCI   = Hamiltonian.performCI(basis, nModel, grid, settingsNone; printout=false)
+    outcomes = QedTwoLoop.computeOutcomes(mpCI, nModel, grid, QedTwoLoop.Settings())
+    ev = Defaults.CONVERT_ENERGY_AU_TO_EV
+    println(">> [Branch 7] 2s-2p1/2 two-loop transition = $((outcomes[2].delta2loop - outcomes[1].delta2loop)*ev) eV")
+    println(">> [Branch 7] 2s-2p3/2 two-loop transition = $((outcomes[3].delta2loop - outcomes[1].delta2loop)*ev) eV")
+
 end

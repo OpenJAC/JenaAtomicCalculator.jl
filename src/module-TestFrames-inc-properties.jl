@@ -796,6 +796,88 @@ end
 
 
 """
+`TestFrames.testModule_QedTwoLoop(; short::Bool=true)`
+    ... tests on module QedTwoLoop: two cited benchmark values, the occupation law, and the Z-range guard.
+        A success::Bool is returned.
+"""
+function testModule_QedTwoLoop(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-QedTwoLoop-new.sum")
+    printstyled("\n\nTest the module  QedTwoLoop  ... \n", color=:cyan)
+    success = true
+    EV   = Defaults.CONVERT_ENERGY_AU_TO_EV
+    Q2L  = JenaAtomicCalculator.QedTwoLoop
+
+    # BENCHMARK 1 (cited constants): H-like uranium 1s two-loop total, module value against the sum of the
+    # published pieces of arXiv:2611.05978 table II: SESE -1.57 + SEVP +1.13 + SVPE +0.06 + VPVP -0.89
+    # = -1.27 eV (the FNS +0.02 eV piece is outside the module by design).
+    nm    = Nuclear.Model(92.0)
+    grid  = Radial.Grid(true)
+    mp    = SelfConsistent.performSCF([Configuration("1s")], nm, grid, AsfSettings(); printout=false)
+    basis = mp.levels[1].basis
+    ovl   = Q2L.hydrogenicOverlaps(nm, grid)
+    a1s, b1s = Q2L.twoLoopAmplitude(basis.orbitals[Subshell("1s_1/2")], nm, grid, ovl)
+    if  abs(a1s*EV - (-1.27)) > 0.05
+        success = false
+        println("** the U 1s two-loop total $(a1s*EV) eV is off the published piece sum -1.27 eV by more than 0.05 eV")
+    end
+    if  b1s <= 0.
+        success = false;   println("** the U 1s two-loop band is not positive: $(b1s*EV) eV")   end
+
+    # BENCHMARK 2 (cited constants): Li-like bismuth 2p_3/2 - 2s two-loop SESE+SVPE (H-like proxy, Z = 83):
+    # published SESE +0.141 + SVPE -0.006(3) eV (arXiv:2611.05978 table III) = +0.135 eV.
+    nm83 = Nuclear.Model(83.0)
+    mp83 = SelfConsistent.performSCF([Configuration("2s"), Configuration("2p")], nm83, grid, AsfSettings(); printout=false)
+    b83  = mp83.levels[1].basis
+    ovl83 = Q2L.hydrogenicOverlaps(nm83, grid)
+    a2s, b2s = Q2L.twoLoopAmplitude(b83.orbitals[Subshell("2s_1/2")],  nm83, grid, ovl83)
+    a2p, b2p = Q2L.twoLoopAmplitude(b83.orbitals[Subshell("2p_3/2")], nm83, grid, ovl83)
+    if  abs((a2p - a2s)*EV - 0.135) > 0.05
+        success = false
+        println("** the Bi 2p_3/2 - 2s SESE+SVPE two-loop piece $((a2p-a2s)*EV) eV is off the published 0.135 eV by more than 0.05 eV")
+    end
+    # the 2s band must carry the unpublished SEVP/VPVP orbital split of the published Bi transition
+    # (|SEVP| + |VPVP| = 0.175 eV, arXiv:2611.05978 table III)
+    if  b2s*EV < 0.2
+        success = false;   println("** the 2s two-loop band $(b2s*EV) eV does not cover the 0.2 eV SEVP/VPVP envelope")   end
+
+    # LAW: occupation. In a single-CSF CI the two-loop level shift is the subshell occupation times the
+    # one-electron amplitude: H-like 1s gives 1 x, He-like 1s^2 gives 2 x, on each system's own orbitals.
+    nm10 = Nuclear.Model(10.0)
+    for  (configs, factor) in [([Configuration("1s")], 1), ([Configuration("1s^2")], 2)]
+        mpX  = SelfConsistent.performSCF(configs, nm10, grid, AsfSettings(); printout=false)
+        bX   = mpX.levels[1].basis
+        ovlX = Q2L.hydrogenicOverlaps(nm10, grid)
+        aX,  bXb = Q2L.twoLoopAmplitude(bX.orbitals[Subshell("1s_1/2")], nm10, grid, ovlX)
+        mpCI = Hamiltonian.performCI(bX, nm10, grid, AsfSettings(); printout=false)
+        oc   = Q2L.computeOutcomes(mpCI, nm10, grid, Q2L.Settings(); output=false)[1]
+        if  abs(oc.delta2loop - factor*aX) > 1.0e-10 * abs(aX)
+            success = false
+            println("** the $(configs[1]) two-loop shift $(oc.delta2loop) is not $factor x the 1s amplitude $aX (occupation law)")
+        end
+    end
+
+    # GUARD: the 2s table starts at Z = 20; a request below the range must raise, not extrapolate.
+    try
+        nm5  = Nuclear.Model(5.0)
+        ovl5 = Q2L.hydrogenicOverlaps(nm5, grid)
+        orb5 = HydrogenicIon.radialOrbital(Subshell("2s_1/2"), nm5, grid)
+        redirect_stdout(devnull) do
+            Q2L.twoLoopAmplitude(orb5, nm5, grid, ovl5)   end
+        success = false;   println("** twoLoopAmplitude(2s, Z=5) did not raise outside the tabulated Z range")
+    catch  ex
+        if  !isa(ex, ErrorException)
+            success = false;   println("** the 2s out-of-range guard raised $(typeof(ex)), not an error")      end
+    end
+
+    Defaults.setDefaults("print summary: close", "")
+    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    println(iostream, "Cited benchmarks (U 1s two-loop total, Bi 2p-2s SESE+SVPE), occupation law and Z-range guard for QedTwoLoop.")
+    testPrint("testModule_QedTwoLoop()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testModule_ReducedDensityMatrix(; short::Bool=true)`  ... tests on module ReducedDensityMatrix;
     a success::Bool is returned.
 """

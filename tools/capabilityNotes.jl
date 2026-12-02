@@ -44,6 +44,7 @@ const RESTRICTIONS = Dict(
 # Keyword synonyms -- only for abbreviations or alternate names NOT already a substring of the entry's own
 # description, so the plain-text search tool still finds the entry under the term a user is likely to type.
 const SYNONYMS = Dict(
+    "Ae" => ["QED", "radiative correction", "self-energy", "vacuum polarization", "Uehling", "Lamb shift", "two-loop"],
     "Ai" => ["RAS", "restricted active space", "correlation layer"],
     "Cb" => ["HFS", "hyperfine", "A constant", "B constant"],
     "Cr" => ["HFS", "Breit-Rabi", "Paschen-Back"],
