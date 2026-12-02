@@ -71,8 +71,9 @@ function matrixElement(basis::Basis, r::Int64, s::Int64, nm::Nuclear.Model, grid
     for  coeff in waG1
         me = me + coeff.T * RadialIntegrals.GrantIab(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid, potential)
         if  settings.qedModel != NoneQed()
-            me = me + InteractionStrengthQED.qedLocal(basis.orbitals[coeff.a], basis.orbitals[coeff.b], nm,
-                                                      settings.qedModel, potential, grid)
+            # same scalar one-particle coefficient coeff.T as the GrantIab line above
+            me = me + coeff.T * InteractionStrengthQED.qedLocal(basis.orbitals[coeff.a], basis.orbitals[coeff.b], nm,
+                                                                settings.qedModel, potential, grid)
         end
     end
     for  coeff in waG2
