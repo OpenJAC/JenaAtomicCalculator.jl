@@ -43,7 +43,8 @@ end
 
 """
 `ManyElectron.matrixElement_HminusE(op::Basics.HminusE, leftBasis::Basis, r::Int64, rightBasis::Basis, s::Int64, grid::Radial.Grid,
-                                    nuclearPotential::Radial.Potential)`
+                                    nuclearPotential::Radial.Potential,
+                                    vkCache::Union{Nothing,Dict{Tuple{Int64,Subshell,Subshell,Int64},Vector{Float64}}}=nothing)`
     ... computes the transition matrix element  < leftBasis.csfs[r] | H - E | rightBasis.csfs[s] >  for two CSF r, s as defined in the two
         given bases.  This is what a transition amplitude actually requires;  ManyElectron.matrixElement_Vee beside it computes only the
         two-body part, which is the exact answer wherever the two CSFs are built on one orthonormal orbital set and differ in TWO or more
@@ -90,9 +91,18 @@ end
         is why the assumption went untested for as long as that operator was in use.  TwoElectronOnePhoton.checkSecondOrderConditions tests
         it;  AutoIonization, PhotoDoubleIonization and InternalRecombination were audited on 01-Nov-2026 and all call across separate
         orbital sets today, and are NOT yet repaired.
+
+        `vkCache`, WHEN GIVEN, IS THE ONLY CHANGE FROM THE PLAIN FORM ABOVE -- a per-call reuse of the screened
+        potential V_L[b,d] across the coefficient sum, the same `vkCache` mechanism InteractionStrength.XL_Coulomb
+        already offers next to its own `XLCache`.  Pass one fresh `Dict` per outer amplitude evaluation (never share
+        one across threads; each caller builds its own, exactly as the codebase's other per-thread caches do), and
+        the returned value is identical to the `nothing` case -- only the cost of getting there changes.  Found
+        01-Dec-2026 as the dominant cost of AutoIonization.computeTeaAmplitude: the uncached default rebuilds the
+        potential from scratch for every one of the many CSF-pair coefficients summed there.
 """
 function ManyElectron.matrixElement_HminusE(op::Basics.HminusE, leftBasis::Basis, r::Int64, rightBasis::Basis, s::Int64,
-                                             grid::Radial.Grid, nuclearPotential::Radial.Potential)
+                                             grid::Radial.Grid, nuclearPotential::Radial.Potential,
+                                             vkCache::Union{Nothing,Dict{Tuple{Int64,Subshell,Subshell,Int64},Vector{Float64}}}=nothing)
     me   = 0.
     if  op.kind == DiagonalCoulomb()    return( me )     end
     symr = LevelSymmetry(leftBasis.csfs[r].J, leftBasis.csfs[r].parity)
@@ -112,9 +122,13 @@ function ManyElectron.matrixElement_HminusE(op::Basics.HminusE, leftBasis::Basis
     wb  = SpinAngular.computeCoefficients(opb, leftBasis.csfs[r], rightBasis.csfs[s], subshellList)
     for  coeff in wb
         if   typeof(op.kind) in [ DiagonalCoulomb, CoulombInteraction, CoulombBreit, CoulombGaunt]
-            me = me + coeff.V * InteractionStrength.XL_Coulomb(coeff.nu,
+            me = me + coeff.V * (isnothing(vkCache) ?
+                                  InteractionStrength.XL_Coulomb(coeff.nu,
                                         leftBasis.orbitals[coeff.a],  leftBasis.orbitals[coeff.b],
-                                    rightBasis.orbitals[coeff.c], rightBasis.orbitals[coeff.d], grid)          end
+                                    rightBasis.orbitals[coeff.c], rightBasis.orbitals[coeff.d], grid)        :
+                                  InteractionStrength.XL_Coulomb(coeff.nu,
+                                        leftBasis.orbitals[coeff.a],  leftBasis.orbitals[coeff.b],
+                                    rightBasis.orbitals[coeff.c], rightBasis.orbitals[coeff.d], grid, vkCache))  end
         if   typeof(op.kind) in [ BreitInteraction, CoulombBreit, CoulombGaunt]
             me = me + coeff.V * InteractionStrength.XL_Breit(coeff.nu,
                                         leftBasis.orbitals[coeff.a],  leftBasis.orbitals[coeff.b],

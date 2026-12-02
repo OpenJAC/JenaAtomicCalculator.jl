@@ -66,6 +66,13 @@ using  Printf, ..AngularMomentum, ..Basics, ..BiOrthogonal, ..Bsplines, ..Contin
             (`Continuum.resolveExchangeDefault`, item 99): on for `ALField`/`EOLField`, off otherwise. A caller of
             `AutoIonization.computeLines` OUTSIDE `Basics.perform` that leaves this `nothing` gets `false`, the behaviour
             this field did not change.
+    + kappaSelection      ::Union{Nothing,Array{Int64,1}}
+        ... Restricts `AutoIonization.determineChannels` to the partial waves named here, on top of the parity selection
+            and the `maxKappa` ceiling it already applies; `nothing` -- the default -- keeps every allowed kappa up to
+            `maxKappa`, exactly the behaviour before this field existed. It exists so that one (final level, partial wave)
+            pair of an otherwise expensive sum -- the two-electron Auger case being the motivating one, where a single such
+            pair can cost hours -- can be computed, checkpointed and restarted on its own by an external driver, without
+            the pair's amplitude or any other number moving.
 """
 struct Settings  <:  AbstractProcessSettings
     calcAnisotropy        ::Bool
@@ -83,6 +90,7 @@ struct Settings  <:  AbstractProcessSettings
     NoIntermediateEnergies ::Int64
     intermediateEnergyFactor ::Float64
     continuumExchange     ::Union{Nothing,Bool}
+    kappaSelection        ::Union{Nothing,Array{Int64,1}}
 end
 
 
@@ -91,7 +99,7 @@ end
         A `settings::AutoIonization.Settings` is returned.
 """
 function Settings()
-    Settings(false, false, false, false, LineSelection(), 0., 0., 10e5, 100, CoulombInteraction(), Multiplet(), Multiplet(), 0, 3., nothing)
+    Settings(false, false, false, false, LineSelection(), 0., 0., 10e5, 100, CoulombInteraction(), Multiplet(), Multiplet(), 0, 3., nothing, nothing)
 end
 
 
@@ -105,7 +113,7 @@ end
     maxKappa::Union{Nothing,Int64}=nothing,                 operator::Union{Nothing,AbstractEeInteraction}=nothing,
     gMultiplet::Union{Nothing,Multiplet}=nothing,           gCoreMultiplet::Union{Nothing,Multiplet}=nothing,
     NoIntermediateEnergies::Union{Nothing,Int64}=nothing,   intermediateEnergyFactor::Union{Nothing,Float64}=nothing,
-    continuumExchange::Union{Nothing,Bool}=nothing)`
+    continuumExchange::Union{Nothing,Bool}=nothing,         kappaSelection::Union{Nothing,Array{Int64,1}}=nothing)`
 
     ... constructor for modifying the given AutoIonization.Settings by 'overwriting' the previously selected parameters.
         A `settings::AutoIonization.Settings` is returned.
@@ -119,7 +127,7 @@ function Settings(set::AutoIonization.Settings;
     maxKappa::Union{Nothing,Int64}=nothing,                 operator::Union{Nothing,AbstractEeInteraction}=nothing,
     gMultiplet::Union{Nothing,Multiplet}=nothing,           gCoreMultiplet::Union{Nothing,Multiplet}=nothing,
     NoIntermediateEnergies::Union{Nothing,Int64}=nothing,   intermediateEnergyFactor::Union{Nothing,Float64}=nothing,
-    continuumExchange::Union{Nothing,Bool}=nothing)
+    continuumExchange::Union{Nothing,Bool}=nothing,         kappaSelection::Union{Nothing,Array{Int64,1}}=nothing)
 
     if  isnothing(calcAnisotropy)     calcAnisotropyx    = set.calcAnisotropy    else  calcAnisotropyx    = calcAnisotropy    end
     if  isnothing(calcTeAuger)        calcTeAugerx       = set.calcTeAuger       else  calcTeAugerx       = calcTeAuger       end
@@ -136,10 +144,11 @@ function Settings(set::AutoIonization.Settings;
     if  isnothing(NoIntermediateEnergies)     NoIntermediateEnergiesx   = set.NoIntermediateEnergies    else  NoIntermediateEnergiesx   = NoIntermediateEnergies    end
     if  isnothing(intermediateEnergyFactor)   intermediateEnergyFactorx = set.intermediateEnergyFactor  else  intermediateEnergyFactorx = intermediateEnergyFactor  end
     if  isnothing(continuumExchange)          continuumExchangex        = set.continuumExchange         else  continuumExchangex        = continuumExchange         end
+    if  isnothing(kappaSelection)             kappaSelectionx           = set.kappaSelection            else  kappaSelectionx           = kappaSelection            end
 
     Settings( calcAnisotropyx, calcTeAugerx, calcBiorthogonalx, printBeforex, lineSelectionx, augerEnergyShiftx,
               minAugerEnergyx, maxAugerEnergyx, maxKappax, operatorx, gMultipletx, gCoreMultipletx,
-              NoIntermediateEnergiesx, intermediateEnergyFactorx, continuumExchangex)
+              NoIntermediateEnergiesx, intermediateEnergyFactorx, continuumExchangex, kappaSelectionx)
 end
 
 
@@ -159,6 +168,7 @@ function Base.show(io::IO, settings::AutoIonization.Settings)
     println(io, "NoIntermediateEnergies:        $(settings.NoIntermediateEnergies)  ")
     println(io, "intermediateEnergyFactor:      $(settings.intermediateEnergyFactor)  ")
     println(io, "continuumExchange:             $(settings.continuumExchange)  ")
+    println(io, "kappaSelection:                $(settings.kappaSelection)  ")
 end
 
 
@@ -839,6 +849,12 @@ function computeTeaAmplitude(kind::AbstractEeInteraction, kappa::Int64, phase::F
                                 color=:light_green)    end
     amplitude = ComplexF64(0.)
 
+    #  ONE fresh vkCache for this whole amplitude evaluation -- see ManyElectron.matrixElement_HminusE's own
+    #  docstring. Found 01-Dec-2026: the uncached default rebuilds the screened potential V_L[b,d] from scratch
+    #  for every one of the many CSF-pair coefficients summed below, which dominated the cost of this function.
+    #  A local Dict, never shared across threads or calls, needs no lock.
+    vkCache = Dict{Tuple{Int64,Subshell,Subshell,Int64},Vector{Float64}}()
+
     for  nLevel in nMultiplet.levels
         amp  = ComplexF64(0.)
         symn = LevelSymmetry(nLevel.J, nLevel.parity);    enn = nLevel.energy
@@ -858,11 +874,11 @@ function computeTeaAmplitude(kind::AbstractEeInteraction, kappa::Int64, phase::F
                 for  t = 1:nn
                     if  nLevel.mc[t] == 0.  continue    end
                     Vae = ManyElectron.matrixElement_HminusE(Basics.HminusE(kind), fLevel.basis, r,
-                                                              nLevel.basis, t, grid, nuclearPotential)
+                                                              nLevel.basis, t, grid, nuclearPotential, vkCache)
                     for  tp = 1:nn
                         if  nLevel.mc[tp] == 0.  continue    end
                         Vee = ManyElectron.matrixElement_HminusE(Basics.HminusE(kind), nLevel.basis, tp,
-                                                                  iLevel.basis, s, grid, nuclearPotential)
+                                                                  iLevel.basis, s, grid, nuclearPotential, vkCache)
                         amp = amp + fLevel.mc[r] * Vae * nLevel.mc[t] * nLevel.mc[tp] * Vee * iLevel.mc[s] / (eni - enn)
                     end
                 end
@@ -971,8 +987,10 @@ function computeTeaContinuumAmplitude(kind::AbstractEeInteraction, kappa::Int64,
         enn = gLevel.energy + electronEnergy
         if  abs(eni - enn) <= selfTolerance     continue    end
 
-        # The junction <f_core || H - E || g_core>, i.e. the coefficient of the delta function.
+        # The junction <f_core || H - E || g_core>, i.e. the coefficient of the delta function.  A fresh vkCache
+        # per gLevel -- see ManyElectron.matrixElement_HminusE's own docstring and computeTeaAmplitude above.
         ng = length(gLevel.basis.csfs);     junction = 0.
+        vkCache = Dict{Tuple{Int64,Subshell,Subshell,Int64},Vector{Float64}}()
         for  r = 1:nfc
             if  fIonLevel.mc[r] == 0.           continue    end
             symr = LevelSymmetry(fIonLevel.basis.csfs[r].J, fIonLevel.basis.csfs[r].parity)
@@ -983,7 +1001,7 @@ function computeTeaContinuumAmplitude(kind::AbstractEeInteraction, kappa::Int64,
                 if  symt != symg                continue    end
                 junction = junction + fIonLevel.mc[r] *
                             ManyElectron.matrixElement_HminusE(Basics.HminusE(kind), fIonLevel.basis, r, gLevel.basis, t,
-                                                                grid, nuclearPotential) * gLevel.mc[t]
+                                                                grid, nuclearPotential, vkCache) * gLevel.mc[t]
             end
         end
         if  junction == 0.                      continue    end
@@ -1131,7 +1149,8 @@ end
 """
 `AutoIonization.determineChannels(finalLevel::Level, initialLevel::Level, settings::AutoIonization.Settings)`
     ... determines the partial waves of the emitted Auger electron for the given transition, by applying
-        AngularMomentum.allowedKappaSymmetries(symi, symf) and discarding every kappa with abs(kappa) > settings.maxKappa. No total symmetry
+        AngularMomentum.allowedKappaSymmetries(symi, symf), discarding every kappa with abs(kappa) > settings.maxKappa, and
+        then, if settings.kappaSelection is not nothing, keeping only the kappa values named there. No total symmetry
         is stored with a partial wave: it is symi for all of them and hence a property of the line. An Array{AutoIonization.PartialWave,1}
         is returned, with all amplitudes still zero.
 """
@@ -1140,7 +1159,8 @@ function determineChannels(finalLevel::Level, initialLevel::Level, settings::Aut
     symi         = LevelSymmetry(initialLevel.J, initialLevel.parity)
     symf         = LevelSymmetry(finalLevel.J,   finalLevel.parity)
     for  kappa in AngularMomentum.allowedKappaSymmetries(symi, symf)
-        if  abs(kappa) > settings.maxKappa      continue    end
+        if  abs(kappa) > settings.maxKappa                                             continue    end
+        if  !isnothing(settings.kappaSelection)  &&  !(kappa in settings.kappaSelection)   continue    end
         push!(partialWaves, AutoIonization.PartialWave(kappa, 0., 0., Complex(0.)))
     end
     return( partialWaves )
