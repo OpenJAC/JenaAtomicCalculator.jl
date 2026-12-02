@@ -283,7 +283,10 @@ end
     ... tests on module InteractionStrengthQED, whose two QED models were executed by NOTHING before this
         test existed:  all five call sites of `qedLocal` in `src/` are guarded by
         `settings.qedModel != NoneQed()`, and every test and every example runs with the `NoneQed()`
-        default, so the module was loaded and never entered.  A `success::Bool` is returned.
+        default, so the module was loaded and never entered.  Includes the occupation law, which pins the
+        angular coefficient the CI matrix multiplies onto `qedLocal` (a closed shell must shift by the
+        occupation times the one-electron amplitude; the coefficient was missing until 02-Dec-2026).
+        A `success::Bool` is returned.
 """
 function testModule_InteractionStrengthQED(; short::Bool=true)
     Defaults.setDefaults("print summary: open", "test-InteractionStrengthQED-new.sum")
@@ -349,6 +352,38 @@ function testModule_InteractionStrengthQED(; short::Bool=true)
             success = false;   println("** the two QED models give the same 1s amplitude at Z = $Z")     end
     end
 
+    # OCCUPATION LAW:  the QED shift of a level in a single-CSF CI is the one-electron qedLocal amplitude
+    # times the subshell occupation -- the angular coefficient coeff.T that the CI matrix multiplies onto
+    # qedLocal, exactly as onto the Coulomb term.  This pins the factor down, because a missing coeff.T
+    # left a closed 1s^2 shell counted once rather than twice (02-Dec-2026, He-like and H-like neon,
+    # both models):
+    #
+    #   He-like 1s^2   dE(QED) = 2 x qedLocal(1s, 1s)
+    #   H-like   1s    dE(QED) = 1 x qedLocal(1s, 1s)
+    #
+    # The identity is exact in the arithmetic (a 1x1 CI matrix, no mixing), so the tolerance only
+    # absorbs rounding.  The SCF basis is FROZEN between the QED and no-QED CI, so the orbital does not
+    # move and the difference is the QED shift alone.
+    for  (configs, factor, label)  in  [([Configuration("1s^2")], 2, "He-like 1s^2"), ([Configuration("1s")], 1, "H-like 1s")]
+        for  (name, model)  in  [("Sydney", QedSydney()), ("Petersburg", QedPetersburg())]
+            nm   = Nuclear.Model(10.0)
+            grid = Radial.Grid(Radial.Grid(false); rnt = 2.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 10.0)
+            pot  = Nuclear.nuclearPotential(nm, grid)
+            mp   = SelfConsistent.performSCF(configs, nm, grid, AsfSettings(); printout=false)
+            basis = mp.levels[1].basis
+            mpNone = Hamiltonian.performCI(basis, nm, grid, AsfSettings();                       printout=false)
+            mpQed  = Hamiltonian.performCI(basis, nm, grid, AsfSettings(AsfSettings(); qedModel=model); printout=false)
+            dE   = mpQed.levels[1].energy - mpNone.levels[1].energy
+            sh1  = Subshell("1s_1/2")
+            wa   = redirect_stdout(devnull) do
+                        QED.qedLocal(basis.orbitals[sh1], basis.orbitals[sh1], nm, model, pot, grid)   end
+            if  abs(dE - factor * wa) > 1.0e-10 * abs(wa)
+                success = false
+                println("** the $label QED shift $dE is not $factor x the 1s amplitude $wa for $name (occupation law)")
+            end
+        end
+    end
+
     # AND `NoneQed()` MUST RAISE.  That is why all five call sites in `src/` carry a
     # `settings.qedModel != NoneQed()` guard, and a caller who removed one would get an error rather than
     # a silent zero -- which is the right behaviour and worth pinning.
@@ -366,7 +401,7 @@ function testModule_InteractionStrengthQED(; short::Bool=true)
 
     Defaults.setDefaults("print summary: close", "")
     printTest, iostream = Defaults.getDefaults("test flag/stream")
-    println(iostream, "Sign, ordering and Z-growth laws for both QED models; no absolute value is compared.")
+    println(iostream, "Sign, ordering, Z-growth and occupation laws for both QED models; no absolute value is compared.")
     testPrint("testModule_InteractionStrengthQED()::", success)
     return( success )
 end

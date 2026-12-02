@@ -45,8 +45,14 @@ if  true
     println(">> [Branch 1] QED(Petersburg)/E(Coulomb) = $(round(dPetersburg/mpNoneCI.levels[1].energy,digits=6))")
 
 elseif  false
+    # Last visit:  19-Dec-2026   ## AFTER THE coeff.T FIX (the one-particle QED term in the CI matrix now
+    #                          ## carries the subshell-occupation coefficient, as the Coulomb term does -- a closed
+    #                          ## 1s^2 shell was previously counted once): E1(Coulomb) -3363.9056762 (drifts -0.0069 Ha
+    #                          ## from the 29-Jul claim against the 06-Nov Bsplines numeric commits; the QED shift
+    #                          ## itself is exact), Delta E(Breit) 2.365959 (unchanged), Delta E(QED, Petersburg)
+    #                          ## 3.3594025 = 2 x 1s amplitude (1.5954521) + 1 x 2s amplitude (0.1684983), combined
+    #                          ## 5.7253617, EXACTLY additive (residual 0.0 Ha). Last successful for these numbers: PENDING.
     # Last visit:  20-Oct-2026
-    # Last reproduced:  20-Oct-2026 (4 of 4 numbers on the claim line)
     # Last successful:  29-Jul-2026: E1(Coulomb) = -3363.898765 Ha. Delta E(Breit) = 2.365959 Ha,
     # Delta E(QED, Petersburg) = 1.763950 Ha, Delta E(Breit+QED combined) = 4.129909 Ha -- EXACTLY additive
     # (residual = 0.0 Ha). Caveat: this [He] 2s system is a single-CSF case (no CI mixing), so exact
@@ -146,6 +152,10 @@ elseif  false
             "(self-energy term forced to exactly 0 by code guard; only Uehling VP survives)")
 
 elseif  false
+    # Last visit:  02-Dec-2026   ## AFTER THE coeff.T FIX: per-level QED shifts are now +0.284 to +0.314 Ha
+    #                          ## (the 1s^2 core counts twice; dominant 2s^2 component = 2 x 0.1420699 + 2 x
+    #                          ## 0.0150916 = 0.3143231 Ha), the J=1 single-CSF control level shows EXACTLY ZERO
+    #                          ## mc shift, mixed levels O(1e-4). Last successful for these numbers: PENDING.
     # Last visit:  07-Nov-2026
     # Last successful:  29-Jul-2026: Be-like Fe (Z=26), 6-CSF basis spanning J=0(x3)/1/2(x2), even parity.
     # QED (Petersburg) shifts EVERY level's energy by ~0.14-0.16 Ha (self-energy-dominated, matches the 1s
