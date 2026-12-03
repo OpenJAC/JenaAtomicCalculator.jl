@@ -515,7 +515,12 @@ const KNOWN_CAUSE = [
            "`SelfConsistent.setAlSameKappaRotation(true)` this row reads 0.999998 instead, the functional "      *
            "falling 1.75e-05 Ha to within 4.3e-07 Ha of the partner.  The default is OFF because switching it "  *
            "on moves the eighth or ninth digit of many approved references at once;  see the note at "           *
-           "`SelfConsistent.GBL_AL_SAME_KAPPA_ROTATION`."),
+           "`SelfConsistent.GBL_AL_SAME_KAPPA_ROTATION`.  RE-VERIFIED 02-Dec-2026, INDEPENDENTLY OF THE "         *
+           "FUNCTIONAL-MINIMUM ARGUMENT ABOVE:  re-running both Li-like E1 lines of this tier against GRASP2018 " *
+           "with the flag on gives A_Coulomb ratios 0.999998 and 1.000040 (against 1.012216 and 1.009226 off), "  *
+           "both inside the 1e-3 tolerance, with A_Babushkin unaffected.  The fix closes both of this tier's "    *
+           "remaining `DIFFERS` rows;  this is still not grounds to default it on, which stays the maintainer's " *
+           "call under the reference-update protocol."),
                     ]
 
 """
