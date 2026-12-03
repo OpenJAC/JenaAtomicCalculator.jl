@@ -4409,6 +4409,11 @@ function testModule_Math(; short::Bool=true)
     # [1/12, -2/3, 0, 2/3, -1/12], and applied to a monomial it must return that monomial's derivative exactly for
     # every degree the stencil can carry. polylogExp(x, s) is Li_s(-e^x), whose value at x = 0 is the Dirichlet eta
     # function, so -ln 2, -pi^2/12 and -(3/4) zeta(3) are exact at s = 1, 2, 3.
+    #
+    # Check (4) is of a different kind: finiteDifferenceWeights() once allocated its work array with Array{Float64}
+    # (undef, ...) and read part of it before every entry had been written, which is silent whenever a fresh
+    # allocation happens to come back zeroed -- the usual case -- and wrong whenever it does not. Rather than trust
+    # that this allocation run stays lucky, the array is actively dirtied first.
     success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
 
     # (1) the weights of the centred five-point stencil, by their two sum rules and by their exact values
@@ -4446,9 +4451,27 @@ function testModule_Math(; short::Bool=true)
         end
     end
 
+    # (4) finiteDifferenceWeights() must not depend on what its work array happened to contain before it was
+    #     written. Take a clean reference first, then repeatedly dirty memory of the exact shape the function
+    #     allocates, force a collection, and call it again -- every call must still agree with the reference.
+    reference = Math.finiteDifferenceWeights(0, 5; order=1)
+    for  round = 1:40
+        trash = [fill(999.0 + round, 2, 5)  for  _ = 1:200]
+        trash = nothing
+        GC.gc(true)
+        c = Math.finiteDifferenceWeights(0, 5; order=1)
+        if  maximum(abs.(c - reference)) > 1.0e-12
+            success = false
+            if printTest   info(iostream, "finiteDifferenceWeights(0, 5) depends on uninitialised memory: " *
+                                          "round $round gave $c, must be $reference")   end
+            break
+        end
+    end
+
     println(iostream, "Math: the two sum rules and the exact values of the centred five-point finite-difference " *
-                      "weights, their exactness on every monomial the stencil carries, and polylogExp at x = 0 " *
-                      "against the Dirichlet eta function. No approved data is used.")
+                      "weights, their exactness on every monomial the stencil carries, polylogExp at x = 0 " *
+                      "against the Dirichlet eta function, and independence from dirtied work-array memory. " *
+                      "No approved data is used.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_Math()::", success)
     return( success )

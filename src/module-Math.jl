@@ -23,7 +23,7 @@ function finiteDifferenceWeights(position, npoints; order=1)
     end
 
     x = collect(-Int64((npoints-1)/2):Int64((npoints-1)/2))
-    c = Array{Float64}(undef, order+1, npoints)
+    c = zeros(Float64, order+1, npoints)
 
     c1 = 1
     c4 = x[1] - position
