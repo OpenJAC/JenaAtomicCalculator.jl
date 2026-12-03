@@ -73,15 +73,56 @@ being identical.
 
 | system | level | quantity | JAC | partner | partner value | rel. diff | verdict |
 |---|---|---|---|---|---|---|---|
-| He-like Z = 18 | 2J = 0,0 | level-energy | -314.2001643 | GRASP2018 `9006157` | -314.2001644 | 1.82e-10 | AGREES |
+| He-like Z = 18 | 2J = 0,0 | level-energy | -314.2001644 | GRASP2018 `9006157` | -314.2001644 | 3.73e-11 | AGREES |
 | He-like Z = 54 | 2J = 0,0 | level-energy | -3003.180704 | GRASP2018 `9006157` | -3003.180704 | 1.03e-10 | AGREES |
-| Be-like Z = 18 | 2J = 0,0 | level-energy | -379.1988155 | GRASP2018 `9006157` | -379.1988162 | 1.65e-09 | AGREES |
-| Be-like Z = 54 | 2J = 0,0 | level-energy | -3716.721733 | GRASP2018 `9006157` | -3716.721708 | 6.55e-09 | AGREES |
-| Ne-like Z = 26 | 2J = 0,0 | level-energy | -1148.430869 | GRASP2018 `9006157` | -1148.430868 | 6.27e-10 | AGREES |
-| Ne-like Z = 54 | 2J = 0,0 | level-energy | -5566.843185 | GRASP2018 `9006157` | -5566.843173 | 2.09e-09 | AGREES |
+| Be-like Z = 18 | 2J = 0,0 | level-energy | -379.198816 | GRASP2018 `9006157` | -379.1988162 | 3.59e-10 | AGREES |
+| Be-like Z = 54 | 2J = 0,0 | level-energy | -3716.721738 | GRASP2018 `9006157` | -3716.721708 | 8.00e-09 | AGREES |
+| Ne-like Z = 26 | 2J = 0,0 | level-energy | -1148.43087 | GRASP2018 `9006157` | -1148.430868 | 1.58e-09 | AGREES |
+| Ne-like Z = 54 | 2J = 0,0 | level-energy | -5566.843207 | GRASP2018 `9006157` | -5566.843173 | 6.07e-09 | AGREES |
+| Li-like Z = 26 | 2J = 1,1 | level-energy | -741.0518499 | GRASP2018 `9006157` | -741.0518872 | 5.02e-08 | AGREES |
+| Li-like Z = 54 | 2J = 1,1 | level-energy | -3364.151076 | GRASP2018 `9006157` | -3364.151107 | 9.00e-09 | AGREES |
+| He-like Z = 18 | 25198605 cm^-1 (JAC) | transition-energy | 25198604.62 | GRASP2018 `9006157` | 25198604.29 | 1.32e-08 | AGREES |
+| He-like Z = 18 | 25198604 cm^-1 | E1-rate-coulomb | 1.496142587e+12 | GRASP2018 `9006157` | 1.49618e+12 | 2.50e-05 | AGREES |
+| He-like Z = 18 | 25198604 cm^-1 | E1-rate-babushkin | 1.412240267e+12 | GRASP2018 `9006157` | 1.41224e+12 | 1.89e-07 | AGREES |
+| He-like Z = 18 | 25333825 cm^-1 (JAC) | transition-energy | 25333825.41 | GRASP2018 `9006157` | 25333824.77 | 2.52e-08 | AGREES |
+| He-like Z = 18 | 25333825 cm^-1 | E1-rate-coulomb | 1.101872062e+14 | GRASP2018 `9006157` | 1.10187e+14 | 1.87e-06 | AGREES |
+| He-like Z = 18 | 25333825 cm^-1 | E1-rate-babushkin | 1.051551947e+14 | GRASP2018 `9006157` | 1.05154e+14 | 1.14e-05 | AGREES |
+| He-like Z = 26 | 53836025 cm^-1 (JAC) | transition-energy | 53836025.28 | GRASP2018 `9006157` | 53836024.64 | 1.18e-08 | AGREES |
+| He-like Z = 26 | 53836025 cm^-1 | E1-rate-coulomb | 3.890264792e+13 | GRASP2018 `9006157` | 3.89031e+13 | 1.16e-05 | AGREES |
+| He-like Z = 26 | 53836025 cm^-1 | E1-rate-babushkin | 3.75814382e+13 | GRASP2018 `9006157` | 3.75811e+13 | 9.00e-06 | AGREES |
+| He-like Z = 26 | 54107048 cm^-1 (JAC) | transition-energy | 54107047.85 | GRASP2018 `9006157` | 54107046.92 | 1.72e-08 | AGREES |
+| He-like Z = 26 | 54107047 cm^-1 | E1-rate-coulomb | 4.717586349e+14 | GRASP2018 `9006157` | 4.71757e+14 | 3.47e-06 | AGREES |
+| He-like Z = 26 | 54107047 cm^-1 | E1-rate-babushkin | 4.570812651e+14 | GRASP2018 `9006157` | 4.57076e+14 | 1.15e-05 | AGREES |
+| He-like Z = 54 | 244437683 cm^-1 (JAC) | transition-energy | 244437682.6 | GRASP2018 `9006157` | 244437643.8 | 1.59e-07 | AGREES |
+| He-like Z = 54 | 244437644 cm^-1 | E1-rate-coulomb | 2.938619944e+15 | GRASP2018 `9006157` | 2.94736e+15 | 2.97e-03 | PARTNER-LIMITED |
+| He-like Z = 54 | 244437644 cm^-1 | E1-rate-babushkin | 2.893505654e+15 | GRASP2018 `9006157` | 2.89337e+15 | 4.69e-05 | AGREES |
+| He-like Z = 54 | 247824920 cm^-1 (JAC) | transition-energy | 247824919.6 | GRASP2018 `9006157` | 247824877.1 | 1.72e-07 | AGREES |
+| He-like Z = 54 | 247824877 cm^-1 | E1-rate-coulomb | 6.980907389e+15 | GRASP2018 `9006157` | 6.95538e+15 | 3.67e-03 | PARTNER-LIMITED |
+| He-like Z = 54 | 247824877 cm^-1 | E1-rate-babushkin | 6.875390334e+15 | GRASP2018 `9006157` | 6.87501e+15 | 5.53e-05 | AGREES |
+| He-like Z = 66 | 374076144 cm^-1 (JAC) | transition-energy | 374076144 | GRASP2018 `9006157` | 374076105.2 | 1.04e-07 | AGREES |
+| He-like Z = 66 | 374076105 cm^-1 | E1-rate-coulomb | 7.222642821e+15 | GRASP2018 `9006157` | 7.32129e+15 | 1.35e-02 | PARTNER-LIMITED |
+| He-like Z = 66 | 374076105 cm^-1 | E1-rate-babushkin | 7.132002428e+15 | GRASP2018 `9006157` | 7.13168e+15 | 4.52e-05 | AGREES |
+| He-like Z = 66 | 381965943 cm^-1 (JAC) | transition-energy | 381965943.3 | GRASP2018 `9006157` | 381965900.8 | 1.11e-07 | AGREES |
+| He-like Z = 66 | 381965901 cm^-1 | E1-rate-coulomb | 1.488476685e+16 | GRASP2018 `9006157` | 1.45515e+16 | 2.29e-02 | PARTNER-LIMITED |
+| He-like Z = 66 | 381965901 cm^-1 | E1-rate-babushkin | 1.469614524e+16 | GRASP2018 `9006157` | 1.46954e+16 | 5.07e-05 | AGREES |
+| He-like Z = 92 | 781822448 cm^-1 (JAC) | transition-energy | 781822447.6 | GRASP2018 `9006157` | 781822414.7 | 4.20e-08 | AGREES |
+| He-like Z = 92 | 781822415 cm^-1 | E1-rate-coulomb | 2.99033323e+16 | GRASP2018 `9006157` | 3.16338e+16 | 5.47e-02 | PARTNER-LIMITED |
+| He-like Z = 92 | 781822415 cm^-1 | E1-rate-babushkin | 2.962956023e+16 | GRASP2018 `9006157` | 2.96281e+16 | 4.93e-05 | AGREES |
+| He-like Z = 92 | 817472891 cm^-1 (JAC) | transition-energy | 817472891 | GRASP2018 `9006157` | 817472859.2 | 3.89e-08 | AGREES |
+| He-like Z = 92 | 817472859 cm^-1 | E1-rate-coulomb | 5.133008812e+16 | GRASP2018 `9006157` | 4.34535e+16 | 1.81e-01 | PARTNER-LIMITED |
+| He-like Z = 92 | 817472859 cm^-1 | E1-rate-babushkin | 5.081944589e+16 | GRASP2018 `9006157` | 5.08167e+16 | 5.40e-05 | AGREES |
+| Li-like Z = 26 | 393053 cm^-1 (JAC) | transition-energy | 393053.2246 | GRASP2018 `9006157` | 393033.02 | 5.14e-05 | AGREES |
+| Li-like Z = 26 | 393033 cm^-1 | E1-rate-coulomb | 2055254805 | GRASP2018 `9006157` | 2030450000 | 1.22e-02 | DIFFERS |
+| Li-like Z = 26 | 393033 cm^-1 | E1-rate-babushkin | 1825145857 | GRASP2018 `9006157` | 1824680000 | 2.55e-04 | AGREES |
+| Li-like Z = 26 | 526230 cm^-1 (JAC) | transition-energy | 526229.7073 | GRASP2018 `9006157` | 526211.72 | 3.42e-05 | AGREES |
+| Li-like Z = 26 | 526212 cm^-1 | E1-rate-coulomb | 4858634311 | GRASP2018 `9006157` | 4814220000 | 9.23e-03 | DIFFERS |
+| Li-like Z = 26 | 526212 cm^-1 | E1-rate-babushkin | 4449576033 | GRASP2018 `9006157` | 4448670000 | 2.04e-04 | AGREES |
+| H-like Z = 1 | A(hfs), I=0.5, mu=2.792847 | hfs-A | 1421.273855 | GRASP2018 `9006157` | 1421.279667 | 4.09e-06 | AGREES |
+| Li-like Z = 26 | A(hfs), I=0.5, mu=2.792847 | hfs-A | 2958737.891 | GRASP2018 `9006157` | 2965586.662 | 2.31e-03 | DIFFERS |
 
-19 comparisons, 0 marked `DIFFERS`.  Measured 20 November 2026 at commit `b180ad63`; regenerate with `julia --project=. tools/crossCheckBenchmark.jl --write`.
+59 comparisons, 3 marked `DIFFERS` and 6 `PARTNER-LIMITED` (understood, and traced to the partner -- see the note on each such row).  Measured 03 December 2026 at commit `96684ea7`; regenerate with `julia --project=. tools/crossCheckBenchmark.jl --write`.
 <!-- END generated: cross-code validation -->
+
 
 
 

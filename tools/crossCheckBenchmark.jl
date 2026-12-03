@@ -521,6 +521,15 @@ const KNOWN_CAUSE = [
            "both inside the 1e-3 tolerance, with A_Babushkin unaffected.  The fix closes both of this tier's "    *
            "remaining `DIFFERS` rows;  this is still not grounds to default it on, which stays the maintainer's " *
            "call under the reference-update protocol."),
+    (quantity = "hfs-A", system = "Li-like Z = 26",
+     why = "the SAME defect as the E1 row above, confirmed on a THIRD, structurally different observable, "     *
+           "03-Dec-2026: the hyperfine A constant is dominated by the wave function AT the nucleus, which an "   *
+           "energy comparison never tests, and the same-kappa 1s/2s rotation error still shows there. Default "  *
+           "field: A(2s) = 2.9587378910790286e6 MHz against GRASP2018's 2.9655866622e6 MHz, 2.309e-03 off. "      *
+           "With `SelfConsistent.setAlSameKappaRotation(true)`: 2.9655351707e6 MHz, 1.74e-05 off -- a 133x "      *
+           "reduction, landing at the same floor the clean H-like Z=1 row measures (4.09e-06) rather than at "   *
+           "zero, which is the expected residual of comparing a B-spline and a finite-difference radial "       *
+           "solver and not a sign that the fix is incomplete.  Still not grounds to default the flag on."),
                     ]
 
 """
@@ -741,6 +750,136 @@ function runTier1E1(cases, settings)
 end
 
 
+#####  TIER 1:  the magnetic-dipole hyperfine A constant against GRASP2018  #####
+
+# CHALLENGES LIST S45, PIECE 1 -- the second row type named there, added 03-Dec-2026.  AN ENERGY
+# COMPARISON TESTS THE ORBITALS AT ORDINARY RADII; THIS ROW TESTS THEM AT THE NUCLEUS, WHICH IS A
+# DIFFERENT QUESTION.  The hyperfine operator T^(1) carries a 1/r^2 radial weight, so two codes can
+# agree on a level energy to nine digits -- as Tier 1 already shows -- while differing badly in the
+# one place this quantity is sensitive to.  The nuclear spin I and dipole moment mu are ARBITRARY
+# (this is code-against-code, not a measured isotope) and are identical on both sides by construction
+# -- `rnucleus`'s own prompts versus `Nuclear.Model`'s copy-constructor -- with the quadrupole moment
+# left at zero throughout so no B(E2) constant enters either side.
+#
+# THE TOLERANCE IS MEASURED, NOT GUESSED, from the two cases below.  H-like Z = 1, where nothing else
+# is known to be wrong, converges (checked against a tenfold and a hundredfold refinement of `rnt`,
+# the Tier-0 calibration-2 parameter) to a floor of 4.09e-06 -- so even a clean row does not reach the
+# 1e-07 an energy comparison does, because this quantity probes a different radial region.  Li-like
+# Z = 26, carrying the KNOWN same-kappa rotation defect (see `KNOWN_CAUSE` above, first found on the
+# E1 rates), sits at 1.74e-05 ONCE THAT FIX IS APPLIED -- a second, independent floor at the same
+# order of magnitude.  `tol = 1.0e-4` leaves an order of magnitude of headroom above both measured
+# floors while still catching a defect the size of the unfixed Li-like row (2.31e-03, 23x the tolerance).
+#
+# WHY LI-LIKE Z = 26 AND NOT A CLEAN SECOND CASE.  Adding a system already carried in `KNOWN_CAUSE`
+# is deliberate, not an oversight: it turns one isolated bug-fix verification into a cross-check on a
+# SECOND, physically unrelated observable, which is a stronger confirmation that the defect (and the
+# fix) is what it was said to be rather than a coincidence of the E1 operator.  A uniformly clean
+# second row would have added a comparison without adding a question anyone has.
+hfscases = [ ("H-like   Z =  1", 1.0, "1s",            "1s(1,*)",              "1s",       "1,1", 0.5, 2.792847),
+             ("Li-like  Z = 26", 26.0, "1s^2 2s",      "1s(2,*)2s(1,*)",       "1s,2s",    "1,1", 0.5, 2.792847) ]
+
+"""
+`graspHfsA(Z::Float64, conf::String, active::String, jrange::String, spinI::Float64, mu::Float64)`
+    ... runs `tools/graspHfs.sh` for one case and returns the magnetic-dipole hyperfine A constant in MHz as a
+        `Float64`, or `nothing` where GRASP raised or printed nothing parsable.
+"""
+function graspHfsA(Z::Float64, conf::String, active::String, jrange::String, spinI::Float64, mu::Float64)
+    script = joinpath(@__DIR__, "graspHfs.sh")
+    isfile(script)  ||  return( nothing )
+    out = try
+        read(`bash $script $(Int(Z)) $conf $active $jrange $spinI $mu`, String)
+    catch
+        return( nothing )
+    end
+    for line in split(out, '\n')
+        startswith(strip(line), "#")  &&  continue
+        f = split(strip(line))
+        length(f) == 3  ||  continue
+
+        return( parse(Float64, f[2]) )
+    end
+
+    return( nothing )
+end
+
+
+"""
+`runTier1Hfs(cases, settings, tier1settings)`
+    ... computes the magnetic-dipole hyperfine A constant of each case in JAC and compares it with GRASP2018's;
+        returns the rows for the schema.
+
+        THE FIELD DIFFERS BY CASE, as it does in `runTier1` and `runTier1E1`:  the one-electron H-like row uses
+        the bare `NuclearField` (`settings`, Tier 0's field, with no electron-electron term to average), and
+        the many-electron Li-like row uses the `ALField` (`tier1settings`, Tier 1's field and its tight
+        `accuracyScf`) -- an average-level field has nothing to average over a single electron, so the two
+        coincide there, but using the SAME field object as the rest of this file is still the honest choice.
+"""
+function runTier1Hfs(cases, settings, tier1settings)
+    println("\n" * "="^104)
+    println("  TIER 1:  magnetic-dipole hyperfine A constant, JAC against GRASP2018")
+    println("  point nucleus, Coulomb only, no Breit, no QED, ONE reference configuration, SAME I and mu --")
+    println("  this probes the wave function AT the nucleus, which no level-energy row tests")
+    println("="^104)
+    @printf("  %-16s %18s %18s %12s %10s\n", "ion", "A(JAC) [MHz]", "A(GRASP) [MHz]", "rel. diff", "verdict")
+    println("  " * "-"^102)
+
+    worst = 0.0;   worstWhat = "";   rows = 0;   tol = 1.0e-4;   out = BenchmarkRow[]
+    oracle = graspOracleCommit()
+
+    for (label, Z, jacConf, graspConf, active, jrange, spinI, mu) in cases
+        configs = [Configuration(jacConf)]
+        nmBare  = Nuclear.Model(Z, Nuclear.PointNucleus())
+        nm      = Nuclear.Model(nmBare; spinI=AngularJ64(Int(round(2*spinI))//2), mu=mu, Q=0.0)
+        grid    = Basics.recommendedGrid(configs, nm)
+        thisSettings = jacConf == "1s"  ?  settings  :  tier1settings
+        comp    = Atomic.Computation(Atomic.Computation(); name="tier1hfs", nuclearModel=nm, grid=grid,
+                                     configs=configs, asfSettings=thisSettings,
+                                     propertySettings=[Hfs.Settings(calcM1=true, calcE2=false, calcM3=false,
+                                                                     printBefore=false)])
+        enJac = try
+            results = redirect_stdout(devnull) do;  Basics.perform(comp; output=true)   end
+            outcomes = results[Hfs.Settings]
+            we = Defaults.convertUnits("energy: from atomic to Hz", 1.0) / 1.0e6
+            outcomes[1].AIoverMu * nm.mu / AngularMomentum.oneJ(nm.spinI) * we
+        catch err
+            @printf("  %-16s %-16s   JAC RAISED: %s\n", label, jacConf, first(sprint(showerror, err), 50))
+            continue
+        end
+        aGrasp = graspHfsA(Z, graspConf, active, jrange, spinI, mu)
+        if  isnothing(aGrasp)
+            @printf("  %-16s %18.6f   GRASP gave no parsable A constant\n", label, enJac)
+            continue
+        end
+        dev = abs(enJac - aGrasp) / abs(aGrasp)
+        rows += 1
+        if  dev > worst   worst = dev;   worstWhat = "$label  A(hfs)"   end
+        quantity = "hfs-A";   system = replace(strip(label), r"\s+" => " ")
+        why     = dev > tol ? partnerLimited(quantity, system, oracle) : nothing
+        verdict = dev <= tol ? "AGREES" : (isnothing(why) ? "DIFFERS" : "PARTNER-LIMITED")
+        mine    = dev > tol ? knownCause(quantity, system) : nothing
+        note    = dev <= tol ? "" :
+                  !isnothing(why)  ? why  :
+                  !isnothing(mine) ? mine :
+                  "the CSF list, the Hamiltonian, the nuclear spin and the dipole moment are identical by " *
+                  "construction, so this is a defect in one of the two codes"
+        @printf("  %-16s %18.6f %18.6f %12.2e %10s\n", label, enJac, aGrasp, dev, verdict)
+        push!(out, BenchmarkRow(1, quantity, system, Z, jacConf, "A(hfs), I=$spinI, mu=$mu",
+                                "point nucleus; average-level Dirac-Fock; Coulomb; no Breit; no QED; 1 CSF",
+                                @sprintf("JAC rnt=%.1e h=%.4g hp=%.4g N=%d rbox=%.3f; GRASP on its own default",
+                                         grid.rnt, grid.h, grid.hp, grid.NoPoints, grid.r[end]),
+                                enJac, "GRASP2018", oracle, aGrasp, dev, tol, verdict, note))
+    end
+
+    println("  " * "-"^102)
+    @printf("  %d rows at a tolerance of %.0e.  WORST %.2e, at %s.\n", rows, tol, worst, worstWhat)
+    println("  The tolerance is measured from the H-like Z=1 floor (4.09e-06) and the fixed Li-like Z=26")
+    println("  floor (1.74e-05), not guessed;  see the header for both measurements.")
+    println("="^104 * "\n")
+
+    return( (rows = rows, worst = worst, worstWhat = worstWhat, out = out) )
+end
+
+
 #####  OUTPUTS:  the machine-readable file, and the published page  #####
 
 """
@@ -834,4 +973,5 @@ end
 t0 = runTier0(cases, settings)
 t1 = runTier1(tier1cases, tier1settings)
 t2 = runTier1E1(e1cases, tier1settings)
-writeBenchmarkOutputs(vcat(t0.out, t1.out, t2.out); write = ("--write" in ARGS))
+t3 = runTier1Hfs(hfscases, settings, tier1settings)
+writeBenchmarkOutputs(vcat(t0.out, t1.out, t2.out, t3.out); write = ("--write" in ARGS))
