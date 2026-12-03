@@ -6,7 +6,7 @@
         amplitude comprises the four one-electron contributions: two-loop self-energy SESE (all orders in
         Z alpha, hydrogen-like reference values of arXiv:2502.13623), the vacuum-polarization insertion
         into the self-energy SVPE (arXiv:2611.05978; 1s from its F-table, other orbitals by the paper's
-        ratio method), and the two-loop vertex SEVP and two-loop vacuum polarization VPVP (uranium 1s
+        ratio method), the mixed self-energy and vacuum-polarization diagrams SEVP, and the two-loop vacuum polarization VPVP (uranium 1s
         anchors of arXiv:2611.05978 table II, Z-scaled; resolved per orbital only for 1s, for 2s/2p they
         enter as band envelopes covering the lithium-like bismuth transition values of table III). The
         tabulated pieces are rescaled from the hydrogenic orbital onto the many-electron orbital by the
@@ -115,7 +115,7 @@ const  F_SESE_1s_Z92 = -2.8083
 # (Sommerfeldt, Yerokhin, Harman, Keitel 2026), table I; same prefactor as SESE
 const  F_SVPE_1s    = [(3.,  0.1311), (5.,  0.1253), (10., 0.1138), (15., 0.1054), (20., 0.0990), (30., 0.0900),
                        (40., 0.0846), (50., 0.0819), (60., 0.0816), (70., 0.0844), (83., 0.0946), (92., 0.1097)]
-# U 1s anchors in eV, arXiv:2611.05978 table II (two-loop vertex SEVP, two-loop vacuum polarization VPVP).
+# U 1s anchors in eV, arXiv:2611.05978 table II (mixed self-energy/vacuum-polarization diagrams SEVP, two-loop vacuum polarization VPVP).
 # Resolved per orbital only for 1s; for 2s/2p the orbital split is not published, so these two pieces
 # enter the 2s/2p bands as envelopes that cover the published Bi transition values
 # (SEVP -0.095 eV, VPVP +0.080 eV, arXiv:2611.05978 table III).
