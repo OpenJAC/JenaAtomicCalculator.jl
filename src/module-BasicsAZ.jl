@@ -6,10 +6,13 @@
 module BasicsAZ
 
 # ..ResultKeys exports NOTHING, deliberately, so this brings in the module name alone and cannot shadow
-# ManyElectron.Multiplet or Radial.Grid -- see the docstring of module-ResultKeys.jl.
-using  Printf,  LinearAlgebra, GaussQuadrature, JenaAtomicCalculator, ..Basics, ..TableStrings, ..ResultKeys
+# ManyElectron.Multiplet or Radial.Grid -- see the docstring of module-ResultKeys.jl. ..InteractionStrengthQED
+# is likewise not exported from JenaAtomicCalculator (module-Hamiltonian.jl needs the same explicit import,
+# for the same reason), so Basics.compute(::CImatrixWithSymmetryJP, ...) raised UndefVarError on its qedLocal
+# call whenever qedModel != NoneQed() was actually requested -- found 03-Dec-2026, never reached before then.
+using  Printf,  LinearAlgebra, GaussQuadrature, JenaAtomicCalculator, ..Basics, ..InteractionStrengthQED, ..TableStrings, ..ResultKeys
        # using JenaAtomicCalculator ... since otherwise almost all other modules must be included explicitly
-       
+
 
 
 include("module-BasicsAZ-inc-AG.jl")

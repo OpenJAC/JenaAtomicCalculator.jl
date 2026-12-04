@@ -381,6 +381,21 @@ function testModule_InteractionStrengthQED(; short::Bool=true)
                 success = false
                 println("** the $label QED shift $dE is not $factor x the 1s amplitude $wa for $name (occupation law)")
             end
+
+            # THE SAME LAW MUST HOLD ON THE ALTERNATE CI-MATRIX ROUTE, Basics.compute(::CImatrixWithSymmetryJP, ...)
+            # -- used by ManyElectronAZ's cross-check against setupMatrix and by example-An.jl's rotation-invariance
+            # test. It carries its own qedLocal call site, found missing its coeff.T on 03-Dec-2026: the identical
+            # defect fixed above, but in a fourth place that setupMatrix/setupMatrixKinkAware/the RAS second-order
+            # folding do not cover.
+            JP           = LevelSymmetry(mp.levels[1].J, mp.levels[1].parity)
+            settingsQed  = AsfSettings(AsfSettings(); qedModel=model)
+            matNone = Basics.compute(Basics.CImatrixWithSymmetryJP(), JP, basis, nm, grid, AsfSettings(); printout=false)
+            matQed  = Basics.compute(Basics.CImatrixWithSymmetryJP(), JP, basis, nm, grid, settingsQed;   printout=false)
+            dEalt   = matQed[1,1] - matNone[1,1]
+            if  abs(dEalt - factor * wa) > 1.0e-10 * abs(wa)
+                success = false
+                println("** [CImatrixWithSymmetryJP route] the $label QED shift $dEalt is not $factor x the 1s amplitude $wa for $name (occupation law)")
+            end
         end
     end
 

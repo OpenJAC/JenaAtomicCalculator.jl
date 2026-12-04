@@ -50,9 +50,10 @@ function Basics.compute(::CImatrixWithSymmetryJP, JP::LevelSymmetry, basis::Basi
             me = 0.
             for  coeff in wa[1]
                 me = me + coeff.T * RadialIntegrals.GrantIab(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid, potential)
-                if  settings.qedModel != NoneQed()  
-                    me = me + InteractionStrengthQED.qedLocal(basis.orbitals[coeff.a], basis.orbitals[coeff.b], nuclearModel, 
-                                                                settings.qedModel, meanPot, grid)  
+                if  settings.qedModel != NoneQed()
+                    # same scalar one-particle coefficient coeff.T as the GrantIab line above
+                    me = me + coeff.T * InteractionStrengthQED.qedLocal(basis.orbitals[coeff.a], basis.orbitals[coeff.b], nuclearModel,
+                                                                settings.qedModel, meanPot, grid)
                 end
             end
 
