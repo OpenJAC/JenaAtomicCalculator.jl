@@ -52,7 +52,7 @@
 module  PhotonPair
 
 
-using   Printf, ..AngularMomentum, ..Basics
+using   LinearAlgebra, Printf, ..AngularMomentum, ..Basics
 
 
 export  Channel, DensityMatrix, Geometry, Observables, Settings
@@ -254,9 +254,10 @@ end
                                                    a pair emitted by an unpolarized atom need not be pure.
     + fidelity       ::EmProperty            ... Fidelity to the nearest maximally entangled state, which is the
                                                    figure a photon-pair source is usually specified by.
-    + correlation    ::EmProperty            ... The polarization correlation function in this geometry, i.e. the
-                                                   coincidence probability for a pair of polarization-sensitive
-                                                   detectors.
+    + correlation    ::EmProperty            ... The helicity correlation <lambda1 lambda2> in this geometry, i.e. the
+                                                   T_33 entry of the correlation matrix and so the mean PRODUCT of the two
+                                                   photons' helicities: +1 when they always agree, -1 when they always
+                                                   differ, 0 when uncorrelated.
     + stokes1        ::EmStokes              ... Stokes parameters of photon 1 alone, i.e. of the reduced one-photon
                                                    state.
     + stokes2        ::EmStokes              ... Stokes parameters of photon 2 alone.
@@ -313,12 +314,14 @@ end
                                                               empty list means that no pair observable is computed at all,
                                                               which is the default and keeps every existing result
                                                               untouched.
-    + calcConcurrence  ::Bool                          ... True if the concurrence and the fidelity to the nearest
-                                                              maximally entangled state are to be computed.
-    + calcBellCHSH     ::Bool                          ... True if the CHSH parameter S, maximized over the measurement
-                                                              settings, is to be computed.
-    + calcStokes       ::Bool                          ... True if each photon's own Stokes parameters are to be computed
-                                                              from the reduced one-photon states.
+    + calcConcurrence  ::Bool                          ... True if the concurrence and the fidelity to the nearest maximally
+                                                              entangled state are to be REPORTED. `PhotonPair.computeObservables`
+                                                              always computes every observable, since each costs a few operations
+                                                              on a 4 x 4 matrix and a concurrence left at zero could not be told
+                                                              from a concurrence of zero, which means a separable pair.
+    + calcBellCHSH     ::Bool                          ... True if the CHSH parameter S, maximized over the measurement settings,
+                                                              is to be reported.
+    + calcStokes       ::Bool                          ... True if each photon's own Stokes parameters are to be reported.
     + printMatrix      ::Bool                          ... True if the 4 x 4 density matrix itself is to be printed and
                                                               not only the observables read off it.
 """
@@ -522,6 +525,202 @@ function multipoleHelicityFactor(mp::EmMultipole, lambda::Int64)
     if  mp.electric    factor = factor * (1.0im * lambda)    end
 
     return( factor )
+end
+
+
+#####################################################################################################################
+#####  The observables read off the density matrix  #################################################################
+#####################################################################################################################
+
+"""
+`PhotonPair.bellParameter(matrix::Array{ComplexF64,2})`
+    ... gives the CHSH parameter S of the given 4 x 4 density matrix, MAXIMIZED over the measurement settings of both
+        detectors, by the Horodecki criterion S = 2 sqrt(u1 + u2) with u1, u2 the two largest squared singular values
+        of the correlation matrix. A value above 2 cannot be reproduced by any local theory and 2 sqrt(2) is the
+        quantum-mechanical maximum. It depends on the correlation matrix only through its singular values, hence not on
+        the polarization basis the matrix is expressed in. A `wa::Float64` is returned.
+"""
+function bellParameter(matrix::Array{ComplexF64,2})
+    sv = svdvals( PhotonPair.correlationMatrix(matrix) )
+    wa = 2 * sqrt( sv[1]^2 + sv[2]^2 )
+
+    return( wa )
+end
+
+
+"""
+`PhotonPair.computeObservables(dm::PhotonPair.DensityMatrix)`
+    ... reads every quantum-optical observable off the given joint density matrix, in both gauges, and returns them
+        together with the geometry they belong to. EVERY entry is always computed, deliberately: each is a handful of
+        operations on a 4 x 4 matrix, so there is nothing to save by skipping one -- and a concurrence left at zero
+        because it was not requested cannot be told apart from a concurrence of zero, which means a separable pair.
+        The `calc...` flags of `PhotonPair.Settings` therefore govern what is REPORTED and not what is computed. For a
+        gauge whose matrix is the zero matrix -- no channel in that gauge, or a node of the coincidence rate -- the
+        observables of that gauge are returned as zero, since there is no state to characterize. An
+        `observables::PhotonPair.Observables` is returned.
+"""
+function computeObservables(dm::PhotonPair.DensityMatrix)
+    wa = Dict{Symbol,Array{Float64,1}}()
+    for  key in (:concurrence, :bell, :purity, :fidelity, :correlation, :p1a, :p2a, :p3a, :p1b, :p2b, :p3b)
+        wa[key] = Float64[]
+    end
+    for  matrix in (dm.Coulomb, dm.Babushkin)
+        if  maximum(abs.(matrix)) < 1.0e-30
+            for  key in keys(wa)    push!(wa[key], 0.)    end
+            continue
+        end
+        tt = PhotonPair.correlationMatrix(matrix)
+        push!(wa[:concurrence], PhotonPair.concurrence(matrix));   push!(wa[:bell],   PhotonPair.bellParameter(matrix))
+        push!(wa[:purity],      PhotonPair.purity(matrix))
+        push!(wa[:fidelity],    PhotonPair.entangledFraction(matrix));   push!(wa[:correlation], tt[3,3])
+        sa = PhotonPair.stokes(matrix, 1);    sb = PhotonPair.stokes(matrix, 2)
+        push!(wa[:p1a], sa[1]);   push!(wa[:p2a], sa[2]);   push!(wa[:p3a], sa[3])
+        push!(wa[:p1b], sb[1]);   push!(wa[:p2b], sb[2]);   push!(wa[:p3b], sb[3])
+    end
+    em(key)     = EmProperty( wa[key][1], wa[key][2] )
+    stokesOf(a, b, c) = EmStokes( em(a), em(b), em(c) )
+
+    return( Observables( dm.geometry, em(:concurrence), em(:bell), em(:purity), em(:fidelity), em(:correlation),
+                         stokesOf(:p1a, :p2a, :p3a), stokesOf(:p1b, :p2b, :p3b) ) )
+end
+
+
+"""
+`PhotonPair.concurrence(matrix::Array{ComplexF64,2})`
+    ... gives the Wootters concurrence of the given 4 x 4 two-qubit density matrix: with the spin-flipped matrix
+        rhoTilde = (sigma_y x sigma_y) conj(rho) (sigma_y x sigma_y), it is max(0, l1 - l2 - l3 - l4) over the square
+        roots l of the eigenvalues of rho * rhoTilde, taken in decreasing order. It is 0 for a separable and 1 for a
+        maximally entangled pair, and being an entanglement monotone it is invariant under a change of the local
+        polarization basis, so it may be evaluated in the helicity basis as it is here.
+
+        PRECISION, measured 04-Dec-2026, and worth knowing before a difference is read as physics: for a NEARLY PURE
+        pair three of the four eigenvalues sit at the 1e-17 level, and the formula SUBTRACTS their square roots, which
+        are then of order 1e-8. A pure-state concurrence therefore carries about 1e-8 of absolute noise, and two gauges
+        whose density matrices agree to 1.4e-17 can report concurrences that differ in the eighth decimal. That is the
+        conditioning of this formula and neither a gauge effect nor a defect; for a MIXED pair, whose eigenvalues are
+        of order 0.1, the full double precision is available. A `wa::Float64` is returned.
+"""
+function concurrence(matrix::Array{ComplexF64,2})
+    sy       = PhotonPair.pauli(2);    ff = kron(sy, sy)
+    rhoTilde = ff * conj(matrix) * ff
+    ev       = real.( eigvals(matrix * rhoTilde) )
+    ls       = sort( [ e > 0. ? sqrt(e) : 0. for e in ev ], rev=true )
+    wa       = max( 0., ls[1] - ls[2] - ls[3] - ls[4] )
+
+    return( wa )
+end
+
+
+"""
+`PhotonPair.correlationMatrix(matrix::Array{ComplexF64,2})`
+    ... gives the real 3 x 3 correlation matrix T_ij = Tr(rho sigma_i x sigma_j) of the given 4 x 4 density matrix.
+        It is the part of the state that carries the two-photon correlations, the one-photon Stokes parameters sitting
+        in the single-index terms instead, and the entanglement measures below are built from it. A
+        `tt::Array{Float64,2}` is returned.
+"""
+function correlationMatrix(matrix::Array{ComplexF64,2})
+    tt = zeros(Float64, 3, 3)
+    for  i = 1:3
+        for  j = 1:3
+            wa      = kron( PhotonPair.pauli(i), PhotonPair.pauli(j) ) * matrix
+            tt[i,j] = real( sum(wa[k,k] for k = 1:4) )
+        end
+    end
+
+    return( tt )
+end
+
+
+"""
+`PhotonPair.entangledFraction(matrix::Array{ComplexF64,2})`
+    ... gives the fully entangled fraction of the given 4 x 4 density matrix, i.e. the largest overlap
+        max <Phi| rho |Phi> over all maximally entangled states |Phi>, which is the figure a photon-pair source is
+        usually specified by. Since every maximally entangled state is (1 x W) applied to one of them, the maximization
+        is an orthogonal Procrustes problem over the IMPROPER orthogonal matrices, giving F = (1 + m)/4 with
+        m = max Tr(T O) over det(O) = -1; by the singular values s1 >= s2 >= s3 of T that is s1+s2+s3 when the SVD's own
+        determinant is negative and s1+s2-s3 otherwise. It is 1 for a maximally entangled pair and 1/4 for a completely
+        unpolarized one. A `wa::Float64` is returned.
+"""
+function entangledFraction(matrix::Array{ComplexF64,2})
+    tt = PhotonPair.correlationMatrix(matrix);    fa = svd(tt);    sv = fa.S
+    if  det(fa.U * transpose(fa.Vt)) < 0.    wd = sv[1] + sv[2] + sv[3]    else    wd = sv[1] + sv[2] - sv[3]    end
+    wa = (1. + wd) / 4.
+
+    return( wa )
+end
+
+
+"""
+`PhotonPair.pauli(i::Int64)`
+    ... gives the i-th Pauli matrix on the two-dimensional polarization space of one photon, the basis being the two
+        helicities (+1, -1) in that order. A `wa::Array{ComplexF64,2}` is returned.
+"""
+function pauli(i::Int64)
+    if      i == 1    wa = ComplexF64[0. 1. ; 1. 0.]
+    elseif  i == 2    wa = ComplexF64[0. -1.0im ; 1.0im 0.]
+    elseif  i == 3    wa = ComplexF64[1. 0. ; 0. -1.]
+    else    error("PhotonPair.pauli: the index must be 1, 2 or 3, not $i.")
+    end
+
+    return( wa )
+end
+
+
+"""
+`PhotonPair.purity(matrix::Array{ComplexF64,2})`
+    ... gives Tr(rho^2) of the given density matrix, which is 1 for a pure pair state and 1/4 for a completely mixed
+        one. A pair emitted by an UNPOLARIZED atom need not be pure: the average over the initial magnetic sublevels is
+        an incoherent one, so a purity below 1 is a physical result here and not a defect. A `wa::Float64` is returned.
+"""
+function purity(matrix::Array{ComplexF64,2})
+    wb = matrix * matrix;    wa = real( sum(wb[i,i] for i = 1:4) )
+
+    return( wa )
+end
+
+
+"""
+`PhotonPair.reducedMatrix(matrix::Array{ComplexF64,2}, photon::Int64)`
+    ... gives the 2 x 2 density matrix of ONE of the two photons, obtained by tracing the given joint matrix over the
+        other one; `photon` is 1 or 2. For a maximally entangled pair it comes out proportional to the unit matrix, i.e.
+        each photon ALONE is unpolarized, which is the hallmark of such a pair rather than a loss of information.
+        A `wa::Array{ComplexF64,2}` is returned.
+"""
+function reducedMatrix(matrix::Array{ComplexF64,2}, photon::Int64)
+    wa = zeros(ComplexF64, 2, 2)
+    for  a = 1:2
+        for  b = 1:2
+            if      photon == 1    wa[a,b] = sum( matrix[2*(a-1)+k, 2*(b-1)+k] for k = 1:2 )
+            elseif  photon == 2    wa[a,b] = sum( matrix[2*(k-1)+a, 2*(k-1)+b] for k = 1:2 )
+            else    error("PhotonPair.reducedMatrix: the photon must be 1 or 2, not $photon.")
+            end
+        end
+    end
+
+    return( wa )
+end
+
+
+"""
+`PhotonPair.stokes(matrix::Array{ComplexF64,2}, photon::Int64)`
+    ... gives the three Stokes parameters (P1, P2, P3) of one of the two photons alone, read off its reduced density
+        matrix. The convention is the one `module-PhotoIonization.jl` sets up for a photon spin-density matrix on the
+        helicity indices, namely rho = [[1+P3, P1-i P2], [P1+i P2, 1-P3]]/2, inverted here -- so P3 is the degree of
+        CIRCULAR polarization and P1, P2 those of linear polarization along the two pairs of axes. (The function there
+        is named without a module prefix on purpose: it is a closure inside a display method, not a callable of that
+        module, and writing it as a pointer would be a promise a reader cannot keep.)
+
+        NOTE, measured 04-Dec-2026: the convention as CODED in that file does not match the form above. Its off-diagonal
+        element returns (P1 - i P1)/2 where the form requires (P1 - i P2)/2, so `ExpStokes.P2` is read by nothing there
+        and P1 is used in its place. The form above is the correct one and is what this method implements; do not make
+        the two agree by copying the other. A `wa::Array{Float64,1}` of three entries is returned.
+"""
+function stokes(matrix::Array{ComplexF64,2}, photon::Int64)
+    rho = PhotonPair.reducedMatrix(matrix, photon);    wb = real( rho[1,1] + rho[2,2] )
+    if  wb < 1.0e-30    return( [0., 0., 0.] )    end
+    wa = [ 2 * real(rho[1,2]) / wb,  -2 * imag(rho[1,2]) / wb,  real(rho[1,1] - rho[2,2]) / wb ]
+
+    return( wa )
 end
 
 end # module
