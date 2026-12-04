@@ -134,7 +134,7 @@ export AbstractComputeTheme, AbstractConfigurationRestriction, AbstractConfigura
        PairA1P, Parity,
        ParticleScattering, PathwaySelection, perform, PeriodicTable, Photo, PhotoDouble, PhotoDoubleIonization,
        PhotoEmission, PhotoExc, PhotoExcAuto, PhotoExcFluor, PhotoExcitation, PhotoExcitationAutoion,
-       PhotoExcitationFluores, PhotoIonization, PhotoIonizationInterference, PhotoIonizationPseudostates, PhotonScattering, PhotoRecombination,
+       PhotoExcitationFluores, PhotoIonization, PhotoIonizationInterference, PhotoIonizationPseudostates, PhotonPair, PhotonScattering, PhotoRecombination,
        PhotoRecombinationInterference, PhysicalConstants, Plasma, plus,
        PointNucleus, PrintWarnings, Pulse,
        QedPetersburg, QedSydney,
@@ -203,6 +203,8 @@ include("module-SelfConsistent.jl");    using ..SelfConsistent
 include("module-PeriodicTable.jl")
 # Statistical tensors of an atomic ensemble; needed by the process modules that report an alignment
 include("module-Statistical.jl")
+# Joint polarization state of a photon PAIR; filled by the process modules that compute two-photon amplitudes
+include("module-PhotonPair.jl");        using ..PhotonPair
 include("module-TableStrings.jl")
 include("module-AtomicState.jl");       using ..AtomicState
 include("module-LSjj.jl");              using ..LSjj
