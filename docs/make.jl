@@ -17,6 +17,7 @@ makedocs(;
         "Getting Started"               => "getting-started.md", 
         "For pedestrians"               => "for-pedestrians.md", 
         "How do I ...?"                 => "how-to.md",
+        "What JAC can/cannot supply"    => "scope.md",
         "Self-consistent fields"        => "scf-routes.md",
         "Validation vs. other codes"    => "validation.md",
         "Demos"                         => "demos.md",

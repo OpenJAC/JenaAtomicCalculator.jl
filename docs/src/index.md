@@ -203,6 +203,10 @@ The JAC code makes use of:
 
 # Current limitations of JAC
 
+**[What JAC can and cannot supply](scope.md)** is the page to read first if you have arrived with a
+particular number in mind: it maps the scope quantity by quantity, says plainly what is out of scope
+and where to look instead, and names the two caveats worth hearing from us rather than discovering.
+
 Although JAC has been designed for all atoms and ions across the periodic table, a number of limitations occur:
 * All self-consistent-field computations are based so far on a local potential (e.g. core-Hartree, Kohn-Sham, 
   Dirac-Hartree-Slater, ...) that can be controlled by the user.
