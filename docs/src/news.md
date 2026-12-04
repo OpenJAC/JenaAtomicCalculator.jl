@@ -6,6 +6,38 @@
 
 # 2026
 
+## Version 0.8.0
+
+* **A missing angular coefficient on the one-particle QED term, found by an outside contributor's
+    pull request and extended to a fourth call site.** The CI matrix's QED correction was missing the
+    same subshell-occupation factor the Coulomb term carries, so a closed subshell's QED shift was
+    counted once instead of occupation-many times -- numerically invisible on H-like systems (occupation
+    1), silently wrong on Li-like and Be-like ones. Fixed at all four call sites, including the alternate
+    `CImatrixWithSymmetryJP` route that had never actually been exercised with QED on at all (a missing
+    `using` had it raising `UndefVarError` the moment it was tried). The 2s self-energy also now carries
+    its own Shabaev F-table column instead of reusing 1s's, repairing a ~29 % error at H-like Bi/U.
+    *(December'26)*
+
+* **The cross-code validation page now checks E1 transition rates and a hyperfine A constant against
+    GRASP2018**, not just level energies -- a different, sharper question, since the transition and
+    hyperfine machinery is where this project's real defects have historically lived. [See the validation
+    page](validation.md). *(December'26)*
+
+* **CI matrix construction is now parallelized within a symmetry block's CSF-pair loop**, for a real
+    speedup on larger RAS cases on a multi-core machine. *(November'26)*
+
+* **Eighteen transcription bugs were found and fixed in `RacahAlgebra`'s W3j/W6j/W9j special-value and
+    sum-rule tables**, and new Gaunt-type integration rules over one, two and three spherical harmonics
+    (and Wigner D-functions) were added. *(November'26)*
+
+* **A handful of real, independent bug fixes**: the Babushkin-gauge orientation for mixed subshell pairs
+    in `PhotoEmission`/`InteractionStrength`; the exchange core in `Continuum` now uses only the occupied
+    part of the basis, not every orbital in it; a unit mismatch in `ParticleScattering`'s cross-section
+    extraction; an uninitialised work array in `Math.finiteDifferenceWeights`.
+
+* **Governance**: the licence is now visible to automated tooling, and a real contribution path
+    (`CONTRIBUTING.md`) is open for outside pull requests. *(November'26)*
+
 ## Version 0.7.1
 
 * **The declared Julia requirement is corrected to 1.12.** 0.7.0 advertised `julia = "1.10, 1.12"`, but its

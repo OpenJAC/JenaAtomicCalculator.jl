@@ -65,7 +65,7 @@ condition than the energy minimum, and it lands above the rotation route by
 | Be-like, Z = 92  | 7.1 mHa | 6e-07 |
 | C-like, Z = 6    | 10.1 mHa | 3e-04 |
 
-*Measured 09 November 2026 at commit `7625c44d`; regenerate with `julia --project=. tools/regenerateRouteAccuracy.jl --write`.*
+*Measured 04 December 2026 at commit `91ef6f32`; regenerate with `julia --project=. tools/regenerateRouteAccuracy.jl --write`.*
 <!-- END generated: route accuracy -->
 
 The pattern is the useful part: **the relative error falls by three orders of magnitude from neutral-like to

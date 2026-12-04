@@ -1,6 +1,6 @@
 name = "JenaAtomicCalculator"
 uuid = "830ae420-d14d-11e8-2f94-6b071437414d"
-version = "0.7.1"
+version = "0.8.0"
 authors = ["Stephan Fritzsche <s.fritzsche@gsi.de>"]
 
 [deps]

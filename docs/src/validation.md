@@ -120,8 +120,9 @@ being identical.
 | H-like Z = 1 | A(hfs), I=0.5, mu=2.792847 | hfs-A | 1421.273855 | GRASP2018 `9006157` | 1421.279667 | 4.09e-06 | AGREES |
 | Li-like Z = 26 | A(hfs), I=0.5, mu=2.792847 | hfs-A | 2958737.891 | GRASP2018 `9006157` | 2965586.662 | 2.31e-03 | DIFFERS |
 
-59 comparisons, 3 marked `DIFFERS` and 6 `PARTNER-LIMITED` (understood, and traced to the partner -- see the note on each such row).  Measured 03 December 2026 at commit `96684ea7`; regenerate with `julia --project=. tools/crossCheckBenchmark.jl --write`.
+59 comparisons, 3 marked `DIFFERS` and 6 `PARTNER-LIMITED` (understood, and traced to the partner -- see the note on each such row).  Measured 04 December 2026 at commit `91ef6f32`; regenerate with `julia --project=. tools/crossCheckBenchmark.jl --write`.
 <!-- END generated: cross-code validation -->
+
 
 
 
