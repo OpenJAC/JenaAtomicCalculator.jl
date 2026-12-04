@@ -225,7 +225,13 @@ function main()
         t0   = time()
         grid = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = c.rbox)
         nm   = Nuclear.Model(c.Z)
-        asf(syms) = AsfSettings(AsfSettings(); scField = Basics.DFSField(),
+        #  `accuracyScf` IS SET EXPLICITLY, and leaving it at the default would be a real defect of this
+        #  probe -- the same one `tools/crossCheckBenchmark.jl` carried until 22-Nov-2026.  The AL
+        #  criterion is an overlap defect and so QUADRATIC in the orbital change, so the 1e-6 default
+        #  accepts orbitals still moving by 1.4e-03;  an unconverged orbital is read at FULL weight by a
+        #  velocity-gauge amplitude and only at O(alpha^2) by a length-gauge one, which makes a code's own
+        #  truncation present itself as gauge-selective physics.  CHECK THIS BEFORE ANY GAUGE ARGUMENT.
+        asf(syms) = AsfSettings(AsfSettings(); scField = Basics.DFSField(), accuracyScf = 1.0e-10,
                         levelSelectionCI = LevelSelection(true; symmetries = syms))
         mA = redirect_stdout(devnull) do
             SelfConsistent.performSCF(Configuration.(c.confsA), nm, grid, asf(c.symA); printout=false)
