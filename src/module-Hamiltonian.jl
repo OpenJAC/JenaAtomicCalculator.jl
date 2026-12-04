@@ -367,7 +367,9 @@ function setupMatrix(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Model, grid::
                     RadialIntegrals.GrantIab(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid, potential)
                 end
             if  settings.qedModel != NoneQed()
-                me = me + get!(qedc, wk) do
+                # The QED radiative potential is a scalar one-particle operator: it carries the same angular
+                # coefficient coeff.T as the GrantIab line above (the subshell occupation for diagonal pairs).
+                me = me + coeff.T * get!(qedc, wk) do
                     InteractionStrengthQED.qedLocal(basis.orbitals[coeff.a], basis.orbitals[coeff.b], nm,
                                                    settings.qedModel, meanPot, grid)
                 end
@@ -605,7 +607,9 @@ function setupMatrixKinkAware(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Mode
             for  coeff in waG1
                 me = me + coeff.T * RadialIntegrals.GrantIab(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid, potential)
                 if  settings.qedModel != NoneQed()
-                    me = me + InteractionStrengthQED.qedLocal(basis.orbitals[coeff.a], basis.orbitals[coeff.b], nm, settings.qedModel, meanPot, grid)
+                    # same scalar one-particle coefficient coeff.T as the GrantIab line above
+                    me = me + coeff.T * InteractionStrengthQED.qedLocal(basis.orbitals[coeff.a], basis.orbitals[coeff.b],
+                                                                        nm, settings.qedModel, meanPot, grid)
                 end
             end
 
