@@ -162,8 +162,8 @@ stage("amplitude loop over all $(length(sortedLevels)) level(s), both gauges") d
     for  (n, lev)  in  enumerate(sortedLevels)
         omega = lev.energy - initialLevel.energy
         for  mp_  in  ppSet.multipoles
-            PhotoEmission.amplitude(Absorption(), mp_, Basics.Coulomb,   omega, lev, initialLevel, ladderGrid; printout=false)
-            PhotoEmission.amplitude(Absorption(), mp_, Basics.Babushkin, omega, lev, initialLevel, ladderGrid; printout=false)
+            PhotoEmission.amplitude(Basics.Absorption(), mp_, Basics.Coulomb,   omega, lev, initialLevel, ladderGrid; printout=false)
+            PhotoEmission.amplitude(Basics.Absorption(), mp_, Basics.Babushkin, omega, lev, initialLevel, ladderGrid; printout=false)
         end
         if  n % 20 == 0  ||  n == length(sortedLevels)
             @printf("      -> amplitude(s) done for %d of %d levels at %s\n", n, length(sortedLevels),
