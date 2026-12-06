@@ -208,10 +208,14 @@ particular number in mind: it maps the scope quantity by quantity, says plainly 
 and where to look instead, and names the two caveats worth hearing from us rather than discovering.
 
 Although JAC has been designed for all atoms and ions across the periodic table, a number of limitations occur:
-* All self-consistent-field computations are based so far on a local potential (e.g. core-Hartree, Kohn-Sham, 
-  Dirac-Hartree-Slater, ...) that can be controlled by the user.
-* Until the present, no serious optimization has been done for the code; this restricts most computations
-  to CSF expansion with several hundred CSF.
-* All continuum orbitals are generated in a local potential (Dirac-Hartree-Slater or others, as above) of the ionic core, 
-  and without the explicit treatment of the exchange interaction.
+* All self-consistent-field computations are based on a **local** potential. Several are available and under the
+  user's control -- core-Hartree, Kohn-Sham, Dirac-Hartree-Slater, Hartree-Slater, and the level-optimized
+  average-level (AL) and (extended) optimized-level (EOL) fields -- but none of them carries a nonlocal exchange
+  term in the SCF itself.
+* Continuum orbitals are generated in such a local potential of the ionic core. Exchange with the bound electrons
+  **can** be included as a frozen nonlocal Dirac-Fock operator (`Continuum.Settings.includeExchange`); the
+  local-potential core remains the default, and not every route switches it on.
+* A CI expansion is limited in practice first by time and then by memory: about 2000 CSF per symmetry already
+  makes a four-layer RAS expansion a ten-hour run, beyond roughly 6000 CSF per symmetry 20 GB or more is needed,
+  and 15000 exhausted a 61 GB machine.
 
