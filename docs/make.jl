@@ -26,6 +26,7 @@ makedocs(;
         "How JAC is developed"          => "development.md",
         "API Atomic computations"       => "api-atomic.md",
         "API Atomic processes"          => "api-processes.md",
+        "API Resonant & multi-photon"   => "api-processes-resonant.md",
         "API Atomic properties"         => "api-properties.md",
         "API Basics"                    => "api-basics.md",
         "API Radial & continuum"        => "api-radial.md",
