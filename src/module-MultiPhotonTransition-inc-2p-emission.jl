@@ -98,13 +98,28 @@ end
 
 
 """
-`MultiPhotonTransition.computeEnergyDiffCs(sharing::MultiPhotonTransition.Sharing_2pEmission, line::MultiPhotonTransition.Line_2pEmission, 
-                                                gauge::EmGauge, settings::MultiPhotonTransition.Settings)`  
-    ... to compute the energy differential cross section for the given line and the energy sharing omega1. A dcs::Float64 is returned.
+`MultiPhotonTransition.computeCoupledAmplitudes_2pEmission(sharing::MultiPhotonTransition.Sharing_2pEmission,
+                                                               line::MultiPhotonTransition.Line_2pEmission,
+                                                               gauge::EmGauge, settings::MultiPhotonTransition.Settings)`
+    ... assembles the STORED reduced amplitudes of one energy sharing into one coupled amplitude per (multipole pair,
+        rank K), which is the quantity everything downstream is built from. For each pair (mp1, mp2) and each K it adds
+        the two time orderings, each with its own intermediate-symmetry list and the second carrying the exchange phase
+        (-1)^(L1+L2-K), and sums COHERENTLY over the intermediate symmetry Jsym inside the modulus. An
+        `Array{PhotonPair.Channel,1}` is returned, in the loop order (mp1, mp2, K), each entry carrying its K, its two
+        multipoles, the gauge and the coupled amplitude.
+
+        THIS FUNCTION IS THE SINGLE SOURCE FOR BOTH CONSUMERS, and that is deliberate rather than tidy.
+        `computeEnergyDiffCs` sums the squared moduli of these amplitudes into the published rate;
+        `displayPhotonPairObservables` hands the SAME list to `PhotonPair.computeDensityMatrix`, which adds them
+        COHERENTLY over K and over the multipole pairs instead. The two differ only by whether the trace over
+        polarization and direction is taken, so they MUST rest on identical amplitudes -- and writing the assembly
+        twice is precisely how they would stop doing so. The return type is `PhotonPair.Channel` for the same reason:
+        it carries exactly these five things and nothing else, so no conversion step can drift.
 """
-function computeEnergyDiffCs(sharing::MultiPhotonTransition.Sharing_2pEmission, line::MultiPhotonTransition.Line_2pEmission, 
-                                gauge::EmGauge, settings::MultiPhotonTransition.Settings)
-    omega1 = sharing.omega1;    omega2 = sharing.omega2;    dcs = 0.
+function computeCoupledAmplitudes_2pEmission(sharing::MultiPhotonTransition.Sharing_2pEmission,
+                                             line::MultiPhotonTransition.Line_2pEmission,
+                                             gauge::EmGauge, settings::MultiPhotonTransition.Settings)
+    omega1 = sharing.omega1;    omega2 = sharing.omega2;    channels = PhotonPair.Channel[]
     for  mp1 in settings.multipoles
         for  mp2 in settings.multipoles
             symi        = LevelSymmetry(line.initialLevel.J, line.initialLevel.parity);    symf = LevelSymmetry(line.finalLevel.J, line.finalLevel.parity) 
@@ -212,9 +227,29 @@ function computeEnergyDiffCs(sharing::MultiPhotonTransition.Sharing_2pEmission, 
                                 MultiPhotonTransition.getReducedAmplitudeEmission(K, line.finalLevel, omega1, mp1, Jsym, omega2, mp2,
                                                                                         line.initialLevel, gauge, line.sharings)
                 end
-                dcs = dcs + abs( wk )^2
+                push!( channels, PhotonPair.Channel(K, mp1, mp2, gauge, wk) )
             end
         end
+    end
+
+    return( channels )
+end
+
+
+"""
+`MultiPhotonTransition.computeEnergyDiffCs(sharing::MultiPhotonTransition.Sharing_2pEmission, line::MultiPhotonTransition.Line_2pEmission, 
+                                                gauge::EmGauge, settings::MultiPhotonTransition.Settings)`  
+    ... to compute the energy differential cross section for the given line and the energy sharing omega1. A dcs::Float64 is returned.
+        The coupled amplitudes come from `computeCoupledAmplitudes_2pEmission`, and the squares of their moduli are added
+        in the order that function returns them -- the ranks K and the multipole pairs add INCOHERENTLY here, for the
+        reasons set out in that function's own body, and the loop order is kept so that this sum is unchanged to the last
+        bit by the amplitudes having been factored out of it.
+"""
+function computeEnergyDiffCs(sharing::MultiPhotonTransition.Sharing_2pEmission, line::MultiPhotonTransition.Line_2pEmission, 
+                                gauge::EmGauge, settings::MultiPhotonTransition.Settings)
+    omega1 = sharing.omega1;    omega2 = sharing.omega2;    dcs = 0.
+    for  ch in MultiPhotonTransition.computeCoupledAmplitudes_2pEmission(sharing, line, gauge, settings)
+        dcs = dcs + abs( ch.amplitude )^2
     end
     # THE PREFACTOR WAS WRONG BY A CONSTANT FACTOR OF 16, FOUND AND FIXED 13-Oct-2026 (challenge S5).
 
@@ -263,6 +298,8 @@ function  computeLines(scheme::TwoPhotonEmissionScheme, finalMultiplet::Multiple
     printstyled("MultiPhotonTransition.computeLines(::TwoPhotonEmissionScheme): The computation of amplitudes starts now ... \n", color=:light_green)
     printstyled("------------------------------------------------------------------------------------------------------- \n", color=:light_green)
     println("")
+    # REFUSE a pair request this scheme cannot honour, before anything is computed;  see the function's docstring
+    MultiPhotonTransition.checkPhotonPairIsHonoured(scheme, settings)
     lines = MultiPhotonTransition.determineLines_2pEmission(finalMultiplet, initialMultiplet, settings)
     # THE Z GUARD, AND IT IS NOT SUPPRESSIBLE -- measured 15-Oct-2026, priority item 66;  the table and the
     # full measurement are at `MultiPhotonTransition.computeReducedAmplitudeEmission` below.  This route is a
@@ -306,9 +343,11 @@ function  computeLines(scheme::TwoPhotonEmissionScheme, finalMultiplet::Multiple
     # Print all results to screen
     MultiPhotonTransition.displayTotalRates_2pEmission(stdout, newLines, settings)
     MultiPhotonTransition.displayDifferentialRates_2pEmission(stdout, newLines, settings)
+    MultiPhotonTransition.displayPhotonPairObservables(stdout, newLines, settings)
     printSummary, iostream = Defaults.getDefaults("summary flag/stream")
     if  printSummary   MultiPhotonTransition.displayTotalRates_2pEmission(iostream, newLines, settings)
-                        MultiPhotonTransition.displayDifferentialRates_2pEmission(iostream, newLines, settings)     end
+                        MultiPhotonTransition.displayDifferentialRates_2pEmission(iostream, newLines, settings)
+                        MultiPhotonTransition.displayPhotonPairObservables(iostream, newLines, settings)            end
     if    output    return( newLines )
     else            return( nothing )
     end
@@ -654,6 +693,93 @@ function  displayLines_2pEmission(lines::Array{MultiPhotonTransition.Line_2pEmis
         end
     end
     println("  ", TableStrings.hLine(nx))
+    return( nothing )
+end
+
+
+"""
+`MultiPhotonTransition.displayPhotonPairObservables(stream::IO, lines::Array{MultiPhotonTransition.Line_2pEmission,1},
+                                                        settings::MultiPhotonTransition.Settings)`
+    ... forms and displays the joint polarization state of the two emitted photons, for every selected line, every
+        energy sharing and every detection geometry named in `settings.photonPair`. The amplitudes are taken from
+        `computeCoupledAmplitudes_2pEmission`, i.e. from the very same list whose squared moduli make the published
+        rate, and are handed to `PhotonPair.computeDensityMatrix`, which adds them COHERENTLY over the rank K and over
+        the multipole pairs. Which columns appear is governed by the `calc...` flags, and `printMatrix` additionally
+        prints each 4 x 4 matrix in full. A neat table is printed but nothing is returned otherwise.
+
+        WHAT A READER SHOULD NOT CONCLUDE FROM IT. Purity and the helicity correlation come out of the density matrix
+        directly and are as good as the amplitudes. The concurrence of a NEARLY PURE pair carries about 1e-08 of
+        absolute noise whatever the amplitudes, because the Wootters formula subtracts square roots of eigenvalues
+        that are themselves near zero -- so two gauges agreeing to 1e-17 can differ in the eighth decimal, and that is
+        the formula's conditioning rather than a gauge effect. And the whole construction is a POLARIZATION statement
+        only: it inherits every limitation of the amplitudes beneath it, the Z guard at `computeLines` included.
+"""
+function  displayPhotonPairObservables(stream::IO, lines::Array{MultiPhotonTransition.Line_2pEmission,1},
+                                        settings::MultiPhotonTransition.Settings)
+    pp = settings.photonPair
+    if  isempty(pp.geometries)    return( nothing )    end
+    nx = 86
+    if  pp.calcConcurrence    nx = nx + 26    end
+    if  pp.calcBellCHSH       nx = nx + 13    end
+    println(stream, " ")
+    println(stream, "  Joint polarization state of the two emitted photons -- the ranks K and the multipole pairs")
+    println(stream, "  added COHERENTLY;  photon energies in " * TableStrings.inUnits("energy") * ", angles in degrees:")
+    println(stream, " ")
+    println(stream, "  ", TableStrings.hLine(nx))
+    sa = "  " * TableStrings.center(18, "i-level-f"; na=0) * TableStrings.center(18, "i--J^P--f"; na=1)
+    sa = sa * "  omega1      omega2     th1    th2   Gauge         Purity      <l1 l2>"
+    if  pp.calcConcurrence    sa = sa * "   Concurrence    Fidelity"    end
+    if  pp.calcBellCHSH       sa = sa * "      CHSH S"                  end
+    println(stream, sa)
+    println(stream, "  ", TableStrings.hLine(nx))
+    for  line in lines
+        isym = LevelSymmetry( line.initialLevel.J, line.initialLevel.parity)
+        fsym = LevelSymmetry( line.finalLevel.J,   line.finalLevel.parity)
+        sa   = "  " * TableStrings.center(18, TableStrings.levels_if(line.initialLevel.index, line.finalLevel.index); na=0) *
+                      TableStrings.center(18, TableStrings.symmetries_if(isym, fsym); na=1)
+        nrow = 0
+        for  sharing in line.sharings
+            # ONE channel list per sharing, built exactly as the rate builds it and carrying every requested gauge
+            channels = PhotonPair.Channel[]
+            for  ug in settings.gauges
+                append!( channels, MultiPhotonTransition.computeCoupledAmplitudes_2pEmission(sharing, line,
+                                                                              EmGauge(string(ug)), settings) )
+            end
+            for  geometry in pp.geometries
+                dm  = PhotonPair.computeDensityMatrix(channels, line.initialLevel.J, line.finalLevel.J, geometry)
+                obs = PhotonPair.computeObservables(dm)
+                for  ug in settings.gauges
+                    isCoulomb = ( EmGauge(string(ug)) == Basics.Coulomb )
+                    pick(wp::EmProperty) = isCoulomb ? wp.Coulomb : wp.Babushkin
+                    sb   = nrow == 0 ? sa : TableStrings.hBlank( length(sa) );    nrow = nrow + 1
+                    sb   = sb * @sprintf("%.3e", Defaults.convertUnits("energy: from atomic", sharing.omega1)) * "  "
+                    sb   = sb * @sprintf("%.3e", Defaults.convertUnits("energy: from atomic", sharing.omega2)) * "  "
+                    sb   = sb * @sprintf("%5.1f", geometry.theta1 * 180. / pi)                                 * "  "
+                    sb   = sb * @sprintf("%5.1f", geometry.theta2 * 180. / pi)                                 * "   "
+                    sb   = sb * TableStrings.flushleft(11, isCoulomb ? "Coulomb" : "Babushkin"; na=0)
+                    sb   = sb * @sprintf("%11.6f", pick(obs.purity))                                           * "  "
+                    sb   = sb * @sprintf("%11.6f", pick(obs.correlation))
+                    if  pp.calcConcurrence
+                        sb = sb * @sprintf("%13.6f", pick(obs.concurrence)) * @sprintf("%13.6f", pick(obs.fidelity))
+                    end
+                    if  pp.calcBellCHSH    sb = sb * @sprintf("%13.6f", pick(obs.bellCHSH))    end
+                    println(stream, sb)
+                    if  pp.calcStokes
+                        # ONE gauge per row, the row's own:  EmStokes carries both, and printing both here would
+                        # repeat the Babushkin numbers on the Coulomb row and read as a disagreement
+                        for  (ip, st) in ((1, obs.stokes1), (2, obs.stokes2))
+                            sc = @sprintf("  photon %d:  P1 = %10.6f   P2 = %10.6f   P3 = %10.6f",
+                                          ip, pick(st.P1), pick(st.P2), pick(st.P3))
+                            println(stream, TableStrings.hBlank(length(sa)) * sc)
+                        end
+                    end
+                end
+                if  pp.printMatrix    println(stream, " ");    println(stream, dm);    println(stream, " ")    end
+            end
+        end
+    end
+    println(stream, "  ", TableStrings.hLine(nx))
+
     return( nothing )
 end
 

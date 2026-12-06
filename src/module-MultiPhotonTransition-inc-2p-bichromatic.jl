@@ -160,6 +160,9 @@ end
 function  computeLines(scheme::TwoPhotonAbsorptionBichromaticScheme, finalMultiplet::Multiplet,
                        initialMultiplet::Multiplet, grid::Radial.Grid,
                        settings::MultiPhotonTransition.Settings; output=true)
+    # REFUSE a pair request this scheme cannot honour, before anything is computed;  the joint pair state
+    # is an EMISSION observable, see MultiPhotonTransition.checkPhotonPairIsHonoured
+    MultiPhotonTransition.checkPhotonPairIsHonoured(scheme, settings)
     println("")
     printstyled("MultiPhotonTransition.computeLines(::TwoPhotonAbsorptionBichromaticScheme): The computation of amplitudes starts now ... \n",
                 color=:light_green)

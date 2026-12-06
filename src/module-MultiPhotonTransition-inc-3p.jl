@@ -176,6 +176,9 @@ end
 """
 function  computeLines(scheme::ThreePhotonEmissionScheme, finalMultiplet::Multiplet, initialMultiplet::Multiplet,
                        grid::Radial.Grid, settings::MultiPhotonTransition.Settings; output=true)
+    # REFUSE a pair request this scheme cannot honour, before anything is computed;  the joint pair state
+    # is an EMISSION observable, see MultiPhotonTransition.checkPhotonPairIsHonoured
+    MultiPhotonTransition.checkPhotonPairIsHonoured(scheme, settings)
     # calcOverview shows what exists rather than refusing outright. The sharings need nothing but the transition
     # energy, so they can be inspected and checked long before any amplitude is written -- which is the point of
     # having built them first.
@@ -442,6 +445,9 @@ end
 function  computeLines(scheme::ThreePhotonAbsorptionScheme, finalMultiplet::Multiplet, initialMultiplet::Multiplet,
                        grid::Radial.Grid, settings::MultiPhotonTransition.Settings; output=true)
     println("")
+    # REFUSE a pair request this scheme cannot honour, before anything is computed;  the joint pair state
+    # is an EMISSION observable, see MultiPhotonTransition.checkPhotonPairIsHonoured
+    MultiPhotonTransition.checkPhotonPairIsHonoured(scheme, settings)
     printstyled("MultiPhotonTransition.computeLines(::ThreePhotonAbsorptionScheme): The computation of amplitudes starts now ... \n",
                 color=:light_green)
     printstyled("---------------------------------------------------------------------------------------------------------------------- \n",

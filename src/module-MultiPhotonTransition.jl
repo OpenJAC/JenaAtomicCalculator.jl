@@ -24,7 +24,7 @@ module MultiPhotonTransition
 # calling Basics.determineEnergySharings -- that routine returns the sharings of ONE energy between TWO photons
 # and does not generalize to a simplex.
 using Printf, QuadGK, GaussQuadrature, ..AngularMomentum, ..AtomicState, ..Basics, ..Defaults, ..ManyElectron,
-                        ..Nuclear, ..PhotoEmission, ..Radial, ..TableStrings
+                        ..Nuclear, ..PhotoEmission, ..PhotonPair, ..Radial, ..TableStrings
 
 
 """
@@ -476,6 +476,11 @@ end
     + calcOverview       ::Bool                   ... run in overview mode; see the note below.
     + lineSelection      ::LineSelection          ... selected lines, if any.
     + photonEnergyShift  ::Float64                ... overall shift of all initial-to-final transition energies.
+    + photonPair         ::PhotonPair.Settings
+        ... which joint polarization observables of the two EMITTED photons are wanted, and in which detection
+            geometries; the default `PhotonPair.Settings()` requests none and costs nothing. Read by the
+            `TwoPhotonEmissionScheme` ALONE -- every other scheme REFUSES a non-empty request rather than ignoring
+            it, see `MultiPhotonTransition.checkPhotonPairIsHonoured`.
 
     THE INTERMEDIATE-STATE SUM accepts BOTH representations JAC offers, dispatched internally:
       * a mean-field `Multiplet` -- cheap, and what `TwoElectronOnePhoton` uses for the same kind of
@@ -506,6 +511,15 @@ end
     photon flux. For a SINGLE beam the two photons are indistinguishable, and whether the rate carries an extra
     factor 2 relative to the two-beam case is pure convention; it is fixed here by requiring the monochromatic
     result to agree with the bichromatic one, W = sigma^(2) * F_1 * F_2, in the limit omega_1 -> omega_2.
+
+    THE PHOTON-PAIR OBSERVABLES ARE A DIFFERENT OBJECT FROM EVERYTHING ELSE HERE, AND THE DIFFERENCE IS ONE TRACE.
+    Every rate in this module is summed over the two photons' polarizations and integrated over their directions,
+    and it is exactly that trace which makes the rank K and the multipole pair (mp1, mp2) add INCOHERENTLY -- see
+    the long note at `computeCoupledAmplitudes_2pEmission`. The joint polarization density matrix is what remains
+    when the trace is NOT taken, so there the same amplitudes add COHERENTLY and their relative phases carry the
+    whole of the entanglement. Both are formed from the SAME stored reduced amplitudes by the SAME assembly:
+    `computeCoupledAmplitudes_2pEmission` is the single source, called by `computeEnergyDiffCs` and by the pair
+    path alike, so a pair observable cannot drift away from the published rate.
 """
 struct Settings  <:  AbstractProcessSettings
     scheme              ::MultiPhotonTransition.AbstractMultiPhotonScheme
@@ -518,6 +532,7 @@ struct Settings  <:  AbstractProcessSettings
     calcOverview        ::Bool
     lineSelection       ::LineSelection
     photonEnergyShift   ::Float64
+    photonPair          ::PhotonPair.Settings
 end
 
 
@@ -527,7 +542,7 @@ end
 """
 function Settings()
     Settings( TwoPhotonEmissionScheme(), EmMultipole[E1], UseGauge[Basics.UseCoulomb], Multiplet(), 1.0e-8,
-              Basics.ExpStokes(), false, false, LineSelection(), 0. )
+              Basics.ExpStokes(), false, false, LineSelection(), 0., PhotonPair.Settings() )
 end
 
 
@@ -538,7 +553,8 @@ end
     intermediateStates::Union{Nothing,Multiplet,Array{AtomicState.GreenChannel,1}}=nothing,
     selfTolerance::Union{Nothing,Float64}=nothing,               stokes::Union{Nothing,ExpStokes}=nothing,
     printBefore::Union{Nothing,Bool}=nothing,                    calcOverview::Union{Nothing,Bool}=nothing,
-    lineSelection::Union{Nothing,LineSelection}=nothing,         photonEnergyShift::Union{Nothing,Float64}=nothing)`
+    lineSelection::Union{Nothing,LineSelection}=nothing,         photonEnergyShift::Union{Nothing,Float64}=nothing,
+    photonPair::Union{Nothing,PhotonPair.Settings}=nothing)`
 
     ... the standard JAC keyword copy-constructor, which this Settings previously lacked.
         A `settings::MultiPhotonTransition.Settings` is returned.
@@ -549,7 +565,8 @@ function Settings(set::MultiPhotonTransition.Settings;
     intermediateStates::Union{Nothing,Multiplet,Array{AtomicState.GreenChannel,1}}=nothing,
     selfTolerance::Union{Nothing,Float64}=nothing,               stokes::Union{Nothing,ExpStokes}=nothing,
     printBefore::Union{Nothing,Bool}=nothing,                    calcOverview::Union{Nothing,Bool}=nothing,
-    lineSelection::Union{Nothing,LineSelection}=nothing,         photonEnergyShift::Union{Nothing,Float64}=nothing)
+    lineSelection::Union{Nothing,LineSelection}=nothing,         photonEnergyShift::Union{Nothing,Float64}=nothing,
+    photonPair::Union{Nothing,PhotonPair.Settings}=nothing)
 
     if  isnothing(scheme)              schemex             = set.scheme              else  schemex             = scheme              end
     if  isnothing(multipoles)          multipolesx         = set.multipoles          else  multipolesx         = multipoles          end
@@ -561,9 +578,10 @@ function Settings(set::MultiPhotonTransition.Settings;
     if  isnothing(calcOverview)        calcOverviewx       = set.calcOverview        else  calcOverviewx       = calcOverview        end
     if  isnothing(lineSelection)       lineSelectionx      = set.lineSelection       else  lineSelectionx      = lineSelection       end
     if  isnothing(photonEnergyShift)   photonEnergyShiftx  = set.photonEnergyShift   else  photonEnergyShiftx  = photonEnergyShift   end
+    if  isnothing(photonPair)          photonPairx         = set.photonPair          else  photonPairx         = photonPair          end
 
     Settings( schemex, multipolesx, gaugesx, intermediateStatesx, selfTolerancex, stokesx, printBeforex,
-              calcOverviewx, lineSelectionx, photonEnergyShiftx )
+              calcOverviewx, lineSelectionx, photonEnergyShiftx, photonPairx )
 end
 
 
@@ -578,6 +596,56 @@ function Base.show(io::IO, settings::MultiPhotonTransition.Settings)
     println(io, "calcOverview:             $(settings.calcOverview)  ")
     println(io, "lineSelection:            $(settings.lineSelection)  ")
     println(io, "photonEnergyShift:        $(settings.photonEnergyShift)  ")
+    println(io, "photonPair:               $(MultiPhotonTransition.stringPhotonPair(settings.photonPair))  ")
+end
+
+
+"""
+`MultiPhotonTransition.stringPhotonPair(pp::PhotonPair.Settings)`
+    ... describes the photon-pair request in ONE line, the way `stringIntermediateStates` does for the intermediate
+        basis, so that a default (empty) request does not print five lines of `false` into every settings display. A
+        `sa::String` is returned.
+"""
+function stringPhotonPair(pp::PhotonPair.Settings)
+    if  isempty(pp.geometries)    return( "none requested" )    end
+    wa = String[]
+    if  pp.calcConcurrence    push!(wa, "concurrence+fidelity")    end
+    if  pp.calcBellCHSH       push!(wa, "CHSH")                    end
+    if  pp.calcStokes         push!(wa, "Stokes")                  end
+    if  pp.printMatrix        push!(wa, "density matrix")          end
+    sa = isempty(wa) ? "purity and correlation only" : join(wa, ", ")
+
+    return( "$(length(pp.geometries)) geometr" * (length(pp.geometries) == 1 ? "y" : "ies") * ":  " * sa )
+end
+
+
+"""
+`MultiPhotonTransition.checkPhotonPairIsHonoured(scheme::MultiPhotonTransition.AbstractMultiPhotonScheme,
+                                                     settings::MultiPhotonTransition.Settings)`
+    ... REFUSES, rather than silently ignores, a request for photon-pair polarization observables that the given
+        scheme cannot answer. `settings.photonPair` is read by the `TwoPhotonEmissionScheme` alone: the pair density
+        matrix is the joint state of two EMITTED photons, so it has no meaning for an absorption scheme, where the
+        polarization in question is that of the INCIDENT light and already lives in `settings.stokes`; and a
+        three-photon process would need a three-photon state rather than a 4 x 4 pair matrix. A request that names a
+        calculation but NO geometry is refused for every scheme alike, the emission one included, since it too would
+        compute nothing. Nothing is returned; an error is raised if the request cannot be met.
+"""
+function checkPhotonPairIsHonoured(scheme::MultiPhotonTransition.AbstractMultiPhotonScheme,
+                                   settings::MultiPhotonTransition.Settings)
+    pp = settings.photonPair
+    if  isempty(pp.geometries)  &&  (pp.calcConcurrence || pp.calcBellCHSH || pp.calcStokes || pp.printMatrix)
+        error("MultiPhotonTransition: settings.photonPair asks for pair observables but names no detection "   *
+              "geometry, so nothing would be computed.  Set photonPair.geometries -- PhotonPair.Geometry() is "  *
+              "the back-to-back case -- or leave the pair settings at their default PhotonPair.Settings().")
+    end
+    if  !isempty(pp.geometries)  &&  !(scheme isa MultiPhotonTransition.TwoPhotonEmissionScheme)
+        error("MultiPhotonTransition: settings.photonPair requests the joint polarization state of an emitted "  *
+              "photon PAIR, which is honoured by the TwoPhotonEmissionScheme alone;  a $(typeof(scheme)) cannot " *
+              "answer it.  For the polarization of the INCIDENT light use settings.stokes instead, and otherwise " *
+              "leave photonPair at its default PhotonPair.Settings().")
+    end
+
+    return( nothing )
 end
 
 

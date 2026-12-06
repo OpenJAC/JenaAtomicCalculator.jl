@@ -101,6 +101,9 @@ function  computeLines(scheme::TwoPhotonAbsorptionScheme, finalMultiplet::Multip
     printstyled("MultiPhotonTransition.computeLines(::TwoPhotonAbsorptionScheme): The computation of amplitudes starts now ... \n", color=:light_green)
     printstyled("---------------------------------------------------------------------------------------------------------------------- \n", color=:light_green)
     println("")
+    # REFUSE a pair request this scheme cannot honour, before anything is computed;  the joint pair state
+    # is an EMISSION observable, see MultiPhotonTransition.checkPhotonPairIsHonoured
+    MultiPhotonTransition.checkPhotonPairIsHonoured(scheme, settings)
     lines = MultiPhotonTransition.determineLines_2pAbsorptionMonochromatic(finalMultiplet, initialMultiplet, settings)
     # Display all selected lines before the computations start
     if  settings.printBefore    MultiPhotonTransition.displayLines_2pAbsorptionMonochromatic(lines)    end
