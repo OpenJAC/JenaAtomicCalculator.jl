@@ -21,30 +21,56 @@
 
 ## A) Examples, tests & development of the electronic structure part.
 
-### Ab) Apply & test the  a SCF field: B-spline primitives and one-particle spectra in a local potential.
+### Ab) Apply & test a SCF field: B-spline primitives and one-particle spectra in a local potential.
 
 - Start here: `examples/example-Ab.jl`, dated **29-Jul-2026**
-
-### Ac) Apply & test the CI part for open-shell multiplets of increasing complexity, without Breit interaction.
-
-- Start here: `examples/example-Ac.jl`, dated **31-Aug-2026**
-
-### Ad) Apply & test for the frequency-independent Breit interaction for an internally generated neon multiplet.
-
-- Start here: `examples/example-Ad.jl`, dated **15-Aug-2026**
-
-### Ae) Apply & test the QED model corrections to the level structure of atoms and ions.
-
-- Start here: `examples/example-Ae.jl`, dated **29-Jul-2026**
 
 ### Af) Generate, normalize & test for continuum orbitals in a local potential.
 
 - Start here: `examples/example-Af.jl`
 - Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
 
+### Ao) Apply & test the average-level (AL) and optimized-level (EOL) self-consistent fields, and where they differ.
+
+- Module: `Basics (AverageLevelRoute / RotationRoute -- the AL/EOL SCF routes)`
+- Start here: `examples/example-Ao.jl`, dated **01-Sep-2026**
+
+### Au) Apply & test that the SCF+RAS multi-threading (steps 1-6) changes no result on a mid-size EOL case, only wall time.
+
+- Start here: `examples/example-Au.jl`, dated **26-Oct-2026**
+
+### Ap) Apply & test the three-parameter Fermi nucleus: the shape of the nuclear charge distribution.
+
+- Start here: `examples/example-Ap.jl`, dated **12-Aug-2026**
+
+### Av) Muonic atoms: muon binding energies, muonic X-rays, and the two screenings.
+
+- Start here: `examples/example-Av.jl`, dated **25-Aug-2026**
+
+### Am) Apply & test procedures to establish a configuration-based language and to deal with electron configurations.
+
+- Start here: `examples/example-Am.jl`
+- Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
+
+### Ak) Apply & test the computation of spin-angular coefficients.
+
+- Start here: `examples/example-Ak.jl`, dated **30-Aug-2026**
+
+### Aq) Compare the spin-angular coefficients of SpinAngular against SpinAngular and against GRASP2018.
+
+- Start here: `examples/example-Aq.jl`, dated **25-Aug-2026**
+
 ### Ag) Apply & test the jj-LS transformation of levels from a given multiplet.
 
 - Start here: `examples/example-Ag.jl`, dated **18-Aug-2026**
+
+### An) Apply & test the bi-orthogonal transformation of two independently-generated multiplets.
+
+- Start here: `examples/example-An.jl`, dated **09-Nov-2026**
+
+### Ac) Apply & test the CI part for open-shell multiplets of increasing complexity, without Breit interaction.
+
+- Start here: `examples/example-Ac.jl`, dated **31-Aug-2026**
 
 ### Ah) Apply & test a mean-field basis, mean-field multiplets as well as a configuration-interaction (CI) expansions.
 
@@ -58,41 +84,23 @@
 - Keywords: RAS, restricted active space, correlation layer
 - Restriction: cost grows fast with layer count and nuclear charge -- see `docs/` or ask before a 4th layer on a heavy ion.
 
+### Ar) Apply & test the second-order treatment of the Q space of a RAS step.
+
+- Module: `Hamiltonian.performCIwithSecondOrderQ`
+- Start here: `examples/example-Ar.jl`, dated **13-Sep-2026**
+
 ### Aj) Apply & test for a Green (-function) expansion.
 
 - Start here: `examples/example-Aj.jl`
 - Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
 
-### Ak) Apply & test the computation of spin-angular coefficients.
+### Ad) Apply & test for the frequency-independent Breit interaction for an internally generated neon multiplet.
 
-- Start here: `examples/example-Ak.jl`, dated **30-Aug-2026**
+- Start here: `examples/example-Ad.jl`, dated **15-Aug-2026**
 
-### Am) Apply & test procedures to establish a configuration-based language and to deal with electron configurations.
+### Ae) Apply & test the QED model corrections to the level structure of atoms and ions.
 
-- Start here: `examples/example-Am.jl`
-- Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
-
-### An) Apply & test the bi-orthogonal transformation of two independently-generated multiplets.
-
-- Start here: `examples/example-An.jl`, dated **09-Nov-2026**
-
-### Ao) Apply & test the average-level (AL) and optimized-level (EOL) self-consistent fields, and where they differ.
-
-- Module: `Basics (AverageLevelRoute / RotationRoute -- the AL/EOL SCF routes)`
-- Start here: `examples/example-Ao.jl`, dated **01-Sep-2026**
-
-### Ap) Apply & test the three-parameter Fermi nucleus: the shape of the nuclear charge distribution.
-
-- Start here: `examples/example-Ap.jl`, dated **12-Aug-2026**
-
-### Aq) Compare the spin-angular coefficients of SpinAngular against SpinAngular and against GRASP2018.
-
-- Start here: `examples/example-Aq.jl`, dated **25-Aug-2026**
-
-### Ar) Apply & test the second-order treatment of the Q space of a RAS step.
-
-- Module: `Hamiltonian.performCIwithSecondOrderQ`
-- Start here: `examples/example-Ar.jl`, dated **13-Sep-2026**
+- Start here: `examples/example-Ae.jl`, dated **29-Jul-2026**
 
 ### As) Apply & test the DalgarnoLewis module: a direct inhomogeneous-equation solve in place of an explicit sum over intermediate states.
 
@@ -103,14 +111,6 @@
 
 - Module: `RandomPhase`
 - Start here: `examples/example-At.jl`, dated **16-Oct-2026**
-
-### Au) Apply & test that the SCF+RAS multi-threading (steps 1-6) changes no result on a mid-size EOL case, only wall time.
-
-- Start here: `examples/example-Au.jl`, dated **26-Oct-2026**
-
-### Av) Muonic atoms: muon binding energies, muonic X-rays, and the two screenings.
-
-- Start here: `examples/example-Av.jl`, dated **25-Aug-2026**
 
 ---
 
@@ -244,6 +244,32 @@
 - Module: `PhotoRecombination`
 - Start here: `examples/example-Dd.jl`, dated **28-Aug-2026**
 
+### Dl) Apply & test the ImpactExcitation module with ASF from an internally generated initial- and final-state multiplet.
+
+- Module: `ImpactExcitation`
+- Start here: `examples/example-Dl.jl`, dated **13-Aug-2026**
+- Restriction: at least one tested case has come in well below the high-energy Bethe benchmark; treat an absolute rate as a first estimate until checked against an independent source.
+
+### Dr) Apply & test the CoulombIonization module with ASF from an internally generated initial- and final-state multiplet.
+
+- Module: `CoulombIonization`
+- Start here: `examples/example-Dr.jl`
+- Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
+
+### Dp) Coulomb IONIZATION of ions by fast ion impact: energy-differential cross sections and the alignment of the residual ion.
+
+- Start here: `examples/example-Dp.jl`, dated **25-Aug-2026**
+
+### Ds) Apply & test the CoulombExcitation module with ASF from an internally generated initial- and final-state multiplet.
+
+- Module: `CoulombExcitation`
+- Start here: `examples/example-Ds.jl`, dated **28-Aug-2026**
+
+### Dw) Apply & test the GeneralizedOscillatorStrength module: generalized oscillator strengths f_n(K) of the Bethe theory, for bound-bound transitions.
+
+- Module: `GeneralizedOscillatorStrength`
+- Start here: `examples/example-Dw.jl`, dated **28-Aug-2026**
+
 ### De) Apply & test the AutoIonization module with ASF from an internally generated initial- and final-state multiplet.
 
 - Module: `AutoIonization`
@@ -251,18 +277,27 @@
 - Keywords: Auger
 - Restriction: a modelling edge case for this process is under active review; check for a more recent date before relying on a result close to a known difficult case (e.g. near-degenerate continua).
 
-### Df) Apply & test the DielectronicRecombination module with ASF from internally generated initial-, intermediate and final-state multiplets.
+### Di) Apply & test the DoubleAutoIonization module with ASF from an internally generated initial- and final-state multiplet.
 
-- Module: `DielectronicRecombination`
-- Start here: `examples/example-Df.jl`, dated **01-Sep-2026**
-- Keywords: DR
-- Restriction: this file carries several branches that are still undated -- check the date of the SPECIFIC branch you copy, not just the file.
+- Module: `DoubleAutoIonization`
+- Start here: `examples/example-Di.jl`
+- Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
 
-### Dg) Apply & test the RayleighCompton module with ASF from an internally generated initial- and final-state multiplets.
+### Dv) Apply & test the ElectronCapture module: capture rates and the ALIGNMENT of the captured state.
 
-- Module: `RayleighCompton`
-- Start here: `examples/example-Dg.jl`
-- Date: **unknown/undated** -- BLOCKED by a defect in src/module-RayleighCompton.jl itself, see below.
+- Module: `ElectronCapture`
+- Start here: `examples/example-Dv.jl`, dated **21-Oct-2026**
+
+### Dm) Apply & test the InternalRecombination module with ASF from an internally generated initial and final-state multiplet.
+
+- Module: `InternalRecombination`
+- Start here: `examples/example-Dm.jl`
+- Date: **unknown/undated** -- (see REPORT -- root cause #2 above still open, absolute magnitude not
+
+### Dq) Apply & test the InternalConversion module with ASF from an internally generated initial- and final-state multiplet.
+
+- Module: `InternalConversion`
+- Start here: `examples/example-Dq.jl`, dated **15-Aug-2026**
 
 ### Dh) Apply & test the MultiPhotonTransition module: TWO-photon emission, absorption and bichromatic absorption.
 
@@ -274,16 +309,11 @@
 - Module: `MultiPhotonTransition`
 - Start here: `examples/example-Du.jl`, dated **08-Aug-2026**
 
-### Dv) Apply & test the ElectronCapture module: capture rates and the ALIGNMENT of the captured state.
+### Dg) Apply & test the RayleighCompton module with ASF from an internally generated initial- and final-state multiplets.
 
-- Module: `ElectronCapture`
-- Start here: `examples/example-Dv.jl`, dated **21-Oct-2026**
-
-### Di) Apply & test the DoubleAutoIonization module with ASF from an internally generated initial- and final-state multiplet.
-
-- Module: `DoubleAutoIonization`
-- Start here: `examples/example-Di.jl`
-- Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
+- Module: `RayleighCompton`
+- Start here: `examples/example-Dg.jl`
+- Date: **unknown/undated** -- BLOCKED by a defect in src/module-RayleighCompton.jl itself, see below.
 
 ### Dj) Apply & test the PhotoDoubleIonization module with ASF from an internally generated initial- and final-state multiplet.
 
@@ -297,58 +327,17 @@
 - Start here: `examples/example-Dk.jl`
 - Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
 
-### Dl) Apply & test the ImpactExcitation module with ASF from an internally generated initial- and final-state multiplet.
-
-- Module: `ImpactExcitation`
-- Start here: `examples/example-Dl.jl`, dated **13-Aug-2026**
-- Restriction: at least one tested case has come in well below the high-energy Bethe benchmark; treat an absolute rate as a first estimate until checked against an independent source.
-
-### Dm) Apply & test the InternalRecombination module with ASF from an internally generated initial and final-state multiplet.
-
-- Module: `InternalRecombination`
-- Start here: `examples/example-Dm.jl`
-- Date: **unknown/undated** -- (see REPORT -- root cause #2 above still open, absolute magnitude not
-
 ### Dn) Apply & test the TwoElectronOnePhoton (TEOP) module: both computational strategies compared for the same transition.
 
 - Start here: `examples/example-Dn.jl`
 - Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
 
-### Do) Apply & test the HyperfineInduced module: electronic quenching, nuclear hyperfine mixing, and mixed cases.
+### Df) Apply & test the DielectronicRecombination module with ASF from internally generated initial-, intermediate and final-state multiplets.
 
-- Module: `HyperfineInduced`
-- Start here: `examples/example-Do.jl`, dated **06-Aug-2026**
-- Keywords: HFS
-
-### Dp) Coulomb IONIZATION of ions by fast ion impact: energy-differential cross sections and the alignment of the residual ion.
-
-- Start here: `examples/example-Dp.jl`, dated **25-Aug-2026**
-
-### Dq) Apply & test the InternalConversion module with ASF from an internally generated initial- and final-state multiplet.
-
-- Module: `InternalConversion`
-- Start here: `examples/example-Dq.jl`, dated **15-Aug-2026**
-
-### Dr) Apply & test the CoulombIonization module with ASF from an internally generated initial- and final-state multiplet.
-
-- Module: `CoulombIonization`
-- Start here: `examples/example-Dr.jl`
-- Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
-
-### Ds) Apply & test the CoulombExcitation module with ASF from an internally generated initial- and final-state multiplet.
-
-- Module: `CoulombExcitation`
-- Start here: `examples/example-Ds.jl`, dated **28-Aug-2026**
-
-### Dt) Apply & test the CrystalFieldEmission module (crystal-field-resolved transitions) with initial- and final-state multiplets declared directly via Atomic.Computation.
-
-- Module: `CrystalFieldEmission`
-- Start here: `examples/example-Dt.jl`, dated **28-Aug-2026**
-
-### Dw) Apply & test the GeneralizedOscillatorStrength module: generalized oscillator strengths f_n(K) of the Bethe theory, for bound-bound transitions.
-
-- Module: `GeneralizedOscillatorStrength`
-- Start here: `examples/example-Dw.jl`, dated **28-Aug-2026**
+- Module: `DielectronicRecombination`
+- Start here: `examples/example-Df.jl`, dated **01-Sep-2026**
+- Keywords: DR
+- Restriction: this file carries several branches that are still undated -- check the date of the SPECIFIC branch you copy, not just the file.
 
 ### Dx) Apply & test the PhotoRecombinationInterference module: RR and DR amplitudes added coherently; interference in the cross section, beta_2 and the photon polarization.
 
@@ -366,6 +355,17 @@
 
 - Module: `PhotoIonizationPseudostates`
 - Start here: `examples/example-Dz.jl`, dated **05-Nov-2026**
+
+### Do) Apply & test the HyperfineInduced module: electronic quenching, nuclear hyperfine mixing, and mixed cases.
+
+- Module: `HyperfineInduced`
+- Start here: `examples/example-Do.jl`, dated **06-Aug-2026**
+- Keywords: HFS
+
+### Dt) Apply & test the CrystalFieldEmission module (crystal-field-resolved transitions) with initial- and final-state multiplets declared directly via Atomic.Computation.
+
+- Module: `CrystalFieldEmission`
+- Start here: `examples/example-Dt.jl`, dated **28-Aug-2026**
 
 ---
 
@@ -847,4 +847,4 @@
 
 ---
 
-*Mechanically generated by `tools/buildCapabilityRegister.jl` on 06-Dec-2026 from commit `3f573a17`. Regenerated once per MAJOR/MINOR release (`CLAUDE.md` Rule 17) -- never hand-edited in between.*
+*Mechanically generated by `tools/buildCapabilityRegister.jl` on 06-Dec-2026 from commit `8781df4e`. Regenerated once per MAJOR/MINOR release (`CLAUDE.md` Rule 17) -- never hand-edited in between.*
