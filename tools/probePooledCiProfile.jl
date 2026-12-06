@@ -14,6 +14,16 @@
 # Env: PROBE_SNAPSHOT_S (default 420) -- seconds to let performCI run before the snapshot is taken and the
 #      process exits. Keep this well under the 3 h that killed the full run; the profile's shape should already
 #      be stable long before that.
+# Env: PROBE_PROFILE_DELAY (default 0.02) -- Profile.init's sampling delay in seconds. The first attempt at this
+#      default (0.005) filled the 10_000_000-slot buffer almost exactly (9999984 raw samples) over 420 s on 8
+#      threads, and printing that volume of decoded stack frames then outran a 600 s external timeout before
+#      producing any output. The SECOND attempt, at delay=0.02 (5242078 raw samples, well under the buffer cap),
+#      ALSO failed to print within 600 s: `Profile.print`'s own symbol-decode step (`getdict!`) was still running
+#      when `timeout` fired, caught mid-dump by its own SIGTERM handler, then SIGKILLed before the backtrace dump
+#      finished writing. Decode cost scales with raw TICKS x stack DEPTH, not buffer occupancy, and this code's
+#      stacks run ~30 frames deep (nested closures, GC, Dierckx/Fortran calls) -- so coarsening further cuts
+#      ticks directly. A `>>> symbolication ... done in N s` line now brackets the decode step so the real cost
+#      is measured rather than guessed again.
 #
 using JenaAtomicCalculator
 const JAC = JenaAtomicCalculator
@@ -130,8 +140,9 @@ combinedBasis = Basis(true, initialLevel.basis.NoElectrons, extendedSubshells, c
 println(">>> launching performCI under @profile on a background task, snapshot in $(snapshotS) s ...")
 flush(stdout)
 
+profileDelay = parse(Float64, get(ENV, "PROBE_PROFILE_DELAY", "0.02"))
 Profile.clear()
-Profile.init(n = 10_000_000, delay = 0.005)
+Profile.init(n = 10_000_000, delay = profileDelay)
 
 ciTask = Threads.@spawn begin
     @profile Hamiltonian.performCI(combinedBasis, nModel, ladderGrid, AsfSettings(); printout=false, writeSummary=false)
@@ -144,8 +155,13 @@ println("\n>>> SNAPSHOT at t=$(snapshotS)s, $(nsamples) raw sample slots collect
 flush(stdout)
 
 println("\n>>> FLAT PROFILE, self-time, top frames (mincount filters noise):")
+print(">>> symbolication (Profile.print) starting at ", Dates.format(Dates.now(), "HH:MM:SS"), " ... ")
+flush(stdout)
+tDecode0 = time()
 io = IOBuffer()
 Profile.print(io; format=:flat, sortedby=:count, mincount=50, noisefloor=2.0)
+@printf("done in %.1f s\n", time() - tDecode0)
+flush(stdout)
 print(String(take!(io)))
 flush(stdout)
 
