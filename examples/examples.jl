@@ -10,11 +10,19 @@ println("F)  Examples, tests & development of atomic cascades")
 println("G)  Examples, tests & development of symbolic evaluations of Racah expressions")
 println("H)  Examples, tests & development of semiempirical computations")
 println("I)  Examples, tests & development of atomic response computations")
-println("J)  Examples, tests & development of plasma computations \n")
-println("K)  Examples, tests & development of deep-learning applications \n")
+println("J)  Examples, tests & development of plasma computations")
+println("K)  Examples, tests & development of deep-learning applications")
 println("L)  Examples, tests & development of Liouville (time-evolution) computations")
 println("M)  Examples, tests & development of the ForPedestrians module")
 println("N)  Examples, tests & development of empirical computations (module Empirical)")
+println("O)  Examples, tests & development of particle-scattering computations (module ParticleScattering)")
+println("P)  Examples, tests & development of photon-scattering computations (module PhotonScattering)")
+println("R)  Examples, tests & development of export, calibration & uncertainty tools")
+println("S)  Examples, tests & development of Stark broadening (module StarkBroadening)")
+println("T)  Examples, tests & development of three-body recombination (module ThreeBodyRecombination)")
+println("U)  Examples, tests & development of angular correlations (module AngularCorrelation)")
+println("V)  Examples, tests & development of Mie scattering (module MieScattering)")
+println("W)  Examples, tests & development of photon-pair (joint polarization) computations \n")
 print(  "Enter a Letter (A, B, ...) to select the associated branch of examples; ... enter Q to quit:  ")
 char = read(stdin, Char) 
 println(" ")
@@ -228,21 +236,37 @@ elseif  char == 'P'
     #
 elseif  char == 'Q'
     return( nothing )
+elseif  char == 'R'
+    println("R)  Examples, tests & development of export, calibration & uncertainty tools")
+    println("--------------------------------------------------------------------------------")
+    println("Ra) Apply & test the Export* modules: write BASIC adf04, CHIANTI and VAMDC/XSAMS-sketch files.")
+    println("Rb) Apply & test the NistCalibration module: replace computed level energies by measured ones.")
+    println("Rc) Apply & test the UncertaintyEstimate module: the spread of a real rate across named models.")
+    println("Rd) Apply & test the AdjustedLevels module: fit ONE Coulomb scale factor for a single symmetry.")
+    #
 elseif  char == 'S'
+    println("S)  Examples, tests & development of Stark broadening (module StarkBroadening)")
+    println("--------------------------------------------------------------------------------")
     println("Sa) Apply & test the StarkBroadening module: the electron-impact Stark width of a line, via")
     println("    Dimitrijevic & Konjevic's Simplified Modified Semiempirical (SMSE) method -- needs only the")
     println("    line's own two levels (effective quantum number, active subshell), no perturber search.")
     #
 elseif  char == 'T'
+    println("T)  Examples, tests & development of three-body recombination (module ThreeBodyRecombination)")
+    println("--------------------------------------------------------------------------------")
     println("Ta) Apply & test the ThreeBodyRecombination module: the rate coefficient alpha^TBR(T_e) via the")
     println("    Saha/Milne detailed-balance relation to electron-impact ionization, from JAC's own computed")
     println("    level energies and a selectable ImpactIonization model (BEB/BED/relativistic/...).")
     #
 elseif  char == 'U'
+    println("U)  Examples, tests & development of angular correlations (module AngularCorrelation)")
+    println("--------------------------------------------------------------------------------")
     println("Ua) Apply & test the AngularCorrelation module: the two-step directional cascade correlation")
     println("    W(theta) = Sum_n A_n P_n(cos theta) for a photon cascade Ji -> J -> Jf (Biedenharn & Rose).")
     #
 elseif  char == 'V'
+    println("V)  Examples, tests & development of Mie scattering (module MieScattering)")
+    println("--------------------------------------------------------------------------------")
     println("Va) Apply & test the MieScattering module: classical Mie-scattering coefficients and efficiency")
     println("    factors for a homogeneous sphere -- the nano-optics 'entrance door' (challenges-list S46).")
     #
