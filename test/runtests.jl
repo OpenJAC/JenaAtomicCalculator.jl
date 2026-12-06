@@ -213,6 +213,8 @@ end
         @test TestFrames.testModule_HyperfineInduced()
         @test TestFrames.testModule_RayleighCompton()
         @test TestFrames.testModule_MultiPhotonTransition()
+        @test TestFrames.testModule_PhotonPair()                      ## added 04-Dec-2026; identities and closed
+                                                                      ## forms only -- no grid, no stored .sum
         @test TestFrames.testModule_CoulombExcitation()
         @test TestFrames.testModule_GeneralizedOscillatorStrength()   ## added 28-Aug-2026; sanity only --
         @test TestFrames.testModule_PhotoRecombinationInterference()  ## absolute checks, no stored .sum

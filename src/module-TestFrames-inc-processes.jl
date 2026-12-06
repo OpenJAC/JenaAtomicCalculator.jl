@@ -1794,3 +1794,206 @@ function testModule_PhotoDoubleIonization(; short::Bool=true)
     testPrint("testModule_PhotoDoubleIonization()::", success)
     return( success )
 end
+
+
+"""
+`TestFrames.testModule_PhotonPair(; short::Bool=true)`
+    ... tests module PhotonPair -- the joint polarization density matrix of an emitted photon pair and the
+        entanglement observables read off it -- together with the ONE thing the MultiPhotonTransition side of that
+        feature adds, namely that a pair request a scheme cannot honour is REFUSED rather than ignored.
+
+        WHY IDENTITIES AND CLOSED FORMS, AND NOT A STORED NUMBER. Every check here is satisfiable only by the right
+        formula and needs no reference file, no grid and no SCF, so the test runs in milliseconds and cannot go stale
+        against an orbital set. The Werner state `p |Bell> + (1-p) I/4` pins FOUR routines at once against closed
+        forms that disagree with each other away from p = 1, which is what makes it sharp: concurrence (3p-1)/2,
+        fidelity (1+3p)/4, CHSH 2 sqrt(2) p and purity p^2 + (1-p^2)/4. The purity-concurrence-Stokes identity
+        C = sqrt(1 - r^2) then links three INDEPENDENT code paths -- the Wootters eigenvalues of rho rho-tilde, the
+        partial trace, and the Stokes projection -- so an index slip in any one of them breaks it. Azimuthal
+        invariance tests the two Wigner D-functions: an unpolarized atom is isotropic about z, and a common
+        rotation of both detectors multiplies every amplitude of one (M_i, M_f) term by the SAME phase, which
+        cancels in the Gram matrix, so rho must be EXACTLY unchanged.
+
+        WHAT THIS TEST WOULD NOT SEE, which matters more than what it does. It is blind to the RADIAL amplitudes
+        entirely -- they are supplied throughout as arbitrary complex numbers, so nothing here says a computed
+        amplitude is right. Checks (1) to (6) are built on a single rank K, or on a matrix written down directly, and
+        so are blind to the relative weight between the ranks; check (7) is not, and the difference is worth stating
+        exactly. It asserts that the two consumers of one assembly AGREE on that weight -- measured 04-Dec-2026, a
+        (2K+1) re-weighting of the rate shows up there as an 11.4 % discrepancy against a 1e-12 tolerance. It does
+        NOT assert that the flat weight is the physically correct one; whether the angle-integrated rate owes a
+        (2K+1) is the open clause of challenge S22, a physics judgement, and this test neither settles it nor should
+        be read as settling it.
+
+        ONE CALIBRATION IS BUILT INTO CHECK (7) AND MUST NOT BE UNDONE: its synthetic amplitudes depend on the
+        channel's own omega, not on its index. An index-only fill gives the two time orderings equal amplitudes, the
+        exchange phase (-1)^(L1+L2-K) then cancels K = 1 exactly for E1E1, and the check silently degenerates to
+        K = 0 alone -- where (2K+1) = 1 and the re-weighting above becomes invisible. That is how it was first
+        written, and the blindness was found by calibrating rather than by its failing. A value::Bool is returned.
+"""
+function testModule_PhotonPair(; short::Bool=true)
+    printstyled("\n\nTest the module  PhotonPair  ... density matrix, observables, and the refusal guard \n", color=:cyan)
+    success = true
+
+    # (1) THE WERNER STATE: four closed forms at once, and they disagree with each other away from p = 1
+    bell = zeros(ComplexF64, 4, 4);    bell[1,1] = 0.5;  bell[1,4] = 0.5;  bell[4,1] = 0.5;  bell[4,4] = 0.5
+    for  p  in  (0., 0.2, 1/3, 0.5, 0.8, 1.0)
+        # the identity is written out rather than taken from LinearAlgebra, which TestFrames does not import
+        rho  = p * bell
+        for  i = 1:4    rho[i,i] = rho[i,i] + (1. - p) / 4.    end
+        obs  = PhotonPair.computeObservables( PhotonPair.DensityMatrix(PhotonPair.Geometry(), rho, rho) )
+        want = ( max(0., (3p - 1.)/2.), (1. + 3p)/4., 2sqrt(2.) * p, p^2 + (1. - p^2)/4. )
+        got  = ( obs.concurrence.Coulomb, obs.fidelity.Coulomb, obs.bellCHSH.Coulomb, obs.purity.Coulomb )
+        for  (nm, w, g)  in  zip(("concurrence", "fidelity", "CHSH", "purity"), want, got)
+            ok = abs(w - g) < 1.0e-10
+            ok || (success = false)
+            ok || @printf("   ** Werner p = %.4f:  %s = %+.12f, must be %+.12f\n", p, nm, g, w)
+        end
+    end
+    @printf("   (1) Werner closed forms at six p, four observables each      %s\n", success ? "OK" : "FAILED")
+
+    # (2) A REAL 2E1 PAIR: one K = 0 E1E1 channel, an arbitrary complex reduced amplitude, J = 1/2 -> 1/2.
+    #     Its two geometric limits ARE the claim this module exists to make.
+    Ji   = AngularJ64(1//2);    Jf = AngularJ64(1//2)
+    chs  = [ PhotonPair.Channel(AngularJ64(0), E1, E1, Basics.Coulomb,    0.37 - 0.11im),
+             PhotonPair.Channel(AngularJ64(0), E1, E1, Basics.Babushkin, -0.52 + 0.29im) ]
+    limits = [ (PhotonPair.Geometry(),      1.0, 2sqrt(2.), "back-to-back: maximally entangled"),
+               (PhotonPair.Geometry(pi/2),  0.0, 2.0,       "90 degrees:   separable, on the classical bound") ]
+    ok2 = true
+    for  (geo, wantC, wantS, label)  in  limits
+        obs = PhotonPair.computeObservables( PhotonPair.computeDensityMatrix(chs, Ji, Jf, geo) )
+        for  (gn, wc, ws)  in  (("Coulomb", obs.concurrence.Coulomb, obs.bellCHSH.Coulomb),
+                                ("Babushkin", obs.concurrence.Babushkin, obs.bellCHSH.Babushkin))
+            if  abs(wc - wantC) > 1.0e-7  ||  abs(ws - wantS) > 1.0e-7
+                ok2 = false;   success = false
+                @printf("   ** %s [%s]:  C = %+.9f (want %+.9f),  S = %+.9f (want %+.9f)\n",
+                        label, gn, wc, wantC, ws, wantS)
+            end
+        end
+    end
+    @printf("   (2) 2E1 limits: C = 1, S = 2 sqrt(2) at 180 deg;  C = 0, S = 2 at 90 deg   %s\n", ok2 ? "OK" : "FAILED")
+
+    # (3) C = sqrt(1 - r^2) FOR A PURE PAIR, r being the length of one photon's Stokes vector. Three independent
+    #     code paths must agree; the purity is asserted first, since the identity holds for a PURE state only.
+    ok3 = true
+    for  theta  in  (1.0pi, 3pi/4, 2pi/3, pi/4)   ## Float64, the one-argument Geometry taking ::Float64
+        dm  = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(theta))
+        obs = PhotonPair.computeObservables(dm)
+        for  (gn, pu, cc, st)  in  (("Coulomb",   obs.purity.Coulomb,   obs.concurrence.Coulomb,   obs.stokes1),
+                                    ("Babushkin", obs.purity.Babushkin, obs.concurrence.Babushkin, obs.stokes2))
+            isC = (gn == "Coulomb")
+            r2  = sum( (isC ? [st.P1.Coulomb, st.P2.Coulomb, st.P3.Coulomb]
+                            : [st.P1.Babushkin, st.P2.Babushkin, st.P3.Babushkin]).^2 )
+            if  abs(pu - 1.0) > 1.0e-7
+                ok3 = false;   success = false
+                @printf("   ** theta = %.4f [%s]: purity %.9f, so the pure-state identity does not apply\n", theta, gn, pu)
+            elseif  abs(cc - sqrt(max(0., 1. - r2))) > 1.0e-6
+                ok3 = false;   success = false
+                @printf("   ** theta = %.4f [%s]: C = %.9f but sqrt(1 - r^2) = %.9f\n",
+                        theta, gn, cc, sqrt(max(0., 1. - r2)))
+            end
+        end
+    end
+    @printf("   (3) purity = 1 and C = sqrt(1 - r^2) at four angles, both gauges         %s\n", ok3 ? "OK" : "FAILED")
+
+    # (4) AZIMUTHAL INVARIANCE: rotating BOTH detectors about z changes nothing, exactly
+    ok4 = true
+    for  dphi  in  (0.3, 1.7, -2.4)
+        a = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(0., 0.,        2pi/3, 0.))
+        b = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(0., dphi, 2pi/3, dphi))
+        wa = maximum( abs.(a.Coulomb - b.Coulomb) );   wb = maximum( abs.(a.Babushkin - b.Babushkin) )
+        if  max(wa, wb) > 1.0e-12
+            ok4 = false;   success = false
+            @printf("   ** common rotation by %.3f moved rho by %.3e (Coulomb) / %.3e (Babushkin)\n", dphi, wa, wb)
+        end
+    end
+    @printf("   (4) rho invariant under a common azimuthal rotation of both detectors    %s\n", ok4 ? "OK" : "FAILED")
+
+    # (5) PHOTON EXCHANGE: with equal multipoles and K = 0 the pair is symmetric, so swapping the two detection
+    #     directions must permute the basis states |+-> and |-+> and leave everything else alone.
+    swap = [1, 3, 2, 4]
+    a    = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(0.4, 0.9, 2.1, 0.3))
+    b    = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(2.1, 0.3, 0.4, 0.9))
+    wa   = maximum( abs(a.Coulomb[i,j] - b.Coulomb[swap[i],swap[j]])  for i = 1:4, j = 1:4 )
+    ok5  = wa < 1.0e-12
+    ok5 || (success = false)
+    ok5 || @printf("   ** exchanging the two photons moved rho by %.3e\n", wa)
+    @printf("   (5) photon-exchange symmetry of the K = 0 E1E1 pair                      %s\n", ok5 ? "OK" : "FAILED")
+
+    # (6) THE REFUSAL GUARD of the MultiPhotonTransition side: a pair request must RAISE where it cannot be met,
+    #     never be silently dropped. Three cases that must refuse and one that must be allowed.
+    pp   = PhotonPair.Settings(PhotonPair.Settings(); geometries=[PhotonPair.Geometry()], calcConcurrence=true)
+    set  = MultiPhotonTransition.Settings(MultiPhotonTransition.Settings(); photonPair=pp)
+    noGeo = MultiPhotonTransition.Settings(MultiPhotonTransition.Settings();
+                photonPair=PhotonPair.Settings(PhotonPair.Settings(); calcConcurrence=true))
+    mustRefuse = [ (MultiPhotonTransition.TwoPhotonAbsorptionScheme(),            set,   "absorption scheme"),
+                   (MultiPhotonTransition.TwoPhotonAbsorptionBichromaticScheme(), set,   "bichromatic scheme"),
+                   (MultiPhotonTransition.ThreePhotonEmissionScheme(),            set,   "three-photon scheme"),
+                   (MultiPhotonTransition.TwoPhotonEmissionScheme(),              noGeo, "flags but no geometry") ]
+    ok6 = true
+    for  (scheme, st, label)  in  mustRefuse
+        try    MultiPhotonTransition.checkPhotonPairIsHonoured(scheme, st)
+               ok6 = false;   success = false
+               println("   ** $label was NOT refused -- a pair request would be silently ignored")
+        catch  ;   end
+    end
+    try    MultiPhotonTransition.checkPhotonPairIsHonoured(MultiPhotonTransition.TwoPhotonEmissionScheme(), set)
+    catch  e;  ok6 = false;   success = false
+               println("   ** the emission scheme REFUSED a legitimate pair request:  $e")
+    end
+    @printf("   (6) guard refuses 4 impossible requests and allows the legitimate one    %s\n", ok6 ? "OK" : "FAILED")
+
+    # (7) THE MultiPhotonTransition SIDE, on a hand-built line so that no SCF and no grid is needed: the rate and
+    #     the pair state must come from ONE assembly. This is the check that would catch a future edit changing
+    #     the K-weight in only one of the two consumers -- the thing the extraction was done to make impossible.
+    iLevel = Level(AngularJ64(1//2), AngularM64(0), Basics.plus, 1, 0.375, 0., false, Basis(), Float64[])
+    fLevel = Level(AngularJ64(1//2), AngularM64(0), Basics.plus, 1, 0.,    0., false, Basis(), Float64[])
+    mpSet  = MultiPhotonTransition.Settings(MultiPhotonTransition.Settings();
+                  scheme = MultiPhotonTransition.TwoPhotonEmissionScheme(
+                               MultiPhotonTransition.AbstractMultiPhotonProperty[MultiPhotonTransition.EnergyDiffCs()], 2),
+                  multipoles = [E1], gauges = [UseCoulomb, UseBabushkin],
+                  photonPair = PhotonPair.Settings(PhotonPair.Settings();
+                                   geometries = [PhotonPair.Geometry(), PhotonPair.Geometry(pi/3)],
+                                   calcConcurrence = true, calcBellCHSH = true, calcStokes = true, printMatrix = true) )
+    # the channel SKELETON comes from the module's own generator, so every lookup key matches by construction;
+    # the amplitudes are then arbitrary, since nothing below depends on their values
+    shs = MultiPhotonTransition.Sharing_2pEmission[]
+    for  sh  in  MultiPhotonTransition.determineSharingsAndChannels(fLevel, iLevel, 0.375, mpSet)
+        chx = MultiPhotonTransition.ReducedChannel_2pEmission[]
+        for  (n, ch)  in  enumerate(sh.channels)
+            # THE AMPLITUDE MUST DEPEND ON THE CHANNEL'S OWN omega, not on its index alone.  An index-only fill
+            # gives the two time orderings EQUAL amplitudes, and for E1E1 the exchange phase (-1)^(L1+L2-K) is
+            # then -1 at K = 1, so the K = 1 coupled amplitude cancels EXACTLY -- leaving only K = 0 and making
+            # the sum below blind to any K-dependent re-weighting.  Measured: |U(K=1)| = 0.0000 with such a fill.
+            amp = (0.11n + 0.3 + 1.7ch.omega1) - (0.07n - 0.2 + 0.9ch.omega2)im
+            push!(chx, MultiPhotonTransition.ReducedChannel_2pEmission(ch.K, ch.omega1, ch.omega2, ch.multipole1,
+                              ch.multipole2, ch.gauge, ch.Jsym, amp) )
+        end
+        push!(shs, MultiPhotonTransition.Sharing_2pEmission(sh.omega1, sh.omega2, sh.weight, EmProperty(0.), chx))
+    end
+    line = MultiPhotonTransition.Line_2pEmission(iLevel, fLevel, EmProperty(0.), shs)
+    ok7  = true
+    for  sharing  in  line.sharings,  g  in  (Basics.Coulomb, Basics.Babushkin)
+        cps = MultiPhotonTransition.computeCoupledAmplitudes_2pEmission(sharing, line, g, mpSet)
+        # J = 1/2 -> 1/2 with E1E1 gives K = {0, 1}, hence exactly two coupled amplitudes
+        if  length(cps) != 2
+            ok7 = false;  success = false
+            println("   ** the assembly gave $(length(cps)) coupled amplitudes for E1E1, J = 1/2 -> 1/2, not 2")
+        end
+        wa = 0.;   for ch in cps    wa = wa + abs(ch.amplitude)^2    end
+        wa = wa * 32pi * Defaults.getDefaults("alpha")^2 / (Basics.twice(iLevel.J) + 1) * sharing.omega1 * sharing.omega2
+        wb = MultiPhotonTransition.computeEnergyDiffCs(sharing, line, g, mpSet)
+        if  abs(wa - wb) > 1.0e-12 * max(abs(wa), 1.0e-300)
+            ok7 = false;  success = false
+            @printf("   ** the rate %.17e is not the incoherent sum %.17e over the assembly's amplitudes\n", wb, wa)
+        end
+    end
+    # and the display path itself must run;  it is reached by nothing else in the suite
+    try    MultiPhotonTransition.displayPhotonPairObservables(devnull, [line], mpSet)
+    catch  e;   ok7 = false;   success = false
+                println("   ** displayPhotonPairObservables raised:  $e")
+    end
+    @printf("   (7) one assembly feeds both the rate and the pair state;  display path runs   %s\n", ok7 ? "OK" : "FAILED")
+
+    testPrint("testModule_PhotonPair()::", success)
+
+    return( success )
+end
