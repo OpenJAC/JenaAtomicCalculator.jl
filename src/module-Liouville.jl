@@ -11,9 +11,9 @@
 """
 module Liouville
 
-using  Dates, JLD2, Printf
-using  ..AtomicState, ..Basics, ..Bsplines, ..Defaults, ..ManyElectron, ..Nuclear, ..Pulse, ..Radial, ..RadialIntegrals, 
-       ..SelfConsistent, ..TableStrings
+using  Dates, JLD2, LinearAlgebra, Printf
+using  ..AtomicState, ..Basics, ..Bsplines, ..Defaults, ..ManyElectron, ..Nuclear, ..PhotoEmission, ..Pulse, ..Radial,
+       ..RadialIntegrals, ..SelfConsistent, ..TableStrings
 
 
 """
@@ -281,6 +281,10 @@ end
 
 
 
+include("module-Liouville-inc-levelspace.jl")
+include("module-Liouville-inc-couplings.jl")
+include("module-Liouville-inc-relaxation.jl")
+include("module-Liouville-inc-evolution.jl")
 include("module-Liouville-inc-stimulated-raman.jl")
 
 #######################################################################################################################
