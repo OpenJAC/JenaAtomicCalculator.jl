@@ -12,8 +12,10 @@
 # Section titles for branch-letter groups that examples/examples.jl itself never prints a header for --
 # 'Q' (muonic atoms) is folded into the 'P' (photon-scattering) menu entry in that file, and 'S', 'T' have
 # no header println at all.
+# A fallback for a branch letter that prints no section header of its own in examples.jl.  Every letter
+# carries one as of 06-Dec-2026, so this dict is a safety net rather than a list to maintain;  the Q entry
+# was retired with the letter when muonic atoms moved to example-Av.jl.
 const GROUP_TITLES = Dict(
-    "Q" => "Muonic atoms",
     "S" => "Stark / line-broadening (semiempirical) computations",
     "T" => "Three-body recombination",
 )

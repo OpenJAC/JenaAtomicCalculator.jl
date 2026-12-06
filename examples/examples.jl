@@ -49,6 +49,7 @@ if      char == 'A'
     println("As) Apply & test the DalgarnoLewis module: a direct inhomogeneous-equation solve in place of an explicit sum over intermediate states.")
     println("At) Apply & test the RandomPhase module: orchestrating one DalgarnoLewis solve per active electron.")
     println("Au) Apply & test that the SCF+RAS multi-threading (steps 1-6) changes no result on a mid-size EOL case, only wall time.")
+    println("Av) Muonic atoms: muon binding energies, muonic X-rays, and the two screenings.")
     #
 elseif  char == 'B'
     println("B)  Examples, tests & development of atomic amplitudes")
@@ -228,13 +229,14 @@ elseif  char == 'P'
     println("P)  Examples, tests & development of photon-scattering computations (module PhotonScattering)")
     println("----------------------------------------------------------------------------------------------")
     println("Pa) BOUND-FREE PAIR CREATION: gamma + |i(N)> --> |f(N+1)> + e^+, the created electron being captured into a bound orbital.")
-    println("Qa) Muonic atoms: muon binding energies, muonic X-rays, and the two screenings.")
     println("Pb) RAYLEIGH scattering: gamma + |i> --> |i> + gamma, second order over an explicit gMultiplet of intermediate levels.")
     println("Pc) RESONANT INELASTIC scattering (RIXS): the same second order, tuned ONTO an intermediate level with a width.")
     println("Pd) FORM-FACTOR approximation for Rayleigh and Compton: the cheap limit, and the Thomson absolute check.")
     println("Pe) TWISTED (Bessel) beams: the vortex node on axis, and the plane-wave limit, at finite impact parameter.")
     #
 elseif  char == 'Q'
+    # Q is the QUIT key and no longer a branch letter.  Muonic atoms were example-Qa.jl, which this menu
+    # could never reach, and are now example-Av.jl under the electronic-structure branch.
     return( nothing )
 elseif  char == 'R'
     println("R)  Examples, tests & development of export, calibration & uncertainty tools")

@@ -1,5 +1,5 @@
 
-println("Qa) Muonic atoms: muon binding energies, muonic X-rays, and the two screenings.")
+println("Av) Muonic atoms: muon binding energies, muonic X-rays, and the two screenings.")
 
 using Printf
 
@@ -51,7 +51,7 @@ if  true
     #   the orbitals -- applies with the same force to a different scale.  The electron here uses rbox = 6 a.u.,
     #   the muon rbox = 0.05 a.u.  Using the electron's box for the muon starves the basis exactly as a box that
     #   is too large always does.
-    setDefaults("print summary: open", "zzz-MuonicAtom-Qa-scaling.sum")
+    setDefaults("print summary: open", "zzz-MuonicAtom-Av-scaling.sum")
 
     mmu = Defaults.getDefaults("mass: muon")
     Z   = 10.0;    shs = [Subshell("1s_1/2"), Subshell("2s_1/2"), Subshell("2p_1/2"), Subshell("2p_3/2")]
