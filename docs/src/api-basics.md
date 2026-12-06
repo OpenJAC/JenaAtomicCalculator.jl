@@ -1,41 +1,10 @@
 
-##  Atomic interaction strength
-```@autodocs
-Modules = [InteractionStrength]
-Order   = [:type, :function]
-```
+*JAC's shared vocabulary: the types almost every other module is written in terms of.  The generic verbs that act
+on them -- `add`, `compute`, `generate`, `perform` -- are on the [Basics: functions](api-basics-functions.md) page.*
 
 ##  Basics: data types
 ```@autodocs ; canonical=false
 Modules = [Basics]
 Pages   = ["module-Basics.jl", "module-Basics-inc-abstract.jl", "module-Basics-inc-first.jl", "module-Basics-inc-second.jl"]
-Order   = [:type, :function]
-```
-
-##  Basics: electron configurations
-```@autodocs ; canonical=false
-Modules = [JenaAtomicCalculator.BasicsAZ]
-Pages   = ["module-BasicsAZ-inc-configurations.jl"]
-Order   = [:type, :function]
-```
-
-##  Basics: functions
-```@autodocs ; canonical=false
-Modules = [JenaAtomicCalculator.BasicsAZ]
-Pages   = ["module-BasicsAZ.jl", "module-BasicsAZ-inc-AG.jl", "module-BasicsAZ-inc-HP.jl", "module-BasicsAZ-inc-QZ.jl"]
-Order   = [:function]
-```
-
-##  Basics: compute & generate
-```@autodocs ; canonical=false
-Modules = [JenaAtomicCalculator.BasicsAZ]
-Pages   = ["module-BasicsAZ-inc-compute.jl", "module-BasicsAZ-inc-generate.jl"]
-Order   = [:type, :function]
-```
-
-##  Basics: perform
-```@autodocs ; canonical=false
-Modules = [JenaAtomicCalculator.BasicsAZ]
-Pages   = ["module-BasicsAZ-inc-perform.jl"]
 Order   = [:type, :function]
 ```

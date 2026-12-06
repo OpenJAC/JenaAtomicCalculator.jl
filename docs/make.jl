@@ -29,6 +29,7 @@ makedocs(;
         "API Resonant & multi-photon"   => "api-processes-resonant.md",
         "API Atomic properties"         => "api-properties.md",
         "API Basics"                    => "api-basics.md",
+        "API Basics: functions"         => "api-basics-functions.md",
         "API Radial & continuum"        => "api-radial.md",
         "API Infrastructure"            => "api-infrastructure.md",
         "API Cascade computations"      => "api-cascades.md",

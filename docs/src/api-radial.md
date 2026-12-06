@@ -23,6 +23,12 @@ Modules = [HydrogenicIon]
 Order   = [:type, :function]
 ```
 
+##  Atomic interaction strength
+```@autodocs
+Modules = [InteractionStrength]
+Order   = [:type, :function]
+```
+
 ##  Multipole moments
 ```@autodocs
 Modules = [MultipoleMoment]
