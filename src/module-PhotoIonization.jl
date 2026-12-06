@@ -610,6 +610,21 @@ end
         repeats the rows of the first. That is a defect of the flat function; it is reproduced here unchanged, so that the two paths can be
         compared line for line, and it is to be fixed in the flat function -- where it belongs -- rather than silently here.
 
+        RUN FOR THE FIRST TIME ON 06-Dec-2026, AND IT RETURNS NONSENSE -- THREE DEFECTS, MEASURED. Ne 2p at a 10 eV
+        photoelectron energy, multipoles [E1, M1, E2], Stokes (0.6, 0.8, 0.0):
+        (1) the cross section comes out NEGATIVE, -4.7177e-05 Mb in Coulomb and -3.4586e-05 in Babushkin. A cross
+            section cannot be negative, so a sign or a missing conjugation is wrong somewhere in K * W * (ampa * conj(ampb)).
+        (2) there is NO DEPENDENCE ON theta: 0, 45 and 90 give identical values to every printed digit. The cause is in
+            `angularFunctionW`, whose ONLY theta-dependent factor -- the Wigner d-matrix -- is commented out, together
+            with the mu-dependent 3j. `theta` is therefore accepted and never used, and the mu sum in the caller adds
+            the same value twice. `AngularMomentum.Wigner_dmatrix` itself works, so the disabled factor is not blocked
+            by a missing primitive; why it was disabled is not recorded.
+        (3) `angCS` is never emptied between lines, exactly as the paragraph above predicted, so the second line's
+            table reprints the first line's rows before its own.
+        BECAUSE OF (1) AND (2) THE `calcNonE1AngleDifferentialCS` SETTING IS WIRED TO A REFUSAL IN `computeLines`
+        rather than to this function. Do not simply uncomment the two factors and believe the result: the sign of (1)
+        is independent of them, and this quantity has no reference in the repository to be validated against.
+
         NO CALLER, AND NEVER EXECUTED -- treat that as a warning, not a reassurance. It is a user entry point for non-E1
         angle-differential cross sections. On 28-Aug-2026 the two OTHER never-executed functions in this module,
         `computePartialCrossSectionUnpolarized` and `computeStatisticalTensorUnpolarized`, were run for the first time
@@ -715,6 +730,26 @@ end
 """
 function computeLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, nm::Nuclear.Model,
                             grid::Radial.Grid, settings::PhotoIonization.Settings; output::Bool=true)
+    if  settings.calcNonE1AngleDifferentialCS
+        # WIRED 06-Dec-2026 as a REFUSAL, not as a call. Until today this setting was declared, documented, carried
+        # through the keyword copy-constructor and printed by Base.show while being READ BY NO CODE, so setting it did
+        # nothing at all and said nothing -- the silent no-op that Basics' settings rule exists to forbid. It is wired
+        # at the head of computeLines rather than at the display end, so that no continuum orbital and no amplitude is
+        # computed for an output that cannot be delivered. It does NOT make the run free: perform() has already built
+        # both multiplets by the time this is reached -- measured at 74.6 s on the Ne case below -- and moving the check
+        # earlier would mean editing the perform route in another module. The three measured reasons are at
+        # PhotoIonization.computeDisplayNonE1AngleDifferentialCS; refusing is Rule 13's remedy, as for
+        # PhotoEmission's corePolarization.doApply.
+        error("\n\nPhotoIonization: calcNonE1AngleDifferentialCS = true, but this quantity CANNOT YET BE "       *
+              "DELIVERED and the setting was silently ignored until 06-Dec-2026.\n"                               *
+              ">>> Run for the first time on 06-Dec-2026, computeDisplayNonE1AngleDifferentialCS returns a "       *
+              "NEGATIVE cross section (-4.7e-05 Mb on Ne 2p at 10 eV), shows NO dependence on theta at all "       *
+              "because the only theta-dependent factor of angularFunctionW is commented out, and repeats the "     *
+              "previous line's rows because its table is never emptied between lines.\n"                          *
+              ">>> Set calcNonE1AngleDifferentialCS = false. Repairing it is physics work, not a wiring job: it "  *
+              "needs the Wigner d-matrix and mu-dependent 3j factors restored, the sign understood, and a "        *
+              "reference to validate against.\n")
+    end
     if  settings.calcBiorthogonal
         initialMultiplet, finalMultiplet = BiOrthogonal.computeTransformation(BiOrthogonal.ContinuumJunction(),
                                                                                 initialMultiplet, finalMultiplet, grid)
