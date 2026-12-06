@@ -42,18 +42,21 @@ setDefaults("unit: rate", "1/s")
 #
 #   a)  H 2s -> 1s at Z = 1: FIVE independent invariances, each reference-free      -- Last successful
 #   b)  H-like Z-scan, Z = 1 ... 92: the relativistic K = 1 admixture and its law   -- Last visit, not dated
+#   c)  He-like 1s2s 1S_0 -> 1s^2 1S_0 at Z = 2 and 18: ONE rank, by angular momentum  -- Last successful
 #
 # WHAT NEITHER BRANCH SETTLES. The flat weight of the K-sum in the RATE carries an open clause (challenges
 # list S22): the recoupling factor was measured as A^K = (-1)^(J_i+J_f+K) sqrt(2K+1) U^K, and whether the rate
 # owes a further (2K+1) has not been judged. Such a re-weighting would NOT move branch a -- at Z = 1 there is
 # effectively one rank -- and WOULD move branch b, which is one more reason branch b keeps no date.
 #
-# THE OBVIOUS THIRD BRANCH, named here rather than written, so the next reader does not have to find it. A
-# He-like 1s2s 1S_0 -> 1s^2 1S_0 decay has J_i = J_f = 0, so K = 0 is the ONLY rank by angular momentum
-# conservation at EVERY Z. That separates the two explanations of branch b's high-Z gauge trouble: if such a
-# branch gives the exact angular values in both gauges at Z = 18, the route's gauge divergence does not reach
-# a single-rank pair observable; if it does not, the route is contaminating pair observables too. The setup is
-# example-Dh.jl branch e's, which keeps no date of its own for the radial reasons recorded there.
+# BRANCH c WAS WRITTEN TO SEPARATE THE TWO EXPLANATIONS OF BRANCH b's HIGH-Z GAUGE TROUBLE, AND IT DOES.
+# A He-like 1s2s 1S_0 -> 1s^2 1S_0 decay has J_i = J_f = 0, so K = 0 is the ONLY rank by angular momentum
+# conservation at EVERY Z -- not suppressed as in branch a, FORBIDDEN. Measured there: the Babushkin and
+# Coulomb AMPLITUDES differ by a factor 2.359 at Z = 2 and 3.220 at Z = 18, and the concurrences they give
+# still agree to 3.5e-10 and 5.9e-10. So the route's gauge divergence does NOT reach a single-rank pair
+# observable, and branch b's divergence is therefore a property of the RANK-1 amplitude specifically rather
+# than a general corruption of the density matrix or of the recombination. That is a real narrowing of
+# branch b's open question, and it cost one cheap two-electron run.
 
 if  true
     # Last successful:  06-Dec-2026   # C(180) = 1.000000, C(90) = 0.000000, C(45) = 0.94280904 = 2sqrt(2)/3;
@@ -251,6 +254,142 @@ elseif  false
     println("\n  The fourth column tests |U1/U0| = 0.090 (Z alpha)^2;  the seventh tests a QUADRATIC deficit.")
     println("  The last column is why this branch keeps no date:  the two gauges diverge above Z ~ 20.")
     #
+elseif  false
+    # Last successful:  06-Dec-2026   # K = [0] is the ONLY rank present at both Z, read off the channel list.
+    #                                 # At 180 / 90 / 45 degrees:  C = 1.000000 / 0.000000 / 0.942809 = 2sqrt(2)/3,
+    #                                 # S = 2.828427 = 2sqrt(2) / 2.000000 / 2.748737 = 2sqrt(17)/3, purity 1.000000.
+    #                                 # GAUGE-INDEPENDENT to 0.0e+00 / 1.5e-12 / 3.5e-10 at Z = 2 and to
+    #                                 # 0.0e+00 / 2.2e-16 / 5.9e-10 at Z = 18, although the Babushkin amplitude
+    #                                 # is 2.359x (Z=2) and 3.220x (Z=18) the Coulomb one.
+    #                                 # Z-INDEPENDENT to 0.0e+00 / 1.5e-12 / 3.3e-09 between Z = 2 and Z = 18.
+    #
+    # --- Branch c: HELIUM-LIKE 1s2s 1S_0 -> 1s^2 1S_0 at Z = 2 and Z = 18. ONE coupling rank, and therefore
+    #     a pair state that angular algebra fixes completely.
+    #
+    # WHY THIS BRANCH CAN BE DATED WHERE example-Dh.jl's OWN He-LIKE BRANCH CANNOT. J_i = J_f = 0 gives
+    # Klist = oplus(0,0) = {0}: a single rank, so the one coupled amplitude U^0 multiplies the whole state and
+    # divides straight out of the trace-normalized density matrix. Every radial question that blocks
+    # example-Dh.jl branch e -- correlation at this level of CI, the intermediate basis, and the unexplained
+    # Cou/Bab ratio of 0.0052 that branch surfaced and could not account for -- is a question about that one
+    # overall factor. A pair observable never sees it.
+    #
+    # SO THE PREDICTIONS HERE ARE REFERENCE-FREE, and the branch states them as equalities the run either
+    # meets or does not:
+    #
+    #   (i)   ONE RANK. The channel list must contain K = 0 and nothing else. Printed, not assumed -- the
+    #         branch reads the ranks off `computeCoupledAmplitudes_2pEmission` directly, so a future change
+    #         that admitted K = 1 here would show up as a changed rank list rather than as a moved number.
+    #   (ii)  GAUGE INDEPENDENCE, and this is the discriminating one. The Coulomb and Babushkin AMPLITUDES
+    #         differ by a factor 2.4 at Z = 2 and 3.2 at Z = 18 -- the same kind of disagreement that keeps
+    #         branch b undated. The OBSERVABLES must nevertheless agree to round-off, because the gauge is a
+    #         property of that overall factor. If they do, the route's gauge trouble cannot reach a
+    #         single-rank pair observable. Both the factor and the difference are printed below.
+    #   (iii) Z INDEPENDENCE. Z = 2 and Z = 18 must give the same observables although the rates differ by
+    #         some seven orders of magnitude and the nucleus changes from point to Fermi.
+    #   (iv)  THE CLOSED FORMS of branch a must reappear exactly: maximally entangled back-to-back,
+    #         SEPARABLE at 90 degrees, and C = 2 sqrt(2)/3 with S = 2 sqrt(17)/3 at 45 degrees.
+    #
+    # EACH IS A STATEMENT ABOUT A RATIO INSIDE ONE RANK, which is why none of them needs a published number,
+    # and why this branch earns a date on a route whose absolute rate is not trustworthy at Z = 18 at all.
+    #
+    # WHAT A READER SHOULD NOT CONCLUDE. This branch says nothing about the He-like two-photon RATE, which
+    # example-Dh.jl branch e holds undated for good reasons. It also does not show that branch b's laws are
+    # right -- only that whatever is wrong there lives in the rank-1 amplitude and not in the recombination.
+    # And the 90-degree Coulomb concurrence comes out 1.2e-08 rather than exactly zero: that is the Wootters
+    # conditioning noise documented at `PhotonPair.concurrence`, a square root of an eigenvalue of a product
+    # of two nearly singular matrices, and not a physical departure from separability.
+    #
+    # SELECTION IS BY SYMMETRY, 0+ -> 0+, not by level index: 1s2s produces both 3S_1 and 1S_0, and only the
+    # singlet decays by 2E1. The triplet 2 3S_1 -> 1 1S_0 is a different, M1-dominated process and must not be
+    # picked up here however the levels happen to be ordered. The intermediates are the 1snp 1P_1 levels.
+    #
+    # THE BOX IS SIZED PER Z from the widest shell rather than hand-picked, which is priority item 51's lesson
+    # on this very transition: the Rydberg np electron is screened by the SAME single 1s spectator at every Z,
+    # so its Z_eff stays near 1 and the box does NOT scale as 1/Z the way a one-electron orbital's would.
+    geometries  = [ PhotonPair.Geometry(), PhotonPair.Geometry(0.5pi), PhotonPair.Geometry(0.25pi) ]
+    ppSettings  = PhotonPair.Settings(PhotonPair.Settings(); geometries = geometries,
+                        calcConcurrence = true, calcBellCHSH = true, calcStokes = true, printMatrix = false)
+    #
+    # The two reference-free equalities are MEASURED and PRINTED by the branch rather than left to a reader
+    # comparing six-digit table columns by eye:  gauge independence at each Z, and Z independence between
+    # them.  Collected for the FIRST line and FIRST energy sharing of each Z, which is enough -- the display
+    # table above shows every sharing, and they agree.
+    cStore      = Dict{Tuple{Float64,Float64},Tuple{Float64,Float64}}()
+    #
+    for  (Z, nmax) in [(2.0, 6), (18.0, 6)]
+        println("\n", "="^120)
+        println("  Ep-c:  He-like Z = $Z, 1s2s 1S_0 -> 1s^2 1S_0, ONE coupling rank K = 0")
+        println("="^120)
+        ni          = Nuclear.Model(Z, Z < 2.5 ? PointNucleus() : FermiNucleus())
+        gridH0      = Basics.recommendedGrid(Dict(Shell(1,0) => 1, Shell(nmax,1) => 1), Z; printout=false)
+        gridH       = Basics.recommendedGrid(Dict(Shell(1,0) => 1, Shell(nmax,1) => 1), Z;
+                                             rbox=gridH0.tL[end], hp=gridH0.tL[end]/3000, printout=false)
+        interConfs  = [Configuration("1s $(n)p")  for n = 2:nmax]
+        interRep    = Representation("1snp intermediate levels", ni, gridH, interConfs,
+                                     MeanFieldMultiplet(MeanFieldSettings()))
+        interMp     = generate(interRep, output=true)[ResultKeys.MeanFieldMultiplet]
+        #
+        mpSettings  = MultiPhotonTransition.Settings(MultiPhotonTransition.Settings();
+                            scheme = MultiPhotonTransition.TwoPhotonEmissionScheme(
+                                         MultiPhotonTransition.AbstractMultiPhotonProperty[
+                                             MultiPhotonTransition.EnergyDiffCs()], 4 ),
+                            multipoles = [E1], gauges = [UseCoulomb, UseBabushkin],
+                            intermediateStates = interMp, calcOverview = false,
+                            # 0+ -> 0+ only: the 1S_0 singlet, NOT the 3S_1 triplet, a different M1 process
+                            lineSelection = LineSelection(true,
+                                symmetryPairs = [(LevelSymmetry(0, Basics.plus), LevelSymmetry(0, Basics.plus))]),
+                            printBefore = true, photonPair = ppSettings )
+        wc          = Atomic.Computation(Atomic.Computation(), name="Ep-c: He-like Z = $Z pair state",
+                                grid=gridH, nuclearModel = ni,
+                                initialConfigs = [Configuration("1s 2s")],
+                                finalConfigs   = [Configuration("1s^2")],
+                                processSettings= mpSettings )
+        out         = perform(wc; output=true)
+        # PREDICTION (i) read off the channel list rather than assumed:  with J_i = J_f = 0 the only rank
+        # that can be coupled is K = 0, so anything else appearing here is a defect in the coupling and not
+        # a small numerical effect.  Printed per line so a later reader sees the rank list, not a claim.
+        for  line in out[MultiPhotonTransition.Settings]
+            sharing  = line.sharings[1];     channels = PhotonPair.Channel[]
+            for  ug in mpSettings.gauges
+                append!(channels, MultiPhotonTransition.computeCoupledAmplitudes_2pEmission(sharing, line,
+                                        Basics.EmGauge(string(ug)), mpSettings))
+            end
+            ranks    = sort(unique( Int64(Basics.twice(ch.K)/2)  for ch in channels ))
+            weight   = Dict{String,Float64}()
+            for  ch in channels
+                weight[string(ch.gauge)] = get(weight, string(ch.gauge), 0.) + abs(ch.amplitude)^2
+            end
+            wCou = get(weight, "Coulomb", 0.);    wBab = get(weight, "Babushkin", 0.)
+            @printf("\n  ranks K present = %s   (K = 0 alone is required by J_i = J_f = 0)\n", string(ranks))
+            @printf("  |U|^2:  Coulomb %.6e   Babushkin %.6e   Bab/Cou amplitude factor %.3f\n",
+                    wCou, wBab, wCou == 0. ? NaN : sqrt(wBab/wCou))
+            println("  -> the observables must be gauge-independent DESPITE that factor;  that is the whole")
+            println("     content of this branch, and what branch b cannot establish for itself:")
+            for  geo in geometries
+                rho = PhotonPair.computeDensityMatrix(channels, line.initialLevel.J, line.finalLevel.J, geo)
+                obs = PhotonPair.computeObservables(rho)
+                haskey(cStore, (Z, geo.theta2))  ||
+                    (cStore[(Z, geo.theta2)] = (obs.concurrence.Coulomb, obs.concurrence.Babushkin))
+                @printf("       theta2 = %6.1f deg:  C(Cou) = %.9f   C(Bab) = %.9f   difference %9.2e\n",
+                        geo.theta2*180/pi, obs.concurrence.Coulomb, obs.concurrence.Babushkin,
+                        obs.concurrence.Coulomb - obs.concurrence.Babushkin)
+            end
+            break      # the first line only;  the table above carries every line and every sharing
+        end
+    end
+    # PREDICTION (iii):  the SAME observables at two nuclear charges whose rates differ by some seven orders
+    # of magnitude and whose nuclei differ in model (point against Fermi).
+    println("\n  Z INDEPENDENCE, Z = 2 against Z = 18, Babushkin:")
+    for  geo in geometries
+        k2 = (2.0, geo.theta2);    k18 = (18.0, geo.theta2)
+        if  haskey(cStore, k2)  &&  haskey(cStore, k18)
+            @printf("       theta2 = %6.1f deg:  %.9f  against  %.9f   difference %9.2e\n",
+                    geo.theta2*180/pi, cStore[k2][2], cStore[k18][2], cStore[k2][2] - cStore[k18][2])
+        end
+    end
+    println("\n  All four predictions are statements about a RATIO inside ONE rank, so none of them needs a")
+    println("  published number -- which is why this branch carries a date and example-Dh.jl branch e cannot.")
+    #
 else
-    println("Unknown branch of example-Ep.jl; set exactly one guard to `true`.")
+    println("Unknown branch of example-Ep.jl; set exactly one of the three guards to `true`.")
 end

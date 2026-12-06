@@ -71,6 +71,12 @@ Modules = [MultiPhotonTransition]
 Order   = [:type, :function]
 ```
 
+##  Photon pairs: the joint polarization state
+```@autodocs
+Modules = [PhotonPair]
+Order   = [:type, :function]
+```
+
 
 ##  Particle scattering
 ```@autodocs
