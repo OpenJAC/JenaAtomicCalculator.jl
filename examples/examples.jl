@@ -246,6 +246,14 @@ elseif  char == 'V'
     println("Va) Apply & test the MieScattering module: classical Mie-scattering coefficients and efficiency")
     println("    factors for a homogeneous sphere -- the nano-optics 'entrance door' (challenges-list S46).")
     #
+elseif  char == 'W'
+    println("W)  Examples, tests & development of photon-pair (joint polarization) computations")
+    println("---------------------------------------------------------------------------------")
+    println("Wa) Apply & test the PhotonPair module: the JOINT polarization density matrix of the two photons")
+    println("    emitted in a 2E1 decay, and the quantum-optical observables read off it -- concurrence, the")
+    println("    CHSH parameter, purity, fidelity, helicity correlation and each photon's Stokes vector. It")
+    println("    is the angle- and polarization-resolved object that an ordinary two-photon RATE traces over.")
+    #
 else
     println("Unknown Letter; redo ...")
 end
