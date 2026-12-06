@@ -1,5 +1,5 @@
 
-println("Wa) Apply & test the PhotonPair module: the joint polarization state of a two-photon emitted pair.")
+println("Ep) Apply & test the PhotonPair module: the joint polarization state of a two-photon emitted pair.")
 
 setDefaults("print summary: open", "zzz-PhotonPair.sum")
 setDefaults("unit: energy", "eV")
@@ -112,7 +112,7 @@ if  true
     #
     for  nMax in [6, 12]
         println("\n", "="^120)
-        println("  Wa-a:  H 2s -> 1s two-photon decay, pair observables with np intermediates up to n = $nMax")
+        println("  Ep-a:  H 2s -> 1s two-photon decay, pair observables with np intermediates up to n = $nMax")
         println("="^120)
         grid        = Basics.recommendedGrid(Dict(Shell("1s") => 1, Shell("2s") => 1, Shell("$(nMax)p") => 1),
                                              1.0; printout=false)
@@ -132,7 +132,7 @@ if  true
                             intermediateStates = interMp, calcOverview = false,
                             lineSelection = LineSelection(), printBefore = true,
                             photonPair = ppSettings )
-        wa = Atomic.Computation(Atomic.Computation(), name="Wa-a: 2s -> 1s pair state of H, n_max = $nMax",
+        wa = Atomic.Computation(Atomic.Computation(), name="Ep-a: 2s -> 1s pair state of H, n_max = $nMax",
                                 grid=grid, nuclearModel = ni,
                                 initialConfigs = [Configuration("2s")],
                                 finalConfigs   = [Configuration("1s")],
@@ -219,7 +219,7 @@ elseif  false
                             multipoles = [E1], gauges = [UseCoulomb, UseBabushkin],
                             intermediateStates = interMp, calcOverview = false,
                             lineSelection = LineSelection(), printBefore = false )
-        wb = Atomic.Computation(Atomic.Computation(), name="Wa-b: H-like Z = $Z pair state", grid=grid,
+        wb = Atomic.Computation(Atomic.Computation(), name="Ep-b: H-like Z = $Z pair state", grid=grid,
                                 nuclearModel   = ni,
                                 initialConfigs = [Configuration("2s")],
                                 finalConfigs   = [Configuration("1s")],
@@ -252,5 +252,5 @@ elseif  false
     println("  The last column is why this branch keeps no date:  the two gauges diverge above Z ~ 20.")
     #
 else
-    println("Unknown branch of example-Wa.jl; set exactly one guard to `true`.")
+    println("Unknown branch of example-Ep.jl; set exactly one guard to `true`.")
 end

@@ -13,12 +13,12 @@
 # 'Q' (muonic atoms) is folded into the 'P' (photon-scattering) menu entry in that file, and 'S', 'T' have
 # no header println at all.
 # A fallback for a branch letter that prints no section header of its own in examples.jl.  Every letter
-# carries one as of 06-Dec-2026, so this dict is a safety net rather than a list to maintain;  the Q entry
-# was retired with the letter when muonic atoms moved to example-Av.jl.
-const GROUP_TITLES = Dict(
-    "S" => "Stark / line-broadening (semiempirical) computations",
-    "T" => "Three-body recombination",
-)
+# carries one as of 06-Dec-2026, so this is now an EMPTY safety net rather than a list to maintain -- which
+# is the point:  the three entries it used to hold (Q, S, T) were each added by hand as a letter appeared
+# without a header, and U and V then arrived without anybody noticing, so the published register read
+# "## U) (untitled in examples.jl)".  A hand-maintained allowlist beside a derivable fact is the failure
+# Rule 16 exists to remove.  Q, S and T have since been retired as branch letters altogether.
+const GROUP_TITLES = Dict{String,String}()
 
 # Module overrides, applied AFTER automatic extraction and only where auto-extraction cannot find a clean
 # "the X module" / "(module X)" phrase, verified against src/ rather than guessed.

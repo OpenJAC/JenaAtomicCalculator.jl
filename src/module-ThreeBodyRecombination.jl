@@ -37,7 +37,7 @@
         otherwise).
 
         STATUS, 21-Oct-2026: a first design, agreed with the maintainer and being built stepwise -- Settings,
-        Line and the Saha/Milne core land in this commit; `examples/example-Ta.jl` and a TestFrames test
+        Line and the Saha/Milne core land in this commit; `examples/example-En.jl` and a TestFrames test
         follow next.
 """
 module ThreeBodyRecombination

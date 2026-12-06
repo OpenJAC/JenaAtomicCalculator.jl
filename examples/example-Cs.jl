@@ -1,5 +1,5 @@
 #
-println("Sa) Apply & test the StarkBroadening module: the electron-impact Stark width of a line via")
+println("Cs) Apply & test the StarkBroadening module: the electron-impact Stark width of a line via")
 println("    Dimitrijevic & Konjevic's Simplified Modified Semiempirical (SMSE) method.")
 
 setDefaults("print summary: open", "zzz-StarkBroadening.sum")

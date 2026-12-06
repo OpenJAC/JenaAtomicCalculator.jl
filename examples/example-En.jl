@@ -1,5 +1,5 @@
 #
-println("Ta) Apply & test the ThreeBodyRecombination module: the rate coefficient for e + e + A^(z+1) ->")
+println("En) Apply & test the ThreeBodyRecombination module: the rate coefficient for e + e + A^(z+1) ->")
 println("    A^z(m) + e, via the Saha/Milne detailed-balance relation to electron-impact ionization.")
 
 setDefaults("print summary: open", "zzz-ThreeBodyRecombination.sum")
@@ -57,7 +57,7 @@ if  true
     # Last visit:  21-Oct-2026
     #
     # Branch b: Na-like Ne-core -> Na (3s), a single valence electron captured outside a closed Ne core --
-    #   the same kind of system example-Sa.jl used for StarkBroadening, chosen here so the computed capture
+    #   the same kind of system example-Cs.jl used for StarkBroadening, chosen here so the computed capture
     #   energy P can be checked against NIST's well-known Na I ionization energy, and so that the EII
     #   model choice has real diffuse-orbital physics to respond to (unlike branch a's tight K shell).
     #
@@ -65,7 +65,7 @@ if  true
     #  (1) THE STRUCTURE-BASED CAPTURE ENERGY IS A REAL IMPROVEMENT over the orbital (Koopmans) energy the
     #      EII model uses internally: this run's own computed P = 4.90 eV is close to NIST's 5.1391 eV
     #      (4.6% low, a single-configuration/no-core-correlation residual, left open rather than tuned
-    #      away -- see example-Sa.jl's own branch for the same kind of honest residual), while the orbital
+    #      away -- see example-Cs.jl's own branch for the same kind of honest residual), while the orbital
     #      energy of the SAME 3s subshell is 2.10 eV -- more than a factor of 2 away from the true value.
     #      A caller who trusted the orbital energy alone, as a module with no independent P would have to,
     #      would be more than 100% wrong about the threshold.

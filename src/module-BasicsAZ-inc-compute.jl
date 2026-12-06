@@ -198,7 +198,7 @@ end
         electron and Defaults.getDefaults("mass: muon") = 206.7683 is a muon.  It enters ONLY as an overall factor:
         the expression below is m c^2 f(Z alpha), and the fine-structure constant does not depend on which particle
         is bound.  So for a POINT nucleus a muon level is exactly 206.7683 times the corresponding electron level,
-        which is a known-answer test of any mass-dependent machinery and is used as such in example-Ta.jl.
+        which is a known-answer test of any mass-dependent machinery and is used as such in example-En.jl.
 """
 function Basics.computeDiracEnergy(sh::Subshell, Z::Float64; mass::Float64=1.0)
     if  Z <= 0.1    error("Requires nuclear charge Z >= 0.1")    end

@@ -1,5 +1,5 @@
 #
-println("Ua) Apply & test the AngularCorrelation module: the two-step directional cascade correlation W(theta) = Sum_n A_n P_n(cos theta).")
+println("Eo) Apply & test the AngularCorrelation module: the two-step directional cascade correlation W(theta) = Sum_n A_n P_n(cos theta).")
 #
 if  true
     # Last successful:  unknown ...

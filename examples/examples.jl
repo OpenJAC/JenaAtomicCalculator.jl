@@ -18,11 +18,7 @@ println("N)  Examples, tests & development of empirical computations (module Emp
 println("O)  Examples, tests & development of particle-scattering computations (module ParticleScattering)")
 println("P)  Examples, tests & development of photon-scattering computations (module PhotonScattering)")
 println("R)  Examples, tests & development of export, calibration & uncertainty tools")
-println("S)  Examples, tests & development of Stark broadening (module StarkBroadening)")
-println("T)  Examples, tests & development of three-body recombination (module ThreeBodyRecombination)")
-println("U)  Examples, tests & development of angular correlations (module AngularCorrelation)")
-println("V)  Examples, tests & development of Mie scattering (module MieScattering)")
-println("W)  Examples, tests & development of photon-pair (joint polarization) computations \n")
+println("V)  Examples, tests & development of Mie scattering (module MieScattering) \n")
 print(  "Enter a Letter (A, B, ...) to select the associated branch of examples; ... enter Q to quit:  ")
 char = read(stdin, Char) 
 println(" ")
@@ -77,6 +73,9 @@ elseif  char == 'C'
     println("Cp) Apply & test the NuclearShielding module: the quadrupole antishielding factor of a closed-shell ion, i.e. how its own electrons amplify at the nucleus a field gradient applied from outside.")
     println("Cq) Multipole polarizabilities alpha^(Mp,K) at real and imaginary frequency, and the long-range dispersion coefficients C_6, C_8, C_10 and the atom-wall C_3 built from them.")
     println("Cr) Apply & test the HfsPaschenBack module (exact Hfs.HfLevel-basis diagonalization of hyperfine Paschen-Back/Breit-Rabi mixing in a static B and/or E field).")
+    println("Cs) Apply & test the StarkBroadening module: the electron-impact Stark width of a line, via")
+    println("    Dimitrijevic & Konjevic's Simplified Modified Semiempirical (SMSE) method -- needs only the")
+    println("    line's own two levels (effective quantum number, active subshell), no perturber search.")
     #
 elseif  char == 'D'
     println("D)  Examples, tests & development of basic atomic processes")
@@ -90,6 +89,7 @@ elseif  char == 'D'
     println("Dg) Apply & test the RayleighCompton module with ASF from an internally generated initial- and final-state multiplets.")
     println("Dh) Apply & test the MultiPhotonTransition module: TWO-photon emission, absorption and bichromatic absorption.")
     println("Du) Apply & test the MultiPhotonTransition module: THREE-photon processes (emission sharings; elementary absorption).")
+    println("Dv) Apply & test the ElectronCapture module: capture rates and the ALIGNMENT of the captured state.")
     #
     println("Di) Apply & test the DoubleAutoIonization module with ASF from an internally generated initial- and final-state multiplet.")
     println("Dj) Apply & test the PhotoDoubleIonization module with ASF from an internally generated initial- and final-state multiplet.")
@@ -119,7 +119,15 @@ elseif  char == 'E'
     #
     println("Ei) Two-photon IONIZATION of a one-electron system: generalized cross sections in GM, the convergence of the intermediate sum, and the resonance guard.")
     println("Ek) Test of the PairAnnihilation1Photon module with ASF from an internally generated initial- and final-state multiplet.")
-    println("Em) Test of the PhotoIonizationAutoIon module with ASF from an internally generated initial-, intermediate and final-state multiplets.")
+    println("En) Apply & test the ThreeBodyRecombination module: the rate coefficient alpha^TBR(T_e) via the")
+    println("    Saha/Milne detailed-balance relation to electron-impact ionization, from JAC's own computed")
+    println("    level energies and a selectable ImpactIonization model (BEB/BED/relativistic/...).")
+    println("Eo) Apply & test the AngularCorrelation module: the two-step directional cascade correlation")
+    println("    W(theta) = Sum_n A_n P_n(cos theta) for a photon cascade Ji -> J -> Jf (Biedenharn & Rose).")
+    println("Ep) Apply & test the PhotonPair module: the JOINT polarization density matrix of the two photons")
+    println("    emitted in a 2E1 decay, and the quantum-optical observables read off it -- concurrence, the")
+    println("    CHSH parameter, purity, fidelity, helicity correlation and each photon's Stokes vector. It")
+    println("    is the angle- and polarization-resolved object that an ordinary two-photon RATE traces over.")
     #
 elseif  char == 'F'
     println("F)  Examples, tests & development of atomic cascades")
@@ -246,39 +254,11 @@ elseif  char == 'R'
     println("Rc) Apply & test the UncertaintyEstimate module: the spread of a real rate across named models.")
     println("Rd) Apply & test the AdjustedLevels module: fit ONE Coulomb scale factor for a single symmetry.")
     #
-elseif  char == 'S'
-    println("S)  Examples, tests & development of Stark broadening (module StarkBroadening)")
-    println("--------------------------------------------------------------------------------")
-    println("Sa) Apply & test the StarkBroadening module: the electron-impact Stark width of a line, via")
-    println("    Dimitrijevic & Konjevic's Simplified Modified Semiempirical (SMSE) method -- needs only the")
-    println("    line's own two levels (effective quantum number, active subshell), no perturber search.")
-    #
-elseif  char == 'T'
-    println("T)  Examples, tests & development of three-body recombination (module ThreeBodyRecombination)")
-    println("--------------------------------------------------------------------------------")
-    println("Ta) Apply & test the ThreeBodyRecombination module: the rate coefficient alpha^TBR(T_e) via the")
-    println("    Saha/Milne detailed-balance relation to electron-impact ionization, from JAC's own computed")
-    println("    level energies and a selectable ImpactIonization model (BEB/BED/relativistic/...).")
-    #
-elseif  char == 'U'
-    println("U)  Examples, tests & development of angular correlations (module AngularCorrelation)")
-    println("--------------------------------------------------------------------------------")
-    println("Ua) Apply & test the AngularCorrelation module: the two-step directional cascade correlation")
-    println("    W(theta) = Sum_n A_n P_n(cos theta) for a photon cascade Ji -> J -> Jf (Biedenharn & Rose).")
-    #
 elseif  char == 'V'
     println("V)  Examples, tests & development of Mie scattering (module MieScattering)")
     println("--------------------------------------------------------------------------------")
     println("Va) Apply & test the MieScattering module: classical Mie-scattering coefficients and efficiency")
     println("    factors for a homogeneous sphere -- the nano-optics 'entrance door' (challenges-list S46).")
-    #
-elseif  char == 'W'
-    println("W)  Examples, tests & development of photon-pair (joint polarization) computations")
-    println("---------------------------------------------------------------------------------")
-    println("Wa) Apply & test the PhotonPair module: the JOINT polarization density matrix of the two photons")
-    println("    emitted in a 2E1 decay, and the quantum-optical observables read off it -- concurrence, the")
-    println("    CHSH parameter, purity, fidelity, helicity correlation and each photon's Stokes vector. It")
-    println("    is the angle- and polarization-resolved object that an ordinary two-photon RATE traces over.")
     #
 else
     println("Unknown Letter; redo ...")

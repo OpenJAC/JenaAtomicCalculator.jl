@@ -108,6 +108,10 @@
 
 - Start here: `examples/example-Au.jl`, dated **26-Oct-2026**
 
+### Av) Muonic atoms: muon binding energies, muonic X-rays, and the two screenings.
+
+- Start here: `examples/example-Av.jl`, dated **25-Aug-2026**
+
 ---
 
 ## B) Examples, tests & development of atomic amplitudes
@@ -211,6 +215,11 @@
 - Start here: `examples/example-Cr.jl`, dated **26-Oct-2026**
 - Keywords: HFS, Breit-Rabi, Paschen-Back
 
+### Cs) Apply & test the StarkBroadening module: the electron-impact Stark width of a line, via Dimitrijevic & Konjevic's Simplified Modified Semiempirical (SMSE) method -- needs only the line's own two levels (effective quantum number, active subshell), no perturber search.
+
+- Module: `StarkBroadening`
+- Start here: `examples/example-Cs.jl`, dated **21-Oct-2026**
+
 ---
 
 ## D) Examples, tests & development of basic atomic processes
@@ -264,6 +273,11 @@
 
 - Module: `MultiPhotonTransition`
 - Start here: `examples/example-Du.jl`, dated **08-Aug-2026**
+
+### Dv) Apply & test the ElectronCapture module: capture rates and the ALIGNMENT of the captured state.
+
+- Module: `ElectronCapture`
+- Start here: `examples/example-Dv.jl`, dated **21-Oct-2026**
 
 ### Di) Apply & test the DoubleAutoIonization module with ASF from an internally generated initial- and final-state multiplet.
 
@@ -393,10 +407,22 @@
 - Start here: `examples/example-Ek.jl`
 - Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
 
-### Em) Test of the PhotoIonizationAutoIon module with ASF from an internally generated initial-, intermediate and final-state multiplets.
+### En) Apply & test the ThreeBodyRecombination module: the rate coefficient alpha^TBR(T_e) via the Saha/Milne detailed-balance relation to electron-impact ionization, from JAC's own computed level energies and a selectable ImpactIonization model (BEB/BED/relativistic/...).
 
-- Module: `PhotoIonizationAutoIon`
-- No dedicated `examples/example-Em.jl` file was found for this branch code.
+- Module: `ThreeBodyRecombination`
+- Start here: `examples/example-En.jl`
+- Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
+
+### Eo) Apply & test the AngularCorrelation module: the two-step directional cascade correlation W(theta) = Sum_n A_n P_n(cos theta) for a photon cascade Ji -> J -> Jf (Biedenharn & Rose).
+
+- Module: `AngularCorrelation`
+- Start here: `examples/example-Eo.jl`
+- Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
+
+### Ep) Apply & test the PhotonPair module: the JOINT polarization density matrix of the two photons emitted in a 2E1 decay, and the quantum-optical observables read off it -- concurrence, the CHSH parameter, purity, fidelity, helicity correlation and each photon's Stokes vector. It is the angle- and polarization-resolved object that an ordinary two-photon RATE traces over.
+
+- Module: `PhotonPair`
+- Start here: `examples/example-Ep.jl`, dated **06-Dec-2026**
 
 ---
 
@@ -788,44 +814,30 @@
 
 ---
 
-## Q) Muonic atoms
+## R) Examples, tests & development of export, calibration & uncertainty tools
 
-### Qa) Muonic atoms: muon binding energies, muonic X-rays, and the two screenings.
+### Ra) Apply & test the Export* modules: write BASIC adf04, CHIANTI and VAMDC/XSAMS-sketch files.
 
-- Start here: `examples/example-Qa.jl`, dated **25-Aug-2026**
+- Start here: `examples/example-Ra.jl`, dated **14-Oct-2026**
 
----
+### Rb) Apply & test the NistCalibration module: replace computed level energies by measured ones.
 
-## S) Stark / line-broadening (semiempirical) computations
+- Module: `NistCalibration`
+- Start here: `examples/example-Rb.jl`, dated **14-Oct-2026**
 
-### Sa) Apply & test the StarkBroadening module: the electron-impact Stark width of a line, via Dimitrijevic & Konjevic's Simplified Modified Semiempirical (SMSE) method -- needs only the line's own two levels (effective quantum number, active subshell), no perturber search.
+### Rc) Apply & test the UncertaintyEstimate module: the spread of a real rate across named models.
 
-- Module: `StarkBroadening`
-- Start here: `examples/example-Sa.jl`, dated **21-Oct-2026**
+- Module: `UncertaintyEstimate`
+- Start here: `examples/example-Rc.jl`, dated **14-Oct-2026**
 
----
+### Rd) Apply & test the AdjustedLevels module: fit ONE Coulomb scale factor for a single symmetry.
 
-## T) Three-body recombination
-
-### Ta) Apply & test the ThreeBodyRecombination module: the rate coefficient alpha^TBR(T_e) via the Saha/Milne detailed-balance relation to electron-impact ionization, from JAC's own computed level energies and a selectable ImpactIonization model (BEB/BED/relativistic/...).
-
-- Module: `ThreeBodyRecombination`
-- Start here: `examples/example-Ta.jl`
-- Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
+- Module: `AdjustedLevels`
+- Start here: `examples/example-Rd.jl`, dated **23-Oct-2026**
 
 ---
 
-## U) (untitled in examples.jl)
-
-### Ua) Apply & test the AngularCorrelation module: the two-step directional cascade correlation W(theta) = Sum_n A_n P_n(cos theta) for a photon cascade Ji -> J -> Jf (Biedenharn & Rose).
-
-- Module: `AngularCorrelation`
-- Start here: `examples/example-Ua.jl`
-- Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
-
----
-
-## V) (untitled in examples.jl)
+## V) Examples, tests & development of Mie scattering (module MieScattering)
 
 ### Va) Apply & test the MieScattering module: classical Mie-scattering coefficients and efficiency factors for a homogeneous sphere -- the nano-optics 'entrance door' (challenges-list S46).
 
@@ -835,4 +847,4 @@
 
 ---
 
-*Mechanically generated by `tools/buildCapabilityRegister.jl` on 04-Dec-2026 from commit `91ef6f32`. Regenerated once per MAJOR/MINOR release (`CLAUDE.md` Rule 17) -- never hand-edited in between.*
+*Mechanically generated by `tools/buildCapabilityRegister.jl` on 06-Dec-2026 from commit `3f573a17`. Regenerated once per MAJOR/MINOR release (`CLAUDE.md` Rule 17) -- never hand-edited in between.*
