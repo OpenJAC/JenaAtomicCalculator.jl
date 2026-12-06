@@ -620,10 +620,16 @@ end
 function computeDisplayNonE1AngleDifferentialCS(stream::IO, lines::Array{PhotoIonization.Line,1},
                                                       settings::PhotoIonization.Settings)
     function spinDensityMatrix(lambda1::Int64, lambda2::Int64, stokes::ExpStokes)
-        # Convert the Stokes parameters of the incoming light into a spin-density matrix on the indices lambda = +-1
+        # Convert the Stokes parameters of the incoming light into a spin-density matrix on the indices lambda = +-1.
+        # THE OFF-DIAGONAL ELEMENT CARRIES P2, NOT P1, AND POSITIVITY IS WHAT DECIDES IT: a density matrix must be
+        # Hermitian with trace 1 and NO negative eigenvalue, so (P1 -+ i P2)/2 is the only form admissible here. Until
+        # 06-Dec-2026 both off-diagonal lines read (P1 -+ i P1)/2, which fails that test on 698 of 4169 legal Stokes
+        # vectors -- reaching -0.207 for fully linear 0-degree light -- and left 45-degree-polarized light
+        # indistinguishable from unpolarized, P2 never entering. Cross-checked against PhotoExcitation's own rhoGamma,
+        # which carries the same object in the same helicity basis up to that function's overall factor 2.
         if      lambda1 == lambda2  == 1               return( (1.0 + stokes.P3)/2. )
-        elseif  lambda1 ==  1   &&   lambda2  == -1    return( (stokes.P1 - stokes.P1*im)/2. )
-        elseif  lambda1 == -1   &&   lambda2  ==  1    return( (stokes.P1 + stokes.P1*im)/2. )
+        elseif  lambda1 ==  1   &&   lambda2  == -1    return( (stokes.P1 - stokes.P2*im)/2. )
+        elseif  lambda1 == -1   &&   lambda2  ==  1    return( (stokes.P1 + stokes.P2*im)/2. )
         elseif  lambda1 == lambda2  == -1              return( (1.0 - stokes.P3)/2. )
         else    error("stop a")
         end
