@@ -612,17 +612,29 @@ end
 
 
 """
-`Basics.computePotential(scField::Basics.DFSField, grid::Radial.Grid, level::Level)`  
-    ... to compute a (radial) Dirac-Fock-Slater potential for the given level; a potential::RadialPotential is returned. 
+`Basics.computePotential(scField::Basics.DFSField, grid::Radial.Grid, level::Level)`
+    ... to compute a (radial) Dirac-Fock-Slater potential for the given level; a potential::RadialPotential is returned.
         The Dirac-Fock-Slater potential is defined by
 
                                                             [   3                   ]^(1/3)
             V_DFS(r) = int_0^infty dr'  rho_t(r') / r_>  -- [-----------   rho_t(r) ]
                                                             [ 4 pi^2 r^2            ]
 
-        with r_> = max(r,r')  and  rho_t(r) = sum_a (Pa^2(r) + Qa^2(r))   ... charge density of all electrons.  
+        with r_> = max(r,r')  and  rho_t(r) = sum_a (Pa^2(r) + Qa^2(r))   ... charge density of all electrons.
         An Radial.Potential with -r * V_DFS(r)  is returned to be consistent with an effective charge Z(r).
+
+        EACH SHELL'S CONTRIBUTION IS RESCALED BY ITS OWN NORM, SO THE TOTAL CHARGE IS THE OCCUPATION COUNT
+        REGARDLESS OF WHETHER THE ORBITAL ITSELF INTEGRATES TO 1. An ordinary SCF orbital's norm departs from 1
+        by less than `NORM_RENORMALISE_TOL` and the rescaling is skipped, leaving every existing call
+        bit-identical. A `BiOrthogonal.computeTransformation`-produced orbital does not carry norm 1 by
+        construction -- biorthogonality excludes normalisation, see `BiOrthogonal.appendixB`'s own docstring --
+        so `level` built from a transformed basis (`AutoIonization`/`PhotoIonization` with
+        `calcBiorthogonal = true`) previously had its core integrate to a few per mille off the true electron
+        count, measured on five Ho-163 Auger channels as 64.0638/64.0578/64.0382/64.0382/64.0068 electrons
+        instead of 64. The free electron was then generated in the field of a core carrying the wrong charge.
 """
+const  NORM_RENORMALISE_TOL = 1.0e-10   # below this, a shell's norm-squared is treated as exactly 1
+
 function Basics.computePotential(scField::Basics.DFSField, grid::Radial.Grid, level::Level)
     basis = level.basis;    npoints = grid.NoPoints
     rhot = zeros( npoints );    rhoMtp = 0
@@ -630,6 +642,8 @@ function Basics.computePotential(scField::Basics.DFSField, grid::Radial.Grid, le
     for  sh in basis.subshells
         orb  = basis.orbitals[sh]
         occ  = Basics.computeMeanSubshellOccupation(sh, [level])
+        nrm2 = RadialIntegrals.overlap(orb, orb, grid)
+        abs(nrm2 - 1.0) > NORM_RENORMALISE_TOL   &&   (occ = occ / nrm2)
         nrho = length(orb.P);    rhoMtp = max(rhoMtp, nrho)
         for    i = 1:nrho   rhot[i] = rhot[i] + occ * (orb.P[i]^2 + orb.Q[i]^2)    end
     end
