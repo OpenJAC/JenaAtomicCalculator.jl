@@ -73,12 +73,12 @@ end
         coherences, cannot represent either the sign change or the oscillation -- which is exactly the regime
         `Liouville.reportFieldRegime` warns about.
 
-        AND IT IS AN OBSERVABLE OF THE MODEL AS BUILT, WHICH TODAY HAS NO CARRIER FREQUENCY IN IT. `Liouville.hamiltonian`
-        carries the bare relative energies on its diagonal and a slowly varying envelope off it, so the field it describes
-        is quasi-static and what this method returns is the energy exchanged with a quasi-static field -- correct for that
-        model, but NOT the near-resonant stimulated exchange, which is the case a soft-X-ray FEL presents. Until a carrier
-        is present, read the sign, the shape and the internal checks of this quantity and do not quote its magnitude as a
-        stimulated emission yield. See the open points listed at `Liouville.propagate`.
+        WHICH FRAME IT IS AN OBSERVABLE OF IS THE CALLER'S TO GET RIGHT, AND IT IS WHY THE HAMILTONIAN IS AN ARGUMENT.
+        Pass the LAB-frame Hamiltonian -- the field-amplitude method above -- and this returns the energy exchanged with a
+        quasi-static field, which is a real quantity but not the near-resonant stimulated exchange. Pass a ROTATING-frame
+        Hamiltonian, as `Liouville.hamiltonianHistory` builds, and it returns the near-resonant one. In the rotating frame
+        the per-pulse PHOTON count of `Liouville.photonYield` is usually the quantity wanted instead, since off resonance
+        the atom's energy changes by E_u - E_l while the field loses one quantum of omega.
 
         `incoherent` is the remainder, d/dt Tr(rho H_atom) minus `coherent`. It is the energy leaving the ensemble through
         spontaneous decay and through the loss channel together; see `Liouville.meanAtomicEnergy` for why those two cannot
@@ -683,10 +683,10 @@ function reportObservables(stream::IO, result::Liouville.EvolutionResult, space:
     println(stream, "  NOT AVAILABLE from a J-resolved space:  alignment, angular distributions, Stokes parameters, and")
     println(stream, "  any interference between pathways of different M.  Liouville.requireMResolution refuses them.")
     println(stream, " ")
-    println(stream, "  AND THE FIELD MODEL HAS NO CARRIER FREQUENCY YET:  the diagonal carries bare level energies and the")
-    println(stream, "  coupling a slowly varying envelope, so the exchange above is with a QUASI-STATIC field.  Read its")
-    println(stream, "  sign, shape and checks;  do not quote its magnitude as a near-resonant stimulated yield.  The open")
-    println(stream, "  points, and the choice between an explicit carrier and a rotating frame, are listed at propagate().")
+    println(stream, "  THE ENERGIES ABOVE BELONG TO WHICHEVER FRAME THE HAMILTONIAN CAME FROM.  For a near-resonant run that")
+    println(stream, "  is the ROTATING frame, and there the per-pulse photon count of Liouville.photonYield is the quantity")
+    println(stream, "  to quote:  off resonance the atom gains E_u - E_l while the field loses one quantum of omega, so the")
+    println(stream, "  two are different numbers and only the photon count is conserved per pulse.")
 
     return( nothing )
 end

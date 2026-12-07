@@ -8,6 +8,7 @@ println("La) Apply & test the Liouville (time-evolution) computations for the st
 #   c)  the evolution itself, against three EXACT solutions
 #   d)  the OBSERVABLES taken off the evolved density matrix, against five more exact ones, plus three guards
 #   e)  the ROTATING FRAME: the near-resonant problem, against exact solutions and against the lab frame itself
+#   f)  the WEAK-FIELD test that PINS the M-average, against the oscillator strength -- it found the old one wrong
 #
 # WHY b AND c CAN CARRY A DATE WHILE a CANNOT. Branches (b) and (c) claim only quantities that are fixed by angular
 # momentum, by an analytic solution, or by a ratio -- nothing whose value needs a measurement to confirm. Branch (a)
@@ -54,19 +55,28 @@ if  false
     wb          = perform(wa, output=true)
 
 elseif  true
-    # Last successful:  07-Dec-2026   # Line-strength ratio S(2p_3/2)/S(2p_1/2) = 2.000035 against the statistical 4:2;
-    #                                 # d_eff equal across the two partners to 3.0e-05 relative, as the M-average requires;
+    # Last successful:  09-Dec-2026   # Line-strength ratio S(2p_3/2)/S(2p_1/2) = 2.000035 against the statistical 4:2;
+    #                                 # d_eff = 1.435851 and 2.030618 a.u. for the two partners, a ratio of 1.414214 =
+    #                                 # sqrt(2), which the absorption strengths require (f = 0.28513 against 0.57029);
     #                                 # S(2p_3/2 -> 2p_1/2) = 0 exactly, same parity, no E1;
     #                                 # coupling matrix symmetric to 0.0e+00 and the loss row exactly 0;
     #                                 # the rate/density-matrix boundary is crossed between 1e10 and 1e14 W/cm^2,
-    #                                 # Omega/detuning = 1.36e-02 -> 1.36e+00 -> 1.36e+02 at 1e10/1e14/1e18 W/cm^2.
+    #                                 # Omega/detuning = 1.11e-02 -> 1.11e+00 -> 1.11e+02 at 1e10/1e14/1e18 W/cm^2.
     #
-    #   RE-MEASURED 07-Dec-2026, and only the FIELD-DEPENDENT half of the line moved. The four angular and structural
-    #   claims above it are unchanged to every digit, as they must be -- they do not read the field at all. The ratios
-    #   grew by 1/sqrt(8 pi alpha) = 2.33505 because the package now carries one relation between an intensity and a
-    #   field (see the note at the top of this file), and that is enough to move the VERDICT at 1e14 W/cm^2 from
-    #   'MARGINAL' to 'STRONG -- dm required'. The boundary therefore falls between 1e10 and 1e14 rather than somewhere
-    #   below 1e18, which is the whole point of the table: at an FEL intensity no rate coefficient exists.
+    #   RE-MEASURED TWICE, AND THE SECOND TIME A CLAIM ON THIS LINE WAS WITHDRAWN RATHER THAN RESCALED.
+    #
+    #   07-Dec-2026: only the field-dependent half moved, by 1/sqrt(8 pi alpha) = 2.33505, when the package took up one
+    #   relation between an intensity and a field (see the note at the top of this file). That was enough to move the
+    #   VERDICT at 1e14 W/cm^2 from 'MARGINAL' to 'STRONG -- dm required', so the boundary falls between 1e10 and 1e14
+    #   rather than somewhere below 1e18 -- which is the whole point of the table: at an FEL intensity no rate
+    #   coefficient exists.
+    #
+    #   09-Dec-2026: this line used to claim that d_eff is EQUAL across the two fine-structure partners, "as the
+    #   M-average requires". IT DOES NOT, and the equality was an artefact of a wrong convention -- see branch (f),
+    #   which measured the M-average against the oscillator strength and found the old form off by sqrt(3/(2J_u+1)).
+    #   The absorption strength of 2p_3/2 is twice that of 2p_1/2, so d_eff must be sqrt(2) larger there, and it now is.
+    #   The old equality held to 3.0e-05 and looked exactly like a passing check, which is why it is worth recording
+    #   that it was never evidence. Omega/detuning fell by sqrt(2/3) = 0.8165 with the correction.
     #
     # --- Branch b: THE ATOMIC INPUT of a stimulated absorption/emission problem, on Li 2s - 2p.
     #
@@ -137,8 +147,9 @@ elseif  true
     end
 
 elseif  false
-    # Last successful:  06-Dec-2026   # Exact two-level solution reproduced to 1.1e-12 / 8.9e-11 / 3.8e-10 / 4.3e-10
-    #                                 # at 2V/Delta = 0.051 / 0.509 / 2.543 / 10.172;
+    # Last successful:  09-Dec-2026   # Exact two-level solution reproduced to 7.5e-13 / 6.4e-11 / 3.5e-10 / 4.3e-10
+    #                                 # at 2V/Delta = 0.0415 / 0.4153 / 2.0764 / 8.3057  (the labels moved with the
+    #                                 # M-average correction of branch (f), d_eff 1.758552 -> 1.435851 a.u.);
     #                                 # spontaneous decay = exp(-2) to 3.7e-10 with the population conserved to 1e-14;
     #                                 # and with a loss channel five times the radiative rate, the branching to 2s comes
     #                                 # out 0.1666666667 against the exact A/(A+loss) = 1/6, trace 1 to 4.4e-16.
@@ -228,14 +239,17 @@ elseif  false
     @printf("      tr %.1e, herm %.1e, minEv %.1e\n", trDev, herm, minEv)
 
 elseif  false
-    # Last successful:  07-Dec-2026   # fluorescence yield 0.864664717484 against the exact 1-exp(-2) to 7.2e-10;
+    # Last successful:  09-Dec-2026   # fluorescence yield 0.864664717484 against the exact 1-exp(-2) to 7.2e-10;
     #                                 # branching 0.166666686667 / 0.833333333333 against 1/6 and 5/6 to 2.0e-08 / 3.0e-14;
-    #                                 # net photons over 20 CLOSED Rabi cycles vanish to 2e-09, 1e-09, 6e-11 of the peak
-    #                                 # instantaneous power at 2V/Delta = 0.102, 1.017, 25.43;
+    #                                 # net photons over 20 CLOSED Rabi cycles vanish to 2e-09, 1e-09, 8e-11 of the peak
+    #                                 # instantaneous power at 2V/Delta = 0.0831, 0.8306, 20.76;
     #                                 # the dipole line sits at Omega' = sqrt(Delta^2+4V^2) within 0.002 of a DFT bin at
-    #                                 # all three fields, and at E0 = 0.5 that is 1.7599 Ha against a splitting of 0.0691;
-    #                                 # max rho22 = 4V^2/(Delta^2+4V^2) to 1.4e-14 / 7.0e-13 / 1.4e-12;
-    #                                 # energy balance 1.8e-16 / 3.2e-17 / 2.2e-17, and all three guards fire.
+    #                                 # all three fields, and at E0 = 0.5 that is 1.4375 Ha against a splitting of 0.0691;
+    #                                 # max rho22 = 4V^2/(Delta^2+4V^2) to 9.4e-15 / 5.6e-13 / 1.4e-12;
+    #                                 # energy balance 5.3e-17 / 1.2e-16 / 4.4e-17, and all three guards fire.
+    #                                 # The field-dependent labels moved with the M-average correction of branch (f);
+    #                                 # every DEVIATION is unchanged in order of magnitude, as it must be -- the exact
+    #                                 # solutions are expressed in the same d_eff the evolution uses.
     #
     # --- Branch d: THE OBSERVABLES, taken off the evolved density matrix.
     #
@@ -368,7 +382,7 @@ elseif  false
     end
 
 elseif  false
-    # Last successful:  08-Dec-2026   # On resonance rho22 = sin^2(Vt) to 1.4e-15 over three decades of field; off
+    # Last successful:  09-Dec-2026   # On resonance rho22 = sin^2(Vt) to 1.6e-15 over three decades of field; off
     #                                 # resonance the peak excursion is 4V^2/(d^2+4V^2) -- 1, 0.8, 0.2, 0.0153846 at
     #                                 # detuning/2V = 0, 0.5, 2, 8 -- to 2.4e-15;
     #                                 # a pi-pulse absorbs EXACTLY one photon per atom, photonYield = -0.999999997944;
@@ -378,6 +392,11 @@ elseif  false
     #                                 # is 7.998e-04 / 1.993e-04 / 4.977e-05 / 1.246e-05 at Omega/omega = 0.1 / 0.05 /
     #                                 # 0.025 / 0.0125 -- exponent 2.00 at every step, and 1.28x the closed-form
     #                                 # Bloch-Siegert deficit (Omega/4omega)^2 at all four points.
+    #                                 # RE-RUN 09-Dec-2026 after the M-average correction of branch (f): every number
+    #                                 # on this line is UNCHANGED except the first bound, 1.4e-15 -> 1.6e-15. That is
+    #                                 # the expected outcome and worth stating -- part (4) solves for E0 from the
+    #                                 # Omega/omega it wants, so V = ratio*Delta/2 does not contain d_eff at all, and
+    #                                 # parts (1)-(3) compare against closed forms written in the same V they drive.
     #
     # --- Branch e: THE ROTATING FRAME, i.e. the near-resonant problem this module exists for.
     #
@@ -541,6 +560,126 @@ elseif  false
         end
     end
 
+elseif  false
+    # Last successful:  09-Dec-2026   # The weak-field chain is reproduced to 1e-08: the steady state against
+    #                                 # V^2/(d^2 + G^2/4 + 2V^2) at five detunings, and the photon flux equal to G rho_uu;
+    #                                 # and f_implied = 2 w d_eff^2 now equals JAC's own oscillator strength to 1.1e-15
+    #                                 # on all four pairs -- H 1s-2p_1/2, H 1s-2p_3/2, Li 2s-2p_1/2, Li 2s-2p_3/2.
+    #                                 # The arbiter is anchored outside JAC: its recast reproduces the exact hydrogenic
+    #                                 # f = 0.13875 and 0.27750 to 0.999854 and 0.999826.
+    #                                 # Before the correction of 09-Dec-2026 the ratio was EXACTLY 3/(2J_u+1) --
+    #                                 # 1.500000, 0.750000, 1.500000, 0.750000 -- which is how the defect was found.
+    #
+    # --- Branch f: THE TEST THAT PINS THE M-AVERAGE, and it found the previous convention wrong.
+    #
+    # WHAT WAS AT STAKE. A J-resolved density matrix has one coupling per PAIR of levels, but a degenerate pair has no
+    # single Rabi frequency -- the M-resolved couplings differ from one sublevel pair to the next. So one number has to
+    # stand in for all of them, and which number that is was, until this branch was written, a CHOICE: the module carried
+    # the symmetric guess d_eff = sqrt(S/((2J_u+1)(2J_l+1))) and said in its own docstring that a magnitude from it was a
+    # SHAPE until this comparison had been made.
+    #
+    # THE CHOICE IS FIXED BY EXACTLY ONE NUMBER, THE ABSORPTION OSCILLATOR STRENGTH, and the chain to it is short:
+    #
+    #   (1) a weakly driven pair reaches a steady state rho_uu = V^2/(d^2 + G^2/4 + 2V^2) with V = d_eff*E0/2 -- a
+    #       Lorentzian in the detuning d of half-width G/2 -- and the photons removed from the field per unit time are
+    #       G rho_uu, since in steady state everything absorbed is re-emitted spontaneously;
+    #   (2) a Lorentzian of that shape has area int R dd = 2 pi V^2, INDEPENDENT of G, which is why no linewidth enters
+    #       the conclusion;
+    #   (3) dividing by the photon flux E0^2/(8 pi alpha w) gives int sigma dw = 4 pi^2 alpha w d_eff^2;
+    #   (4) and the standard integrated cross section int sigma dw = 2 pi^2 alpha f then forces
+    #
+    #           f  =  2 w d_eff^2 .
+    #
+    # STEPS (1) AND (2) ARE MEASURED HERE AND NOT ASSUMED, which is what licenses (3) and (4). Without that the test
+    # would be comparing one formula against another.
+    #
+    # THE ARBITER IS JAC'S OWN AND IT IS ANCHORED OUTSIDE JAC. `Basics.recast(RecastRateToOscillatorF(), ...)` turns an
+    # Einstein A into f through A = 2 alpha^3 w^2 (g_l/g_u) f. That code is independent of everything in Liouville, and
+    # it was itself corrected in Sep-2026 against the EXACT hydrogenic f -- which this branch re-checks, finding 0.13875
+    # and 0.27750 reproduced to 1.5e-04. So a disagreement here could not be blamed on the arbiter.
+    #
+    # WHAT IT FOUND. The ratio f_implied/f came out at exactly 3/(2J_u+1) on every pair -- 1.5, 0.75, 1.5, 0.75 -- which
+    # is a factor, not a scatter, and names its own cause. The correct average is
+    #
+    #           d_eff  =  sqrt( S / (3 (2J_l+1)) ) ,
+    #
+    # the mean squared dipole for ONE polarization direction: for fixed q the sum of |<u M_u|d_q|l M_l>|^2 over both M is
+    # S/3, because summing over the three q gives S, and dividing by (2J_l+1) averages over the initial sublevels.
+    #
+    # AND THE OLD CONVENTION CAME WITH A COINCIDENCE THAT LOOKED LIKE A CHECK. It made d_eff EQUAL for the two
+    # fine-structure partners of a doublet, which branch (b) recorded as "as the M-average requires". It is not required.
+    # The absorption strength of 2p_3/2 is twice that of 2p_1/2 -- f = 0.57029 against 0.28513 below, a ratio of exactly
+    # 2.000 -- so d_eff must be sqrt(2) LARGER for the 3/2 partner, which is what the corrected form gives and the old one
+    # hid. A coincidence that survives a wrong convention is the most expensive kind of evidence, and branch (b)'s claim
+    # line was re-measured on the strength of this.
+    alphaLa = Defaults.getDefaults("alpha")
+    #
+    function steadyLa(sp, cm, relax, frame, e0, tEnd, nStep)
+        hm = Liouville.hamiltonian(sp, cm, frame, e0);    h = tEnd/nStep
+        rho = Liouville.initialDensityMatrix(sp)
+        f(r) = Liouville.lindbladRhs(r, hm, sp, relax)
+        for  k = 1:nStep
+            k1 = f(rho);   k2 = f(rho+(h/2)*k1);   k3 = f(rho+(h/2)*k2);   k4 = f(rho+h*k3)
+            rho = rho + (h/6)*(k1 + 2k2 + 2k3 + k4)
+        end
+        return( (rho, hm) )
+    end
+    function frameLaF(omega)
+        db = zeros(Int64,2,2);   db[1,2] = 1;   db[2,1] = 1
+        fr = zeros(2,2);         fr[1,2] = omega;   fr[2,1] = omega
+        return( Liouville.RotatingFrame([0., omega], db, fr, 0.) )
+    end
+    #
+    function examineLa(label, nm, configs, rbox, pairs)
+        gridF = Radial.Grid(Radial.Grid(false), rnt=4.0e-6, h=5.0e-2, hp=1.0e-2, rbox=rbox)
+        waF   = Atomic.Computation(Atomic.Computation(), name=label, grid=gridF, nuclearModel=nm,
+                      configs=configs, asfSettings=AsfSettings(AsfSettings(); generateScf=true))
+        mpF   = perform(waF; output=true)[ResultKeys.Multiplet]
+        println("\n  ", label, ":")
+        for  (lo, up, nameLo, nameUp, fExact)  in  pairs
+            spF = Liouville.buildLevelSpace(mpF, LevelSelection(true, indices=[lo,up]), [nameLo, nameUp];
+                                            addLossChannel=false)
+            cmF = Liouville.buildCouplingMatrix(spF, gridF, Basics.Babushkin)
+            rxF = Liouville.buildRelaxation(spF, gridF, Basics.Babushkin)
+            stF = Liouville.lineStrength(spF, 2, 1, gridF);     aaF = Liouville.einsteinA(spF, 2, 1, gridF)
+            omF = stF.omega;    dEfF = cmF.dipoles[1,2];    gamF = Liouville.totalWidth(rxF, 2)
+            gUF = Basics.twice(mpF.levels[up].J) + 1;    gLF = Basics.twice(mpF.levels[lo].J) + 1
+            lineF = PhotoEmission.Line(mpF.levels[up], mpF.levels[lo], omF, EmProperty(aaF.Babushkin),
+                                       EmProperty(0.), JAC.ManyElectron.MultipoleAmplitude[])
+            fJac  = Basics.recast(Basics.RecastRateToOscillatorF(), lineF, aaF.Babushkin)
+            @printf("\n    %-6s -> %-8s  g_l = %d, g_u = %d,  omega = %.8f Ha,  A = %.6e a.u.\n",
+                    nameLo, nameUp, gLF, gUF, omF, aaF.Babushkin)
+            @printf("        S = %.8e a.u. ;  d_eff = sqrt(S/(3 g_l)) = %.8f a.u.\n", stF.value.Babushkin, dEfF)
+            @printf("        f from JAC's own recast = %.8f", fJac)
+            fExact > 0.  &&  @printf("   against the EXACT hydrogenic %.8f, ratio %.6f", fExact, fJac/fExact)
+            @printf("\n        f implied by d_eff, 2 w d_eff^2 = %.8f\n", 2*omF*dEfF^2)
+            @printf("        >>> RATIO f_implied/f = %.15f   (must be 1; it was exactly 3/g_u = %.6f before 09-Dec)\n",
+                    2*omF*dEfF^2/fJac, 3.0/gUF)
+            #
+            if  fExact < 0.  &&  nameUp == "2p_1/2"
+                println("\n        STEPS (1) AND (2) MEASURED -- the steady state and the photon bookkeeping:")
+                vvF = 0.01*gamF;    e0F = 2*vvF/dEfF
+                @printf("          Gamma = %.4e Ha,  V = Gamma/100 = %.4e Ha,  E0 = %.4e a.u.\n", gamF, vvF, e0F)
+                for  dd  in  [0.0, 0.25*gamF, 0.5*gamF, 1.0*gamF, 3.0*gamF]
+                    rhoF, hmF = steadyLa(spF, cmF, rxF, frameLaF(omF+dd), e0F, 40.0/gamF, 4000)
+                    exF  = vvF^2/(dd^2 + gamF^2/4 + 2vvF^2)
+                    flF  = Liouville.photonFlux(spF, frameLaF(omF+dd), hmF, rhoF, 1)[1]
+                    @printf("          detuning/Gamma = %5.2f :  rho_uu = %.8e  vs %.8e, dev %.1e ;  flux/(G rho) = %.8f\n",
+                            dd/gamF, real(rhoF[2,2]), exF, abs(real(rhoF[2,2])-exF)/exF, flF/(gamF*real(rhoF[2,2])))
+                end
+            end
+        end
+    end
+    #
+    # Hydrogen needs a POINT nucleus: JAC refuses the default Fermi model at Z = 1, because its fixed skin thickness
+    # cannot represent an rms radius below about 1.86 fm against hydrogen's 0.88.
+    examineLa("Hydrogen 1s - 2p, where f is known exactly", Nuclear.Model(1., Nuclear.PointNucleus()),
+              [Configuration("1s"), Configuration("2p")], 60.0,
+              [(1, 2, "1s", "2p_1/2", 0.13875), (1, 3, "1s", "2p_3/2", 0.27750)])
+    examineLa("Lithium 2s - 2p", Nuclear.Model(3.),
+              [Configuration("1s^2 2s"), Configuration("1s^2 2p")], 40.0,
+              [(1, 2, "2s", "2p_1/2", -1.0), (1, 3, "2s", "2p_3/2", -1.0)])
+
 else
-    println("Unknown branch of example-La.jl; set exactly one of the five guards to `true`.")
+    println("Unknown branch of example-La.jl; set exactly one of the six guards to `true`.")
 end

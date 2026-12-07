@@ -102,25 +102,47 @@ end
         single number that a J-resolved treatment has to use in place of the M-resolved dipole matrix. A `dEff::Float64` is
         returned.
 
-        THE CONVENTION IS STATED HERE BECAUSE IT IS A CHOICE, AND IT IS KEPT IN ONE PLACE SO THAT IT CAN BE CHANGED IN ONE
-        PLACE. A degenerate pair of levels has no single Rabi frequency: the M-resolved couplings differ from one sublevel
-        pair to the next, and collapsing them onto one number is an averaging decision, not a derivation. The choice made
-        here is the symmetric one,
+        THE FACTOR IS NOT A CHOICE ANY MORE -- IT WAS MEASURED ON 09-Dec-2026 AND IT IS
 
-            d_eff  =  sqrt( S / ( (2J_u+1) (2J_l+1) ) ) ,
+            d_eff  =  sqrt( S / ( 3 (2J_l+1) ) ) ,
 
-        which is the geometric mean of the two one-sided averages S/(2J_u+1) and S/(2J_l+1). It has the property that the
-        coupling matrix stays Hermitian with one number per pair, which a J-resolved density matrix requires.
+        the mean squared dipole for ONE polarization direction, averaged over the sublevels of the LOWER level. The 3 is
+        the three spherical components: for a fixed polarization q, sum over M_l and M_u of |<u M_u| d_q |l M_l>|^2 is
+        S/3, since summing that over all three q gives S. Dividing by (2J_l+1) averages over the initial sublevels, which
+        is what an unpolarized, unaligned ensemble driven by one polarized field requires.
 
-        AND IT IS NOT ASSERTED TO BE RIGHT -- IT IS PINNED BY A TEST. What decides this factor is whether the weak-field
-        limit of the evolution reproduces the Einstein B coefficient that JAC's own A implies, i.e. whether a long, weak
-        pulse transfers population at the rate that `PhotoExcitation` gives for the same pair. That comparison is
-        reference-free, since both sides come from JAC, and it is the check that makes this convention a measurement rather
-        than a preference. Until it has been run, a number from this module is a SHAPE and not a magnitude, and the module
-        docstring says so.
+        WHAT STOOD HERE BEFORE WAS THE SYMMETRIC GUESS d_eff = sqrt(S/((2J_u+1)(2J_l+1))), AND IT WAS WRONG BY
+        sqrt(3/(2J_u+1)) -- right only for 2J_u+1 = 3. It is kept on the record because it was plausible: it is the
+        geometric mean of the two one-sided averages, and it keeps the coupling matrix Hermitian with one number per pair,
+        which a J-resolved density matrix does require. The second property survives the correction; the first was never
+        a reason.
+
+        HOW IT WAS DECIDED, AND THE QUANTITY TO GREP FOR IS THE OSCILLATOR STRENGTH. A verified weak-field Lorentzian of
+        half-width Gamma/2 has area int R ddelta = 2 pi V^2 with V = d_eff E0/2, independent of Gamma; dividing by the
+        photon flux E0^2/(8 pi alpha omega) gives int sigma domega = 4 pi^2 alpha omega d_eff^2; and the standard
+        int sigma domega = 2 pi^2 alpha f then forces f = 2 omega d_eff^2. So the convention is fixed by ONE number, the
+        absorption oscillator strength, and JAC reaches that number independently through
+        `Basics.recast(RecastRateToOscillatorF(), ...)` -- code which was itself corrected in Sep-2026 against the exact
+        hydrogenic f and reproduces it to 1.5e-04.
+
+        MEASURED, four pairs, and the ratio f_implied/f came out at EXACTLY 3/(2J_u+1) in every one: 1.500000 for
+        H 1s-2p_1/2 and Li 2s-2p_1/2, 0.750000 for H 1s-2p_3/2 and Li 2s-2p_3/2. The chain itself was measured too, not
+        assumed: the steady state reproduces V^2/(delta^2 + Gamma^2/4 + 2V^2) to 1e-08 at five detunings and the photon
+        flux equals Gamma rho_uu to 1e-08.
+
+        AND THE OLD CONVENTION HAD A PROPERTY THAT LOOKED LIKE A CHECK AND WAS AN ARTEFACT. It made d_eff EQUAL for the
+        two fine-structure partners of a doublet, which `examples/example-La.jl` branch (b) recorded as "as the M-average
+        requires". It is not required and it was not right: the absorption strength of 2p_3/2 is twice that of 2p_1/2
+        (f = 0.57029 against 0.28513 for Li, a ratio of exactly 2.000), so d_eff must be sqrt(2) LARGER for the 3/2
+        partner, which is what the corrected form gives. A coincidence that survives a plausible wrong convention is the
+        most expensive kind of evidence.
+
+        WHAT IS STILL A CHOICE, because the correction does not remove it: a degenerate pair has no single Rabi frequency
+        at all. The M-resolved couplings differ from one sublevel pair to the next, so this one number reproduces the
+        weak-field RATE exactly and the strong-field population oscillation only approximately -- an M-resolved level
+        space is what removes that, and `Liouville.requireMResolution` marks the observables that need one.
 """
 function effectiveDipole(strength::Liouville.LineStrength, space::Liouville.LevelSpace, gauge::EmGauge)
-    gUpper = Basics.twice(space.states[strength.upper].level.J) + 1
     gLower = Basics.twice(space.states[strength.lower].level.J) + 1
     if       gauge == Basics.Coulomb      s = strength.value.Coulomb
     elseif   gauge == Basics.Babushkin   s = strength.value.Babushkin
@@ -131,7 +153,7 @@ function effectiveDipole(strength::Liouville.LineStrength, space::Liouville.Leve
     s >= 0.  ||  error("Liouville.effectiveDipole(): a negative line strength $s for the pair "  *
                        "($(strength.upper), $(strength.lower)) -- a line strength is |<u||d||l>|^2 and cannot be negative.")
 
-    return( sqrt( s / (gUpper * gLower) ) )
+    return( sqrt( s / (3 * gLower) ) )
 end
 
 
