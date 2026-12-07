@@ -2840,12 +2840,12 @@ end
 
 
 """
-`Cascade.simulateRrRateCoefficients(lines::Array{PhotoRecombination.Line,1}, simulation)` 
+`Cascade.simulateRrRateCoefficients(lines::Array{PhotoRecombination.Line,1}, simulation::Cascade.Simulation)`
     ... Integrates over all selected cross sections in order to determine the RR plasma rate coefficients for a Maxwellian
         distribution.
         An `alphaRR::Array{Basics.EmProperty,1}` of RR plasma rate coefficients is returned.
 """
-function simulateRrRateCoefficients(lines::Array{PhotoRecombination.Line,1}, simulation)
+function simulateRrRateCoefficients(lines::Array{PhotoRecombination.Line,1}, simulation::Cascade.Simulation)
     printSummary, iostream = Defaults.getDefaults("summary flag/stream")
     # Check consistency of data
     isym = LevelSymmetry(lines[1].initialLevel.J, lines[1].initialLevel.parity)

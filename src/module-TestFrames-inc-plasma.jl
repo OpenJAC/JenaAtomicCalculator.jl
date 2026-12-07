@@ -163,11 +163,11 @@ function testModule_AverageAtom(; short::Bool=true)
     #           15.6 a.u.^2 at 0.2, 0.8 and 2.0 Ha.  A wrong k-dependence -- the commonest way to get a
     #           transport cross section wrong -- cannot survive this, while a constant factor would.
     #       (b) the sum rule relating gamma to sigma(0) must hold EXACTLY, not approximately.
-    #       (c) and the published value, which is what pins the constant factor (a) cannot see:  Johnson, Guet and Bertsch quote sigma(0) = 0.0262 a.u. and check it
-    #           against 0.125 (mOhm m)^-1 from the Ziman formula;  this gives 0.0276, i.e. 2 % from the Ziman
-    #           number and 5 % from theirs.  The tolerance is set at 12 %, loose enough that the mesh and lMax
-    #           defaults may change without re-approving anything and tight enough that a factor-of-two error in
-    #           the phase convention, the prefactor or the density of scatterers cannot pass.
+    #       (c) and the published value, which is what pins the constant factor (a) cannot see:  Johnson, Guet and Bertsch quote sigma(0) =
+    #           0.0262 a.u. and check it against 0.125 (mOhm m)^-1 from the Ziman formula;  this gives 0.0276, i.e. 2 % from the Ziman
+    #           number and 5 % from theirs.  The tolerance is set at 12 %, loose enough that the mesh and lMax defaults may change without
+    #           re-approving anything and tight enough that a factor-of-two error in the phase convention, the prefactor or the density of
+    #           scatterers cannot pass.
     wDC = Plasma.dcConductivity(wScf, temp, rWS, grid)
     wSt = [ Plasma.transportCrossSection(wScf, en, grid)  for en in (0.2, 0.8, 2.0) ]
     if  !(wSt[1] > wSt[2] > wSt[3] > 0.)

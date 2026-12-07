@@ -173,11 +173,11 @@ end
     ... to contract a one-electron kernel with the spin-angular coefficients of the two levels and with their mixing coefficients, giving
         the many-electron REDUCED matrix element <alpha_f J_f || H || alpha_i J_i>.  A value::ComplexF64 is returned.
 
-        `SpinAngularGaigalas.computeCoefficients` does NOT return its coefficients in one normalization, and the difference is exactly what this
-        function has to absorb.  For rank >= 1 (`computeCoefficientsNonScalar`) the contraction yields the reduced matrix element up to a
-        factor sqrt(2J_f+1); for rank 0 (`computeCoefficientsScalar`) it yields the ORDINARY matrix element, as it must, since its main
-        client is the one-body Hamiltonian -- and the reduced one then follows from the Wigner-Eckart theorem as sqrt(2J_f+1) times it.
-        Both factors were measured against exact one-electron reduced matrix elements rather than assumed; see the module's example branch.
+        `SpinAngularGaigalas.computeCoefficients` does NOT return its coefficients in one normalization, and the difference is exactly what
+        this function has to absorb.  For rank >= 1 (`computeCoefficientsNonScalar`) the contraction yields the reduced matrix element up to
+        a factor sqrt(2J_f+1); for rank 0 (`computeCoefficientsScalar`) it yields the ORDINARY matrix element, as it must, since its main
+        client is the one-body Hamiltonian -- and the reduced one then follows from the Wigner-Eckart theorem as sqrt(2J_f+1) times it. Both
+        factors were measured against exact one-electron reduced matrix elements rather than assumed; see the module's example branch.
 """
 function oneParticleAmplitude(rank::Int64, kernel::Function, finalLevel::Level, initialLevel::Level)
     if  initialLevel.basis.subshells == finalLevel.basis.subshells

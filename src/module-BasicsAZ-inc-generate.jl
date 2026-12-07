@@ -1754,7 +1754,7 @@ end
 
 
 """
-`Basics.generateLevelWithExtraElectron(newOrbital, symt::LevelSymmetry, level::Level)`  
+`Basics.generateLevelWithExtraElectron(newOrbital::Orbital, symt::LevelSymmetry, level::Level)`
     ... generates a (new) level with one extra electron in subshell newOrbital.subshell and with overall symmetry symt. The function 
         assumes that all CSF in the basis of level have the same symmetry as the level itself, that the new subshell is not yet part 
         of the basis and that CSF with the total symmetry can be constructed; it terminates with an error if one of this assumptions
@@ -1762,7 +1762,7 @@ end
         returned. From a physics viewpoint, newLevel refers to a antisymmetrized product state of [level x orbital(sh, energy)] J^P 
         (symt) and with an total energy = level.energy + newOrbital.energy.
 """
-function Basics.generateLevelWithExtraElectron(newOrbital, symt::LevelSymmetry, level::Level)
+function Basics.generateLevelWithExtraElectron(newOrbital::Orbital, symt::LevelSymmetry, level::Level)
     basis = level.basis;    newSubshells = copy(basis.subshells);    newCsfs = CsfR[];   J = level.J;   parity = level.parity
     
     push!(newSubshells, newOrbital.subshell)

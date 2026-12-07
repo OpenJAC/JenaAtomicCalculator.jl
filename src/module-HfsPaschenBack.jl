@@ -336,12 +336,12 @@ end
 
 
 """
-`HfsPaschenBack.determineOutcomes(eigenvalues, eigenvectors, basisList::Array{Hfs.HfLevel,1})`
+`HfsPaschenBack.determineOutcomes(eigenvalues::Array{Float64,1}, eigenvectors::Array{ComplexF64,2}, basisList::Array{Hfs.HfLevel,1})`
     ... packages the raw diagonalization result into a sorted (by energy) array of HfsPaschenBack.Outcome, each
         carrying its dominant zero-field Hfs.HfLevel components (weight > 1.0e-3, sorted by descending weight). An
         Array{HfsPaschenBack.Outcome,1} is returned.
 """
-function determineOutcomes(eigenvalues, eigenvectors, basisList::Array{Hfs.HfLevel,1})
+function determineOutcomes(eigenvalues::Array{Float64,1}, eigenvectors::Array{ComplexF64,2}, basisList::Array{Hfs.HfLevel,1})
     N = length(basisList)
     outcomes = HfsPaschenBack.Outcome[]
     for  k = 1:N

@@ -109,7 +109,8 @@ end
 
 
 """
-`Cascade.generateBlocks(scheme::Cascade.ElectronIonizationScheme, comp::Cascade.Computation, confs::Array{Configuration,1}; printout::Bool=true)`
+`Cascade.generateBlocks(scheme::Cascade.ElectronIonizationScheme, comp::Cascade.Computation,
+                         confs::Array{Configuration,1}; printout::Bool=true)`
     ... generates all block::Cascade.Block's of this excitation-autoionization cascade and computes the corresponding
         multiplets.  A blockList::Array{Cascade.Block,1} is returned.
 """

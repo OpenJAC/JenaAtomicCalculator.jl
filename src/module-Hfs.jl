@@ -690,7 +690,7 @@ end
 
 
 """
-`Hfs.computeInteractionAmplitudeT(mp::EmMultipole, aLevel::Level, bLevel, grid::Radial.Grid)` 
+`Hfs.computeInteractionAmplitudeT(mp::EmMultipole, aLevel::Level, bLevel::Level, grid::Radial.Grid)`
     ... to compute the T^(mp) interaction amplitude for two levels of the same basis, i.e. (<aLevel || T^(mp) || bLevel>). A me::ComplexF64
         is returned.
 
@@ -699,7 +699,7 @@ end
         <a || T^(mp) || b> itself rather than the constants derived from it. Its nuclear partner
         `computeInteractionAmplitudeM` IS called, from `Hfs` and from `HyperfineInduced`.
 """
-function  computeInteractionAmplitudeT(mp::EmMultipole, aLevel::Level, bLevel, grid::Radial.Grid)
+function  computeInteractionAmplitudeT(mp::EmMultipole, aLevel::Level, bLevel::Level, grid::Radial.Grid)
 
     ncsf = length(aLevel.basis.csfs);  me = ComplexF64(0.)
     if  ncsf != length(bLevel.basis.csfs)  ||  aLevel.basis.subshells != bLevel.basis.subshells

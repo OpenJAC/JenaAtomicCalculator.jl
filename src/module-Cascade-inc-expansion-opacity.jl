@@ -125,7 +125,8 @@ end
 
 
 """
-`Cascade.generateBlocks(scheme::Cascade.ExpansionOpacityScheme, comp::Cascade.Computation, confs::Array{Configuration,1}; printout::Bool=true)`  
+`Cascade.generateBlocks(scheme::Cascade.ExpansionOpacityScheme, comp::Cascade.Computation,
+                         confs::Array{Configuration,1}; printout::Bool=true)`
     ... generate all block::Cascade.Block's, that need to be computed for this expansion opacity cascade, and compute also the corresponding
         multiplets. The different cascade approches realizes different strategies how these blocks are selected and computed. 
         A blockList::Array{Cascade.Block,1} is returned.

@@ -172,10 +172,10 @@ end
 
 
 """
-`CoulombExcitation.betaProjectile(ionEnergy)`  
+`CoulombExcitation.betaProjectile(ionEnergy::Float64)`
     ... returns the (projectile) beta = v/c for ions of given ionEnergy [MeV/u]; a beta::Float64 is returned.
 """
-function  betaProjectile(ionEnergy)
+function  betaProjectile(ionEnergy::Float64)
     gamma  = 1.0 + ionEnergy / 938.272;    beta = sqrt(1.0 - 1.0/gamma^2)
     return( beta )
 end

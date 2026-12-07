@@ -69,7 +69,8 @@ end
 
 
 """
-`Cascade.generateBlocks(scheme::Cascade.PhotoExcitationScheme, comp::Cascade.Computation, confs::Array{Configuration,1}; printout::Bool=true)`  
+`Cascade.generateBlocks(scheme::Cascade.PhotoExcitationScheme, comp::Cascade.Computation,
+                         confs::Array{Configuration,1}; printout::Bool=true)`
     ... generate all block::Cascade.Block's, that need to be computed for this excitation cascade, and compute also the corresponding
     multiplets.
         The different cascade approches realized different strategies how these block are selected and computed. A

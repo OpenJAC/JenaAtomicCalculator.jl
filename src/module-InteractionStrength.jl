@@ -457,14 +457,15 @@ end
         flips the GrantJL term for every pair in which an initial-state orbital is the more strongly bound one. Measured on Be 2s^2 1S_0 -
         2s2p 1P_1 in a CI on one common orbital set, against f(exp) = 1.37: DFS {2s^2,2p^2} 2.93 by the energy test and 1.40 with one form;
         DFS n=3 2.01 and 1.46; AL n=3 2.07 and 1.36. On an EOL or RAS basis the test is worse still, since `energy` then holds no orbital
-        energy: O I 2p^4 3P_2 - 2p^3 3s 5S_2 came out 3.3e-4 against 1.0e-6 with one form and 1.16e-6 from NIST. `PhotoEmission`, whose
-        `a` is always the initial-state orbital, passes `orientation = -1.0`, the value the energy test gives its leading pair. With it, both
-        gauges reproduce GRASP2018 `rtransition` to 1.0000 on the 15 strong lines between one set of O I wave functions (2558 CSFs), where the
-        energy test gave Babushkin 0.94 to 1.22, and f(Babushkin) no longer changes under a rotation of the orbitals of a complete active space.
-        **VERIFIED DIRECTLY, 30-Nov-2026**: on a Be CAS over {2s,2p,3s,3p} closed under rotating 2s and 3s into each other, rotating that pair
-        by 30 degrees leaves the CI energies and f(Coulomb) fixed to 1e-8 (the required invariance, confirmed independently of this function),
-        while the energy-test f(Babushkin) moves by 1.8% and the `orientation=-1.0` f(Babushkin) is fixed to 3e-7. The energy test is not a
-        second, competing convention -- it is basis-dependent, which a one-body operator convention cannot be.
+        energy: O I 2p^4 3P_2 - 2p^3 3s 5S_2 came out 3.3e-4 against 1.0e-6 with one form and 1.16e-6 from NIST. `PhotoEmission`, whose `a`
+        is always the initial-state orbital, passes `orientation = -1.0`, the value the energy test gives its leading pair. With it, both
+        gauges reproduce GRASP2018 `rtransition` to 1.0000 on the 15 strong lines between one set of O I wave functions (2558 CSFs), where
+        the energy test gave Babushkin 0.94 to 1.22, and f(Babushkin) no longer changes under a rotation of the orbitals of a complete
+        active space. **VERIFIED DIRECTLY, 30-Nov-2026**: on a Be CAS over {2s,2p,3s,3p} closed under rotating 2s and 3s into each other,
+        rotating that pair by 30 degrees leaves the CI energies and f(Coulomb) fixed to 1e-8 (the required invariance, confirmed
+        independently of this function), while the energy-test f(Babushkin) moves by 1.8% and the `orientation=-1.0` f(Babushkin) is fixed
+        to 3e-7. The energy test is not a second, competing convention -- it is basis-dependent, which a one-body operator convention cannot
+        be.
 
         THE COULOMB GAUGE IS STRUCTURALLY ZERO FOR A DIAGONAL ELECTRIC MULTIPOLE, i.e. whenever the two orbitals belong to the SAME subshell
         and hence kapa == kapb. The Coulomb branch below is built only from I^+ and I^-, and there both die at once: the prefactor

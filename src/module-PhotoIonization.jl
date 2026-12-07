@@ -1625,11 +1625,11 @@ end
 
 
 """
-`PhotoIonization.extractCrossSection(lines::Array{PhotoIonization.Line,1}, omega::Float64, initialLevel)`  
+`PhotoIonization.extractCrossSection(lines::Array{PhotoIonization.Line,1}, omega::Float64, initialLevel::Level)`
     ... to extract from lines the total PI cross section that refer to the given omega and initial level;
         a cross section cs::EmProperty is returned.
 """
-function  extractCrossSection(lines::Array{PhotoIonization.Line,1}, omega::Float64, initialLevel)
+function  extractCrossSection(lines::Array{PhotoIonization.Line,1}, omega::Float64, initialLevel::Level)
     cs = Basics.EmProperty(0.)
     for  line  in  lines    
         if  line.initialLevel.index == initialLevel.index  &&  line.initialLevel.energy == initialLevel.energy  &&  
@@ -1643,11 +1643,11 @@ end
 
 
 """
-`PhotoIonization.extractCrossSection(lines::Array{PhotoIonization.Line,1}, omega::Float64, shell::Shell, initialLevel)`  
+`PhotoIonization.extractCrossSection(lines::Array{PhotoIonization.Line,1}, omega::Float64, shell::Shell, initialLevel::Level)`
     ... to extract from lines the total PI cross section that refer to the given omega and initial level and to to the ionization of an
         electron from shell; a cross section cs::EmProperty is returned.
 """
-function  extractCrossSection(lines::Array{PhotoIonization.Line,1}, omega::Float64, shell::Shell, initialLevel)
+function  extractCrossSection(lines::Array{PhotoIonization.Line,1}, omega::Float64, shell::Shell, initialLevel::Level)
     cs = Basics.EmProperty(0.)
     for  line  in  lines    
         if  line.initialLevel.index == initialLevel.index  &&  line.initialLevel.energy == initialLevel.energy  &&  
@@ -1707,12 +1707,12 @@ end
 
 
 """
-`PhotoIonization.interpolateCrossSection(lines::Array{PhotoIonization.Line,1}, omega::Float64, initialLevel)`  
+`PhotoIonization.interpolateCrossSection(lines::Array{PhotoIonization.Line,1}, omega::Float64, initialLevel::Level)`
     ... to interpolate (or extrapolate) from lines the total PI cross section for any given omega and initial level. The procedure applies a
         linear interpolation/extrapolation by just using the cross sections from the two nearest (given) omega points; a cross section
         cs::EmProperty is returned.
 """
-function  interpolateCrossSection(lines::Array{PhotoIonization.Line,1}, omega::Float64, initialLevel)
+function  interpolateCrossSection(lines::Array{PhotoIonization.Line,1}, omega::Float64, initialLevel::Level)
     # First determine for which omegas cross sections are available and which associated cross sections are to be applied in the
     # interpolation
     omegas     = PhotoIonization.extractPhotonEnergies(lines)

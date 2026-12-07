@@ -1418,8 +1418,9 @@ end
         confList::Array{Configuration,1} is returned.
 """
 function Basics.generateConfigurations(theme::Basics.RestrictExcitations, refConfigs::Array{Configuration,1})
-    # Replace in code: Basics.generateConfigurations(refConfigs::Array{Configuration,1}, fromShells::Array{Shell,1}, toShells::Array{Shell,1}, 
-    #                         noex::Int64; restrictions::Array{AbstractConfigurationRestriction,1}=AbstractConfigurationRestriction[])
+    # Replace in code: Basics.generateConfigurations(refConfigs::Array{Configuration,1}, fromShells::Array{Shell,1},
+    #                         toShells::Array{Shell,1}, noex::Int64; restrictions::Array{AbstractConfigurationRestriction,1}=
+    #                         AbstractConfigurationRestriction[])
     newConfigs = Configuration[];    
 
     if     theme.ne == 0
@@ -1915,7 +1916,8 @@ end
         number of electrons.
 """
 function Basics.displayConfigurations(Z::Float64, confs::Array{Configuration,1}; sa::String="")
-    #  Replace in code: Cascade.groupDisplayConfigurationList(Z::Float64, confs::Array{Configuration,1}; sa::String="") ... just renamed in the code
+    #  Replace in code: Cascade.groupDisplayConfigurationList(Z::Float64, confs::Array{Configuration,1}; sa::String="")
+    #                         ... just renamed in the code
     
     minNoElectrons = 1000;   maxNoElectrons = 0  
     for  conf in confs

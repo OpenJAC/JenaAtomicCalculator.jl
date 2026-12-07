@@ -330,13 +330,14 @@ end
 
 
 """
-`StarkZeeman.determineOutcomes(eigenvalues, eigenvectors, basisList::Array{StarkZeeman.SublevelBasis,1})`
+`StarkZeeman.determineOutcomes(eigenvalues::Array{Float64,1}, eigenvectors::Array{ComplexF64,2},
+                                 basisList::Array{StarkZeeman.SublevelBasis,1})`
     ... packages the raw diagonalization result into a sorted (by energy) array of
         StarkZeeman.Outcome, each carrying its dominant zero-field (level,M) components (weight >
         1.0e-3, sorted by descending weight) -- the "major level/symmetry" labeling. An
         Array{StarkZeeman.Outcome,1} is returned.
 """
-function determineOutcomes(eigenvalues, eigenvectors, basisList::Array{StarkZeeman.SublevelBasis,1})
+function determineOutcomes(eigenvalues::Array{Float64,1}, eigenvectors::Array{ComplexF64,2}, basisList::Array{StarkZeeman.SublevelBasis,1})
     N = length(basisList)
     outcomes = StarkZeeman.Outcome[]
     for  k = 1:N

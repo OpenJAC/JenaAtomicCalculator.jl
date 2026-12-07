@@ -802,13 +802,13 @@ end
 
 
 """
-`PhotoExcitation.estimateCrossSection(lines::Array{PhotoExcitation.Line,1}, omega::Float64, gamma::Float64, initialLevel)`  
+`PhotoExcitation.estimateCrossSection(lines::Array{PhotoExcitation.Line,1}, omega::Float64, gamma::Float64, initialLevel::Level)`
     ... to estimate from lines the total PE cross section for any omega and for initial level. 
         The procedure assumes a Gaussian line shape for each PhotoExcitation.Line with widths gamma and distributes
         the (total cross section according to the line shape within [E_r - 10*gamma, E_r + 10*gamma].
         Other line shapes can be readily implemented; a cross section cs::EmProperty is returned.
 """
-function  estimateCrossSection(lines::Array{PhotoExcitation.Line,1}, omega::Float64, gamma::Float64, initialLevel)
+function  estimateCrossSection(lines::Array{PhotoExcitation.Line,1}, omega::Float64, gamma::Float64, initialLevel::Level)
     function gaussianDistribution(omega::Float64, Er::Float64, gamma::Float64, gf::Basics.EmProperty)
         # Return zero if outside of interval
         if abs(Er - omega) > 10 * gamma    return(Basics.EmProperty(0.))   end

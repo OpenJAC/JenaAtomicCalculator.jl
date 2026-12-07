@@ -1677,12 +1677,12 @@ end
 
 
 """
-`DielectronicRecombination.isResonanceToBeExcluded(level::Level, refLevel, rSelection::ResonanceSelection)`  
+`DielectronicRecombination.isResonanceToBeExcluded(level::Level, refLevel::Level, rSelection::ResonanceSelection)`
     returns true, if level is to be excluded from the valid resonances, and false otherwise.
     It returns false if the ResonanceSelection() is inactive or if level belongs to the selected resonances.
     It is true only of ResonanceSelection() is active but the level does not belong to the selected resonances.
 """
-function  isResonanceToBeExcluded(level::Level, refLevel, rSelection::ResonanceSelection)
+function  isResonanceToBeExcluded(level::Level, refLevel::Level, rSelection::ResonanceSelection)
     wa = false
     if !rSelection.active    return( wa )
         # This is the standard case if no additional limitations are specified by the user

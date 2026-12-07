@@ -133,7 +133,8 @@ end
 
 
 """
-`Cascade.generateBlocks(scheme::Cascade.DielectronicRecombinationScheme, comp::Cascade.Computation, confs::Array{Configuration,1}; printout::Bool=true)`  
+`Cascade.generateBlocks(scheme::Cascade.DielectronicRecombinationScheme, comp::Cascade.Computation,
+                         confs::Array{Configuration,1}; printout::Bool=true)`
     ... generate all block::Cascade.Block's, that need to be computed for this electron-capture and subsequent stabilization (DR) cascade, 
         and compute also the corresponding multiplets. The different cascade approches realized different strategies how these blocks are 
         selected and computed. A blockList::Array{Cascade.Block,1} is returned.

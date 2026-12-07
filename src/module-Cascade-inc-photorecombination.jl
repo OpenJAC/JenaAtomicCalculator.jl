@@ -117,7 +117,8 @@ end
 
 
 """
-`Cascade.generateBlocks(scheme::Cascade.RadiativeRecombinationScheme, comp::Cascade.Computation, confs::Array{Configuration,1}; printout::Bool=true)`  
+`Cascade.generateBlocks(scheme::Cascade.RadiativeRecombinationScheme, comp::Cascade.Computation,
+                         confs::Array{Configuration,1}; printout::Bool=true)`
     ... generate all block::Cascade.Block's, that need to be computed for this radiative recombination cascade, and compute also the 
         corresponding multiplets. The different cascade approaches help realize different strategies how these blocks are 
         selected and computed. A blockList::Array{Cascade.Block,1} is returned.

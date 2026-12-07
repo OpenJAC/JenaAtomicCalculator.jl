@@ -730,7 +730,8 @@ end
 
 
 """
-`PhotoRecombination.displayRateCoefficients(stream::IO, isym::LevelSymmetry, temperatures::Array{Float64,1}, alphaRR::Array{EmProperty,1})`  
+`PhotoRecombination.displayRateCoefficients(stream::IO, isym::LevelSymmetry, temperatures::Array{Float64,1},
+                                             alphaRR::Array{EmProperty,1})`
     ... lists the radiative-recombination rate coefficients of the given level symmetry for all selected temperatures, in both gauges.
         A neat table is printed to stream; nothing::Nothing is returned.
 """
