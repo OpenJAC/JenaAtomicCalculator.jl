@@ -80,13 +80,17 @@ character of meaning. The exception is narrow on purpose: it is a NUMBER ONLY, i
 
 ### Docstring style
 Every exported function and struct has a docstring in triple-quoted `"""..."""` form with:
-- A header line: `` `Module.FunctionName(args)` ``  followed by a description
+- A header line: `` `functionName(args)` ``  followed by a description — the BARE name, without the
+  `Module.` prefix the `function` line itself carries. This is the actual, uniform convention: a
+  from-scratch audit of `src/` found ~1700 docstring headers, essentially every one in the codebase,
+  written this way, and `tools/auditHygiene.py`'s own calibration already treats the bare form as
+  correct rather than a defect.
 - Argument documentation as `+ fieldName ::Type ... description` bullet points
 - Examples or cross-references where helpful
-- **The function name, argument names, and types in the docstring header must be character-for-character
-  identical to those in the `function` line below it.** Never write a supertype or abstract type in the
-  header where the function itself uses a concrete type (e.g. write `::Emission`, not `::AbstractEmissionKind`,
-  if the method is dispatched on `Emission`).
+- **The argument names and types in the docstring header must be character-for-character identical to
+  those in the `function` line below it.** Never write a supertype or abstract type in the header where
+  the function itself uses a concrete type (e.g. write `::Emission`, not `::AbstractEmissionKind`, if
+  the method is dispatched on `Emission`).
 
 ### Settings structs
 Every process/property module has a `Settings` struct with:
@@ -376,9 +380,10 @@ reader finding what they expect where they expect it.
 3. **Every function and method has its OWN docstring**, even where two of them look nearly alike. A shared
    docstring covering several methods is not acceptable: a reader arriving at one method must find its
    description attached to it.
-4. Each docstring opens with the signature -- `` `Module.functionName(argument::Type, ...)` `` -- character
-   for character as the `function` line below it, then a line starting with `...` that says what the function
-   is **good for**.
+4. Each docstring opens with the signature -- `` `functionName(argument::Type, ...)` `` -- the BARE name,
+   without the `Module.` prefix the `function` line itself carries, then the argument names and types
+   character for character as that line, then a line starting with `...` that says what the function is
+   **good for**.
 
    **THE RETURN VALUE IS STATED AS OFTEN AS IT HELPS A READER UNDERSTAND THE METHOD, AND NOT AS A QUOTA** -- the
    maintainer's ruling, 08-Nov-2026, which relaxes the earlier flat requirement. It may be left unsaid where it
