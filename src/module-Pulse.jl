@@ -414,8 +414,8 @@ end
 
 """
 `Pulse.computeFieldAmplitude(intensity::Float64, omega::Float64)`  
-    ... computes A0 = sqrt( 8pi * alpha * intensity) / omega from the given (maximum) intensity [in a.u.] and the central
-        frequency [in a.u.] of the light field. An `A0::Float64` is returned, in atomic units.
+    ... computes A0 = sqrt(intensity) / omega from the given (maximum) intensity [in a.u.] and the central frequency
+        [in a.u.] of the light field. An `A0::Float64` is returned, in atomic units.
 
         WHAT IS RETURNED IS THE VECTOR POTENTIAL AND NOT THE ELECTRIC FIELD, which the name invites a reader to assume. The
         peak electric field of the same pulse is E0 = omega * A0, so a caller that needs a dipole coupling -d.E needs E0 and
@@ -427,22 +427,31 @@ end
         THE INTENSITY IS EXPECTED IN ATOMIC UNITS, NOT IN W/cm^2. `Defaults.convertUnits("intensity: from W/cm^2 to atomic",
         ...)` is the conversion an experimental number needs first; `Pulse.convertPulse` does exactly that before calling here.
 
-        AND THE PACKAGE HOLDS TWO CONVENTIONS FOR THAT ATOMIC UNIT, which is a question for the maintainer and NOT something
-        to be silently flipped here -- measured 07-Dec-2026. `Defaults.CONVERT_INTENSITY_AU_TO_W_CM2 = 3.50944758e16` is the
-        SI relation I = c eps0 E0^2 / 2, i.e. I[a.u.] = E0[a.u.]^2, and that is what `Empirical.electricFieldFromIntensity`
-        states and uses: E0 = sqrt(I[a.u.]). The formula here instead carries the Gaussian-cgs relation I = c E0^2 / (8pi),
-        whose own atomic unit of intensity is 6.4364e15 W/cm^2. The two therefore disagree by sqrt(8pi*alpha) = 0.428255 in
-        the field for one and the same W/cm^2: at 3.5e16 W/cm^2, `Empirical` gives E0 = 0.998653 and omega*A0 from here gives
-        0.427678. Changing the prefactor would move the strong-field branches of `examples/example-Ib.jl`, `-Ic.jl` and
-        `-Id.jl` and would break the closed form asserted in `TestFrames.testModule_Pulse`, so it is a deliberate physics
-        decision and is left open.
+        THE FACTOR sqrt(8pi*alpha) THAT STOOD HERE UNTIL 07-Dec-2026 WAS A UNITS MISMATCH AND NOT A CONVENTION, and the
+        measurement that settles it is worth keeping, because the two numbers involved are both real and both quotable.
+        The atomic unit of energy flux is E_h/(a0^2 * t_au) = 6.436410e15 W/cm^2, while the intensity at which the field
+        reaches one atomic unit, I = c eps0 E0^2 / 2, is 3.509446e16 W/cm^2 -- which is
+        `Defaults.CONVERT_INTENSITY_AU_TO_W_CM2` to seven digits. Their ratio is 5.452489 = 1/(8pi*alpha) EXACTLY, and that
+        is not a coincidence: it is the very factor this method used to carry. So `sqrt(8pi*alpha*I)` is the correct
+        Gaussian-cgs expression for I in FLUX units, `sqrt(I)` is the correct expression for I in units of
+        `CONVERT_INTENSITY_AU_TO_W_CM2`, and both give E0 = 0.998653 at 3.5e16 W/cm^2. The old form applied the first
+        expression to an intensity normalised for the second and so returned 0.427678, low by sqrt(8pi*alpha) = 0.428255.
+
+        THE PACKAGE NOW CARRIES ONE RELATION AND ONE CONSTANT, on the maintainer's decision of 07-Dec-2026:
+        I[a.u.] = E0[a.u.]^2 against `CONVERT_INTENSITY_AU_TO_W_CM2`, which is the standard strong-field relation
+        I[W/cm^2] = 3.50945e16 * E0[a.u.]^2 and is what `Empirical.electricFieldFromIntensity` already stated and used.
+        `Empirical` is therefore unchanged. What moved is everything that reached a field through this method: the field is
+        larger by 1/sqrt(8pi*alpha) = 2.33505, the strong-field branches of `examples/example-Ib.jl`, `-Ic.jl` and `-Id.jl`
+        move with it (none of them is dated), and the closed form asserted in `TestFrames.testModule_Pulse` was changed
+        deliberately alongside. Do NOT reintroduce a second intensity unit for the Gaussian form; one constant was the
+        point of the decision.
 """
 function computeFieldAmplitude(intensity::Float64, omega::Float64)
     intensity >= 0.  ||  error("Pulse.computeFieldAmplitude(): a NEGATIVE intensity = $intensity was given. The square root "  *
                                "below would raise a bare DomainError that says nothing about where the number came from.")
     omega > 0.       ||  error("Pulse.computeFieldAmplitude(): omega = $omega must be positive, since A0 = E0/omega is not "  *
                                "defined at a vanishing frequency.")
-    wa = sqrt(8 * pi * Defaults.getDefaults("alpha") * intensity) / omega
+    wa = sqrt(intensity) / omega
 
     return( wa )
 end

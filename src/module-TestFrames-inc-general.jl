@@ -4713,18 +4713,40 @@ end
 function testModule_Pulse(; short::Bool=true)
     Defaults.setDefaults("print summary: open", "test-Pulse-new.sum")
     printstyled("\n\nTest the module  Pulse  ... \n", color=:cyan)
-    # The field amplitude is checked against the formula its own docstring states, A0 = sqrt(8 pi alpha I) / omega,
-    # and -- more usefully, since that one line could be read off the code -- against the two scaling laws it
-    # implies: A0 doubles when the intensity is quadrupled and halves when the frequency is doubled. The envelopes
-    # are then asserted to carry the cycle count they were given, which is what the pulse-shape integrals read.
+    # The field amplitude is checked against the formula its own docstring states, A0 = sqrt(I) / omega, against the
+    # two scaling laws it implies -- A0 doubles when the intensity is quadrupled and halves when the frequency is
+    # doubled -- and, most usefully, against the OTHER route the package offers from an intensity to a field.  The
+    # envelopes are then asserted to carry the cycle count they were given, which is what the pulse-shape integrals
+    # read.
+    #
+    # THE CROSS-MODULE ASSERTION IS (1b) AND IT IS THE ONE THAT EARNS ITS KEEP.  Until 07-Dec-2026 this method
+    # carried a factor sqrt(8 pi alpha), which is the correct Gaussian-cgs expression for an intensity in true
+    # atomic FLUX units of 6.436410e15 W/cm^2 -- while Defaults hands it an intensity normalised to
+    # 3.50944758e16 W/cm^2, the intensity at which the field reaches one atomic unit.  The two constants differ by
+    # exactly 1/(8 pi alpha), so the mismatch cost a factor 0.428255 in every field formed this way, and NOTHING
+    # detected it for as long as the test merely restated the formula it was testing.  Asserting agreement with
+    # Empirical.electricFieldFromIntensity instead ties the two independent routes together, so the next attempt to
+    # change one of them alone fails here.
     success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
     alpha = Defaults.getDefaults("alpha")
 
-    # (1) the field amplitude against its closed form
-    wa = Pulse.computeFieldAmplitude(1.0e-4, 0.5);    wb = sqrt(8pi * alpha * 1.0e-4) / 0.5
+    # (1a) the field amplitude against its closed form
+    wa = Pulse.computeFieldAmplitude(1.0e-4, 0.5);    wb = sqrt(1.0e-4) / 0.5
     if  abs(wa - wb) > 1.0e-14 * max(1.0, abs(wb))
         success = false
-        if printTest   info(iostream, "the field amplitude is $wa, must be sqrt(8 pi alpha I)/omega = $wb")   end
+        if printTest   info(iostream, "the field amplitude is $wa, must be sqrt(I)/omega = $wb")   end
+    end
+    # (1b) omega * A0 is a peak ELECTRIC field, and the package must reach the same one by its other route
+    for  intensityWcm2  in  [2.0e14, 3.5e16]
+        wom = 0.75
+        wc  = wom * Pulse.computeFieldAmplitude(Defaults.convertUnits("intensity: from W/cm^2 to atomic",
+                                                                      intensityWcm2), wom)
+        wd  = Empirical.electricFieldFromIntensity(intensityWcm2)
+        if  abs(wc - wd) > 1.0e-13 * max(1.0, abs(wd))
+            success = false
+            if printTest   info(iostream, "at $intensityWcm2 W/cm^2 the field is $wc via omega*Pulse.A0 and $wd via "  *
+                                          "Empirical.electricFieldFromIntensity; the two routes must agree")   end
+        end
     end
     # (2) its two scaling laws: sqrt in the intensity, inverse in the frequency
     if  abs(Pulse.computeFieldAmplitude(4.0e-4, 0.5) / wa - 2.0) > 1.0e-12
@@ -4751,9 +4773,10 @@ function testModule_Pulse(; short::Bool=true)
                                       "$(Pulse.GaussianEnvelope(12.5).fwhm), must be 12.5")   end
     end
 
-    println(iostream, "Pulse: the field amplitude against sqrt(8 pi alpha I)/omega and against its scaling in " *
-                      "both arguments, and the duration carried by the two cycle-counted envelopes and by the " *
-                      "Gaussian. No approved data is used.")
+    println(iostream, "Pulse: the field amplitude against sqrt(I)/omega, against its scaling in both arguments, "  *
+                      "and against the field Empirical.electricFieldFromIntensity reaches from the same W/cm^2; "   *
+                      "then the duration carried by the two cycle-counted envelopes and by the Gaussian. No "       *
+                      "approved data is used.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_Pulse()::", success)
     return( success )

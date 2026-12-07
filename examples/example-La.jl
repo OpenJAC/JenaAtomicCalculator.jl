@@ -15,15 +15,21 @@ println("La) Apply & test the Liouville (time-evolution) computations for the st
 # worth keeping as the entry point it will become, and worth NOT dating.
 #
 # AND ONE MAGNITUDE IS DELIBERATELY NOT CLAIMED ANYWHERE BELOW: the absolute field strength that an experimental
-# `Pulse.FelPulse` maps to. Of the three things in the way, one is fixed and two remain. FIXED 07-Dec-2026:
-# `Pulse.convertPulse` used to store the peak intensity in the field it calls A0, a factor of 76.3 at 3.5e16 W/cm^2 and
-# 890 eV, and now calls `Pulse.computeFieldAmplitude`. STILL OPEN: A0 is the VECTOR POTENTIAL amplitude, so the field a
-# d*E coupling needs is E0 = omega*A0 and that factor is applied nowhere; and the atomic unit of intensity that
-# `computeFieldAmplitude` presupposes is not the one `Defaults` hands it, worth a further sqrt(8 pi alpha) = 0.4283 in
-# the field (priority item 33). STILL OPEN AND LARGER THAN EITHER: there is no CARRIER FREQUENCY in the evolution at all
-# -- the diagonal carries bare level energies and the coupling a slowly varying envelope, so the field is quasi-static
-# and a pulse's own omega is never read. So every branch below forms its own field, or drives a constant one, and claims
-# only quantities that are exact at whatever field is supplied.
+# `Pulse.FelPulse` maps to. Of the three things that stood in the way, two are now fixed and one remains.
+#
+#   FIXED 07-Dec-2026: `Pulse.convertPulse` used to store the peak intensity in the field it calls A0 -- a factor of
+#   76.3 at 3.5e16 W/cm^2 and 890 eV -- and now calls `Pulse.computeFieldAmplitude`.  And that method carried a factor
+#   sqrt(8 pi alpha), correct for an intensity in true atomic flux units but not for the one `Defaults` hands it; the
+#   package now carries ONE relation, I[a.u.] = E0[a.u.]^2 against `CONVERT_INTENSITY_AU_TO_W_CM2`, which is what
+#   `Empirical.electricFieldFromIntensity` always used.  Fields formed from an intensity are larger by 2.33505.
+#
+#   STILL OPEN, and larger than either factor was: A0 is the VECTOR POTENTIAL amplitude, so the field a d*E coupling
+#   needs is E0 = omega*A0 and that factor is applied nowhere -- and, underneath that, there is no CARRIER FREQUENCY in
+#   the evolution at all.  The diagonal carries bare level energies and the coupling a slowly varying envelope, so the
+#   field is quasi-static and a pulse's own omega is never read.
+#
+# So every branch below forms its own field, or drives a constant one, and claims only quantities that are exact at
+# whatever field is supplied.
 
 if  false
     # Last visit:  16-Oct-2026
@@ -47,12 +53,19 @@ if  false
     wb          = perform(wa, output=true)
 
 elseif  true
-    # Last successful:  06-Dec-2026   # Line-strength ratio S(2p_3/2)/S(2p_1/2) = 2.000035 against the statistical 4:2;
+    # Last successful:  07-Dec-2026   # Line-strength ratio S(2p_3/2)/S(2p_1/2) = 2.000035 against the statistical 4:2;
     #                                 # d_eff equal across the two partners to 3.0e-05 relative, as the M-average requires;
     #                                 # S(2p_3/2 -> 2p_1/2) = 0 exactly, same parity, no E1;
     #                                 # coupling matrix symmetric to 0.0e+00 and the loss row exactly 0;
-    #                                 # the rate/density-matrix boundary is crossed between 1e10 and 1e18 W/cm^2,
-    #                                 # Omega/detuning = 5.8e-03 -> 5.8e-01 -> 5.8e+01.
+    #                                 # the rate/density-matrix boundary is crossed between 1e10 and 1e14 W/cm^2,
+    #                                 # Omega/detuning = 1.36e-02 -> 1.36e+00 -> 1.36e+02 at 1e10/1e14/1e18 W/cm^2.
+    #
+    #   RE-MEASURED 07-Dec-2026, and only the FIELD-DEPENDENT half of the line moved. The four angular and structural
+    #   claims above it are unchanged to every digit, as they must be -- they do not read the field at all. The ratios
+    #   grew by 1/sqrt(8 pi alpha) = 2.33505 because the package now carries one relation between an intensity and a
+    #   field (see the note at the top of this file), and that is enough to move the VERDICT at 1e14 W/cm^2 from
+    #   'MARGINAL' to 'STRONG -- dm required'. The boundary therefore falls between 1e10 and 1e14 rather than somewhere
+    #   below 1e18, which is the whole point of the table: at an FEL intensity no rate coefficient exists.
     #
     # --- Branch b: THE ATOMIC INPUT of a stimulated absorption/emission problem, on Li 2s - 2p.
     #
@@ -110,12 +123,14 @@ elseif  true
     relax = Liouville.buildRelaxation(space, grid, Basics.Babushkin)
     Liouville.reportRelaxation(stdout, space, relax)
     #
-    # The field is formed HERE, as E0 = sqrt(8 pi alpha I), rather than taken from Pulse.convertPulse -- see the note at
-    # the top of this file. The three intensities bracket the boundary this table exists to locate.
+    # The field is formed HERE, as E0 = sqrt(I[a.u.]) -- the one relation the package carries since 07-Dec-2026, and the
+    # same one Empirical.electricFieldFromIntensity uses -- rather than taken from a pulse, since the omega that turns a
+    # vector potential into a field is still applied nowhere. See the note at the top of this file. The three intensities
+    # bracket the boundary this table exists to locate.
     println("\n  WHICH DESCRIPTION IS ADMISSIBLE, across eight orders of magnitude in intensity:")
     for  intensity in [1.0e10, 1.0e14, 1.0e18]
         iAu = Defaults.convertUnits("intensity: from W/cm^2 to atomic", intensity)
-        e0  = sqrt( 8pi * Defaults.getDefaults("alpha") * iAu )
+        e0  = sqrt( iAu )
         println("\n      intensity $intensity W/cm^2  ->  E0 = $e0 a.u.")
         Liouville.reportFieldRegime(stdout, space, cm, relax, e0)
     end
