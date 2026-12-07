@@ -20,6 +20,10 @@ using  ..AtomicState, ..Basics, ..Bsplines, ..Defaults, ..ManyElectron, ..Nuclea
 `abstract type Liouville.AbstractLiouvilleScheme` 
     ... defines an abstract type to distinguish different kinds of Liouville computations; see also:
     
+    + struct StimulatedEmissionScheme
+        ... to drive ONE near-resonant pulse against a level space that already carries an excited
+            population, and ask how much of it the pulse brings down by stimulated emission before
+            autoionization and spontaneous decay take it. The soft X-ray FEL case.
     + struct StimulatedRamanScheme    
         ... to perform a stimulate Raman scattering computation based on the time-evolution of the
             density matrix in light field of one or several pulses.
@@ -28,7 +32,7 @@ abstract type  AbstractLiouvilleScheme       end
 
 
 """
-`struct  Liouville.StimulatedRamanFelScheme   <:  Liouville.AbstractLiouvilleScheme`  
+`struct  Liouville.StimulatedRamanScheme   <:  Liouville.AbstractLiouvilleScheme`  
     ... a struct a stimulate Raman scattering computation at an FEL. In a stimulated Raman scheme at an FEL, 
         atoms interaction with a (stimulated Raman-FEL) light field, which is based on one or several 
         linearly-polarized pulses with well-defined amplitudes A0, FWHM in time as well as selected energy spread 
@@ -80,6 +84,125 @@ function Base.show(io::IO, scheme::StimulatedRamanScheme)
     println(io, "gammaR:                  $(scheme.gammaR)  ")
     println(io, "gammaA:                  $(scheme.gammaA)  ")
     println(io, "calcPopulations:         $(scheme.calcPopulations)  ")
+end
+
+
+"""
+`struct  Liouville.StimulatedEmissionScheme   <:  Liouville.AbstractLiouvilleScheme`
+    ... a struct for the simplest honest stimulated-emission problem: a level space that already carries population in an
+        EXCITED state, one near-resonant pulse, and the question of how much of that population the pulse brings down
+        before autoionization and spontaneous decay take it.
+
+        WHY THIS IS THE FIRST SCHEME AND NOT THE RAMAN ONE. It is the smallest arrangement in which stimulated emission is
+        the answer rather than an ingredient, it needs one pulse and one colour, and every part of it is already built and
+        separately verified: the level space, the coupling from the Einstein A, the relaxation, the rotating frame and the
+        observables. So nothing here is new physics -- it is the assembly, and what it adds is the COMPARISON that makes
+        the number mean something.
+
+        THE CONTROL RUN IS THE POINT, AND IT IS WHY `compareWithoutField` DEFAULTS TO TRUE. A stimulated photon yield on
+        its own is hard to read: it is per atom, and at a modest field it is small. What a collaborator actually asks is
+        how much the pulse CHANGED, so the same evolution is run twice over the same window -- once with the pulse and
+        once with its amplitude set to zero and everything else identical -- and the two sets of yields are printed side by
+        side. The second run also carries two decidable checks for free: with no field the stimulated yield must be
+        EXACTLY zero, and the fluorescence must come out at the analytic branching ratio.
+
+        THE POPULATION STARTS WHERE THE CALLER SAYS, WHICH IS THE ONE THING AN ABSORPTION SCHEME WOULD GET WRONG.
+        `Liouville.initialDensityMatrix` puts everything in the LOWEST state, which is right for absorption and wrong
+        here: an inner-shell hole has already been made by something this scheme does not model -- a first pulse, an
+        electron beam, a capture -- and the stimulated-emission question begins after that. `initialState` is an index
+        INTO the level space, i.e. a position in `levelNotations`, not a level index of the multiplet.
+
+        WHAT THIS SCHEME DOES NOT DO, said plainly because it is the first thing to ask of it: the yield is PER ATOM and
+        the field is GIVEN. It is therefore the single-atom half of the problem. Turning it into a gain, an amplified
+        pulse or a laser needs the medium to act back on the field, which is a propagation calculation and a different
+        code; JAC's part in that is to supply exactly the atomic numbers this scheme produces.
+
+    + levelSelection      ::LevelSelection         ... the levels to be involved, BY INDEX and in the order they are to occupy.
+    + levelNotations      ::Array{String,1}        ... one notation per selected level, naming its role in the scheme.
+    + initialState        ::Int64                  ... position in the level space that carries the whole population at t = 0.
+    + gauge               ::EmGauge                ... gauge for the Einstein A and the couplings; Coulomb or Babushkin.
+    + lossRates           ::Array{Float64,1}       ... rate [1/s] out of each selected level, for autoionization and anything
+                                                       leaving the space; one entry per selected level, none for the loss state.
+    + dephasingRate       ::Float64                ... extra pure dephasing [1/s] added to every coherence; model input.
+    + timeWindow          ::Float64                ... total window [fs] centred on the pulses; 0. derives it from them.
+    + pointsPerPeriod     ::Int64                  ... points per oscillation for the time step; 0 takes the default of 40.
+    + storeEvery          ::Int64                  ... keep every n-th step of the trajectory; 1 for a photon yield.
+    + compareWithoutField ::Bool                   ... true to repeat the run with the pulse amplitude set to zero.
+"""
+struct   StimulatedEmissionScheme   <:  Liouville.AbstractLiouvilleScheme
+    levelSelection          ::LevelSelection
+    levelNotations          ::Array{String,1}
+    initialState            ::Int64
+    gauge                   ::EmGauge
+    lossRates               ::Array{Float64,1}
+    dephasingRate           ::Float64
+    timeWindow              ::Float64
+    pointsPerPeriod         ::Int64
+    storeEvery              ::Int64
+    compareWithoutField     ::Bool
+end
+
+
+"""
+`Liouville.StimulatedEmissionScheme()`  ... constructor for an 'empty' instance of a Liouville.StimulatedEmissionScheme.
+        A `scheme::Liouville.StimulatedEmissionScheme` is returned.
+"""
+function StimulatedEmissionScheme()
+    StimulatedEmissionScheme( LevelSelection(false), String[], 1, Basics.Babushkin, Float64[], 0., 0., 0, 1, true )
+end
+
+
+"""
+`Liouville.StimulatedEmissionScheme(sch::Liouville.StimulatedEmissionScheme;`
+                `levelSelection::Union{Nothing,LevelSelection}=nothing, levelNotations::Union{Nothing,Array{String,1}}=nothing,`
+                `initialState::Union{Nothing,Int64}=nothing, gauge::Union{Nothing,EmGauge}=nothing,`
+                `lossRates::Union{Nothing,Array{Float64,1}}=nothing, dephasingRate::Union{Nothing,Float64}=nothing,`
+                `timeWindow::Union{Nothing,Float64}=nothing, pointsPerPeriod::Union{Nothing,Int64}=nothing,`
+                `storeEvery::Union{Nothing,Int64}=nothing, compareWithoutField::Union{Nothing,Bool}=nothing)`
+    ... keyword copy-constructor: every field not named keeps the value it has in `sch`. A
+        `scheme::Liouville.StimulatedEmissionScheme` is returned.
+"""
+function StimulatedEmissionScheme(sch::Liouville.StimulatedEmissionScheme;
+    levelSelection::Union{Nothing,LevelSelection}=nothing,          levelNotations::Union{Nothing,Array{String,1}}=nothing,
+    initialState::Union{Nothing,Int64}=nothing,                     gauge::Union{Nothing,EmGauge}=nothing,
+    lossRates::Union{Nothing,Array{Float64,1}}=nothing,             dephasingRate::Union{Nothing,Float64}=nothing,
+    timeWindow::Union{Nothing,Float64}=nothing,                     pointsPerPeriod::Union{Nothing,Int64}=nothing,
+    storeEvery::Union{Nothing,Int64}=nothing,                       compareWithoutField::Union{Nothing,Bool}=nothing)
+
+    if  isnothing(levelSelection)       levelSelectionx      = sch.levelSelection      else   levelSelectionx      = levelSelection      end
+    if  isnothing(levelNotations)       levelNotationsx      = sch.levelNotations      else   levelNotationsx      = levelNotations      end
+    if  isnothing(initialState)         initialStatex        = sch.initialState        else   initialStatex        = initialState        end
+    if  isnothing(gauge)                gaugex               = sch.gauge               else   gaugex               = gauge               end
+    if  isnothing(lossRates)            lossRatesx           = sch.lossRates           else   lossRatesx           = lossRates           end
+    if  isnothing(dephasingRate)        dephasingRatex       = sch.dephasingRate       else   dephasingRatex       = dephasingRate       end
+    if  isnothing(timeWindow)           timeWindowx          = sch.timeWindow          else   timeWindowx          = timeWindow          end
+    if  isnothing(pointsPerPeriod)      pointsPerPeriodx     = sch.pointsPerPeriod     else   pointsPerPeriodx     = pointsPerPeriod     end
+    if  isnothing(storeEvery)           storeEveryx          = sch.storeEvery          else   storeEveryx          = storeEvery          end
+    if  isnothing(compareWithoutField)  compareWithoutFieldx = sch.compareWithoutField else   compareWithoutFieldx = compareWithoutField end
+
+    StimulatedEmissionScheme( levelSelectionx, levelNotationsx, initialStatex, gaugex, lossRatesx, dephasingRatex,
+                              timeWindowx, pointsPerPeriodx, storeEveryx, compareWithoutFieldx )
+end
+
+
+function Base.string(scheme::StimulatedEmissionScheme)
+    sa = "Stimulated-emission computation, one near-resonant pulse on an already-excited level space:\n"
+    return( sa )
+end
+
+
+function Base.show(io::IO, scheme::StimulatedEmissionScheme)
+    sa = Base.string(scheme);                print(io, sa)
+    println(io, "levelSelection:          $(scheme.levelSelection)  ")
+    println(io, "levelNotations:          $(scheme.levelNotations)  ")
+    println(io, "initialState:            $(scheme.initialState)  ")
+    println(io, "gauge:                   $(scheme.gauge)  ")
+    println(io, "lossRates [1/s]:         $(scheme.lossRates)  ")
+    println(io, "dephasingRate [1/s]:     $(scheme.dephasingRate)  ")
+    println(io, "timeWindow [fs]:         $(scheme.timeWindow)  ")
+    println(io, "pointsPerPeriod:         $(scheme.pointsPerPeriod)  ")
+    println(io, "storeEvery:              $(scheme.storeEvery)  ")
+    println(io, "compareWithoutField:     $(scheme.compareWithoutField)  ")
 end
 
 
@@ -287,6 +410,7 @@ include("module-Liouville-inc-relaxation.jl")
 include("module-Liouville-inc-evolution.jl")
 include("module-Liouville-inc-observables.jl")
 include("module-Liouville-inc-stimulated-raman.jl")
+include("module-Liouville-inc-stimulated-emission.jl")
 
 #######################################################################################################################
 #######################################################################################################################

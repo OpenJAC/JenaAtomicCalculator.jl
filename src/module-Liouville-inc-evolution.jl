@@ -40,6 +40,46 @@ end
 
 
 """
+`struct  Liouville.RotatingFrame`
+    ... defines the rotating frame in which a near-resonant evolution is carried out: for each state of the level space,
+        the reference energy that is subtracted from its diagonal, and for each coupled pair, which pulse drives it.
+
+        WHAT A ROTATING FRAME IS FOR, in one sentence: it removes the optical carrier from the problem. In the laboratory
+        frame the field oscillates at omega and the coherences at the transition energy, so an integrator has to resolve
+        2pi/omega -- for a soft X-ray at 890 eV that is 0.19 a.u. of time against a pulse of 351, some 1800 optical cycles,
+        every one of which must be stepped through for a result that depends only on their DIFFERENCE. Transforming by
+        U(t) = exp(i W t) with W diagonal leaves the slowly varying part: each state's diagonal becomes its energy MINUS
+        its reference, so a resonant pair sits at zero, and the counter-rotating term of the coupling averages away.
+
+    + references        ::Array{Float64,1}   ... reference energy w_i subtracted from state i, in Hartree.
+    + drivenBy          ::Array{Int64,2}     ... drivenBy[i,j] = index of the pulse driving the pair, 0 if undriven.
+    + frequencies       ::Array{Float64,2}   ... frequencies[i,j] = carrier of that pulse in Hartree, 0 if undriven.
+    + worstLoopResidual ::Float64            ... largest |w_u - w_l - omega| over the couplings NOT used to build the tree.
+"""
+struct  RotatingFrame
+    references          ::Array{Float64,1}
+    drivenBy            ::Array{Int64,2}
+    frequencies         ::Array{Float64,2}
+    worstLoopResidual   ::Float64
+end
+
+
+"""
+`Liouville.RotatingFrame()`  ... constructor for an 'empty' instance of Liouville.RotatingFrame. A
+        `frame::Liouville.RotatingFrame` is returned.
+"""
+function RotatingFrame()
+    RotatingFrame( Float64[], zeros(Int64,0,0), zeros(0,0), 0. )
+end
+
+
+function Base.show(io::IO, frame::Liouville.RotatingFrame)
+    println(io, "RotatingFrame over $(length(frame.references)) state(s), $(count(!iszero, frame.drivenBy) >> 1) driven "  *
+                "pair(s), worst loop residual $(frame.worstLoopResidual) Ha")
+end
+
+
+"""
 `Liouville.initialDensityMatrix(space::Liouville.LevelSpace)`
     ... gives the density matrix at t = 0, with the whole population in the lowest-lying atomic state of the space and no
         coherence anywhere. A `rho::Array{ComplexF64,2}` is returned.
@@ -107,6 +147,100 @@ end
 
 
 """
+`Liouville.suggestTimeStep(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
+                           fieldAmplitude::Float64; pointsPerPeriod::Int64=40)`
+    ... suggests a time step in a.u. for an evolution carried out in the GIVEN ROTATING FRAME, i.e. the larger of the
+        biggest spread of the frame's own diagonal and the biggest Rabi frequency at the given peak field. A
+        `dt::Float64` is returned.
+
+        THIS OVERLOAD IS NOT A CONVENIENCE -- WITHOUT IT THE ROTATING FRAME BUYS NOTHING. The lab-frame method of the
+        same name takes the biggest LEVEL SPLITTING as the fastest phase, which is right there and catastrophically wrong
+        here: the frame's whole purpose is that the splitting has been removed from the diagonal and replaced by a
+        detuning. For an inner-shell transition at 890 eV the two differ by the full carrier, so the lab-frame estimate
+        asks for a step some 1800 times smaller than the physics needs, and a scheme built on it would be exactly as
+        expensive as the frame was introduced to avoid.
+
+        WHAT IT WOULD MISS is what the lab-frame method misses, and one thing more. It still does not look at the pulse's
+        RISE TIME, so a pulse short against the inverse detuning is sampled too coarsely by this estimate. And it reads
+        the frame's diagonal as it stands, so an atomic state that NO pulse drives keeps its bare energy there and
+        contributes its full splitting -- correctly, since such a state really does oscillate that fast, but it means a
+        level space carrying one undriven high-lying level costs the same step as no frame at all. Run at dt and dt/2 and
+        compare; if the two disagree the step was too large, whatever this method said.
+"""
+function suggestTimeStep(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
+                         fieldAmplitude::Float64; pointsPerPeriod::Int64=40)
+    dim = Liouville.dimension(space)
+    length(frame.references) == dim  ||
+        error("Liouville.suggestTimeStep(): the frame carries $(length(frame.references)) reference(s) for a level space "  *
+              "of dimension $dim; it was built over a different space.")
+    diagonal = Liouville.relativeEnergies(space) .- frame.references
+    maxSplit = maximum(diagonal) - minimum(diagonal)
+    maxRabi  = maximum(abs, cm.dipoles) * abs(fieldAmplitude)
+    fastest  = max(maxSplit, maxRabi)
+    fastest > 0.  ||  error("Liouville.suggestTimeStep(): in this frame neither a detuning nor a coupling is non-zero, so "  *
+                            "there is no time scale to resolve and nothing evolves. A single pair driven exactly on "       *
+                            "resonance at zero field is the case that reaches this.")
+
+    return( 2pi / (fastest * pointsPerPeriod) )
+end
+
+
+"""
+`Liouville.reportFieldRegime(stream::IO, space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix,
+                             relax::Liouville.Relaxation, frame::Liouville.RotatingFrame, fieldAmplitude::Float64)`
+    ... as the lab-frame method of the same name, but with the DETUNING column taken from the given rotating frame rather
+        than from the transition energy. Nothing is returned.
+
+        AND THAT COLUMN IS THE WHOLE DIFFERENCE, which is worth saying because the two tables can disagree by orders of
+        magnitude for the same field. The lab-frame table compares the Rabi frequency against the full transition energy,
+        which for a near-resonant pulse is not the quantity that decides anything: a pair driven ON resonance has a
+        detuning of ZERO there, so the Rabi frequency has only the DAMPING left to beat before the population oscillates
+        instead of relaxing. That is why a near-resonant FEL pulse leaves the rate regime at an intensity far below what
+        the lab-frame comparison suggests, and reading the wrong table is a way to conclude that a rate description is
+        safe when it is not.
+"""
+function reportFieldRegime(stream::IO, space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix,
+                           relax::Liouville.Relaxation, frame::Liouville.RotatingFrame, fieldAmplitude::Float64)
+    nx = 118
+    println(stream, " ")
+    println(stream, "  Which description of stimulated absorption/emission is admissible at a field amplitude of "  *
+                    "$(fieldAmplitude) a.u., IN THE ROTATING FRAME:")
+    println(stream, "\n     + a RATE (Einstein B, a cross section) is admissible only while Omega << detuning AND Omega << damping.")
+    println(stream,   "     + the detuning here is omega - (E_u - E_l), NOT the transition energy:  on resonance it is ZERO,")
+    println(stream,   "       so the Rabi frequency has only the DAMPING left to beat.")
+    println(stream,   "     + this compares RATES at one field amplitude;  it does NOT look at the pulse DURATION.")
+    println(stream, " ")
+    println(stream, "  ", TableStrings.hLine(nx))
+    sa = "  " * TableStrings.center(26, "pair"; na=2)            * TableStrings.center(18, "Omega [a.u.]"; na=2) *
+                TableStrings.center(18, "detuning [a.u.]"; na=2) * TableStrings.center(18, "damping [a.u.]"; na=2) *
+                TableStrings.center(26, "verdict"; na=2)
+    println(stream, sa);    println(stream, "  ", TableStrings.hLine(nx))
+
+    dim = Liouville.dimension(space)
+    for  i = 1:dim,  j = 1:dim
+        i < j  &&  cm.dipoles[i,j] != 0.  ||  continue
+        omegaR  = Liouville.rabiFrequency(cm, i, j, fieldAmplitude)
+        detune  = frame.drivenBy[i,j] == 0 ? abs(Liouville.transitionEnergy(space, j, i)) :
+                  abs( frame.frequencies[i,j] - abs(Liouville.transitionEnergy(space, j, i)) )
+        damping = Liouville.coherenceDamping(relax, i, j)
+        scale   = max(detune, damping)
+        verdict = scale == 0.            ?  "no scale to compare to"  :
+                  abs(omegaR) < 0.1scale ?  "rate regime"             :
+                  abs(omegaR) < scale    ?  "MARGINAL -- use the dm"  :  "STRONG -- dm required"
+        sa = "  " * TableStrings.center(26, space.states[i].notation * " - " * space.states[j].notation; na=2) *
+                    TableStrings.center(18, @sprintf("%.4e", abs(omegaR)); na=2)  *
+                    TableStrings.center(18, @sprintf("%.4e", detune); na=2)       *
+                    TableStrings.center(18, @sprintf("%.4e", damping); na=2)      *
+                    TableStrings.center(26, verdict; na=2)
+        println(stream, sa)
+    end
+    println(stream, "  ", TableStrings.hLine(nx))
+
+    return( nothing )
+end
+
+
+"""
 `Liouville.hamiltonian(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, fieldAmplitude::Float64)`
     ... gives the total Hamiltonian at one instant: the relative level energies on the diagonal and the dipole interaction
         -d E off it. A `hm::Array{ComplexF64,2}` is returned.
@@ -127,46 +261,6 @@ function hamiltonian(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, 
     end
 
     return( hm )
-end
-
-
-"""
-`struct  Liouville.RotatingFrame`
-    ... defines the rotating frame in which a near-resonant evolution is carried out: for each state of the level space,
-        the reference energy that is subtracted from its diagonal, and for each coupled pair, which pulse drives it.
-
-        WHAT A ROTATING FRAME IS FOR, in one sentence: it removes the optical carrier from the problem. In the laboratory
-        frame the field oscillates at omega and the coherences at the transition energy, so an integrator has to resolve
-        2pi/omega -- for a soft X-ray at 890 eV that is 0.19 a.u. of time against a pulse of 351, some 1800 optical cycles,
-        every one of which must be stepped through for a result that depends only on their DIFFERENCE. Transforming by
-        U(t) = exp(i W t) with W diagonal leaves the slowly varying part: each state's diagonal becomes its energy MINUS
-        its reference, so a resonant pair sits at zero, and the counter-rotating term of the coupling averages away.
-
-    + references        ::Array{Float64,1}   ... reference energy w_i subtracted from state i, in Hartree.
-    + drivenBy          ::Array{Int64,2}     ... drivenBy[i,j] = index of the pulse driving the pair, 0 if undriven.
-    + frequencies       ::Array{Float64,2}   ... frequencies[i,j] = carrier of that pulse in Hartree, 0 if undriven.
-    + worstLoopResidual ::Float64            ... largest |w_u - w_l - omega| over the couplings NOT used to build the tree.
-"""
-struct  RotatingFrame
-    references          ::Array{Float64,1}
-    drivenBy            ::Array{Int64,2}
-    frequencies         ::Array{Float64,2}
-    worstLoopResidual   ::Float64
-end
-
-
-"""
-`Liouville.RotatingFrame()`  ... constructor for an 'empty' instance of Liouville.RotatingFrame. A
-        `frame::Liouville.RotatingFrame` is returned.
-"""
-function RotatingFrame()
-    RotatingFrame( Float64[], zeros(Int64,0,0), zeros(0,0), 0. )
-end
-
-
-function Base.show(io::IO, frame::Liouville.RotatingFrame)
-    println(io, "RotatingFrame over $(length(frame.references)) state(s), $(count(!iszero, frame.drivenBy) >> 1) driven "  *
-                "pair(s), worst loop residual $(frame.worstLoopResidual) Ha")
 end
 
 

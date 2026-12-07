@@ -9,6 +9,7 @@ println("La) Apply & test the Liouville (time-evolution) computations for the st
 #   d)  the OBSERVABLES taken off the evolved density matrix, against five more exact ones, plus three guards
 #   e)  the ROTATING FRAME: the near-resonant problem, against exact solutions and against the lab frame itself
 #   f)  the WEAK-FIELD test that PINS the M-average, against the oscillator strength -- it found the old one wrong
+#   g)  the StimulatedEmissionScheme itself, through Basics.perform, with its field-free control
 #
 # WHY b AND c CAN CARRY A DATE WHILE a CANNOT. Branches (b) and (c) claim only quantities that are fixed by angular
 # momentum, by an analytic solution, or by a ratio -- nothing whose value needs a measurement to confirm. Branch (a)
@@ -54,7 +55,7 @@ if  false
     @show wa
     wb          = perform(wa, output=true)
 
-elseif  true
+elseif  false
     # Last successful:  09-Dec-2026   # Line-strength ratio S(2p_3/2)/S(2p_1/2) = 2.000035 against the statistical 4:2;
     #                                 # d_eff = 1.435851 and 2.030618 a.u. for the two partners, a ratio of 1.414214 =
     #                                 # sqrt(2), which the absorption strengths require (f = 0.28513 against 0.57029);
@@ -680,6 +681,115 @@ elseif  false
               [Configuration("1s^2 2s"), Configuration("1s^2 2p")], 40.0,
               [(1, 2, "2s", "2p_1/2", -1.0), (1, 3, "2s", "2p_3/2", -1.0)])
 
+elseif  true
+    # Last successful:  09-Dec-2026   # EVERY QUANTUM ACCOUNTED FOR: photons added to the pulse equal the population
+    #                                 # arriving below minus the spontaneous yield, to 7.2e-14 / 2.0e-07 / 1.6e-07 at
+    #                                 # 1e-4 of a pi-area, at a pi-area, and at a pi-area against a 1e13/s Auger loss;
+    #                                 # yields +2.795521e-04, +9.897786e-01 and +7.709384e-01 photons per atom;
+    #                                 # the field-free control gives EXACTLY -0.000e+00 photons in all three and
+    #                                 # reproduces (A/(A+L))(1-exp(-(A+L)T)) to 3.0e-13 / 3.0e-13 / 1.3e-07 relative;
+    #                                 # THE PULSE PULLS 0.1722 OF THE POPULATION OUT OF THE AUGER CHANNEL, 0.221262
+    #                                 # reaching loss with it against 0.393469 without;
+    #                                 # trace <= 3.4e-15 and the smallest eigenvalue exactly 0 in all three runs;
+    #                                 # the step is bound by the pulse envelope, not the phase, in all three.
+    #
+    # --- Branch g: THE SCHEME, driven the way a collaborator would drive it -- through Basics.perform.
+    #
+    # WHAT THIS BRANCH IS FOR, AND IT IS NOT THE PHYSICS. Branches (b) to (f) each verified ONE part against something
+    # exact. This one verifies the ASSEMBLY: that a `Liouville.StimulatedEmissionScheme` handed to `Basics.perform`
+    # builds the level space, the couplings from the Einstein A, the relaxation, the rotating frame, a step and a window,
+    # runs the evolution and its control, and returns results a caller can reach -- with no step taken by hand.
+    #
+    # THE QUESTION IT ANSWERS is the one a soft-X-ray FEL experiment asks: an inner-shell hole has been made by
+    # something else, it will Auger-decay in femtoseconds, and a near-resonant pulse is applied to bring the population
+    # down radiatively before that happens. How much does the pulse actually rescue? Here the Li 2s-2p doublet stands in
+    # for the inner-shell pair -- the mechanism is identical and the SCF is seconds rather than hours -- and the Auger
+    # channel is put in by hand at 1e13/s, because JAC cannot compute it from the level space alone (see
+    # `Liouville.buildRelaxation`).
+    #
+    # TWO CHECKS THAT NEED NO REFERENCE VALUE, and they are what make the run evidence rather than output:
+    #
+    #   (1) EVERY QUANTUM IS ACCOUNTED FOR. The photons the pulse GAINS must equal the population that arrived in the
+    #       lower level, less whatever got there by spontaneous emission -- because each coherently driven transition
+    #       puts exactly one photon into the pulse and each spontaneous one does not. The two are computed by entirely
+    #       separate routes: the first from the coherences through `Liouville.photonYield`, the second from the diagonal
+    #       through `Liouville.channelYields`. Nothing forces them to agree.
+    #
+    #   (2) THE FIELD-FREE CONTROL IS ANALYTIC. With the pulse silenced the problem is pure exponential branching, so
+    #       the fluorescence must be (A/(A+L))(1 - exp(-(A+L)T)) and the loss its complement -- and the stimulated
+    #       photon yield must be EXACTLY zero, since a vanishing field builds no coherence for the dipole to interfere
+    #       with. A control that is also a closed-form test costs nothing extra.
+    #
+    # AND ONE DEFECT WAS FOUND BY RUNNING IT, which is recorded because the warning alone had not been enough.
+    # `Liouville.suggestTimeStep` resolves the fastest PHASE and its own docstring says it does not look at the pulse's
+    # rise time. In the rotating frame, on resonance, with one pair, the diagonal spread is exactly ZERO and only the
+    # Rabi frequency is left -- so at the weak field the suggested step came out at 1.0335e+03 a.u. against a
+    # 2.067e+03 a.u. window: TWO Runge-Kutta steps across the whole Gaussian. The run completed and returned a smallest
+    # eigenvalue of -3.41e-04, i.e. a NEGATIVE PROBABILITY, and a photon yield of +2.056e-03 -- a factor 7.4 away from
+    # the converged +2.796e-04. So it was a wrong number and not a blemish. `Liouville.envelopeTimeStep` now supplies
+    # the companion constraint, the scheme takes the smaller of the two, and prints which one bound it.
+    grid  = Radial.Grid(Radial.Grid(false), rnt=4.0e-6, h=5.0e-2, hp=1.0e-2, rbox=40.0)
+    configs = [Configuration("1s^2 2s"), Configuration("1s^2 2p")]
+    #
+    # the resonance, needed to tune the pulse, from a throw-away structure run
+    mp0  = perform(Atomic.Computation(Atomic.Computation(), name="Li 2s/2p, to find the resonance", grid=grid,
+                        nuclearModel=Nuclear.Model(3.), configs=configs,
+                        asfSettings=AsfSettings(AsfSettings(); generateScf=true)); output=true)[ResultKeys.Multiplet]
+    omAu = mp0.levels[2].energy - mp0.levels[1].energy
+    omEv = Defaults.convertUnits("energy: from atomic to eV", omAu)
+    #
+    # A pulse of roughly pi area over its fwhm: for V*T = pi/2 with V = d_eff*E0/2, E0 = pi/(d_eff*T).  d_eff is taken
+    # from the coupling matrix rather than written down, so this stays right if the M-average is ever revisited again.
+    sp0   = Liouville.buildLevelSpace(mp0, LevelSelection(true, indices=[1,2]), ["2s_1/2", "2p_1/2"])
+    dEff  = Liouville.buildCouplingMatrix(sp0, grid, Basics.Babushkin).dipoles[1,2]
+    fwhmFs = 5.0
+    tauAu  = fwhmFs * 1.0e-15 / Defaults.convertUnits("time: from atomic to sec", 1.0)
+    iPi    = (pi/(dEff*tauAu))^2 * Defaults.convertUnits("intensity: from atomic to W/cm^2", 1.0)
+    @printf("\n  resonance %.8f Ha = %.6f eV;  d_eff = %.8f a.u.\n", omAu, omEv, dEff)
+    @printf("  a pi-area over %.1f fs needs E0 = %.4e a.u., i.e. I = %.4e W/cm^2\n", fwhmFs, pi/(dEff*tauAu), iPi)
+    #
+    for  (label, intensity, lossPerSec)  in  [("1e-4 of a pi-area, no loss",      iPi*1.0e-4, 0.0),
+                                              ("a pi-area, no loss",              iPi,        0.0),
+                                              ("a pi-area against 1e13/s Auger",  iPi,        1.0e13)]
+        println("\n", "="^112);    println("  ", label);    println("="^112)
+        scheme = Liouville.StimulatedEmissionScheme(Liouville.StimulatedEmissionScheme();
+                      levelSelection = LevelSelection(true, indices=[1,2]),
+                      levelNotations = ["2s_1/2", "2p_1/2"],
+                      initialState   = 2,
+                      gauge          = Basics.Babushkin,
+                      lossRates      = [0.0, lossPerSec],
+                      storeEvery     = 1)
+        comp = Liouville.Computation(Liouville.Computation();
+                      scheme = scheme, approach = Liouville.RungeKutta4(),
+                      pulses = Pulse.AbstractPulse[ Pulse.FelPulse("GaussianSimplified", omEv, intensity,
+                                                                   fwhmFs, 0., 0.) ],
+                      nuclearModel = Nuclear.Model(3.), grid = grid, refConfigs = configs,
+                      asfSettings = AsfSettings(AsfSettings(); generateScf=true), settings = Liouville.Settings())
+        out = perform(comp; output=true)
+        #
+        # (1) every quantum accounted for -- two separate routes through the density matrix
+        space = out["level space"];    relax = out["relaxation"]
+        labs, yields = Liouville.channelYields(out["evolution"], space, relax)
+        popBelow = yields[ findfirst(l -> l == "left in 2s_1/2", labs) ]
+        fluor    = yields[ findfirst(l -> occursin("A( 2p_1/2", l), labs) ]
+        photons  = out["photon yields"][1]
+        @printf("\n  CHECK 1, every quantum accounted for:  photons %.7e  vs (pop below - fluorescence) %.7e,  |diff| %.1e\n",
+                photons, popBelow - fluor, abs(photons - (popBelow - fluor)))
+        #
+        # (2) the field-free control against closed-form branching
+        aAu  = Liouville.einsteinA(space, 2, 1, grid).Babushkin
+        lAu  = lossPerSec / Defaults.convertUnits("rate: from atomic to 1/s", 1.0)
+        tAu  = out["evolution"].times[end] - out["evolution"].times[1]
+        tot  = aAu + lAu
+        offL, offY = Liouville.channelYields(out["field-free control"], space, relax)
+        offF = offY[ findfirst(l -> occursin("A( 2p_1/2", l), offL) ]
+        exF  = (aAu/tot) * (1.0 - exp(-tot*tAu))
+        @printf("  CHECK 2, field-free control:  fluorescence %.6e vs the exact (A/(A+L))(1-exp(-(A+L)T)) %.6e, rel %.1e\n",
+                offF, exF, abs(offF-exF)/exF)
+        @printf("                                stimulated photons %+.3e  (must be EXACTLY zero)\n",
+                out["field-free photons"][1])
+    end
+
 else
-    println("Unknown branch of example-La.jl; set exactly one of the six guards to `true`.")
+    println("Unknown branch of example-La.jl; set exactly one of the seven guards to `true`.")
 end
