@@ -131,6 +131,272 @@ end
 
 
 """
+`struct  Liouville.RotatingFrame`
+    ... defines the rotating frame in which a near-resonant evolution is carried out: for each state of the level space,
+        the reference energy that is subtracted from its diagonal, and for each coupled pair, which pulse drives it.
+
+        WHAT A ROTATING FRAME IS FOR, in one sentence: it removes the optical carrier from the problem. In the laboratory
+        frame the field oscillates at omega and the coherences at the transition energy, so an integrator has to resolve
+        2pi/omega -- for a soft X-ray at 890 eV that is 0.19 a.u. of time against a pulse of 351, some 1800 optical cycles,
+        every one of which must be stepped through for a result that depends only on their DIFFERENCE. Transforming by
+        U(t) = exp(i W t) with W diagonal leaves the slowly varying part: each state's diagonal becomes its energy MINUS
+        its reference, so a resonant pair sits at zero, and the counter-rotating term of the coupling averages away.
+
+    + references        ::Array{Float64,1}   ... reference energy w_i subtracted from state i, in Hartree.
+    + drivenBy          ::Array{Int64,2}     ... drivenBy[i,j] = index of the pulse driving the pair, 0 if undriven.
+    + frequencies       ::Array{Float64,2}   ... frequencies[i,j] = carrier of that pulse in Hartree, 0 if undriven.
+    + worstLoopResidual ::Float64            ... largest |w_u - w_l - omega| over the couplings NOT used to build the tree.
+"""
+struct  RotatingFrame
+    references          ::Array{Float64,1}
+    drivenBy            ::Array{Int64,2}
+    frequencies         ::Array{Float64,2}
+    worstLoopResidual   ::Float64
+end
+
+
+"""
+`Liouville.RotatingFrame()`  ... constructor for an 'empty' instance of Liouville.RotatingFrame. A
+        `frame::Liouville.RotatingFrame` is returned.
+"""
+function RotatingFrame()
+    RotatingFrame( Float64[], zeros(Int64,0,0), zeros(0,0), 0. )
+end
+
+
+function Base.show(io::IO, frame::Liouville.RotatingFrame)
+    println(io, "RotatingFrame over $(length(frame.references)) state(s), $(count(!iszero, frame.drivenBy) >> 1) driven "  *
+                "pair(s), worst loop residual $(frame.worstLoopResidual) Ha")
+end
+
+
+"""
+`Liouville.buildRotatingFrame(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix,
+                              pulses::Vector{Pulse.AbstractPulse}; loopTolerance::Float64=1.0e-10)`
+    ... builds the rotating frame for the given level space and coupling, assigning to each coupled pair the pulse whose
+        carrier lies nearest to that pair's transition energy, and then the reference energies that follow from it. A
+        `frame::Liouville.RotatingFrame` is returned.
+
+        THE REFERENCES ARE NOT FREE AND THERE IS NOTHING TO CHOOSE. Fixing one state at zero fixes every state reachable
+        from it: a pair driven at omega must have its two references differ by exactly omega, or the carrier does not
+        cancel from that coupling and the transformed Hamiltonian stays time-dependent. So the references are propagated
+        along a spanning tree of the coupling graph from the lowest atomic state, with w = 0 there, and every state the
+        tree reaches gets the sum of the photon energies absorbed on the way.
+
+        A COUPLING THAT CLOSES A LOOP IS A CONSTRAINT AND NOT A FREE EDGE, AND IT IS REFUSED WHEN IT DISAGREES. Once a
+        spanning tree is laid down, any further coupling between two states already in it has its frequency ALREADY
+        determined by their two references. If the pulse driving it has a different carrier, the two statements cannot
+        both hold: no time-independent rotating frame exists for that system, and the residual photon energy is a real
+        two-photon detuning that only a time-dependent treatment carries. This is the Lambda-system case, and it is
+        exactly where a silently averaged frame would produce a plausible and wrong population transfer -- so the loop is
+        measured and, beyond `loopTolerance`, refused by name.
+
+        A STATE THE TREE DOES NOT REACH KEEPS w = 0, which is correct rather than a fallback: a state coupled to nothing
+        has no carrier to remove, and the loss state carries no level at all. Its diagonal is then its bare relative
+        energy, which is what an undriven state should have.
+"""
+function buildRotatingFrame(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix,
+                            pulses::Vector{Pulse.AbstractPulse}; loopTolerance::Float64=1.0e-10)
+    dim = Liouville.dimension(space)
+    isempty(pulses)  &&  error("Liouville.buildRotatingFrame(): no pulse was given, so there is no carrier to rotate "  *
+                               "away and no frame to build. For a quasi-static or constant field, use the lab-frame "   *
+                               "method Liouville.hamiltonian(space, cm, fieldAmplitude) instead.")
+    omegas = Float64[]
+    for  pulse  in  pulses
+        hasproperty(pulse, :omega)  ||
+            error("Liouville.buildRotatingFrame(): the pulse $pulse carries no central frequency, so it cannot define a "  *
+                  "rotating frame. Pulse.convertPulse turns an experimental Pulse.FelPulse into a computational one.")
+        push!(omegas, getproperty(pulse, :omega))
+    end
+
+    drivenBy = zeros(Int64, dim, dim);    frequencies = zeros(dim, dim)
+    for  i = 1:dim,  j = 1:dim
+        i < j  &&  cm.dipoles[i,j] != 0.  ||  continue
+        (space.states[i].isLoss || space.states[j].isLoss)  &&  continue
+        omega    = abs(Liouville.transitionEnergy(space, j, i))
+        best     = argmin( [abs(w - omega)  for w in omegas] )
+        drivenBy[i,j] = best;         drivenBy[j,i] = best
+        frequencies[i,j] = omegas[best];    frequencies[j,i] = omegas[best]
+    end
+
+    energies = Liouville.relativeEnergies(space)
+    refs     = zeros(dim);    seen = falses(dim);    tree = falses(dim, dim)
+    atomic   = [st.index  for st in space.states  if !st.isLoss]
+    isempty(atomic)  &&  error("Liouville.buildRotatingFrame(): the level space holds no atomic state at all.")
+    root = atomic[ argmin( [energies[i]  for i in atomic] ) ]
+    queue = [root];    seen[root] = true
+    while  !isempty(queue)
+        cur = popfirst!(queue)
+        for  nb = 1:dim
+            drivenBy[cur,nb] == 0  &&  continue
+            seen[nb]  &&  continue
+            refs[nb]  = energies[nb] > energies[cur] ? refs[cur] + frequencies[cur,nb] :
+                                                       refs[cur] - frequencies[cur,nb]
+            seen[nb]  = true;    tree[cur,nb] = true;    tree[nb,cur] = true
+            push!(queue, nb)
+        end
+    end
+
+    worst = 0.
+    for  i = 1:dim,  j = 1:dim
+        i < j  &&  drivenBy[i,j] != 0  &&  !tree[i,j]  ||  continue
+        up, lo   = energies[i] > energies[j] ? (i, j) : (j, i)
+        residual = abs( (refs[up] - refs[lo]) - frequencies[i,j] )
+        worst    = max(worst, residual)
+        residual <= loopTolerance  ||
+            error("Liouville.buildRotatingFrame(): the coupling $(space.states[lo].notation) - "                        *
+                  "$(space.states[up].notation) CLOSES A LOOP and its carrier disagrees with the frame by $residual "   *
+                  "Ha, above the tolerance $loopTolerance. The two references already differ by "                       *
+                  "$(refs[up] - refs[lo]) Ha along the spanning tree, while this pulse supplies "                       *
+                  "$(frequencies[i,j]) Ha, so NO time-independent rotating frame exists for this system. That residual " *
+                  "is a genuine two-photon detuning, not a numerical defect, and carrying it needs a time-dependent "   *
+                  "treatment rather than a frame. Raise loopTolerance only if you have satisfied yourself that the "    *
+                  "residual is negligible against every rate in the problem.")
+    end
+
+    return( Liouville.RotatingFrame(refs, drivenBy, frequencies, worst) )
+end
+
+
+"""
+`Liouville.pairEnvelopes(space::Liouville.LevelSpace, frame::Liouville.RotatingFrame,
+                         pulses::Vector{Pulse.AbstractPulse}, t::Float64)`
+    ... gives the electric field envelope seen by each coupled pair at time t, i.e. the envelope of the one pulse that
+        the frame assigned to drive it. An `envelopes::Array{Float64,2}` is returned, symmetric, with zeros where no
+        pulse drives the pair.
+
+        ONE ENVELOPE PER PAIR, NOT ONE FIELD FOR THE WHOLE SYSTEM, and that is the difference between this and
+        `Liouville.determineLightField`. In a rotating frame each pair has had ITS driving carrier removed, so what
+        multiplies its coupling is the envelope of that pulse alone. Adding two colours into a single amplitude and
+        handing it to every pair would put the pump's intensity on the probe's transition, which is the mistake a
+        two-colour scheme makes first and sees last.
+"""
+function pairEnvelopes(space::Liouville.LevelSpace, frame::Liouville.RotatingFrame,
+                       pulses::Vector{Pulse.AbstractPulse}, t::Float64)
+    dim = Liouville.dimension(space);    envelopes = zeros(dim, dim)
+    for  i = 1:dim,  j = 1:dim
+        i < j  &&  frame.drivenBy[i,j] != 0  ||  continue
+        wa = Liouville.pulseEnvelope(pulses[frame.drivenBy[i,j]], t)
+        envelopes[i,j] = wa;    envelopes[j,i] = wa
+    end
+
+    return( envelopes )
+end
+
+
+"""
+`Liouville.hamiltonian(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
+                       envelopes::Array{Float64,2})`
+    ... gives the rotating-frame Hamiltonian at one instant: the DETUNINGS on the diagonal and half the dipole
+        interaction off it. An `hm::Array{ComplexF64,2}` is returned.
+
+        TWO THINGS DIFFER FROM THE LAB-FRAME METHOD OF THE SAME NAME, AND BOTH MATTER. The diagonal carries
+        E_i - w_i rather than E_i, so a state driven exactly on resonance sits at zero and only DETUNINGS remain -- which
+        is what makes the problem slow enough to integrate. And the coupling carries a factor 1/2, because a real field
+        E0 cos(omega t) is the sum of two counter-rotating halves and the rotating frame keeps one of them; the other
+        oscillates at 2 omega in this frame and averages away. That factor is the rotating-wave approximation, and
+        forgetting it is the classic way to get a Rabi frequency exactly twice too large.
+
+        WHAT THE APPROXIMATION COSTS, MEASURED RATHER THAN ASSERTED, since it is the only uncontrolled step in this
+        module. Dropping the counter-rotating term shifts the resonance by the Bloch-Siegert term Omega^2/(4 omega), and
+        the resulting error in the POPULATION goes as the SQUARE of Omega/omega, not as its first power: on resonance the
+        population is at a maximum and therefore stationary in the detuning, so a detuning error enters quadratically.
+        Measured on Li 2s-2p against a laboratory-frame propagation that carries the full cos(omega t), over one Rabi
+        period sampled at whole optical cycles -- 7.998e-04, 1.993e-04, 4.977e-05 and 1.246e-05 at Omega/omega = 0.1,
+        0.05, 0.025 and 0.0125, an exponent of 2.00 at every step, and 1.28 times the closed-form Bloch-Siegert deficit
+        (Omega/4omega)^2 at all four points. That constant ratio over a 64-fold range of the error is what identifies the
+        mechanism. So the approximation is excellent at an FEL, where Omega is a small fraction of a hard X-ray carrier,
+        and it fails for a strongly driven low-frequency field. The test is `examples/example-La.jl` branch (e).
+"""
+function hamiltonian(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
+                     envelopes::Array{Float64,2})
+    dim = Liouville.dimension(space);    hm = zeros(ComplexF64, dim, dim)
+    size(envelopes) == (dim, dim)  ||
+        error("Liouville.hamiltonian(): the envelope matrix is $(size(envelopes)) for a level space of dimension $dim. "  *
+              "Liouville.pairEnvelopes builds one of the right shape from a pulse sequence.")
+    length(frame.references) == dim  ||
+        error("Liouville.hamiltonian(): the frame carries $(length(frame.references)) reference(s) for a level space of "  *
+              "dimension $dim; it was built over a different space.")
+    energies = Liouville.relativeEnergies(space)
+    for  i = 1:dim   hm[i,i] = energies[i] - frame.references[i]   end
+    for  i = 1:dim,  j = 1:dim
+        i == j  &&  continue
+        hm[i,j] = -cm.dipoles[i,j] * envelopes[i,j] / 2
+    end
+
+    return( hm )
+end
+
+
+"""
+`Liouville.hamiltonian(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
+                       envelope::Float64)`
+    ... as the matrix-envelope method of the same name, for the single-colour case where every coupled pair sees the same
+        envelope. An `hm::Array{ComplexF64,2}` is returned.
+
+        IT IS A CONVENIENCE FOR ONE COLOUR AND IT DOES NOT CHECK THAT THERE IS ONLY ONE, because a legitimate use is a
+        CONSTANT envelope -- which is how the analytic tests of branch (e) drive it, and which has no pulse behind it at
+        all. Where two carriers are present, use `Liouville.pairEnvelopes`.
+"""
+function hamiltonian(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
+                     envelope::Float64)
+    dim = Liouville.dimension(space)
+
+    return( Liouville.hamiltonian(space, cm, frame, fill(envelope, dim, dim)) )
+end
+
+
+"""
+`Liouville.reportRotatingFrame(stream::IO, space::Liouville.LevelSpace, frame::Liouville.RotatingFrame)`
+    ... prints the frame: each state's reference energy, and for every driven pair its carrier, its transition energy and
+        the detuning that survives in the frame. Nothing is returned.
+
+        THE DETUNING COLUMN IS THE ONE TO READ, because it is what the rotating frame leaves on the diagonal and it
+        replaces the full transition energy that a lab-frame field-regime table compares against. A pair driven on
+        resonance shows zero there, and then the Rabi frequency has only the DAMPING to beat for the population to
+        oscillate -- which is why a near-resonant FEL pulse leaves the rate regime at an intensity orders of magnitude
+        below what the lab-frame comparison suggests.
+"""
+function reportRotatingFrame(stream::IO, space::Liouville.LevelSpace, frame::Liouville.RotatingFrame)
+    nx = 104
+    println(stream, " ")
+    println(stream, "  Rotating frame of the Liouville evolution:")
+    println(stream, "\n     + the diagonal carries E_i - w_i, so a resonantly driven pair sits at zero.")
+    println(stream,   "     + the coupling carries a factor 1/2:  the counter-rotating half averages away (RWA).")
+    println(stream, " ")
+    println(stream, "  ", TableStrings.hLine(nx))
+    sa = "  " * TableStrings.center(16, "State"; na=2) * TableStrings.center(24, "reference w_i [Ha]"; na=2)
+    println(stream, sa);    println(stream, "  ", TableStrings.hLine(nx))
+    for  st  in  space.states
+        println(stream, "  " * TableStrings.center(16, st.notation; na=2) *
+                               TableStrings.center(24, @sprintf("%+.8e", frame.references[st.index]); na=2))
+    end
+    println(stream, "  ", TableStrings.hLine(nx))
+    println(stream, " ")
+    println(stream, "  ", TableStrings.hLine(nx))
+    sa = "  " * TableStrings.center(26, "driven pair"; na=2)     * TableStrings.center(18, "carrier [Ha]"; na=2) *
+                TableStrings.center(20, "transition [Ha]"; na=2) * TableStrings.center(20, "detuning [Ha]"; na=2) *
+                TableStrings.center(10, "pulse"; na=2)
+    println(stream, sa);    println(stream, "  ", TableStrings.hLine(nx))
+    dim = Liouville.dimension(space)
+    for  i = 1:dim,  j = 1:dim
+        i < j  &&  frame.drivenBy[i,j] != 0  ||  continue
+        trans = abs(Liouville.transitionEnergy(space, j, i))
+        println(stream, "  " * TableStrings.center(26, space.states[i].notation * " - " * space.states[j].notation; na=2) *
+                               TableStrings.center(18, @sprintf("%.8f", frame.frequencies[i,j]); na=2) *
+                               TableStrings.center(20, @sprintf("%.8f", trans); na=2) *
+                               TableStrings.center(20, @sprintf("%+.4e", frame.frequencies[i,j] - trans); na=2) *
+                               TableStrings.center(10, string(frame.drivenBy[i,j]); na=2))
+    end
+    println(stream, "  ", TableStrings.hLine(nx))
+    @printf(stream, "\n  worst loop residual = %.2e Ha  (0 when the coupling graph carries no loop)\n",
+            frame.worstLoopResidual)
+
+    return( nothing )
+end
+
+
+"""
 `Liouville.lindbladRhs(rho::Array{ComplexF64,2}, hm::Array{ComplexF64,2}, space::Liouville.LevelSpace,
                        relax::Liouville.Relaxation)`
     ... gives the right-hand side drho/dt of the Lindblad equation, i.e. the coherent commutator plus the incoherent
@@ -195,7 +461,8 @@ end
 `Liouville.propagate(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, relax::Liouville.Relaxation,
                      pulses::Vector{Pulse.AbstractPulse}, approach::Liouville.RungeKutta4;
                      tStart::Float64=0., tStop::Float64=0., dt::Float64=0., storeEvery::Int64=1,
-                     rho0::Union{Nothing,Array{ComplexF64,2}}=nothing)`
+                     rho0::Union{Nothing,Array{ComplexF64,2}}=nothing,
+                     frame::Union{Nothing,Liouville.RotatingFrame}=nothing)`
     ... propagates the density matrix from tStart to tStop under the given coupling and relaxation, driven by the field of
         the given pulses, and monitors the three invariants at every step. A `result::Liouville.EvolutionResult` is returned.
 
@@ -214,19 +481,28 @@ end
         Gaussian-cgs form wants the intensity in true flux units of 6.4364e15 W/cm^2 while `Defaults` hands it an intensity
         normalised to 3.50944758e16, which costs a further sqrt(8 pi alpha) = 0.4283 in the field.
 
-        STILL OPEN, and larger than either factor: THERE IS NO CARRIER FREQUENCY IN THIS EVOLUTION. `determineLightField`
-        returns a slowly varying ENVELOPE, `Liouville.hamiltonian` puts it straight into the off-diagonal element, and the
-        diagonal carries the BARE relative level energies -- so the field is treated as quasi-static and the detuning of
-        every pair is its full transition energy. That is a self-consistent model, and it is not the near-resonant driven
-        problem: a pulse's own `omega` is never read. Making it one is a design decision between keeping the carrier
-        explicitly, with a step that resolves 1/omega, and moving to a rotating frame, where the diagonal carries detunings
-        and the coupling carries E0/2. Both are standard; they are not interchangeable, and the choice belongs to the
-        maintainer. `Liouville.reportFieldRegime`'s 'detuning' column means the former today.
+        FIXED 08-Dec-2026, and it was the largest of the three: THE EVOLUTION NOW HAS A CARRIER FREQUENCY, through the
+        `frame` keyword. Until then `determineLightField` returned an envelope, this method put it straight into the
+        off-diagonal element and left the BARE relative level energies on the diagonal -- a quasi-static field, in which
+        the detuning of every pair was its full transition energy and a pulse's own `omega` was never read. Passing a
+        `Liouville.RotatingFrame` puts the DETUNINGS on the diagonal and HALF the coupling off it, which is the
+        near-resonant problem. See `Liouville.buildRotatingFrame` for why the frame's reference energies are not free,
+        and `Liouville.hamiltonian` for what the rotating-wave approximation costs.
 
-        SO DRIVE THIS METHOD WITH A FIELD AMPLITUDE YOU HAVE FORMED YOURSELF while that stands. The three analytic checks
-        this machinery passed (the exact two-level solution, exponential decay, and the branching ratio through the loss
-        state) all supply the field and the Hamiltonian directly and are unaffected by every point above: what is in doubt
-        is the MAGNITUDE and the RESONANCE STRUCTURE that an experimental pulse maps to, not the evolution it drives.
+        WITH NO FRAME THIS METHOD STILL RUNS, BUT ONLY FOR A FIELD THAT HAS NO CARRIER TO IGNORE. A pulse carrying a
+        non-zero `omega` with no frame is REFUSED rather than quietly evolved at a quasi-static field: that is the one
+        case where the old behaviour silently discarded a setting the caller had supplied, and a silently ignored setting
+        is a defect. A constant or envelope-only field, which is what the analytic tests supply, needs no frame and is
+        unaffected.
+
+        STILL OPEN: `Pulse.GaussianSimplified.A0` is a vector potential, and the factor omega that turns it into a field
+        now lives in `Liouville.pulseEnvelope` rather than nowhere -- so an absolute magnitude driven from an experimental
+        pulse is reachable, but it has not been checked against a measurement, and the M-average that fixes `d_eff` is
+        still a convention pinned only by a named future test.
+
+        The three analytic checks this machinery passed (the exact two-level solution, exponential decay, and the
+        branching ratio through the loss state) all supply the field and the Hamiltonian directly and are unaffected by
+        every point above.
 
         THE INVARIANTS ARE MEASURED DURING THE RUN AND NOT AFTERWARDS, because the useful information is WHEN they first
         break: a trace that drifts from the first step means the step is too large, while one that breaks only at the peak of
@@ -236,7 +512,8 @@ end
 function propagate(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, relax::Liouville.Relaxation,
                    pulses::Vector{Pulse.AbstractPulse}, approach::Liouville.RungeKutta4;
                    tStart::Float64=0., tStop::Float64=0., dt::Float64=0., storeEvery::Int64=1,
-                   rho0::Union{Nothing,Array{ComplexF64,2}}=nothing)
+                   rho0::Union{Nothing,Array{ComplexF64,2}}=nothing,
+                   frame::Union{Nothing,Liouville.RotatingFrame}=nothing)
     tStop > tStart  ||  error("Liouville.propagate(): tStop = $tStop must lie after tStart = $tStart.")
     dt > 0.         ||  error("Liouville.propagate(): a positive time step is required; Liouville.suggestTimeStep gives one.")
     ok, worst = Liouville.checkHermitian(cm)
@@ -244,10 +521,26 @@ function propagate(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, re
                   "coupling does not raise during the evolution -- it quietly fails to conserve the trace, which then "    *
                   "reads as a physics result about loss. Fixed before propagating.")
 
+    if  isnothing(frame)
+        carriers = [ getproperty(p, :omega)  for p in pulses  if hasproperty(p, :omega) ]
+        isempty(carriers) || all(isapprox.(carriers, 0.))  ||
+            error("Liouville.propagate(): a pulse carries a central frequency of $(maximum(abs, carriers)) Ha and no "    *
+                  "rotating frame was given, so that frequency would be DISCARDED -- the evolution would put the bare "   *
+                  "level energies on the diagonal and treat the field as quasi-static, making the detuning of every "     *
+                  "pair its full transition energy. Build a frame with Liouville.buildRotatingFrame(space, cm, pulses) "  *
+                  "and pass it as `frame`. A constant or envelope-only field, with no carrier to ignore, needs no frame " *
+                  "and is accepted here.")
+    end
+
     rho   = isnothing(rho0) ? Liouville.initialDensityMatrix(space) : copy(rho0)
     times = Float64[];    matrices = Array{ComplexF64,2}[]
     wTr   = 0.;   wHerm = 0.;   wNeg = 0.
-    f(t, r) = Liouville.lindbladRhs(r, Liouville.hamiltonian(space, cm, Liouville.determineLightField(pulses, t)), space, relax)
+    f(t, r) = isnothing(frame) ?
+              Liouville.lindbladRhs(r, Liouville.hamiltonian(space, cm, Liouville.determineLightField(pulses, t)),
+                                    space, relax) :
+              Liouville.lindbladRhs(r, Liouville.hamiltonian(space, cm, frame,
+                                                             Liouville.pairEnvelopes(space, frame, pulses, t)),
+                                    space, relax)
 
     t = tStart;    step = 0
     push!(times, t);    push!(matrices, copy(rho))

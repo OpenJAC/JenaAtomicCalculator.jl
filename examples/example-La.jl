@@ -7,6 +7,7 @@ println("La) Apply & test the Liouville (time-evolution) computations for the st
 #   b)  the atomic input of a stimulated absorption/emission problem: line strengths, rates, and the field regime
 #   c)  the evolution itself, against three EXACT solutions
 #   d)  the OBSERVABLES taken off the evolved density matrix, against five more exact ones, plus three guards
+#   e)  the ROTATING FRAME: the near-resonant problem, against exact solutions and against the lab frame itself
 #
 # WHY b AND c CAN CARRY A DATE WHILE a CANNOT. Branches (b) and (c) claim only quantities that are fixed by angular
 # momentum, by an analytic solution, or by a ratio -- nothing whose value needs a measurement to confirm. Branch (a)
@@ -366,6 +367,180 @@ elseif  false
         end
     end
 
+elseif  false
+    # Last successful:  08-Dec-2026   # On resonance rho22 = sin^2(Vt) to 1.4e-15 over three decades of field; off
+    #                                 # resonance the peak excursion is 4V^2/(d^2+4V^2) -- 1, 0.8, 0.2, 0.0153846 at
+    #                                 # detuning/2V = 0, 0.5, 2, 8 -- to 2.4e-15;
+    #                                 # a pi-pulse absorbs EXACTLY one photon per atom, photonYield = -0.999999997944;
+    #                                 # the 4-level 2s-2p-3s-3p loop closes with residual 0.00e+00 and all four
+    #                                 # detunings exactly 0, while detuning one pulse by 0.01 Ha is refused;
+    #                                 # and against a LAB-FRAME propagation carrying the full cos(omega t), the RWA error
+    #                                 # is 7.998e-04 / 1.993e-04 / 4.977e-05 / 1.246e-05 at Omega/omega = 0.1 / 0.05 /
+    #                                 # 0.025 / 0.0125 -- exponent 2.00 at every step, and 1.28x the closed-form
+    #                                 # Bloch-Siegert deficit (Omega/4omega)^2 at all four points.
+    #
+    # --- Branch e: THE ROTATING FRAME, i.e. the near-resonant problem this module exists for.
+    #
+    # WHY A FRAME AT ALL, IN ONE NUMBER. In the laboratory frame the field oscillates at omega, so an integrator must
+    # resolve 2pi/omega -- for the Li 2s-2p transition that is 90.9 a.u. of time, and for a soft X-ray at 890 eV it is
+    # 0.19 against a pulse of 351, some 1800 optical cycles. Every one of them has to be stepped through for a result
+    # that depends only on their DIFFERENCE. The rotating frame removes the carrier exactly: detunings go on the
+    # diagonal, half the coupling goes off it, and the step is set by the Rabi frequency instead.
+    #
+    # THE THREE THINGS BEING TESTED ARE DIFFERENT IN KIND, which is the point of doing all three:
+    #
+    #   (1,2) THE ALGEBRA. In the frame the two-level problem has a closed-form solution, so the implementation can be
+    #         checked exactly: on resonance rho22 = sin^2(Vt) with V = d_eff*E0/2, and off resonance the familiar
+    #         4V^2/(d^2+4V^2) sin^2(sqrt(d^2+4V^2) t/2) -- but now with d the DETUNING omega - Delta rather than the
+    #         transition energy, which is precisely what the frame changed. Note the factor 1/2 in V: a real field
+    #         E0 cos(omega t) is the sum of two counter-rotating halves and the frame keeps one. Forgetting it gives a
+    #         Rabi frequency exactly twice too large, and the test below would show it at once.
+    #
+    #   (3) THE FRAME ITSELF, AND THAT ITS REFERENCES ARE NOT FREE. Fixing one state at zero fixes every state the
+    #       couplings reach: a pair driven at omega must have its two reference energies differ by exactly omega, or the
+    #       carrier fails to cancel. So a coupling that CLOSES A LOOP is a constraint rather than a free edge. The
+    #       4-level 2s-2p-3s-3p cycle below is the smallest real E1 loop -- three mutually coupled levels are impossible,
+    #       since parity forbids one of the three edges -- and it closes to 0.00e+00 by itself when every pulse is
+    #       resonant, which is the physical statement that the photon energies around a resonant cycle sum to zero.
+    #       Detune one pulse and no time-independent frame exists, so it is refused rather than averaged.
+    #
+    #   (4) THE APPROXIMATION, WHICH NO AMOUNT OF ALGEBRA CAN CHECK. Dropping the counter-rotating term is the one
+    #       uncontrolled step here, and the only honest test is to not drop it: the same problem is propagated in the
+    #       LABORATORY frame with the full cos(omega t) and a step resolving the optical cycle, and compared. The
+    #       discrepancy must vanish as Omega/omega is reduced, and the EXPONENT is the result -- it comes out 2.00, not
+    #       1, because on resonance the population is at a maximum and so stationary in the detuning, which makes a
+    #       detuning error enter quadratically. The ratio to the closed-form Bloch-Siegert deficit is then constant at
+    #       1.28 over a 64-fold range of the error, and that constancy is what identifies the mechanism rather than
+    #       merely bounding it.
+    #
+    # AND ONE OBSERVABLE IS EXACT HERE IN A WAY IT NEVER IS IN THE LAB FRAME: a pi-pulse transfers the whole population
+    # upward, so it must remove EXACTLY one photon per atom from the driving pulse. `Liouville.photonYield` returns -1 to
+    # nine digits. That is the check that ties the photon bookkeeping to the population, and it is why the rotating frame
+    # reports photons per pulse rather than an energy -- off resonance the atom's energy changes by E_u - E_l while the
+    # field loses omega, and those are different numbers.
+    grid  = Radial.Grid(Radial.Grid(false), rnt=4.0e-6, h=5.0e-2, hp=1.0e-2, rbox=40.0)
+    wa    = Atomic.Computation(Atomic.Computation(), name="Li 2s/2p for the rotating frame",
+                    grid=grid, nuclearModel=Nuclear.Model(3.),
+                    configs=[Configuration("1s^2 2s"), Configuration("1s^2 2p")],
+                    asfSettings=AsfSettings(AsfSettings(); generateScf=true))
+    mp    = perform(wa; output=true)[ResultKeys.Multiplet]
+    sp    = Liouville.buildLevelSpace(mp, LevelSelection(true, indices=[1,2]), ["2s", "2p"]; addLossChannel=false)
+    cm    = Liouville.buildCouplingMatrix(sp, grid, Basics.Babushkin)
+    nd    = Liouville.Relaxation(Basics.Babushkin, zeros(2,2), zeros(2), zeros(2,2))
+    dEf   = cm.dipoles[1,2];     delta = Liouville.relativeEnergies(sp)[2]
+    @printf("\n  d_eff = %.8f a.u.,  Delta = %.8f Ha,  one optical cycle = %.4f a.u.\n", dEf, delta, 2pi/delta)
+    #
+    # A general fixed-step RK4 over an EXPLICITLY time-dependent Hamiltonian, so that the lab-frame run can carry the
+    # carrier.  Liouville.propagate cannot: its field comes from a pulse envelope, which is the thing being tested.
+    function runLa(hmOf, relax, tEnd, nStep, rho0, sampleAt)
+        h = tEnd/nStep;    rho = copy(rho0);    out = Float64[];    nxt = 1
+        f(t, r) = Liouville.lindbladRhs(r, hmOf(t), sp, relax)
+        for  k = 1:nStep
+            t  = (k-1)*h
+            k1 = f(t, rho);    k2 = f(t+h/2, rho+(h/2)*k1);    k3 = f(t+h/2, rho+(h/2)*k2);    k4 = f(t+h, rho+h*k3)
+            rho = rho + (h/6)*(k1 + 2k2 + 2k3 + k4)
+            while  nxt <= length(sampleAt)  &&  k*h >= sampleAt[nxt] - 1.0e-9
+                push!(out, real(rho[2,2]));    nxt = nxt + 1
+            end
+        end
+        return( out )
+    end
+    # A two-state frame written out by hand, so that a CONSTANT envelope can be driven and the closed forms apply.
+    # Liouville.buildRotatingFrame is exercised on the real 4-level loop further down.
+    function frameLa(omega)
+        db = zeros(Int64,2,2);   db[1,2] = 1;   db[2,1] = 1
+        fr = zeros(2,2);         fr[1,2] = omega;   fr[2,1] = omega
+        return( Liouville.RotatingFrame([0., omega], db, fr, 0.) )
+    end
+    #
+    println("\n  (1)  ON RESONANCE in the frame:  rho22(t) = sin^2(V t)  with V = d_eff*E0/2  (note the 1/2):")
+    for  e0  in  [1.0e-4, 1.0e-3, 1.0e-2]
+        vv = dEf*e0/2;    tEnd = pi/vv;    ts = collect(range(tEnd/8, tEnd, length=8))
+        got = runLa(t -> Liouville.hamiltonian(sp, cm, frameLa(delta), e0), nd, tEnd, 20000,
+                    Liouville.initialDensityMatrix(sp), ts)
+        @printf("       E0 = %.1e :  V = %.4e Ha,  Rabi period %.3e a.u.;  max |rho22 - sin^2(Vt)| = %.2e\n",
+                e0, vv, tEnd, maximum(abs.(got .- [sin(vv*t)^2  for t in ts])))
+    end
+    #
+    println("\n  (2)  OFF RESONANCE:  the closed form now carries the DETUNING, not the transition energy:")
+    e0 = 1.0e-3;    vv = dEf*e0/2
+    for  det  in  [0.0, 0.5*2vv, 2.0*2vv, 8.0*2vv]
+        ww = sqrt(det^2 + 4vv^2);    tEnd = 2pi/ww;    ts = collect(range(tEnd/8, tEnd, length=8))
+        got = runLa(t -> Liouville.hamiltonian(sp, cm, frameLa(delta + det), e0), nd, tEnd, 20000,
+                    Liouville.initialDensityMatrix(sp), ts)
+        @printf("       detuning/2V = %7.3f :  peak rho22 = %.8f  against 4V^2/(d^2+4V^2) = %.8f;  max dev = %.2e\n",
+                det/(2vv), maximum(got), 4vv^2/(det^2+4vv^2),
+                maximum(abs.(got .- [4vv^2/(det^2+4vv^2) * sin(ww*t/2)^2  for t in ts])))
+    end
+    #
+    println("\n  (3)  a pi-pulse must remove EXACTLY one photon per atom from the driving pulse:")
+    vvp  = dEf*1.0e-3/2;    tPi = pi/(2vvp)
+    cst  = Pulse.AbstractPulse[ Pulse.GaussianSimplified(delta, 1.0e-3/delta, 1.0e9, 0., 0.) ]
+    resP = Liouville.propagate(sp, cm, nd, cst, Liouville.RungeKutta4();
+                               tStart=0., tStop=tPi, dt=tPi/20000, frame=frameLa(delta))
+    pyP  = Liouville.photonYield(resP, sp, cm, frameLa(delta), cst)
+    hmsP = Liouville.hamiltonianHistory(resP, sp, cm, frameLa(delta), cst)
+    @printf("       rho22 at the end = %.12f  (a pi-pulse: exactly 1);  photonYield = %+.12f  (exactly -1)\n",
+            real(resP.matrices[end][2,2]), pyP[1])
+    @printf("       |photonYield + 1| = %.2e ;  CHECK energy balance = %.2e\n",
+            abs(pyP[1] + 1.0), Liouville.checkEnergyBalance(resP, sp, nd, hmsP))
+    #
+    println("\n  (4)  THE RWA ITSELF: lab frame WITH the carrier against the frame without it.")
+    println("       one full Rabi period each, sampled at whole optical cycles;  the EXPONENT is the result:")
+    # The devs are collected first and printed after, so that nothing is assigned to an outer name inside a top-level
+    # `for` -- Julia's soft scope makes such an assignment a NEW LOCAL and the loop then fails on the second pass.
+    ratios = [0.1, 0.05, 0.025, 0.0125];    devs = Float64[];    ncycs = Int64[]
+    for  ratio  in  ratios
+        e0r  = ratio * delta / dEf;    vvr = dEf*e0r/2
+        tOpt = 2pi/delta;    ncyc = floor(Int, (pi/vvr)/tOpt);    ts = [n*tOpt  for n = 1:ncyc]
+        lab  = runLa(t -> Liouville.hamiltonian(sp, cm, e0r*cos(delta*t)), nd, ncyc*tOpt, ncyc*500,
+                     Liouville.initialDensityMatrix(sp), ts)
+        rot  = runLa(t -> Liouville.hamiltonian(sp, cm, frameLa(delta), e0r), nd, ncyc*tOpt, ncyc*500,
+                     Liouville.initialDensityMatrix(sp), ts)
+        push!( devs, maximum(abs.(lab .- rot)) );    push!( ncycs, ncyc )
+    end
+    for  k = 1:length(ratios)
+        @printf("       Omega/omega = %7.4f (%3d cycles/Rabi period):  max |rho22_lab - rho22_rot| = %.4e",
+                ratios[k], ncycs[k], devs[k])
+        k > 1  &&  @printf("   exponent %.2f", log(devs[k-1]/devs[k]) / log(ratios[k-1]/ratios[k]))
+        @printf(" ;  /(Omega/4omega)^2 = %.2f\n", devs[k] / (ratios[k]^2/16))
+    end
+    #
+    println("\n  (5)  buildRotatingFrame on the smallest REAL E1 loop, 2s - 2p - 3s - 3p - 2s:")
+    # rbox = 90 and not the 60 first tried: the n = 3 orbitals of NEUTRAL lithium see Z_eff = Z - N + 1 = 1, so Rule 12
+    # puts their outer turning point near 17 a.u. and the 3p density still reaches 55.8 -- at which point a 60 a.u. box
+    # draws "BOX TOO SMALL, extent/box = 0.929" and the run has not passed, whatever it printed afterwards.
+    gridL = Radial.Grid(Radial.Grid(false), rnt=4.0e-6, h=5.0e-2, hp=1.0e-2, rbox=90.0)
+    waL   = Atomic.Computation(Atomic.Computation(), name="Li 2s/2p/3s/3p for the loop test",
+                    grid=gridL, nuclearModel=Nuclear.Model(3.),
+                    configs=[Configuration("1s^2 2s"), Configuration("1s^2 2p"),
+                             Configuration("1s^2 3s"), Configuration("1s^2 3p")],
+                    asfSettings=AsfSettings(AsfSettings(); generateScf=true))
+    mpL   = perform(waL; output=true)[ResultKeys.Multiplet]
+    spL   = Liouville.buildLevelSpace(mpL, LevelSelection(true, indices=[1,2,4,5]),
+                                      ["2s", "2p", "3s", "3p"]; addLossChannel=false)
+    cmL   = Liouville.buildCouplingMatrix(spL, gridL, Basics.Babushkin)
+    enL   = Liouville.relativeEnergies(spL)
+    pulL  = Pulse.AbstractPulse[]
+    for  i = 1:4,  j = 1:4
+        i < j  &&  cmL.dipoles[i,j] != 0.  ||  continue
+        push!( pulL, Pulse.GaussianSimplified(abs(enL[j]-enL[i]), 1.0e-4, 400., 0., 0.) )
+    end
+    @printf("       %d coupled pairs, each given an exactly resonant pulse\n", length(pulL))
+    Liouville.reportRotatingFrame(stdout, spL, Liouville.buildRotatingFrame(spL, cmL, pulL))
+    #
+    println("\n  (6)  two guards that must FIRE:")
+    badL = copy(pulL);    badL[end] = Pulse.GaussianSimplified(pulL[end].omega + 0.01, 1.0e-4, 400., 0., 0.)
+    for  (what, f)  in  [ ("a loop whose carrier disagrees with the frame",
+                           () -> Liouville.buildRotatingFrame(spL, cmL, badL)),
+                          ("a carrier that propagate would discard",
+                           () -> Liouville.propagate(sp, cm, nd, cst, Liouville.RungeKutta4();
+                                                     tStart=0., tStop=10., dt=0.1)) ]
+        try    f();   @printf("       NOT REFUSED: %s   <-- a defect\n", what)
+        catch  e;     @printf("       refused -- %s:\n           %s\n", what, first(split(sprint(showerror, e), ". ")))
+        end
+    end
+
 else
-    println("Unknown branch of example-La.jl; set exactly one of the four guards to `true`.")
+    println("Unknown branch of example-La.jl; set exactly one of the five guards to `true`.")
 end

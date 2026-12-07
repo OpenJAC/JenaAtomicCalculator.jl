@@ -39,28 +39,52 @@ end
 
 
 """
+`Liouville.pulseEnvelope(pulse::Pulse.GaussianSimplified, t::Float64)`
+    ... gives the peak ELECTRIC field envelope E0(t) of one computational pulse at the given time t, at the (central)
+        position of the atom or atomic cloud. An `envelope::Float64` is returned, in atomic units, and it is the SLOWLY
+        VARYING amplitude: the carrier cos(omega t) is not in it, because the rotating frame removes it (see
+        `Liouville.buildRotatingFrame`). The pulse is truncated beyond 5 fwhm, where the Gaussian has fallen to 8e-31.
+
+        IT IS THE ELECTRIC FIELD AND NOT THE VECTOR POTENTIAL, which is the first of three things corrected here on
+        08-Dec-2026. `Pulse.GaussianSimplified.A0` is a vector-potential amplitude, so the field a -d*E coupling needs is
+        E0 = omega * A0, and that factor was applied nowhere between the pulse and the Hamiltonian.
+
+        THE ENVELOPE PEAKS AT E0 AND CARRIES THE FWHM IT WAS GIVEN, which are the other two. The expression here used to
+        divide by sigma*sqrt(2pi) -- the normalisation of a probability density, which is not what a pulse envelope is --
+        so the peak field came out A0/(sigma*sqrt(2pi)), a factor of 440 low at the fwhm of 351 a.u. that
+        `examples/example-La.jl` uses. And its exponent was t^2/(2 sigma)^2 with sigma = fwhm/2, which is a Gaussian of
+        FWHM 4 sigma sqrt(ln 2) = 1.665 fwhm rather than fwhm. Both are now exp(-4 ln2 (t/fwhm)^2), which is 1 at the peak
+        and 1/2 at t = fwhm/2 by construction.
+"""
+function pulseEnvelope(pulse::Pulse.GaussianSimplified, t::Float64)
+    abs(t - pulse.timeDelay) < 5 * pulse.fwhm  ||  return( 0. )
+
+    return( pulse.omega * pulse.A0 * exp( -4 * log(2.) * ((t - pulse.timeDelay) / pulse.fwhm)^2 ) )
+end
+
+
+"""
 `Liouville.determineLightField(pulses::Vector{Pulse.AbstractPulse}, t::Float64)`  
-    ... determines the field amplitude A(t) at the given time t at the (central) position of the atom or
-        atomic cloud. All pulses must be of computational type. An fieldAmplitude::Float64 is returned.
+    ... determines the total ELECTRIC field envelope E0(t) at the given time t at the (central) position of the atom or
+        atomic cloud, as the sum of `Liouville.pulseEnvelope` over the given pulses. All pulses must be of computational
+        type. A `fieldAmplitude::Float64` is returned, in atomic units.
+
+        SUMMING THE ENVELOPES IS RIGHT ONLY FOR PULSES OF THE SAME COLOUR, and that is why the rotating-frame
+        Hamiltonian does not use this method. Two pulses at different frequencies drive DIFFERENT pairs of states, each
+        in its own rotating frame, so their envelopes may not be added into one number: `Liouville.pairEnvelopes` keeps
+        them apart, one envelope per coupled pair. What remains here is the lab-frame quantity -- the field an atom
+        actually sees -- which is what a field-regime table or a quasi-static run wants.
 """
 function determineLightField(pulses::Vector{Pulse.AbstractPulse}, t::Float64)
-    function gaussianEnvelope(t::Float64, sigma::Float64)
-        # Determine the value of a Gaussian distribution, centered at 0., at time t and sigma
-        wa = t^2/ (2*sigma)^2
-        return( exp(-wa) / (sigma * sqrt(2pi)) )
-    end 
-    
     fieldA = 0.
-    for pulse in pulses
-        if    typeof(pulse) == Pulse.GaussianSimplified
-            if  abs(t - pulse.timeDelay)  < 5 * pulse.fwhm    
-                fieldA = fieldA  +  pulse.A0 * gaussianEnvelope(t - pulse.timeDelay, pulse.fwhm/2.0)
-            end
-        else  error("stop a; pulse = $pulse ")
+    for  pulse  in  pulses
+        if    typeof(pulse) == Pulse.GaussianSimplified     fieldA = fieldA + Liouville.pulseEnvelope(pulse, t)
+        else  error("Liouville.determineLightField(): the pulse $pulse is not of a computational type this method "  *
+                    "knows. Pulse.GaussianSimplified is the only shape implemented; Pulse.convertPulse turns an "     *
+                    "experimental Pulse.FelPulse into one.")
         end
     end
-    
-    
+
     return( fieldA )
 end
 
