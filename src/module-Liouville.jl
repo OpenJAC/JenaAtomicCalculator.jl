@@ -285,6 +285,7 @@ include("module-Liouville-inc-levelspace.jl")
 include("module-Liouville-inc-couplings.jl")
 include("module-Liouville-inc-relaxation.jl")
 include("module-Liouville-inc-evolution.jl")
+include("module-Liouville-inc-observables.jl")
 include("module-Liouville-inc-stimulated-raman.jl")
 
 #######################################################################################################################

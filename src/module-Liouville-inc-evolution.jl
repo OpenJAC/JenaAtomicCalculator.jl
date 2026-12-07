@@ -200,16 +200,33 @@ end
         the given pulses, and monitors the three invariants at every step. A `result::Liouville.EvolutionResult` is returned.
 
         THE FIELD THIS METHOD RECEIVES FROM `Liouville.determineLightField` IS NOT YET A TRUSTWORTHY ELECTRIC FIELD, AND
-        THE ABSOLUTE TIME SCALE OF A RUN DRIVEN FROM A `Pulse.FelPulse` IS THEREFORE NOT TO BE QUOTED. Two things in
-        `module-Pulse.jl` stand between an experimental pulse and the E that a d*E coupling needs, measured 06-Dec-2026:
-        `Pulse.computeFieldAmplitude` returns the VECTOR POTENTIAL amplitude A0 = sqrt(8 pi alpha I)/omega, so the electric
-        field is E0 = omega * A0 and the factor omega is applied nowhere; and `Pulse.convertPulse` assigns
-        `A0 = convertUnits("intensity: from W/cm^2 to atomic", intensity)`, i.e. it stores an INTENSITY in the field named
-        A0 and never calls `computeFieldAmplitude` at all. Until both are settled -- a separate task, in a different module
-        -- drive this method with a field amplitude you have formed yourself, as E0 = sqrt(8 pi alpha I) in atomic units.
-        The three analytic checks this machinery passed (the exact two-level solution, exponential decay, and the branching
-        ratio through the loss state) all supply the field directly and are unaffected: what is in doubt is the MAGNITUDE
-        that an experimental pulse maps to, not the evolution it drives.
+        THE ABSOLUTE TIME SCALE OF A RUN DRIVEN FROM A `Pulse.FelPulse` IS THEREFORE NOT TO BE QUOTED. One of the three
+        things that stood in the way is now fixed and two remain; the list is kept current here because every absolute
+        magnitude downstream depends on it.
+
+        FIXED 07-Dec-2026 (`d573e125`): `Pulse.convertPulse` used to assign the peak INTENSITY, converted to atomic units,
+        to the `A0` field of the computational pulse -- a factor of 76.3 at 3.5e16 W/cm^2 and 890 eV. It now calls
+        `Pulse.computeFieldAmplitude`, so `A0` really is an amplitude.
+
+        STILL OPEN, the factor: `A0` is the VECTOR POTENTIAL amplitude, so the electric field a -d*E coupling needs is
+        E0 = omega * A0, and the factor omega is applied nowhere between here and `Liouville.hamiltonian`. Open besides is
+        the atomic unit of intensity that `Pulse.computeFieldAmplitude` presupposes, which is priority item 33: its
+        Gaussian-cgs form wants the intensity in true flux units of 6.4364e15 W/cm^2 while `Defaults` hands it an intensity
+        normalised to 3.50944758e16, which costs a further sqrt(8 pi alpha) = 0.4283 in the field.
+
+        STILL OPEN, and larger than either factor: THERE IS NO CARRIER FREQUENCY IN THIS EVOLUTION. `determineLightField`
+        returns a slowly varying ENVELOPE, `Liouville.hamiltonian` puts it straight into the off-diagonal element, and the
+        diagonal carries the BARE relative level energies -- so the field is treated as quasi-static and the detuning of
+        every pair is its full transition energy. That is a self-consistent model, and it is not the near-resonant driven
+        problem: a pulse's own `omega` is never read. Making it one is a design decision between keeping the carrier
+        explicitly, with a step that resolves 1/omega, and moving to a rotating frame, where the diagonal carries detunings
+        and the coupling carries E0/2. Both are standard; they are not interchangeable, and the choice belongs to the
+        maintainer. `Liouville.reportFieldRegime`'s 'detuning' column means the former today.
+
+        SO DRIVE THIS METHOD WITH A FIELD AMPLITUDE YOU HAVE FORMED YOURSELF while that stands. The three analytic checks
+        this machinery passed (the exact two-level solution, exponential decay, and the branching ratio through the loss
+        state) all supply the field and the Hamiltonian directly and are unaffected by every point above: what is in doubt
+        is the MAGNITUDE and the RESONANCE STRUCTURE that an experimental pulse maps to, not the evolution it drives.
 
         THE INVARIANTS ARE MEASURED DURING THE RUN AND NOT AFTERWARDS, because the useful information is WHEN they first
         break: a trace that drifts from the first step means the step is too large, while one that breaks only at the peak of

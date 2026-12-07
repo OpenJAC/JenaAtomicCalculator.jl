@@ -6,6 +6,7 @@ println("La) Apply & test the Liouville (time-evolution) computations for the st
 #   a)  the StimulatedRamanScheme as it stands -- a SCAFFOLD, no evolution; kept, not dated
 #   b)  the atomic input of a stimulated absorption/emission problem: line strengths, rates, and the field regime
 #   c)  the evolution itself, against three EXACT solutions
+#   d)  the OBSERVABLES taken off the evolved density matrix, against five more exact ones, plus three guards
 #
 # WHY b AND c CAN CARRY A DATE WHILE a CANNOT. Branches (b) and (c) claim only quantities that are fixed by angular
 # momentum, by an analytic solution, or by a ratio -- nothing whose value needs a measurement to confirm. Branch (a)
@@ -14,10 +15,15 @@ println("La) Apply & test the Liouville (time-evolution) computations for the st
 # worth keeping as the entry point it will become, and worth NOT dating.
 #
 # AND ONE MAGNITUDE IS DELIBERATELY NOT CLAIMED ANYWHERE BELOW: the absolute field strength that an experimental
-# `Pulse.FelPulse` maps to. `Pulse.computeFieldAmplitude` returns the VECTOR POTENTIAL A0 = sqrt(8 pi alpha I)/omega,
-# so the electric field a d*E coupling needs is E0 = omega*A0 and that factor is applied nowhere; and
-# `Pulse.convertPulse` stores an intensity in the field it calls A0. Both live in `module-Pulse.jl` and are a separate
-# task. Branches (b) and (c) therefore form the field themselves, as E0 = sqrt(8 pi alpha I) in atomic units, and say so.
+# `Pulse.FelPulse` maps to. Of the three things in the way, one is fixed and two remain. FIXED 07-Dec-2026:
+# `Pulse.convertPulse` used to store the peak intensity in the field it calls A0, a factor of 76.3 at 3.5e16 W/cm^2 and
+# 890 eV, and now calls `Pulse.computeFieldAmplitude`. STILL OPEN: A0 is the VECTOR POTENTIAL amplitude, so the field a
+# d*E coupling needs is E0 = omega*A0 and that factor is applied nowhere; and the atomic unit of intensity that
+# `computeFieldAmplitude` presupposes is not the one `Defaults` hands it, worth a further sqrt(8 pi alpha) = 0.4283 in
+# the field (priority item 33). STILL OPEN AND LARGER THAN EITHER: there is no CARRIER FREQUENCY in the evolution at all
+# -- the diagonal carries bare level energies and the coupling a slowly varying envelope, so the field is quasi-static
+# and a pulse's own omega is never read. So every branch below forms its own field, or drives a constant one, and claims
+# only quantities that are exact at whatever field is supplied.
 
 if  false
     # Last visit:  16-Oct-2026
@@ -205,6 +211,146 @@ elseif  false
             real(rho[1,1]) / (1.0 - real(rho[2,2])), 1.0/6.0)
     @printf("      tr %.1e, herm %.1e, minEv %.1e\n", trDev, herm, minEv)
 
+elseif  false
+    # Last successful:  07-Dec-2026   # fluorescence yield 0.864664717484 against the exact 1-exp(-2) to 7.2e-10;
+    #                                 # branching 0.166666686667 / 0.833333333333 against 1/6 and 5/6 to 2.0e-08 / 3.0e-14;
+    #                                 # net photons over 20 CLOSED Rabi cycles vanish to 2e-09, 1e-09, 6e-11 of the peak
+    #                                 # instantaneous power at 2V/Delta = 0.102, 1.017, 25.43;
+    #                                 # the dipole line sits at Omega' = sqrt(Delta^2+4V^2) within 0.002 of a DFT bin at
+    #                                 # all three fields, and at E0 = 0.5 that is 1.7599 Ha against a splitting of 0.0691;
+    #                                 # max rho22 = 4V^2/(Delta^2+4V^2) to 1.4e-14 / 7.0e-13 / 1.4e-12;
+    #                                 # energy balance 1.8e-16 / 3.2e-17 / 2.2e-17, and all three guards fire.
+    #
+    # --- Branch d: THE OBSERVABLES, taken off the evolved density matrix.
+    #
+    # WHAT THIS BRANCH IS FOR. Branch (c) proved that the density matrix evolves correctly. That is not yet a result: a
+    # collaborator asks for a yield, a gain, a spectrum. This branch exercises every method of
+    # `module-Liouville-inc-observables.jl` and checks each against a quantity that is exact rather than measured, so that
+    # the derivation of an observable from rho(t) is verified separately from the evolution that produced rho.
+    #
+    # THE ONE DISTINCTION THE WHOLE FILE RESTS ON: THE DIAGONAL GIVES YIELDS, THE OFF-DIAGONAL GIVES THE LIGHT. A
+    # population by itself has no dipole, so a stationary ensemble does not radiate however excited it is. Spontaneous
+    # emission is therefore a rate times a population and nothing else -- the vacuum field is weak, cannot be saturated,
+    # and builds no coherence worth keeping. Stimulated emission is the opposite case: it is the interference between the
+    # driving field and the dipole the field induces, it lives entirely in the COHERENCES, and it changes sign with their
+    # phase. That is why `Liouville.fluorescenceYield` and `Liouville.stimulatedPhotonYield` look nothing alike, and why
+    # no rate coefficient exists for the second once the Rabi frequency reaches the detuning.
+    #
+    # FIVE EXACT CHECKS, none of them needing a literature value:
+    #
+    #   (1) PURE DECAY, FIELD EXACTLY ZERO. The photons emitted on 2p -> 2s up to time T must be 1 - exp(-Gamma T), since
+    #       the integral of A exp(-Gamma t) with A = Gamma is exactly that. At T = 2/Gamma it is 1 - exp(-2). And the
+    #       stimulated yield must be exactly zero, not merely small: with no field there is no coupling to interfere with.
+    #   (2) A LOSS CHANNEL AT FIVE TIMES THE RADIATIVE RATE. The fluorescence yield must be the branching ratio
+    #       A/(A+loss) = 1/6 and the loss yield 5/6, and the two must sum to 1. Both are RATIOS, so neither needs an
+    #       absolute rate to be right -- which is what makes this check independent of everything upstream of it.
+    #   (3) A CLOSED RABI CYCLE. With no decay and a constant field the system is closed and periodic, so over a whole
+    #       number of Rabi periods it returns to where it started and the NET energy exchanged with the field must vanish.
+    #       It is a strong check precisely because the instantaneous power does not: the cancellation below is nine orders
+    #       of magnitude at the weak field, and it would fail at once if the coherent power carried a spurious constant.
+    #   (4) THE DIPOLE OSCILLATES AT THE GENERALISED RABI FREQUENCY sqrt(Delta^2 + 4V^2), not at the level splitting. At
+    #       E0 = 0.5 a.u. the two differ by a factor of 25, so finding the line at the first and not the second is a real
+    #       discrimination rather than a formality -- and it is what says the spectrum is taken off the coherences.
+    #   (5) THE PEAK EXCURSION of the upper population must be 4V^2/(Delta^2 + 4V^2) exactly, which is branch (c)'s
+    #       two-level solution read at its maximum rather than at a chosen time.
+    #
+    # AND THREE GUARDS THAT MUST FIRE, because a guard that cannot fail is decoration: an angular observable asked of a
+    # J-resolved space, a spectrum taken of a record too coarse to resolve the level splitting, and one taken of a record
+    # whose last step was shortened to land on tStop.
+    grid        = Radial.Grid(Radial.Grid(false), rnt=4.0e-6, h=5.0e-2, hp=1.0e-2, rbox=40.0)
+    wa          = Atomic.Computation(Atomic.Computation(), name="Li 2s/2p for the Liouville observables",
+                        grid=grid, nuclearModel=Nuclear.Model(3.),
+                        configs=[Configuration("1s^2 2s"), Configuration("1s^2 2p")],
+                        asfSettings=AsfSettings(AsfSettings(); generateScf=true))
+    multiplet   = perform(wa; output=true)[ResultKeys.Multiplet]
+    noPulse     = Pulse.AbstractPulse[]
+    #
+    # A CONSTANT field cannot go through Liouville.propagate, since Liouville.determineLightField knows only
+    # Pulse.GaussianSimplified -- so the integrator is written out here and its record wrapped in an EvolutionResult.
+    # The field is then genuinely IN the evolution, which matters: driving propagate with an empty pulse list and
+    # supplying the field only to the observables leaves rho without any coherence, and every check below passes
+    # trivially on a dipole that is identically zero.
+    function runDc(sp, cm, relax, e0, tEnd, nStep, rho0)
+        hm = Liouville.hamiltonian(sp, cm, e0);    h = tEnd/nStep;    rho = copy(rho0)
+        ts = [0.];   ms = [copy(rho)];   wTr = 0.;   wH = 0.;   wN = 0.
+        f(r) = Liouville.lindbladRhs(r, hm, sp, relax)
+        for  k = 1:nStep
+            k1 = f(rho);   k2 = f(rho + (h/2)*k1);   k3 = f(rho + (h/2)*k2);   k4 = f(rho + h*k3)
+            rho = rho + (h/6)*(k1 + 2k2 + 2k3 + k4)
+            a, b, c = Liouville.checkDensityMatrix(rho);   wTr = max(wTr,a);   wH = max(wH,b);   wN = min(wN,c)
+            push!(ts, k*h);   push!(ms, copy(rho))
+        end
+        return( Liouville.EvolutionResult(ts, ms, wTr, wH, wN) )
+    end
+    #
+    sp3    = Liouville.buildLevelSpace(multiplet, LevelSelection(true, indices=[1,2]), ["2s_1/2", "2p_1/2"])
+    cm3    = Liouville.buildCouplingMatrix(sp3, grid, Basics.Babushkin)
+    relax0 = Liouville.buildRelaxation(sp3, grid, Basics.Babushkin)
+    gamma  = Liouville.totalWidth(relax0, 2);     delta = Liouville.relativeEnergies(sp3)[2]
+    noLoss = Liouville.Relaxation(Basics.Babushkin, relax0.spontaneous, zeros(3), zeros(3,3))
+    rho0   = zeros(ComplexF64, 3, 3);    rho0[2,2] = 1.0
+    @printf("\n  A = %.6e a.u.,  Delta = %.8f Ha,  d_eff = %.8f a.u.\n", gamma, delta, cm3.dipoles[1,2])
+    #
+    println("\n  (1)  pure decay, field exactly zero -- the yield is a rate times a population:")
+    r1 = runDc(sp3, cm3, noLoss, 0., 2.0/gamma, 20000, rho0);    z1 = zeros(length(r1.times))
+    fy = Liouville.fluorescenceYield(r1, sp3, noLoss, 2, 1)
+    @printf("      fluorescenceYield(2p -> 2s) = %.12f   against the exact 1-exp(-2) = %.12f,  deviation %.1e\n",
+            fy, 1.0-exp(-2.0), abs(fy - (1.0-exp(-2.0))))
+    @printf("      stimulatedPhotonYield       = %.3e   (must be EXACTLY zero: no field, no coherence)\n",
+            Liouville.stimulatedPhotonYield(r1, sp3, cm3, noLoss, z1, delta))
+    @printf("      CHECK energy balance        = %.2e\n", Liouville.checkEnergyBalance(r1, sp3, cm3, noLoss, z1))
+    #
+    println("\n  (2)  a loss channel at 5A -- the yields must be the branching ratios, which need no absolute rate:")
+    relaxL = Liouville.buildRelaxation(sp3, grid, Basics.Babushkin; lossRates=[0., 5.0*gamma, 0.])
+    r2  = runDc(sp3, cm3, relaxL, 0., 12.0/gamma, 60000, rho0);    z2 = zeros(length(r2.times))
+    fy2 = Liouville.fluorescenceYield(r2, sp3, relaxL, 2, 1);      ly2 = Liouville.lossYield(r2, sp3)
+    @printf("      fluorescenceYield = %.12f   against A/(A+loss) = %.12f,  deviation %.1e\n", fy2, 1/6, abs(fy2-1/6))
+    @printf("      lossYield         = %.12f   against 5/6        = %.12f,  deviation %.1e\n", ly2, 5/6, abs(ly2-5/6))
+    @printf("      the two sum to    = %.12f   (must be 1; the gap is the quadrature, which the next check measures)\n",
+            fy2 + ly2)
+    @printf("      CHECK loss channel = %.2e   (the trapezoid against the integrator's own accumulation)\n",
+            Liouville.checkChannelBalance(r2, sp3, relaxL))
+    Liouville.reportObservables(stdout, r2, sp3, cm3, relaxL, noPulse, delta)
+    #
+    println("\n  (3,4,5)  a CLOSED Rabi cycle: the net exchange vanishes, and the line sits at Omega' not at Delta:")
+    sp2 = Liouville.buildLevelSpace(multiplet, LevelSelection(true, indices=[1,2]), ["2s", "2p"]; addLossChannel=false)
+    cm2 = Liouville.buildCouplingMatrix(sp2, grid, Basics.Babushkin)
+    nd  = Liouville.Relaxation(Basics.Babushkin, zeros(2,2), zeros(2), zeros(2,2))
+    dEf = cm2.dipoles[1,2];    del = Liouville.relativeEnergies(sp2)[2]
+    for  e0  in  [0.002, 0.02, 0.5]
+        vv = dEf * e0;    om = sqrt(del^2 + 4vv^2);    nper = 20
+        r  = runDc(sp2, cm2, nd, e0, nper*2pi/om, nper*600, Liouville.initialDensityMatrix(sp2))
+        ff = fill(e0, length(r.times))
+        net = Liouville.stimulatedPhotonYield(r, sp2, cm2, nd, ff, del)
+        pc, pInc = Liouville.absorbedPowerHistory(r, sp2, cm2, nd, ff)
+        fr, am = Liouville.dipoleSpectrum(r, sp2, cm2);    kpk = argmax(abs.(am[2:end])) + 1
+        pk  = maximum( real(m[2,2])  for m in r.matrices )
+        @printf("\n      E0 = %6.3f a.u.:  2V/Delta = %9.4f,  Omega' = %.8f Ha  (Delta = %.8f Ha)\n",
+                e0, 2vv/del, om, del)
+        @printf("          net photons over %2d closed cycles = %+.3e, i.e. %.0e of the peak |P_coh| = %.3e\n",
+                nper, net, abs(net*del)/maximum(abs, pc), maximum(abs, pc))
+        @printf("          dipole line at %.8f Ha, DFT bin %d of %d, %.3f bin from Omega'\n",
+                fr[kpk], kpk, length(fr), abs(fr[kpk]-om)/(fr[2]-fr[1]))
+        @printf("          max rho22 = %.8f   against 4V^2/(Delta^2+4V^2) = %.8f,  deviation %.1e\n",
+                pk, 4vv^2/(del^2+4vv^2), abs(pk - 4vv^2/(del^2+4vv^2)))
+        @printf("          CHECK energy balance = %.2e,  worst |Tr rho - 1| = %.1e\n",
+                Liouville.checkEnergyBalance(r, sp2, cm2, nd, ff), r.worstTrace)
+    end
+    #
+    println("\n  (6)  the three guards must FIRE -- a guard that cannot fail is decoration:")
+    for  (what, f)  in  [ ("an angular observable of a J-resolved space",
+                           () -> Liouville.requireMResolution(sp3, "alignment A2")),
+                          ("a spectrum of a record too coarse for the splitting",
+                           () -> Liouville.dipoleSpectrum(runDc(sp3, cm3, noLoss, 0., 4000., 40, rho0), sp3, cm3)),
+                          ("a spectrum of a non-uniformly stored record",
+                           () -> Liouville.dipoleSpectrum(
+                                    Liouville.EvolutionResult([0., 1., 2., 3.3], [rho0, rho0, rho0, rho0], 0., 0., 0.),
+                                    sp3, cm3)) ]
+        try    f();   @printf("      NOT REFUSED: %s   <-- a defect\n", what)
+        catch  e;     @printf("      refused -- %s:\n          %s\n", what, first(split(sprint(showerror, e), ". ")))
+        end
+    end
+
 else
-    println("Unknown branch of example-La.jl; set exactly one of the three guards to `true`.")
+    println("Unknown branch of example-La.jl; set exactly one of the four guards to `true`.")
 end
