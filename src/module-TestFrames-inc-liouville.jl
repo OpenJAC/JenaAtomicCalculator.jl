@@ -60,7 +60,8 @@ function testModule_Liouville(; short::Bool=true)
     # success = true, so the suite counted a pass for a module it never touched. See the note in
     # testModule_CoulombExcitation for what these scaffold checks cover.
     #
-    # EXTENDED 07-Dec-2026 FROM A SCAFFOLD CHECK TO FOUR CLOSED-FORM PHYSICS CHECKS AND FIVE GUARDS. Until then this
+    # EXTENDED 07-Dec-2026 FROM A SCAFFOLD CHECK TO FOUR CLOSED-FORM PHYSICS CHECKS, FIVE GUARDS AND ONE RUN THROUGH
+    # Basics.perform. Until then this
     # testset asserted only that two types construct and print, and said so in its own comment; the density-matrix
     # evolution, which is the whole of the module, was reached by nothing in the suite and was verified only by hand in
     # examples/example-La.jl -- a lab note that nothing re-runs. What follows is anchored on closed forms and on
@@ -259,12 +260,140 @@ function testModule_Liouville(; short::Bool=true)
             success = false;   println("** the guard on $what did not refuse with \"$fragment\"")
         end
     end
+
+    # 6. THE SCHEME AS A COLLABORATOR DRIVES IT: Basics.perform on a Liouville.Computation.
+    #    Everything above hands the level space and the dipoles in by hand, which is what makes it cheap and is also
+    #    its limit: it never enters the route a user takes. This one does, and it is the ASSEMBLY that is under test
+    #    rather than the physics -- the SCF, buildLevelSpace, the couplings from the Einstein A, buildRelaxation, the
+    #    rotating frame, the step, the window, the evolution, the field-free control, the printed report, and the
+    #    result keys a caller reaches through. Li 2s-2p stands in for an inner-shell pair, which is the soft-X-ray
+    #    question in miniature: how much does a near-resonant pulse rescue radiatively before the hole Augers away.
+    #    The configuration is example-La.jl branch (g)'s, so the two records are directly comparable.
+    #
+    #    NOT ONE HAND-RECORDED NUMBER APPEARS HERE, which is the whole design. The resonance and d_eff come from a
+    #    throw-away structure run, the pi-area intensity is computed from that d_eff, and every check below is either
+    #    a closed form or a decidable fact -- so an SCF that moves changes no expected value, and a test that nothing
+    #    re-derives cannot go stale against the code.
+    #
+    #    TWO FIELDS ARE RUN, AND THE WEAK ONE IS NOT A CHEAPER COPY OF THE STRONG ONE: it is the only one that tests
+    #    the STEP. Measured by injection, 07-Dec-2026: removing the envelope constraint from the step choice
+    #    altogether -- which is the defect branch (g) found in this exact configuration -- is INVISIBLE at a pi-area,
+    #    because there the Rabi frequency already bounds the step and the phase constraint binds. At 1e-4 of a
+    #    pi-area the Rabi frequency is a hundred times smaller, the envelope is the only thing left to resolve, and
+    #    the defective step returned a smallest eigenvalue of -3.41e-04 -- a negative probability -- with a photon
+    #    yield a factor 7.4 off. So the invariants and the perturbative check below are load-bearing at the weak
+    #    field and decoration at the strong one, and dropping the weak case would leave the step choice untested.
+    #
+    #    WHAT NEITHER CASE WOULD CATCH, and it is a whole class: the MAGNITUDE of d_eff. The pi-area intensity is
+    #    formed from the same d_eff the evolution then uses, so a dipole wrong by any factor cancels and every check
+    #    here still passes. That is pinned elsewhere, by Basics.recast(RecastRateToOscillatorF()) against the exact
+    #    hydrogenic oscillator strength, and by example-La.jl branch (f). Neither would catch a resonance wrong in
+    #    both the pre-run and the computation's own SCF, since the two drift together.
+    gridLi  = Radial.Grid(Radial.Grid(false), rnt=4.0e-6, h=5.0e-2, hp=1.0e-2, rbox=40.0)
+    confsLi = [Configuration("1s^2 2s"), Configuration("1s^2 2p")]
+    sel     = LevelSelection(true, indices=[1,2]);    notes = ["2s_1/2", "2p_1/2"]
+    mp0     = redirect_stdout(devnull) do
+                  perform(Atomic.Computation(Atomic.Computation(); name="Li 2s/2p, to find the resonance",
+                              grid = gridLi, nuclearModel = Nuclear.Model(3.), configs = confsLi,
+                              asfSettings = AsfSettings(AsfSettings(); generateScf=true)); output=true)[ResultKeys.Multiplet]
+              end
+    omEv    = Defaults.convertUnits("energy: from atomic to eV", mp0.levels[2].energy - mp0.levels[1].energy)
+    dEff    = Liouville.buildCouplingMatrix(Liouville.buildLevelSpace(mp0, sel, notes), gridLi,
+                                            Basics.Babushkin).dipoles[1,2]
+    # A pulse of roughly pi area over its fwhm: V T = pi/2 with V = d_eff E0/2 gives E0 = pi/(d_eff T).
+    fwhmFs  = 5.0
+    tauAu   = fwhmFs * 1.0e-15 / Defaults.convertUnits("time: from atomic to sec", 1.0)
+    iPi     = (pi/(dEff*tauAu))^2 * Defaults.convertUnits("intensity: from atomic to W/cm^2", 1.0)
+    for  (label, iFactor, lossPerSec)  in  [ ("1e-4 of a pi-area, no loss",     1.0e-4, 0.),
+                                             ("a pi-area against 1e13/s Auger", 1.0,    1.0e13) ]
+        out = perform( Liouville.Computation(Liouville.Computation();
+                           scheme = Liouville.StimulatedEmissionScheme(Liouville.StimulatedEmissionScheme();
+                                        levelSelection = sel,              levelNotations = notes,
+                                        initialState   = 2,                gauge          = Basics.Babushkin,
+                                        lossRates      = [0., lossPerSec], storeEvery     = 1),
+                           approach = Liouville.RungeKutta4(),
+                           pulses   = Pulse.AbstractPulse[ Pulse.FelPulse("GaussianSimplified", omEv, iPi*iFactor,
+                                                                          fwhmFs, 0., 0.) ],
+                           nuclearModel = Nuclear.Model(3.), grid = gridLi, refConfigs = confsLi,
+                           asfSettings = AsfSettings(AsfSettings(); generateScf=true),
+                           settings = Liouville.Settings() ); output=true )
+        for  key  in  ["level space", "coupling matrix", "relaxation", "rotating frame", "evolution",
+                       "photon yields", "field-free control", "field-free photons", "pulses"]
+            if  !haskey(out, key)  ||  isnothing(get(out, key, nothing))
+                success = false;   println("** perform returned no usable \"$key\" entry at $label")
+            end
+        end
+        space  = out["level space"];    relax = out["relaxation"]
+        onRes  = out["evolution"];      offRes = out["field-free control"]
+        labs, yields = Liouville.channelYields(onRes, space, relax)
+        popLo  = yields[ findfirst(l -> l == "left in 2s_1/2",    labs) ]
+        fluor  = yields[ findfirst(l -> occursin("A( 2p_1/2", l), labs) ]
+        phot   = out["photon yields"][1]
+        # (a) EVERY QUANTUM ACCOUNTED FOR. The photons the pulse gains must equal the population that arrived below,
+        #     less whatever got there spontaneously: each coherently driven transition puts one photon into the pulse
+        #     and each spontaneous one does not. The two sides come by entirely separate routes -- the coherences
+        #     through photonYield, the diagonal through channelYields -- and nothing forces them to agree.
+        if  abs( phot - (popLo - fluor) ) > 1.0e-5
+            success = false
+            println("** $label: photons $phot against (population below - fluorescence) $(popLo - fluor)")
+        end
+        # (b) THE FIELD-FREE CONTROL IS EXACT ON BOTH COUNTS. A silenced pulse has a zero envelope, so the coupling
+        #     is exactly zero, no coherence is built, and the stimulated yield is zero in floating point rather than
+        #     merely small. What is left is pure exponential branching, so the fluorescence is
+        #     (A/(A+L))(1 - exp(-(A+L)T)).
+        if  out["field-free photons"][1] != 0.
+            success = false;   println("** $label: the field-free control emitted $(out["field-free photons"][1])")
+        end
+        aAu    = Liouville.einsteinA(space, 2, 1, gridLi).Babushkin
+        totAu  = aAu + lossPerSec / Defaults.convertUnits("rate: from atomic to 1/s", 1.0)
+        tAu    = offRes.times[end] - offRes.times[1]
+        offLab, offY = Liouville.channelYields(offRes, space, relax)
+        offF   = offY[ findfirst(l -> occursin("A( 2p_1/2", l), offLab) ]
+        exactF = (aAu/totAu) * (1. - exp(-totAu*tAu))
+        if  abs(offF - exactF) / exactF > 1.0e-5
+            success = false;   println("** $label: field-free fluorescence $offF against the exact $exactF")
+        end
+        # (c) THE INVARIANTS. Load-bearing at the weak field, where only the envelope constrains the step; see the
+        #     injection measurement above. A negative eigenvalue is a negative probability and needs no reference.
+        if  onRes.worstTrace > 1.0e-10  ||  onRes.worstHermitian > 1.0e-10  ||  onRes.worstNegative < -1.0e-10
+            success = false
+            println("** $label: invariants trace $(onRes.worstTrace), hermiticity $(onRes.worstHermitian), "  *
+                    "negativity $(onRes.worstNegative)")
+        end
+        if  iFactor < 1.
+            # (d) THE WEAK FIELD IS IN THE PERTURBATIVE LIMIT. At a field 1e-2 of the pi-area one the transferred
+            #     population is sin^2(A/2) with A = pi*1e-2, i.e. 2.467e-04, and the measured yield sits 13 % above
+            #     it because the window is longer than the pulse and decay continues. A 20 % bar therefore passes
+            #     comfortably and still rejects the coarse-step defect, which came out a factor 7.4 high.
+            aWeak = pi * sqrt(iFactor)
+            if  abs( phot / sin(aWeak/2)^2 - 1. ) > 0.2
+                success = false
+                println("** $label: $phot photons against the perturbative sin^2(A/2) = $(sin(aWeak/2)^2)")
+            end
+        else
+            # (e) THE TRANSFER IS REAL, without which (a) and (b) pass trivially: a frame that drove nothing would
+            #     leave both sides of (a) at zero and agree perfectly. At a pi-area it is 0.771 photons per atom.
+            if  phot < 0.5
+                success = false;   println("** $label: the pulse moved almost nothing, $phot photons per atom")
+            end
+            # (f) THE PULSE TOOK POPULATION OUT OF THE AUGER CHANNEL. A decidable fact and not a comparison:
+            #     population brought down radiatively cannot also Auger, so the loss yield MUST fall below its
+            #     field-free value.
+            if  !( Liouville.lossYield(onRes, space) < Liouville.lossYield(offRes, space) )
+                success = false
+                println("** $label: the pulse did not reduce the Auger yield, "                 *
+                        "$(Liouville.lossYield(onRes, space)) with the field against "          *
+                        "$(Liouville.lossYield(offRes, space)) without")
+            end
+        end
+    end
     ###
     Defaults.setDefaults("print summary: close", "")
     printTest, iostream = Defaults.getDefaults("test flag/stream")
     println(iostream, "Liouville: the exact two-level pulse area, exponential decay with branching, pure "       *
                       "dephasing and the matched-pulse Lambda transfer, each against its closed form, plus "     *
-                      "five guards. Calibrated by injecting six defect classes into src/, all six caught.")
+                      "five guards, and one Liouville.StimulatedEmissionScheme driven through Basics.perform. "  *
+                      "Calibrated by injecting six defect classes into src/, all six caught.")
     testPrint("testModule_Liouville()::", success)
 
     return( success )
