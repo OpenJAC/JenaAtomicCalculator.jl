@@ -12,7 +12,7 @@ authors:
     given-names: Stephan
     email: s.fritzsche@hi-jena.gsi.de
     affiliation: "Helmholtz Institute Jena & GSI Helmholtz Centre for Heavy Ion Research"
-version: "0.8.1"
+version: "0.9.0"
 date-released: "2026-12-07"
 url: "https://github.com/OpenJAC/JenaAtomicCalculator.jl"
 license: MIT

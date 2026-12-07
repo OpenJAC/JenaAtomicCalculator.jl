@@ -6,27 +6,82 @@
 
 # 2026
 
-## Version 0.8.1
+## Version 0.9.0
 
-* **The capabilities register is now published on the documentation site**, not just a repo-root file --
-    `CAPABILITIES.md` is copied into the site at build time and added to the navigation, so a visitor no
-    longer has to know it exists to find it. *(December'26)*
+* **A new `Liouville` module: the time-dependent density matrix of a few atomic levels driven by a
+    near-resonant pulse, in the Lindblad master-equation sense.** Three schemes are supplied --
+    stimulated emission from an already-excited level competing against fast Auger decay (the soft-X-ray
+    FEL question: how much of a hole does the pulse bring down radiatively before it decays?), stimulated
+    Raman scattering with a pump and a Stokes pulse driving different pairs, and transient absorption,
+    where a weak probe is scanned over energy and delay against a pump and the reported observable is the
+    pump-induced change in absorption, exactly what a pump-probe experiment measures. All three propagate
+    in a rotating frame rather than at the optical carrier, which is what makes a femtosecond pulse at an
+    eV-scale detuning tractable at all; the frame is built by propagating reference energies along a
+    spanning tree of the coupled pairs and refusing outright wherever a loop forces a residual two-photon
+    detuning no time-independent frame can absorb. Every scheme is checked against closed-form or exactly
+    solvable physics rather than against its own earlier output: Rabi oscillation, exponential branching
+    with a loss channel, a matched-pulse Lambda system solved to 1.18e-11, a resonant lineshape reproduced
+    to 3.14e-05. A fourth scheme (optical gain) is deliberately not built yet, pending an application that
+    would need it. *(December'26)*
 
-* **The "For pedestrians" page now has real content**: a worked first calculation, a table mapping every
-    `ForPedestrians` function to its physics and its runnable `example-Ma.jl`..`example-Mi.jl` file, and a
-    pointer to `Atomic.Computation`/`perform` for when a reader outgrows the module -- replacing a page
-    that was previously just a bare API listing. The "Getting started" page's own placeholder note was
-    also replaced with real links to the Demos, Examples and How-to pages. *(December'26)*
+* **A new `PhotonPair` module: the joint polarization density matrix of a two-photon-decay photon pair**,
+    and the quantum-optical figures it is specified by -- concurrence, the CHSH Bell parameter, fidelity,
+    purity, the polarization correlation function, and each photon's own Stokes parameters. Requested
+    through one new field on `MultiPhotonTransition.Settings`, so an ordinary two-photon-emission run can
+    now report the entanglement of the pair it emits alongside the rate it already computed. A first real
+    case -- the hydrogen 2s-1s two-photon decay -- comes out maximally entangled back-to-back (concurrence
+    1, Bell parameter 2*sqrt(2)) and exactly separable at 90 degrees, tunable smoothly in between by the
+    detection geometry; for the He-like analogue the same construction shows that the joint state's
+    departure from pure angular algebra is a genuinely relativistic effect, scaling as (Z*alpha)^4. *(December'26)*
+
+* **Three physics defects, each found by running code that had never actually been exercised, and each
+    fixed at the one place it lived.** `Pulse.convertPulse` was handing a raw intensity to a field
+    amplitude it labelled a vector potential, low by a factor 76.3 at a representative FEL intensity; the
+    underlying `computeFieldAmplitude` carried an extra `sqrt(8*pi*alpha)` that does not belong to the
+    package's own atomic unit of intensity, low by 2.33505. `PhotoIonization`'s non-E1 angle-differential
+    cross section setting was declared, documented and silently read by nothing in the package -- wiring
+    it up first exposed a negative, angle-independent cross section, so it is wired to a refusal rather
+    than to the broken function, with the three defects it would otherwise have printed recorded at the
+    call site. In the same module, the photon spin-density matrix used for that same calculation was
+    missing its Stokes `P2` term entirely, caught by the simple fact that a physical polarization state
+    cannot have a negative population -- the old form failed that test on 698 of 4169 sampled states.
+    *(December'26)*
+
+* **A biorthogonal-orbital mean-field repair (priority item 29).** `BasicsAZ.computePotential`'s
+    Dirac-Fock-Slater field renormalises each shell's contribution by that shell's own orbital norm, so a
+    biorthogonally-transformed ionic core (used when building the free electron for `AutoIonization` and
+    `PhotoIonization` with `calcBiorthogonal = true`) integrates to exactly its stated occupation again,
+    rather than the ~0.1% excess measured on five Ho-163+ Auger channels. An ordinary SCF orbital is
+    unaffected by construction. *(December'26)*
+
+* **The capabilities register is published on the documentation site** (not just a repo-root file) and
+    **the example-branch index that register is built from was put right**: five silent-loss defects
+    (a duplicated entry, a listed-but-fileless entry, an unlisted file, and the entire `R`-branch and
+    four single-module letters missing from the printed menu) found and fixed, now guarded by a dedicated
+    check (`docs/checkCoverage.jl`) run before every release. Four single-module letters (`S`, `T`, `U`,
+    `W`) folded into the physics theme they belong to; muonic atoms moved out of photon scattering into
+    structure; `Q`, which doubled as the menu's quit key, retired as a branch letter. The capability
+    register now holds 149 example branches over 18 physics groups with no phantom and no gap.
+    *(December'26)*
+
+* **Documentation accuracy and navigation**: the front page's "Current limitations" list is corrected
+    against `src/` rather than reread (two of its three claims were out of date -- JAC does offer a
+    nonlocal-exchange continuum option and threaded CI runs well past "a few hundred CSF"); a new "scope"
+    page states plainly, for a reader arriving from outside atomic structure theory, what JAC does and does
+    not supply and where to look instead; the "For pedestrians" landing page gained real content (a worked
+    first calculation, a table mapping every `ForPedestrians` function to its runnable example); and the
+    API reference pages were split twice (`api-processes`, then `api-basics`) to stay under Documenter's
+    hard page-size limit as the register grew. *(December'26)*
 
 * **Governance**: a `CODE_OF_CONDUCT.md` (adopting the Julia Community Standards) and two issue templates
     (bug report; feature request or physics question) are now in place alongside the existing
     `CONTRIBUTING.md` and pull-request template. *(December'26)*
 
-* **A hygiene pass over docstrings and comments**: five small, previously-undocumented or
-    mismatched-signature functions now carry an accurate docstring, eleven genuinely missing argument
-    types were added where every call site confirmed it safe, and a stray `##` comment marker, 14 isolated
-    comment lines, and 18 over-140-column docstring lines were corrected -- no behaviour change anywhere
-    in this pass. *(December'26)*
+* **Infrastructure**: the CI matrix had been silently red since 09-Nov-2026, still requesting Julia 1.10
+    against a `Project.toml` compat bound already narrowed to 1.12 -- fixed, together with several
+    dependabot Action-version bumps. A hygiene pass corrected docstrings, comment markers and
+    over-width lines across several modules with no behaviour change, and recalibrated the pass's own
+    detector for Rule 15.8's paragraph-separator exception. *(December'26)*
 
 ## Version 0.8.0
 
