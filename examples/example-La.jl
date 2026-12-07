@@ -1,7 +1,7 @@
 #
 println("La) Apply & test the Liouville (time-evolution) computations for the stimulated Raman scattering.")
 #
-# SEVEN BRANCHES, AND THEY DIFFER IN WHAT THEY CAN CLAIM:
+# EIGHT BRANCHES, AND THEY DIFFER IN WHAT THEY CAN CLAIM:
 #
 #   a)  the StimulatedRamanScheme: a two-colour Lambda transfer against its EXACT matched-pulse solution
 #   b)  the atomic input of a stimulated absorption/emission problem: line strengths, rates, and the field regime
@@ -10,6 +10,7 @@ println("La) Apply & test the Liouville (time-evolution) computations for the st
 #   e)  the ROTATING FRAME: the near-resonant problem, against exact solutions and against the lab frame itself
 #   f)  the WEAK-FIELD test that PINS the M-average, against the oscillator strength -- it found the old one wrong
 #   g)  the StimulatedEmissionScheme itself, through Basics.perform, with its field-free control
+#   h)  the TransientAbsorptionScheme: a pump-probe MAP, against the exact weak-probe lineshape and population
 #
 # WHAT EVERY BRANCH HERE CLAIMS IS FIXED BY SOMETHING OTHER THAN A MEASUREMENT -- angular momentum, an analytic
 # solution of the same problem, a ratio, or a conservation law that two independent routes through the density matrix
@@ -31,7 +32,7 @@ println("La) Apply & test the Liouville (time-evolution) computations for the st
 #   1.665.  And the evolution now HAS a carrier frequency: `Liouville.buildRotatingFrame` removes it, so the diagonal
 #   carries detunings rather than bare level energies and a pulse's own omega is read rather than discarded.
 #
-if  true
+if  false
     # Last visit:  07-Dec-2026
     # Last successful:  07-Dec-2026   # Matched-pulse Lambda against its EXACT solution at A_eff = pi/2, pi, 3pi/2 and
     #                                 # 2pi: worst |diff| 1.18e-11 over the four areas and all three populations.
@@ -857,7 +858,7 @@ elseif  false
               [Configuration("1s^2 2s"), Configuration("1s^2 2p")], 40.0,
               [(1, 2, "2s", "2p_1/2", -1.0), (1, 3, "2s", "2p_3/2", -1.0)])
 
-elseif  true
+elseif  false
     # Last successful:  07-Dec-2026   # EVERY QUANTUM ACCOUNTED FOR: photons added to the pulse equal the population
     #                                 # arriving below minus the spontaneous yield, to 7.2e-14 / 2.0e-07 / 1.6e-07 at
     #                                 # 1e-4 of a pi-area, at a pi-area, and at a pi-area against a 1e13/s Auger loss;
@@ -966,6 +967,169 @@ elseif  true
                 out["field-free photons"][1])
     end
 
+elseif  true
+    # Last visit:  07-Dec-2026
+    # Last successful:  07-Dec-2026   # Weak-probe LINESHAPE is the probe's own intensity spectrum,
+    #                                 # exp(-Delta^2 fwhm^2/(8 ln 2)), to 3.14e-05 over +-0.03 eV: A/A(0) =
+    #                                 # 0.02360561 / 0.18918930 / 0.65951439 / 1 against the exact 0.02360635 /
+    #                                 # 0.18919153 / 0.65951613, peak exactly at the computed 1.656928 eV and
+    #                                 # symmetric to the last digit.  The UNPUMPED reference is 0.000000e+00
+    #                                 # EXACTLY at all seven energies, which is the right answer and not a small one.
+    #                                 # Delay scan with 1e12/s loss on 2p: A/rho_2p is one constant over 200-1400 fs
+    #                                 # (1.91679282e-04 then 1.91665193e-04 three times, spread 7.35e-05), and rho_2p
+    #                                 # falls as exp(-Gamma t) with Gamma = 2.418980e-05 a.u. = 1.0000e+12 /s to
+    #                                 # 3.51e-07.  Both frame guards fire: 1.618e-02 rad dropped for a probe on the
+    #                                 # pump's own line, 5.428e-01 rad for a 10 fs pump, against a 1e-2 rad bar.
+    #
+    # THE TransientAbsorptionScheme: A PUMP-PROBE MAP, AND THE FIRST SCHEME WHOSE DELIVERABLE IS A SPECTRUM.
+    #
+    # The arrangement is the smallest honest one: lithium 2s - 2p - 3s, a CHAIN (2s and 3s are both even, so no E1
+    # closes it into a loop). A pump of one pi-area on 2s - 2p puts the population in 2p; a weak probe is then scanned
+    # across the 2p - 3s line, where it finds an EXCITED-STATE ABSORPTION that exists only because the pump made it.
+    #
+    # WHY THE PROBE IS ON A DIFFERENT LINE FROM THE PUMP, which is a limit and not a preference. A rotating frame
+    # removes ONE carrier per coupled pair, so two colours on one pair cannot both be carried: the frame would assign
+    # one and DROP the other at every time, and the run would return a plausible number from a Hamiltonian missing a
+    # term. `Liouville.requireFrameCompleteness` measures exactly what is dropped -- as a pulse AREA in radians, which
+    # is the right measure because it carries both the strength and the spectral overlap -- and refuses above 1e-2 rad.
+    # So the classic ground-state bleach, read on the pump's own line, is not available here and needs a laboratory-
+    # frame propagation; the bleach of a SECOND transition out of the same lower state would be, on the same footing as
+    # the excited-state line below.
+    #
+    # THE TWO CHECKS ARE THE SAME ONE PHYSICS APPLIED TWICE, and it is worth saying so rather than counting them as
+    # two independent results. In the weak-probe limit first-order perturbation theory gives the absorption on a pair
+    # as the population difference across it times |E(Delta)|^2, so
+    #
+    #   (1)  the LINESHAPE is the probe's own intensity spectrum, exp(-Delta^2 fwhm^2 / (8 ln 2)) exactly -- no fitted
+    #        width, no Lorentzian, since the 2p and 3s widths here are 1e-5 of the probe bandwidth;
+    #   (2)  the DELAY DEPENDENCE is the population: A(tau) / rho_2p(tau) must be the SAME constant at every delay,
+    #        and rho_2p itself must fall as exp(-Gamma tau) with the Gamma the relaxation already carries.
+    #
+    # Check (2) is the one that would catch a wrong map, because it compares a number read off the COHERENCES (the
+    # probe's photon count) with one read off the DIAGONAL (the population) at the same instant, by two routes that
+    # share no arithmetic. What NEITHER would catch is a d_eff wrong by a factor: that scales A and the exact
+    # lineshape's amplitude together and cancels in both ratios -- branch (f) is what pins the magnitude.
+    #
+    # AND THE UNPUMPED REFERENCE IS EXACTLY ZERO HERE, which is worth watching rather than skipping: with the pump
+    # silenced, rho_2p = 0, so the probe has nothing to absorb from and the 'no pump' column must read 0.000000e+00 and
+    # not merely something small. A non-zero entry there would mean the probe is reaching a pair it was not assigned.
+    # AND WHAT THE GUARD'S MARGIN SAYS, because it is thinner than it looks and that is correct rather than lucky.
+    # The probe placed on the pump's own line drops 1.618e-02 rad -- only 1.6x the bar -- so a probe ten times weaker
+    # would NOT be refused. That is the right behaviour and not a hole: the measure is the area actually discarded, so
+    # a probe weak enough to discard nothing is a probe the frame may legitimately carry on the pump's pair. What the
+    # guard refuses is a dropped term large enough to move a number, and it scales with the term and not with the
+    # arrangement. A bare "two pulses near one transition" test would have refused both and been wrong about one.
+    #
+    gridH    = Radial.Grid(Radial.Grid(false), rnt=4.0e-6, h=5.0e-2, hp=1.0e-2, rbox=60.0)
+    configsH = [Configuration("1s^2 2s"), Configuration("1s^2 2p"), Configuration("1s^2 3s")]
+    #
+    mpH  = perform(Atomic.Computation(Atomic.Computation(), name="Li 2s/2p/3s, the pump-probe chain", grid=gridH,
+                        nuclearModel=Nuclear.Model(3.), configs=configsH,
+                        asfSettings=AsfSettings(AsfSettings(); generateScf=true)); output=true)[ResultKeys.Multiplet]
+    evenH = [ lev.index  for lev in mpH.levels  if  lev.parity == Basics.plus  ]
+    oddH  = [ lev.index  for lev in mpH.levels  if  lev.parity == Basics.minus ]
+    length(evenH) >= 2 && length(oddH) >= 1  ||
+        error("example-La(h): expected at least two even and one odd level, got $(length(evenH)) and $(length(oddH)).")
+    selH  = LevelSelection(true, indices=[evenH[1], oddH[1], evenH[2]])
+    notH  = ["2s", "2p", "3s"]
+    spH   = Liouville.buildLevelSpace(mpH, selH, notH)
+    cmH   = Liouville.buildCouplingMatrix(spH, gridH, Basics.Babushkin)
+    enH   = Liouville.relativeEnergies(spH)
+    wPumpH = enH[2] - enH[1];      wEsaH = enH[3] - enH[2]
+    dPumpH = cmH.dipoles[1,2];     dEsaH = cmH.dipoles[2,3]
+    evPumpH = Defaults.convertUnits("energy: from atomic to eV", wPumpH)
+    evEsaH  = Defaults.convertUnits("energy: from atomic to eV", wEsaH)
+    @printf("\n  the chain:  2s  --pump %.6f eV-->  2p  --probe %.6f eV-->  3s\n", evPumpH, evEsaH)
+    @printf("  d_eff(pump) = %.6e, d_eff(probe) = %.6e a.u.;  the 2s - 3s dipole is %.3e (must be 0)\n",
+            dPumpH, dEsaH, cmH.dipoles[1,3])
+    #
+    fwhmH  = 100.0
+    tauH   = fwhmH * 1.0e-15 / Defaults.convertUnits("time: from atomic to sec", 1.0)
+    iPumpH = (pi/(dPumpH*tauH))^2 * Defaults.convertUnits("intensity: from atomic to W/cm^2", 1.0)
+    @printf("  a pi-area pump over %.0f fs needs %.4e W/cm^2;  probe held at 1e6 W/cm^2 (weak)\n", fwhmH, iPumpH)
+    #
+    function performH(energies::Array{Float64,1}, delays::Array{Float64,1}, lossH::Float64, pumpFwhm::Float64)
+        schH = Liouville.TransientAbsorptionScheme(Liouville.TransientAbsorptionScheme();
+                     levelSelection = selH,                levelNotations  = notH,
+                     initialState   = 1,                   gauge           = Basics.Babushkin,
+                     lossRates      = [0.0, lossH, 0.0],   probeEnergies   = energies,
+                     probeIntensity = 1.0e6,               probeFwhm       = fwhmH,
+                     probeDelays    = delays,              pointsPerPeriod = 80,
+                     storeEvery     = 1)
+        cpH  = Liouville.Computation(Liouville.Computation();
+                     scheme = schH, approach = Liouville.RungeKutta4(),
+                     pulses = Pulse.AbstractPulse[ Pulse.FelPulse("GaussianSimplified", evPumpH,
+                                                        (pi/(dPumpH*pumpFwhm*1.0e-15/
+                                                         Defaults.convertUnits("time: from atomic to sec", 1.0)))^2 *
+                                                        Defaults.convertUnits("intensity: from atomic to W/cm^2", 1.0),
+                                                        pumpFwhm, 0., 0.) ],
+                     nuclearModel = Nuclear.Model(3.), grid = gridH, refConfigs = configsH,
+                     asfSettings = AsfSettings(AsfSettings(); generateScf=true), settings = Liouville.Settings())
+        return( perform(cpH; output=true) )
+    end
+    #
+    println("\n", "="^112)
+    println("  (1)  the LINESHAPE of the excited-state line, probe 400 fs after the pump, no loss")
+    println("="^112)
+    offsH = [-0.03, -0.02, -0.01, 0.0, 0.01, 0.02, 0.03]
+    outH1 = performH(evEsaH .+ offsH, [400.0], 0.0, fwhmH)
+    aH    = outH1["absorbed"][1, :];    rH = outH1["reference"][1, :]
+    kH0   = findfirst(x -> x == 0.0, offsH)
+    println(" ")
+    @printf("       %-12s %-16s %-16s %-16s %s\n", "offset [eV]", "absorbed", "A/A(0)", "exact exp(..)", "rel. dev.")
+    worstH = 0.
+    for  k = 1:length(offsH)
+        dAu  = Defaults.convertUnits("energy: from eV to atomic", offsH[k])
+        exH  = exp( -dAu^2 * tauH^2 / (8*log(2.)) )
+        gotH = aH[k] / aH[kH0]
+        global worstH = max(worstH, abs(gotH - exH)/max(exH, 1.0e-30))
+        @printf("       %+-12.3f %-16.8e %-16.8f %-16.8f %.2e\n", offsH[k], aH[k], gotH, exH, abs(gotH-exH)/exH)
+    end
+    @printf("\n  CHECK 1, the lineshape IS the probe's intensity spectrum:  worst relative deviation %.2e\n", worstH)
+    @printf("  CHECK 2, the unpumped reference is EXACTLY zero:  worst |reference| = %.3e\n", maximum(abs.(rH)))
+    #
+    println("\n", "="^112)
+    println("  (2)  the DELAY dependence at the line centre, with 1e12/s loss on the intermediate")
+    println("="^112)
+    delH  = [200.0, 600.0, 1000.0, 1400.0]
+    outH2 = performH([evEsaH], delH, 1.0e12, fwhmH)
+    relH  = outH2["relaxation"]
+    gamH  = Liouville.totalWidth(relH, 2)
+    perSH = Defaults.convertUnits("rate: from atomic to 1/s", 1.0)
+    println(" ")
+    @printf("       Gamma(2p) = %.6e a.u. = %.4e /s  (spontaneous + the 1e12/s loss)\n", gamH, gamH*perSH)
+    @printf("\n       %-12s %-16s %-14s %-18s %s\n", "delay [fs]", "absorbed", "rho_2p", "A / rho_2p", "exp(-Gamma t)")
+    ratH = Float64[];   popH = Float64[]
+    for  d = 1:length(delH)
+        aD = outH2["absorbed"][d, 1];    pD = outH2["populations"][d, 1, 2]
+        push!(ratH, aD/pD);    push!(popH, pD)
+        tAu = (delH[d] - delH[1]) * 1.0e-15 / Defaults.convertUnits("time: from atomic to sec", 1.0)
+        @printf("       %-12.0f %-16.8e %-14.8f %-18.8e %.8f\n", delH[d], aD, pD, aD/pD, exp(-gamH*tAu))
+    end
+    spreadH = (maximum(ratH) - minimum(ratH)) / abs(ratH[1])
+    @printf("\n  CHECK 3, A / rho_2p is the same constant at every delay:  spread %.2e over %d delays\n",
+            spreadH, length(delH))
+    worstDH = 0.
+    for  d = 2:length(delH)
+        tAu = (delH[d] - delH[1]) * 1.0e-15 / Defaults.convertUnits("time: from atomic to sec", 1.0)
+        global worstDH = max(worstDH, abs(popH[d]/popH[1] - exp(-gamH*tAu)) / exp(-gamH*tAu))
+    end
+    @printf("  CHECK 4, rho_2p falls as exp(-Gamma t) with the Gamma the relaxation carries:  worst rel. dev. %.2e\n",
+            worstDH)
+    #
+    println("\n", "="^112)
+    println("  (3)  two guards that must FIRE -- both are the frame's own limit, stated out loud")
+    println("="^112)
+    for  (whatH, fH)  in  [ ("a probe tuned ONTO the pump's own line -- two colours on one pair",
+                             () -> performH([evPumpH], [400.0], 0.0, fwhmH)),
+                            ("a pump short enough (10 fs) that its BANDWIDTH reaches the probe's transition",
+                             () -> performH([evEsaH], [400.0], 0.0, 10.0)) ]
+        try    fH();   @printf("\n       NOT REFUSED: %s   <-- a defect\n", whatH)
+        catch  e;      @printf("\n       refused -- %s:\n           %s\n", whatH,
+                               first(split(sprint(showerror, e), ". ")))
+        end
+    end
+
 else
-    println("Unknown branch of example-La.jl; set exactly one of the seven guards to `true`.")
+    println("Unknown branch of example-La.jl; set exactly one of the eight guards to `true`.")
 end

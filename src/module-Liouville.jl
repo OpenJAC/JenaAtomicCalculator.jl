@@ -28,6 +28,10 @@ using  ..AtomicState, ..Basics, ..Bsplines, ..Defaults, ..ManyElectron, ..Nuclea
         ... to drive TWO pulses of different colour against a level space holding an initial and a target
             state of the same parity, and ask how much population the pair carries from one to the other
             through a common intermediate. The first scheme whose field is resolved per coupled PAIR.
+    + struct TransientAbsorptionScheme
+        ... to prepare the system with a PUMP and then interrogate it with a weak PROBE scanned over photon
+            energy and over its delay, so that the deliverable is a SPECTRUM as a function of delay rather
+            than a yield. The first scheme whose result is a map.
 """
 abstract type  AbstractLiouvilleScheme       end
 
@@ -282,6 +286,151 @@ end
 
 
 """
+`struct  Liouville.TransientAbsorptionScheme   <:  Liouville.AbstractLiouvilleScheme`
+    ... a struct for a pump-probe measurement: a PUMP that prepares the system, and a weak PROBE that is scanned over
+        photon energy and over its delay behind the pump, so that what comes out is a SPECTRUM as a function of delay
+        rather than a yield.
+
+        IT IS THE FIRST SCHEME WHOSE DELIVERABLE IS A MAP AND NOT A NUMBER, and that is the whole reason it comes third.
+        Its two predecessors ask how much: how many photons, how much population moved. This one asks WHERE in the
+        spectrum and WHEN, which is what a pump-probe experiment measures -- and the quantity it reports is the
+        DIFFERENCE between the probe's absorption with the pump and without it, since that difference is the signal and
+        the absolute absorption is mostly the unpumped line.
+
+        THE PROBE IS NOT ONE OF `computation.pulses`, DELIBERATELY. The pump or pumps are given there as for any other
+        scheme; the probe is built BY this scheme from `probeEnergies`, `probeIntensity`, `probeFwhm` and `probeDelays`,
+        because it is not a pulse but a SCAN -- one propagation per point, and a different pulse at each. Writing it as a
+        given pulse would make a two-dimensional measurement look like a single run.
+
+        WHAT THE SCAN CAN AND CANNOT REACH, said first because it is the real constraint. A rotating frame removes ONE
+        carrier per coupled pair, so this scheme describes a probe that interrogates transitions the pump does NOT drive:
+        excited-state absorption on a new line, or the bleach of a second transition out of the same lower state. It
+        CANNOT describe a probe on the pump's own line -- there no time-independent frame exists, and
+        `Liouville.requireFrameCompleteness` refuses rather than dropping one of the two colours. Nor can it describe a
+        probe broad enough to cover several transitions at once, for the same reason: `spuriousTolerance` is the bar, and
+        a short probe fails it because its bandwidth reaches a neighbouring line. Both refusals are the frame's limit
+        stated out loud, and the way round either is a laboratory-frame propagation, which is a different calculation.
+
+        WHY THE WEAK-PROBE LIMIT IS WORTH STAYING IN. There the absorption on a pair is proportional to the population
+        DIFFERENCE across it, so every feature of the map has a reading in terms of the diagonal of the density matrix at
+        the moment the probe arrives: a bleach is a depleted lower state, an excited-state line is a populated upper one,
+        and the decay of a feature with delay is the decay of that population. The scheme therefore reports the
+        populations at each probe arrival beside the absorption, so that the proportionality can be CHECKED rather than
+        assumed -- and `examples/example-La.jl` branch (h) checks it, together with the closed-form lineshape
+        `exp(-Delta^2 fwhm^2 / (8 ln 2))` that a weak Gaussian probe must have.
+
+    + levelSelection      ::LevelSelection         ... the levels to be involved, BY INDEX and in the order they are to occupy.
+    + levelNotations      ::Array{String,1}        ... one notation per selected level, naming its role in the scheme.
+    + initialState        ::Int64                  ... position in the level space that carries the whole population at t = 0.
+    + gauge               ::EmGauge                ... gauge for the Einstein A and the couplings; Coulomb or Babushkin.
+    + lossRates           ::Array{Float64,1}       ... rate [1/s] out of each selected level, for autoionization, photoionization
+                                                       in the same pulses and decay to levels left unselected; one per selected level.
+    + dephasingRate       ::Float64                ... extra pure dephasing [1/s] added to every coherence; model input.
+    + probeEnergies       ::Array{Float64,1}       ... probe photon energies [eV] to scan; one propagation pair per point.
+    + probeIntensity      ::Float64                ... probe peak intensity [W/cm^2]; weak enough that the map stays linear in it.
+    + probeFwhm           ::Float64                ... probe duration [fs]; it also sets the spectral resolution of the scan.
+    + probeDelays         ::Array{Float64,1}       ... delays [fs] of the probe peak behind the mean peak of the pumps.
+    + timeWindow          ::Float64                ... total window [fs] centred on the pulses; 0. derives it from them.
+    + pointsPerPeriod     ::Int64                  ... points per oscillation for the time step; 0 takes the default of 40.
+    + storeEvery          ::Int64                  ... keep every n-th step of the trajectory; 1 for a photon yield.
+    + spuriousTolerance   ::Float64                ... bar [rad] on the pulse area the frame drops; 0. takes the default of 1e-2.
+"""
+struct   TransientAbsorptionScheme   <:  Liouville.AbstractLiouvilleScheme
+    levelSelection          ::LevelSelection
+    levelNotations          ::Array{String,1}
+    initialState            ::Int64
+    gauge                   ::EmGauge
+    lossRates               ::Array{Float64,1}
+    dephasingRate           ::Float64
+    probeEnergies           ::Array{Float64,1}
+    probeIntensity          ::Float64
+    probeFwhm               ::Float64
+    probeDelays             ::Array{Float64,1}
+    timeWindow              ::Float64
+    pointsPerPeriod         ::Int64
+    storeEvery              ::Int64
+    spuriousTolerance       ::Float64
+end
+
+
+"""
+`Liouville.TransientAbsorptionScheme()`  ... constructor for an 'empty' instance of a
+        Liouville.TransientAbsorptionScheme. A `scheme::Liouville.TransientAbsorptionScheme` is returned.
+"""
+function TransientAbsorptionScheme()
+    TransientAbsorptionScheme( LevelSelection(false), String[], 1, Basics.Babushkin, Float64[], 0.,
+                               Float64[], 0., 0., [0.], 0., 0, 1, 0. )
+end
+
+
+"""
+`Liouville.TransientAbsorptionScheme(sch::Liouville.TransientAbsorptionScheme;`
+                `levelSelection::Union{Nothing,LevelSelection}=nothing, levelNotations::Union{Nothing,Array{String,1}}=nothing,`
+                `initialState::Union{Nothing,Int64}=nothing, gauge::Union{Nothing,EmGauge}=nothing,`
+                `lossRates::Union{Nothing,Array{Float64,1}}=nothing, dephasingRate::Union{Nothing,Float64}=nothing,`
+                `probeEnergies::Union{Nothing,Array{Float64,1}}=nothing, probeIntensity::Union{Nothing,Float64}=nothing,`
+                `probeFwhm::Union{Nothing,Float64}=nothing, probeDelays::Union{Nothing,Array{Float64,1}}=nothing,`
+                `timeWindow::Union{Nothing,Float64}=nothing, pointsPerPeriod::Union{Nothing,Int64}=nothing,`
+                `storeEvery::Union{Nothing,Int64}=nothing, spuriousTolerance::Union{Nothing,Float64}=nothing)`
+    ... keyword copy-constructor: every field not named keeps the value it has in `sch`. A
+        `scheme::Liouville.TransientAbsorptionScheme` is returned.
+"""
+function TransientAbsorptionScheme(sch::Liouville.TransientAbsorptionScheme;
+    levelSelection::Union{Nothing,LevelSelection}=nothing,          levelNotations::Union{Nothing,Array{String,1}}=nothing,
+    initialState::Union{Nothing,Int64}=nothing,                     gauge::Union{Nothing,EmGauge}=nothing,
+    lossRates::Union{Nothing,Array{Float64,1}}=nothing,             dephasingRate::Union{Nothing,Float64}=nothing,
+    probeEnergies::Union{Nothing,Array{Float64,1}}=nothing,         probeIntensity::Union{Nothing,Float64}=nothing,
+    probeFwhm::Union{Nothing,Float64}=nothing,                      probeDelays::Union{Nothing,Array{Float64,1}}=nothing,
+    timeWindow::Union{Nothing,Float64}=nothing,                     pointsPerPeriod::Union{Nothing,Int64}=nothing,
+    storeEvery::Union{Nothing,Int64}=nothing,                       spuriousTolerance::Union{Nothing,Float64}=nothing)
+
+    if  isnothing(levelSelection)     levelSelectionx    = sch.levelSelection    else  levelSelectionx    = levelSelection    end
+    if  isnothing(levelNotations)     levelNotationsx    = sch.levelNotations    else  levelNotationsx    = levelNotations    end
+    if  isnothing(initialState)       initialStatex      = sch.initialState      else  initialStatex      = initialState      end
+    if  isnothing(gauge)              gaugex             = sch.gauge             else  gaugex             = gauge             end
+    if  isnothing(lossRates)          lossRatesx         = sch.lossRates         else  lossRatesx         = lossRates         end
+    if  isnothing(dephasingRate)      dephasingRatex     = sch.dephasingRate     else  dephasingRatex     = dephasingRate     end
+    if  isnothing(probeEnergies)      probeEnergiesx     = sch.probeEnergies     else  probeEnergiesx     = probeEnergies     end
+    if  isnothing(probeIntensity)     probeIntensityx    = sch.probeIntensity    else  probeIntensityx    = probeIntensity    end
+    if  isnothing(probeFwhm)          probeFwhmx         = sch.probeFwhm         else  probeFwhmx         = probeFwhm         end
+    if  isnothing(probeDelays)        probeDelaysx       = sch.probeDelays       else  probeDelaysx       = probeDelays       end
+    if  isnothing(timeWindow)         timeWindowx        = sch.timeWindow        else  timeWindowx        = timeWindow        end
+    if  isnothing(pointsPerPeriod)    pointsPerPeriodx   = sch.pointsPerPeriod   else  pointsPerPeriodx   = pointsPerPeriod   end
+    if  isnothing(storeEvery)         storeEveryx        = sch.storeEvery        else  storeEveryx        = storeEvery        end
+    if  isnothing(spuriousTolerance)  spuriousTolerancex = sch.spuriousTolerance else  spuriousTolerancex = spuriousTolerance end
+
+    TransientAbsorptionScheme( levelSelectionx, levelNotationsx, initialStatex, gaugex, lossRatesx, dephasingRatex,
+                               probeEnergiesx, probeIntensityx, probeFwhmx, probeDelaysx, timeWindowx,
+                               pointsPerPeriodx, storeEveryx, spuriousTolerancex )
+end
+
+
+function Base.string(scheme::TransientAbsorptionScheme)
+    sa = "Transient-absorption computation, a weak probe scanned over energy and delay behind a pump:\n"
+    return( sa )
+end
+
+
+function Base.show(io::IO, scheme::TransientAbsorptionScheme)
+    sa = Base.string(scheme);                print(io, sa)
+    println(io, "levelSelection:          $(scheme.levelSelection)  ")
+    println(io, "levelNotations:          $(scheme.levelNotations)  ")
+    println(io, "initialState:            $(scheme.initialState)  ")
+    println(io, "gauge:                   $(scheme.gauge)  ")
+    println(io, "lossRates [1/s]:         $(scheme.lossRates)  ")
+    println(io, "dephasingRate [1/s]:     $(scheme.dephasingRate)  ")
+    println(io, "probeEnergies [eV]:      $(scheme.probeEnergies)  ")
+    println(io, "probeIntensity [W/cm^2]: $(scheme.probeIntensity)  ")
+    println(io, "probeFwhm [fs]:          $(scheme.probeFwhm)  ")
+    println(io, "probeDelays [fs]:        $(scheme.probeDelays)  ")
+    println(io, "timeWindow [fs]:         $(scheme.timeWindow)  ")
+    println(io, "pointsPerPeriod:         $(scheme.pointsPerPeriod)  ")
+    println(io, "storeEvery:              $(scheme.storeEvery)  ")
+    println(io, "spuriousTolerance [rad]: $(scheme.spuriousTolerance)  ")
+end
+
+
+"""
 `abstract type Liouville.AbstractEvolutionApproach` 
     ... defines an abstract type to distinguish different approaches of Liouville time-evolutions; see also:
     
@@ -486,6 +635,7 @@ include("module-Liouville-inc-evolution.jl")
 include("module-Liouville-inc-observables.jl")
 include("module-Liouville-inc-stimulated-raman.jl")
 include("module-Liouville-inc-stimulated-emission.jl")
+include("module-Liouville-inc-transient-absorption.jl")
 
 #######################################################################################################################
 #######################################################################################################################

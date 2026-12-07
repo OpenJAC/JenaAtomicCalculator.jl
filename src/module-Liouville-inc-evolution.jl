@@ -542,6 +542,111 @@ end
 
 
 """
+`Liouville.spuriousDrive(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
+                         pulses::Vector{Pulse.AbstractPulse})`
+    ... measures what the rotating frame THROWS AWAY: for every coupled pair, the largest pulse area that a pulse OTHER
+        than the one assigned to that pair would have contributed to it. A `(area, i, j, p)::Tuple{Float64,Int64,Int64,Int64}`
+        is returned, giving the worst area in radians and the pair and pulse it belongs to, or `(0., 0, 0, 0)` when
+        nothing is dropped.
+
+        THIS IS THE ONE APPROXIMATION IN THE FRAME THAT NOTHING ELSE MEASURES, AND IT IS NOT THE ROTATING-WAVE ONE.
+        `Liouville.pairEnvelopes` hands each pair the envelope of exactly ONE pulse -- the one
+        `Liouville.buildRotatingFrame` assigned by nearest carrier -- so every OTHER pulse is dropped from that coupling
+        entirely, at every time. With one colour, or with colours far apart, that is right to many digits. With a pump
+        and a probe near the same transition it is not right at all, and nothing in the evolution complains: the result
+        is a plausible number computed from a Hamiltonian that is missing a term.
+
+        THE MEASURE IS A PULSE AREA BECAUSE THAT IS WHAT THE DROPPED TERM WOULD DO. In the frame the dropped pulse p
+        appears on pair (i,j) as a coupling of strength `d_ij E_p(t)/2` oscillating at `Delta = w_p - w_assigned`, so its
+        first-order contribution is `(Omega_p/2) * integral g(t) exp(i Delta t) dt`, and for a Gaussian envelope that
+        integral is known in closed form:
+
+            area  =  (d_ij E_p^peak / 2) * fwhm * sqrt(pi/(4 ln 2)) * exp( -Delta^2 fwhm^2 / (16 ln 2) )
+
+        So the criterion is not a guessed detuning threshold but the number of radians of rotation that were discarded,
+        and the Gaussian factor IS the pulse's own spectrum: a pulse whose bandwidth does not reach the transition
+        contributes nothing, however strong it is, and a short pulse contributes even when far detuned. That is the
+        physics a bare detuning test would miss in both directions.
+
+        AT `Delta = 0` NOTHING IS SUPPRESSED, which is the case worth naming: two pulses of the SAME carrier on one
+        pair must be ADDED, not assigned one-or-the-other, and this measure says so loudly rather than quietly halving
+        the field.
+"""
+function spuriousDrive(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
+                       pulses::Vector{Pulse.AbstractPulse})
+    dim = Liouville.dimension(space);    worst = 0.;    wi = 0;    wj = 0;    wp = 0
+    for  i = 1:dim,  j = 1:dim
+        i < j  &&  frame.drivenBy[i,j] != 0  ||  continue
+        for  p = 1:length(pulses)
+            p == frame.drivenBy[i,j]  &&  continue
+            hasproperty(pulses[p], :omega) && hasproperty(pulses[p], :fwhm) && hasproperty(pulses[p], :timeDelay)  ||
+                error("Liouville.spuriousDrive(): the pulse $(pulses[p]) carries no omega, fwhm or timeDelay, so what "  *
+                      "it would contribute to a pair it does not drive cannot be measured. Pulse.convertPulse turns "   *
+                      "an experimental Pulse.FelPulse into a computational one.")
+            delta = getproperty(pulses[p], :omega) - frame.frequencies[i,j]
+            tau   = getproperty(pulses[p], :fwhm)
+            # The peak field comes from Liouville.pulseEnvelope rather than from omega*A0 written out again here, so
+            # that there is one place in the module where a pulse's amplitude becomes an electric field.
+            rabi  = cm.dipoles[i,j] * Liouville.pulseEnvelope(pulses[p], getproperty(pulses[p], :timeDelay))
+            area  = 0.5 * rabi * tau * sqrt(pi/(4*log(2.))) * exp( -delta^2 * tau^2 / (16*log(2.)) )
+            if  area > worst    worst = area;    wi = i;    wj = j;    wp = p    end
+        end
+    end
+
+    return( (worst, wi, wj, wp) )
+end
+
+
+"""
+`Liouville.requireFrameCompleteness(stream::IO, space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix,
+                                    frame::Liouville.RotatingFrame, pulses::Vector{Pulse.AbstractPulse};
+                                    tolerance::Float64=1.0e-2)`
+    ... prints what `Liouville.spuriousDrive` measured and REFUSES when it exceeds `tolerance` radians, so that a
+        multi-colour evolution cannot be carried out in a frame that silently omits one of its couplings. Nothing is
+        returned.
+
+        IT REFUSES RATHER THAN WARNS, WHICH IS THE STANDING RULING ON A SILENTLY IGNORED INPUT. A pulse given to a
+        computation and then dropped from a coupling is an input that did nothing, and the output looks exactly like a
+        correct one -- there is no spike, no NaN, no failure to converge. The caller has asked a question this frame
+        cannot answer, and the honest reply is to say which pair and which pulse rather than to answer a different
+        question.
+
+        THE REMEDY IS USUALLY TO LENGTHEN OR RETUNE THE PULSE, NOT TO RAISE THE TOLERANCE. The area scales with the
+        pulse's spectral overlap with the transition, so a longer pulse at the same intensity drops a smaller term; and
+        a probe placed on a transition that the pump does not drive avoids the question altogether. Where the physics
+        genuinely demands two colours on ONE pair -- a bleach measured on the pump's own line is the standard case --
+        no time-independent rotating frame exists and a laboratory-frame propagation carrying the full cos(omega t) is
+        required instead.
+
+        A TOLERANCE OF 1e-2 RADIANS IS NOT ARBITRARY: the population error a dropped area `a` can cause is of order
+        `a^2/4`, so 1e-2 rad bounds it near 2.5e-05, which sits below every other error in these evolutions.
+"""
+function requireFrameCompleteness(stream::IO, space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix,
+                                  frame::Liouville.RotatingFrame, pulses::Vector{Pulse.AbstractPulse};
+                                  tolerance::Float64=1.0e-2)
+    area, i, j, p = Liouville.spuriousDrive(space, cm, frame, pulses)
+    if  area == 0.
+        @printf(stream, "  Frame completeness:  nothing is dropped -- every coupled pair has at most one pulse near it.\n")
+        return( nothing )
+    end
+    # One literal format string: @printf checks it at macro-expansion time, so a concatenation raises there and
+    # breaks the whole file rather than this line.
+    @printf(stream, "  Frame completeness:  worst DROPPED area %.3e rad, pulse %d on '%s' - '%s' (tolerance %.1e)\n",
+            area, p, space.states[i].notation, space.states[j].notation, tolerance)
+    area <= tolerance  ||
+        error("Liouville.requireFrameCompleteness(): pulse $p would contribute $area rad of area to the pair "          *
+              "'$(space.states[i].notation)' - '$(space.states[j].notation)', which this frame assigns to pulse "      *
+              "$(frame.drivenBy[i,j]) and therefore DROPS entirely -- above the tolerance $tolerance rad. The "        *
+              "evolution would return a plausible number from a Hamiltonian missing that term, with nothing to show "  *
+              "for it. Lengthen or retune the pulse so that its spectrum does not reach this transition, or move the "  *
+              "probe onto a transition the other pulse does not drive. If two colours really must act on ONE pair, no " *
+              "time-independent rotating frame exists and a laboratory-frame propagation is needed instead.")
+
+    return( nothing )
+end
+
+
+"""
 `Liouville.lindbladRhs(rho::Array{ComplexF64,2}, hm::Array{ComplexF64,2}, space::Liouville.LevelSpace,
                        relax::Liouville.Relaxation)`
     ... gives the right-hand side drho/dt of the Lindblad equation, i.e. the coherent commutator plus the incoherent
