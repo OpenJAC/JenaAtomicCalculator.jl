@@ -611,6 +611,8 @@ function Basics.computePotential(scField::Basics.CHField, grid::Radial.Grid, lev
 end
 
 
+const  NORM_RENORMALISE_TOL = 1.0e-10   # below this, a shell's norm-squared is treated as exactly 1
+
 """
 `Basics.computePotential(scField::Basics.DFSField, grid::Radial.Grid, level::Level)`
     ... to compute a (radial) Dirac-Fock-Slater potential for the given level; a potential::RadialPotential is returned.
@@ -633,8 +635,6 @@ end
         count, measured on five Ho-163 Auger channels as 64.0638/64.0578/64.0382/64.0382/64.0068 electrons
         instead of 64. The free electron was then generated in the field of a core carrying the wrong charge.
 """
-const  NORM_RENORMALISE_TOL = 1.0e-10   # below this, a shell's norm-squared is treated as exactly 1
-
 function Basics.computePotential(scField::Basics.DFSField, grid::Radial.Grid, level::Level)
     basis = level.basis;    npoints = grid.NoPoints
     rhot = zeros( npoints );    rhoMtp = 0

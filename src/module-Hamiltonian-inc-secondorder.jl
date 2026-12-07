@@ -639,7 +639,10 @@ end
                                         coupling::Array{Float64,2}, promotedIdx::Array{Int64,1},
                                         hqq::Array{Float64,1}, qBasis0::Basis, newQIndices::Array{Int64,1},
                                         op::Basics.HminusE, grid::Radial.Grid, nuclearPot::Radial.Potential;
-                                        resolvedCoeffs::Union{Nothing,Dict{Int64,Dict{Int64,Float64}}}=nothing)`
+                                        resolvedCoeffs::Union{Nothing,Dict{Int64,Dict{Int64,Float64}}}=nothing,
+                                        slotGroupKey::Union{Nothing,Dict{Int64,Any}}=nothing,
+                                        qGroups::Union{Nothing,Dict{Any,Array{Int64,1}}}=nothing,
+                                        blockPairCache::Union{Nothing,Dict{Tuple{Any,Any},Array{Float64,2}}}=nothing)`
     ... challenge S38's surviving remedy for a dense, top-heavy Q space: `foldNearDegenerateQCluster` folds ONE
         P level against its own flagged cluster, with Q-Q off-diagonals assumed zero because that caller never
         computes them; this generalizes BOTH limitations at once. ALL of `targetLevels` and the UNIONED set of

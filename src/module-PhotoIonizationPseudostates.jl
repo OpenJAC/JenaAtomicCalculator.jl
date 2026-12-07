@@ -674,6 +674,13 @@ Base.keys(d::PhotoIonizationPseudostates.LazyLadderOrbitals) =
 Base.length(d::PhotoIonizationPseudostates.LazyLadderOrbitals) =
     length(d.bound) + sum( length(ladder.states)  for ladder in values(d.ladders);  init = 0 )
 
+"""
+`Base.iterate(d::PhotoIonizationPseudostates.LazyLadderOrbitals)`
+    ... starts the iteration protocol over `d`'s subshells, materializing each orbital on demand through
+        `d[sh]` (see the `getindex` method above) rather than walking an already-built `Dict`. Either `nothing`
+        (an empty `d`) or a `(subshell => orbital, state)` pair is returned, `state` being the full key list
+        and the position of the next one to visit.
+"""
 function Base.iterate(d::PhotoIonizationPseudostates.LazyLadderOrbitals)
     ks = collect(keys(d))
     isempty(ks)   &&   return( nothing )
@@ -681,6 +688,12 @@ function Base.iterate(d::PhotoIonizationPseudostates.LazyLadderOrbitals)
     return( ks[1] => d[ks[1]],  (ks, 2) )
 end
 
+
+"""
+`Base.iterate(d::PhotoIonizationPseudostates.LazyLadderOrbitals, (ks, i))`
+    ... continues the iteration the method above started, from the state `(ks, i)` it returned. Either
+        `nothing` (`ks` exhausted) or the next `(subshell => orbital, state)` pair is returned.
+"""
 function Base.iterate(d::PhotoIonizationPseudostates.LazyLadderOrbitals, (ks, i))
     i > length(ks)   &&   return( nothing )
 

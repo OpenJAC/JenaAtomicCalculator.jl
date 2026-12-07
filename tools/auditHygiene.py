@@ -69,6 +69,10 @@ reading a sample of what it changes.
    16. AN APPENDED `##` IN A DATA TABLE IS A ROW INDEX.  `module-LSjj-inc.jl` alone carries
        20541 of them, numbering the jj-LS coefficient rows against the published tables.
        They are reported separately from ordinary appended comments and are never swept.
+   17. A BARE `#` WITH A COMMENT LINE BOTH ABOVE AND BELOW IT IS A PARAGRAPH SEPARATOR
+       (Rule 15.8's 08-Nov amendment) AND IS NOT A DEFECT.  This branch was never updated for
+       that amendment; `module-RacahAlgebra-inc-integralrules.jl`'s ASCII-art integral diagrams
+       alone accounted for 30 of the 47 it flagged tree-wide, measured 07-Dec-2026.
 """
 import os, re, sys, json, collections
 
@@ -246,7 +250,27 @@ def audit(path):
             else:                            r["longCode"]  += 1
         if doc[i]:  continue
         if dis[i]:  r["inDisabledBlock"] += 1;  continue
-        if re.match(r'^\s*#\s*$', l):        r["emptyHash"] += 1;  sites["emptyHash"].append(i+1)
+        if re.match(r'^\s*#\s*$', l):
+            ## CALIBRATION 15, 07-Dec-2026.  Rule 15.8's 08-Nov amendment: a bare `#` with a comment line
+            ## BOTH immediately above and below it is a paragraph separator inside a multi-line comment
+            ## block and STAYS -- replacing it with a blank line would split one comment block into three.
+            ## This branch had never been updated for that amendment.  It also missed the ONE-SIDED case:
+            ## the opening or closing border of an indented ASCII-art formula block (Rule 15.5's formula
+            ## exception), where the code that starts or ends the block sits on the OTHER side -- e.g.
+            ## `module-RacahAlgebra-inc-integralrules.jl:16`, code above, a 3-line boxed integral below.
+            ## So the test is widened to: comment on both immediate sides, OR a run of >=2 comment lines
+            ## on either side (the formula block itself).  30 of the tree-wide 47 sat in that one file.
+            def commentRun(step):
+                n, j = 0, i + step
+                while 0 <= j < len(L) and L[j].strip().startswith("#"):
+                    n += 1;  j += step
+                return n
+            above = L[i-1].strip() if i > 0 else ""
+            below = L[i+1].strip() if i+1 < len(L) else ""
+            bothSides  = above.startswith("#") and below.startswith("#")
+            formulaEdge = commentRun(-1) >= 2 or commentRun(1) >= 2
+            if not (bothSides or formulaEdge):
+                r["emptyHash"] += 1;  sites["emptyHash"].append(i+1)
         if re.match(r'^\s*#{5,}\s*$', l):    r["hashRule"]  += 1
         elif re.match(r'^\s*#{5,}', l) and re.sub(r'[#\s]', '', l):
             r["textBanner"] += 1;  sites["textBanner"].append(i+1)

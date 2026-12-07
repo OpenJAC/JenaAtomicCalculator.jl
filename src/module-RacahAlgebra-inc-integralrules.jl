@@ -24,7 +24,7 @@ function integralRulesForOneYlm(rex::RacahAlgebra.RacahExpression)
             testWeight   = rex.weight / sin(aYlm.theta)
             newYlms      = Ylm[];   for (ibYlm, bYlm) in enumerate(rex.ylms)  if  iaYlm != ibYlm   push!(newYlms, bYlm)   end   end
             newIntegrals = RacahAlgebra.removeIntegral(phiIntegral, RacahAlgebra.removeIntegral(thetaIntegral, rex.integrals))
-            #
+
             if  RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], rex.phase)        &&    RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], testWeight)      &&
                 RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], rex.deltas)       &&    RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], rex.triangles)   &&
                 RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], rex.w3js)         &&    RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], rex.w6js)        &&
@@ -64,7 +64,7 @@ end
 function integralRulesForTwoYlm(rex::RacahAlgebra.RacahExpression)
     # Make sure that the rule could apply at all
     if  length(rex.ylms) < 2     return( (false, RacahExpression()) )    end
-    #
+
     # Loop through all pairs of spherical harmonics taken at the same (theta,phi)
     for  (iaYlm, aYlm) in enumerate(rex.ylms)
         for  (ibYlm, bYlm) in enumerate(rex.ylms)
@@ -84,7 +84,7 @@ function integralRulesForTwoYlm(rex::RacahAlgebra.RacahExpression)
                 testWeight = rex.weight / sin(aYlm.theta)
                 newYlms    = Ylm[];   for (icYlm, cYlm) in enumerate(rex.ylms)  if  icYlm != iaYlm && icYlm != ibYlm   push!(newYlms, cYlm)   end   end
                 newIntegrals = RacahAlgebra.removeIntegral(phiIntegral, RacahAlgebra.removeIntegral(thetaIntegral, rex.integrals))
-                #
+
                 if  RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], rex.phase)        &&    RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], testWeight)      &&
                     RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], rex.deltas)       &&    RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], rex.triangles)   &&
                     RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], rex.w3js)         &&    RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], rex.w6js)        &&
@@ -118,7 +118,7 @@ end
 function integralRulesForThreeYlm(rex::RacahAlgebra.RacahExpression)
     # Make sure that the rule could apply at all
     if  length(rex.ylms) < 3     return( (false, RacahExpression()) )    end
-    #
+
     # Loop through all triples of spherical harmonics taken at the same (theta,phi)
     for  (iaYlm, aYlm) in enumerate(rex.ylms)
         for  (ibYlm, bYlm) in enumerate(rex.ylms)
@@ -143,7 +143,7 @@ function integralRulesForThreeYlm(rex::RacahAlgebra.RacahExpression)
                     newYlms      = Ylm[];   for (idYlm, dYlm) in enumerate(rex.ylms)
                                                  if  idYlm != iaYlm && idYlm != ibYlm && idYlm != icYlm   push!(newYlms, dYlm)   end   end
                     newIntegrals = RacahAlgebra.removeIntegral(phiIntegral, RacahAlgebra.removeIntegral(thetaIntegral, rex.integrals))
-                    #
+
                     if  RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], rex.phase)        &&    RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], testWeight)      &&
                         RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], rex.deltas)       &&    RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], rex.triangles)   &&
                         RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], rex.w3js)         &&    RacahAlgebra.hasNoVars([aYlm.theta, aYlm.phi], rex.w6js)        &&
@@ -201,7 +201,7 @@ function integralRulesForOneDjpq(rex::RacahAlgebra.RacahExpression)
         betaIntegral = Integral(aDjpq.beta, Basic(0), SymEngine.PI)
         if  !(betaIntegral in rex.integrals)    continue    end
         remaining = RacahAlgebra.removeIntegral(betaIntegral, rex.integrals)
-        #
+
         # Search the remaining integrals structurally for the alpha- and gamma-roles
         testWeight = rex.weight / sin(aDjpq.beta)
         alphaNtg   = nothing;    gammaNtg = nothing
@@ -218,10 +218,10 @@ function integralRulesForOneDjpq(rex::RacahAlgebra.RacahExpression)
             end
         end
         if  isnothing(alphaNtg)  ||  isnothing(gammaNtg)    continue    end
-        #
+
         newDjpqs     = Djpq[];   for (ibDjpq, bDjpq) in enumerate(rex.djpqs)  if  iaDjpq != ibDjpq   push!(newDjpqs, bDjpq)   end   end
         newIntegrals = RacahAlgebra.removeIntegral(gammaNtg, RacahAlgebra.removeIntegral(alphaNtg, remaining))
-        #
+
         if  RacahAlgebra.hasNoVars([aDjpq.beta, alphaNtg.var, gammaNtg.var], rex.phase)        &&
             RacahAlgebra.hasNoVars([aDjpq.beta, alphaNtg.var, gammaNtg.var], testWeight)       &&
             RacahAlgebra.hasNoVars([aDjpq.beta, alphaNtg.var, gammaNtg.var], rex.deltas)       &&
@@ -269,7 +269,7 @@ end
 function integralRulesForTwoDjpq(rex::RacahAlgebra.RacahExpression)
     # Make sure that the rule could apply at all
     if  length(rex.djpqs) < 2     return( (false, RacahExpression()) )    end
-    #
+
     # Loop through all pairs of small Wigner d-matrices taken at the same beta
     for  (iaDjpq, aDjpq) in enumerate(rex.djpqs)
         for  (ibDjpq, bDjpq) in enumerate(rex.djpqs)
@@ -305,10 +305,10 @@ function integralRulesForTwoDjpq(rex::RacahAlgebra.RacahExpression)
                 end
             end
             if  isnothing(alphaNtg)  ||  isnothing(gammaNtg)    continue    end
-            #
+
             newDjpqs     = Djpq[];   for (icDjpq, cDjpq) in enumerate(rex.djpqs)  if icDjpq != iaDjpq && icDjpq != ibDjpq   push!(newDjpqs, cDjpq)   end   end
             newIntegrals = RacahAlgebra.removeIntegral(gammaNtg, RacahAlgebra.removeIntegral(alphaNtg, remaining))
-            #
+
             if  RacahAlgebra.hasNoVars([aDjpq.beta, alphaNtg.var, gammaNtg.var], rex.phase)        &&
                 RacahAlgebra.hasNoVars([aDjpq.beta, alphaNtg.var, gammaNtg.var], testWeight)       &&
                 RacahAlgebra.hasNoVars([aDjpq.beta, alphaNtg.var, gammaNtg.var], rex.deltas)       &&
@@ -354,7 +354,7 @@ end
 function integralRulesForThreeDjpq(rex::RacahAlgebra.RacahExpression)
     # Make sure that the rule could apply at all
     if  length(rex.djpqs) < 3     return( (false, RacahExpression()) )    end
-    #
+
     # Loop through all triples of small Wigner d-matrices taken at the same beta
     for  (iaDjpq, aDjpq) in enumerate(rex.djpqs)
         for  (ibDjpq, bDjpq) in enumerate(rex.djpqs)
@@ -393,11 +393,11 @@ function integralRulesForThreeDjpq(rex::RacahAlgebra.RacahExpression)
                     end
                 end
                 if  isnothing(alphaNtg)  ||  isnothing(gammaNtg)    continue    end
-                #
+
                 newDjpqs     = Djpq[];   for (idDjpq, dDjpq) in enumerate(rex.djpqs)
                                               if  idDjpq != iaDjpq && idDjpq != ibDjpq && idDjpq != icDjpq   push!(newDjpqs, dDjpq)   end   end
                 newIntegrals = RacahAlgebra.removeIntegral(gammaNtg, RacahAlgebra.removeIntegral(alphaNtg, remaining))
-                #
+
                 if  RacahAlgebra.hasNoVars([aDjpq.beta, alphaNtg.var, gammaNtg.var], rex.phase)        &&
                     RacahAlgebra.hasNoVars([aDjpq.beta, alphaNtg.var, gammaNtg.var], testWeight)       &&
                     RacahAlgebra.hasNoVars([aDjpq.beta, alphaNtg.var, gammaNtg.var], rex.deltas)       &&

@@ -1874,7 +1874,7 @@ function testModule_PhotonPair(; short::Bool=true)
     # (3) C = sqrt(1 - r^2) FOR A PURE PAIR, r being the length of one photon's Stokes vector. Three independent
     #     code paths must agree; the purity is asserted first, since the identity holds for a PURE state only.
     ok3 = true
-    for  theta  in  (1.0pi, 3pi/4, 2pi/3, pi/4)   ## Float64, the one-argument Geometry taking ::Float64
+    for  theta  in  (1.0pi, 3pi/4, 2pi/3, pi/4)   # Float64, the one-argument Geometry taking ::Float64
         dm  = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(theta))
         obs = PhotonPair.computeObservables(dm)
         for  (gn, pu, cc, st)  in  (("Coulomb",   obs.purity.Coulomb,   obs.concurrence.Coulomb,   obs.stokes1),
