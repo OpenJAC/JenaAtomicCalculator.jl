@@ -1218,6 +1218,50 @@ Walk every `src/module-*.jl` file and report: non-source content (data, examples
 modules missing a `Settings` struct, functions not starting at column 1, missing `##` section separators.
 Produces a short checklist only — no changes made.
 
+### /audit appearance
+**Audit JAC's public presentation, documentation reach, and field visibility — not code hygiene.**
+`/hygiene` and `/audit ModuleName` ask whether `src/` reads well to someone who already has the code open;
+this command asks whether a stranger who has never heard of JAC would find it, understand it, and start
+using it. Nine dimensions, read-only, no changes made on its own:
+
+1. **GitHub repo surface** — topics, description, homepage URL, badges, issue/PR templates, social
+   preview, and a first-contact read of `README.md` (is the value proposition before the jargon, is there
+   a runnable quickstart, does it match the latest release).
+2. **Comparison against named comparable codes** — at minimum GRASP2018, FAC and AMBiT (the real peers),
+   plus one well-presented Julia-ecosystem package as a style benchmark. Judge JAC against what these
+   codes actually do, not against an invented ideal.
+3. **Documentation content and navigation completeness** — walk `docs/make.jl`'s page list against what
+   each page actually contains; flag stubs, shipped placeholders, and material that exists in the repo but
+   is not wired into the built site's navigation.
+4. **Accessibility for a first-time visitor** — install to first result, in as few steps as the docs
+   actually require today.
+5. **Tutorial coverage across three named levels** — a newcomer who has never run an atomic-structure code,
+   an experienced user arriving from another code (GRASP/FAC/Cowan) wanting a translation, and a Julia
+   developer who wants to extend JAC itself. Say which of the three is served, partially served, or missing.
+6. **Advertisement/visibility channels beyond the repository** — conference and workshop presence,
+   citations by name in review articles, forum/community threads, registries (ASCL, JOSS, Zenodo) —
+   benchmarked against what the comparable codes in (2) actually use, not against channels invented for
+   this check.
+7. **The AI-assisted development story as a disclosed, citable asset** — is it stated plainly (it already
+   is, in the README's "How JAC is developed" section), and is there anything written up (a manuscript, a
+   docs page) that turns the disclosure into something citable rather than a single sentence.
+8. **At-a-glance recognizability of JAC's capabilities** — can a non-expert glancing at the repo or docs
+   site grasp what JAC can compute without reading prose end to end (`CAPABILITIES.md`'s own existence and
+   visibility is the central fact here).
+9. **Concrete, low-effort investments toward field recognition** — the cheap, reversible, high-leverage
+   moves first (repo metadata, a citable DOI, a "Supporting and Citing" section if one is not already
+   adequate), stopping short of chasing a channel the field's own comparable codes do not use either.
+
+**Run as parallel research, same shape every time**: one pass over the GitHub/repo surface (dimension 1,
+and the git-adjacent slices of 3/4/8), one pass reading `docs/` content and the example/demo tree end to
+end (dimensions 3 and 5), one pass of web research for comparable codes and external visibility (dimensions
+2, 6, and the visibility half of 9) — then direct reasoning, from standing project context rather than new
+research, on dimension 7 and the rest of 9. Synthesize into one report, dimension by dimension, each
+finding tagged **quick win** (free or near-free, reversible, no judgement call) or **needs real work**
+(drafting, a real decision, or an ongoing cost like moderating Discussions). **Never proposes or makes a
+change on its own** — report only, the same discipline as `/audit ModuleName` — and quick wins are acted on
+only once the maintainer says to start them.
+
 ### /priority
 **Display the working priority list, and drop from it whatever has been closed.**
 One of the four lists described in Rule 20; the others are reached by `/application`, `/challenges` and by asking
