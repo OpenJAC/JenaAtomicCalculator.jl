@@ -25,11 +25,16 @@ end
 
 
 """
-`Liouville.determineTimeWindow(scheme::Liouville.StimulatedEmissionScheme, pulses::Vector{Pulse.AbstractPulse})`
+`Liouville.determineTimeWindow(scheme::Liouville.AbstractLiouvilleScheme, pulses::Vector{Pulse.AbstractPulse})`
     ... gives the interval over which the evolution is to be carried out, as a `(tStart, tStop)::Tuple{Float64,Float64}`
         in atomic units. With `scheme.timeWindow > 0` it is that window in femtoseconds, centred on the mean peak of the
         pulses; otherwise it is derived from the pulses themselves, running from 5 fwhm before the earliest peak to
         5 fwhm after the latest.
+
+        IT IS TYPED ON THE ABSTRACT SCHEME AND READS ONE FIELD, `timeWindow`, which every scheme of this module carries
+        and which a new one must therefore carry too -- the alternative was one identical copy of this body per scheme,
+        which Rule 15 rightly calls a defect. A scheme without that field is refused by name rather than by a
+        `FieldError` from somewhere inside.
 
         THE DERIVED WINDOW IS THE PULSE AND NOT THE LIFETIME, DELIBERATELY. A stimulated-emission run asks what the
         PULSE did, and `Liouville.pulseEnvelope` is already truncated at 5 fwhm where the Gaussian has fallen to 8e-31,
@@ -38,9 +43,13 @@ end
         radiative one is nanoseconds. The control run of `scheme.compareWithoutField` uses the SAME window, which is
         what makes the two comparable.
 """
-function determineTimeWindow(scheme::Liouville.StimulatedEmissionScheme, pulses::Vector{Pulse.AbstractPulse})
+function determineTimeWindow(scheme::Liouville.AbstractLiouvilleScheme, pulses::Vector{Pulse.AbstractPulse})
     isempty(pulses)  &&  error("Liouville.determineTimeWindow(): no pulse was given, so there is no window to derive "  *
                                "and nothing to drive the evolution.")
+    hasproperty(scheme, :timeWindow)  ||
+        error("Liouville.determineTimeWindow(): the scheme $(typeof(scheme)) carries no `timeWindow` field, so no "  *
+              "window can be read from it. Every scheme of this module is expected to have one, in fs, with 0. "    *
+              "meaning that the window is to be derived from the pulses.")
     peaks = Float64[];    widths = Float64[]
     for  pulse  in  pulses
         hasproperty(pulse, :timeDelay) && hasproperty(pulse, :fwhm)  ||

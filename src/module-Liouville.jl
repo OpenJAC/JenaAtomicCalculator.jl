@@ -24,55 +24,124 @@ using  ..AtomicState, ..Basics, ..Bsplines, ..Defaults, ..ManyElectron, ..Nuclea
         ... to drive ONE near-resonant pulse against a level space that already carries an excited
             population, and ask how much of it the pulse brings down by stimulated emission before
             autoionization and spontaneous decay take it. The soft X-ray FEL case.
-    + struct StimulatedRamanScheme    
-        ... to perform a stimulate Raman scattering computation based on the time-evolution of the
-            density matrix in light field of one or several pulses.
+    + struct StimulatedRamanScheme
+        ... to drive TWO pulses of different colour against a level space holding an initial and a target
+            state of the same parity, and ask how much population the pair carries from one to the other
+            through a common intermediate. The first scheme whose field is resolved per coupled PAIR.
 """
 abstract type  AbstractLiouvilleScheme       end
 
 
 """
-`struct  Liouville.StimulatedRamanScheme   <:  Liouville.AbstractLiouvilleScheme`  
-    ... a struct a stimulate Raman scattering computation at an FEL. In a stimulated Raman scheme at an FEL, 
-        atoms interaction with a (stimulated Raman-FEL) light field, which is based on one or several 
-        linearly-polarized pulses with well-defined amplitudes A0, FWHM in time as well as selected energy spread 
-        deltaE. These spreads are assumed to be much larger than those due to the energy-time uncertainty. 
-        Other properties of the pulses, such as the CEP or special polarizations, are not taken into account.
-        In the simplest case, such a stimulate Raman scattering computation at an FEL is based on five levels
-        (g -- ground, e -- inner-shell excited, s -- stimulated decay level, r- spontaneus decay level,
-        a -- all autoionizing and loss levels). 
+`struct  Liouville.StimulatedRamanScheme   <:  Liouville.AbstractLiouvilleScheme`
+    ... a struct for a stimulated-Raman transfer: TWO near-resonant pulses of different colour, a level space holding an
+        initial and a target state of the SAME parity, and the question of how much population the pair of pulses carries
+        from one to the other through a common intermediate of opposite parity.
 
-    + levelSelection        ::LevelSelection       
-        ... to specify the levels (in the multiplet of refConfigs) that are to be involved in the computation.
-    + levelNotations        ::Array{String,1} 
-        ... vector of level notations to introduce a proper name beyond the leading configuration;
-            this should include a notation of the spontanous and loss channel.
-    + gammaR                ::Float64              
-        ... Loss rate gammaR(e --> r) of the inner-shell excited level due to the spontaneous decay.
-    + gammaA                ::Float64 
-        ... Loss rate gammaA(e --> a) of the inner-shell excited level due to autoionization processes.
-    + calcPopulations       ::Bool                 ... True, if stimulated Raman lines are to be calculated.
+        WHAT MAKES IT THE SECOND SCHEME AND NOT THE FIRST. A stimulated-emission run needs one pulse, and one pulse means
+        one field amplitude, so the whole system can be driven by a single number. A Raman transfer cannot: the pump and
+        the Stokes pulse drive DIFFERENT pairs, and handing both pairs the sum of the two envelopes would put the pump's
+        intensity on the Stokes transition. So this is the first scheme that needs a field resolved per coupled PAIR, and
+        `Liouville.pairEnvelopes` is what supplies it -- one envelope per pair, taken from the one pulse the rotating frame
+        assigned to drive it.
+
+        THE TWO-PHOTON DETUNING IS NOT A PARAMETER OF THIS SCHEME, AND THAT IS THE POINT. It is not given anywhere below,
+        because it is not free: `Liouville.buildRotatingFrame` propagates reference energies along the coupling graph, so
+        the target state's reference becomes w_pump - w_Stokes and its diagonal becomes E_target - (w_pump - w_Stokes) --
+        the two-photon detuning itself, in the place where the evolution reads it. Detuning the pulses is therefore done
+        by detuning the PULSES, and the Raman resonance condition is a consequence rather than an input. A pathway whose
+        two legs are driven inconsistently closes a loop in that graph and is refused by name.
+
+        THE CONTROL RUN SILENCES NAMED PULSES RATHER THAN ALL OF THEM, which is the one place this scheme asks more of the
+        caller than its sibling does. For stimulated emission the informative control is the field removed altogether; for
+        a Raman transfer it is the STOKES pulse removed and the pump left at full strength, because that isolates what the
+        second colour did. It also carries a decidable check that no reference value can give: with the Stokes pulse
+        silenced the target population must stay at what spontaneous decay puts there, and if the envelopes were ever
+        summed into one field the pump would drive the Stokes leg and the target would fill up anyway.
+
+        WHAT IT DOES NOT DO, said plainly. The level space is J-resolved, so the Raman pathway is not resolved in M: a
+        real two-colour transfer selects its path by polarization, and a scheme without magnetic sublevels cannot describe
+        that selection, an alignment it creates, or an interference between pathways of different M. The yield is PER ATOM
+        and the field is GIVEN, as in every scheme of this module, so a conversion efficiency of a MEDIUM -- which is what
+        a Raman experiment measures -- needs the propagation this code does not do. And the two pulses are the pulses that
+        are given: nothing here optimizes a delay, so a STIRAP sequence is something to supply and examine, not something
+        this scheme finds.
+
+    + levelSelection      ::LevelSelection         ... the levels to be involved, BY INDEX and in the order they are to occupy.
+    + levelNotations      ::Array{String,1}        ... one notation per selected level, naming its role in the scheme.
+    + initialState        ::Int64                  ... position in the level space that carries the whole population at t = 0.
+    + targetState         ::Int64                  ... position of the Raman-final state, whose population is the deliverable.
+    + gauge               ::EmGauge                ... gauge for the Einstein A and the couplings; Coulomb or Babushkin.
+    + lossRates           ::Array{Float64,1}       ... rate [1/s] out of each selected level, for autoionization, photoionization
+                                                       in the same pulses and decay to levels left unselected; one per selected level.
+    + dephasingRate       ::Float64                ... extra pure dephasing [1/s] added to every coherence; model input.
+    + timeWindow          ::Float64                ... total window [fs] centred on the pulses; 0. derives it from them.
+    + pointsPerPeriod     ::Int64                  ... points per oscillation for the time step; 0 takes the default of 40.
+    + storeEvery          ::Int64                  ... keep every n-th step of the trajectory; 1 for a photon yield.
+    + controlSilences     ::Array{Int64,1}         ... pulse indices to silence in the control run; empty runs no control at all.
 """
 struct   StimulatedRamanScheme   <:  Liouville.AbstractLiouvilleScheme
-    levelSelection          ::LevelSelection 
-    levelNotations          ::Array{String,1} 
-    gammaR                  ::Float64
-    gammaA                  ::Float64
-    calcPopulations         ::Bool
-end  
+    levelSelection          ::LevelSelection
+    levelNotations          ::Array{String,1}
+    initialState            ::Int64
+    targetState             ::Int64
+    gauge                   ::EmGauge
+    lossRates               ::Array{Float64,1}
+    dephasingRate           ::Float64
+    timeWindow              ::Float64
+    pointsPerPeriod         ::Int64
+    storeEvery              ::Int64
+    controlSilences         ::Array{Int64,1}
+end
 
 
 """
-`Liouville.StimulatedRamanScheme()`  ... constructor for an 'default' instance of a Liouville.StimulatedRamanScheme.
-        A `stimulatedRamanScheme::Liouville.StimulatedRamanScheme` is returned.
+`Liouville.StimulatedRamanScheme()`  ... constructor for an 'empty' instance of a Liouville.StimulatedRamanScheme.
+        A `scheme::Liouville.StimulatedRamanScheme` is returned.
 """
 function StimulatedRamanScheme()
-    StimulatedRamanScheme( LevelSelection(false), String[], 0., 0., false )
+    StimulatedRamanScheme( LevelSelection(false), String[], 1, 3, Basics.Babushkin, Float64[], 0., 0., 0, 1, Int64[] )
+end
+
+
+"""
+`Liouville.StimulatedRamanScheme(sch::Liouville.StimulatedRamanScheme;`
+                `levelSelection::Union{Nothing,LevelSelection}=nothing, levelNotations::Union{Nothing,Array{String,1}}=nothing,`
+                `initialState::Union{Nothing,Int64}=nothing, targetState::Union{Nothing,Int64}=nothing,`
+                `gauge::Union{Nothing,EmGauge}=nothing, lossRates::Union{Nothing,Array{Float64,1}}=nothing,`
+                `dephasingRate::Union{Nothing,Float64}=nothing, timeWindow::Union{Nothing,Float64}=nothing,`
+                `pointsPerPeriod::Union{Nothing,Int64}=nothing, storeEvery::Union{Nothing,Int64}=nothing,`
+                `controlSilences::Union{Nothing,Array{Int64,1}}=nothing)`
+    ... keyword copy-constructor: every field not named keeps the value it has in `sch`. A
+        `scheme::Liouville.StimulatedRamanScheme` is returned.
+"""
+function StimulatedRamanScheme(sch::Liouville.StimulatedRamanScheme;
+    levelSelection::Union{Nothing,LevelSelection}=nothing,          levelNotations::Union{Nothing,Array{String,1}}=nothing,
+    initialState::Union{Nothing,Int64}=nothing,                     targetState::Union{Nothing,Int64}=nothing,
+    gauge::Union{Nothing,EmGauge}=nothing,                          lossRates::Union{Nothing,Array{Float64,1}}=nothing,
+    dephasingRate::Union{Nothing,Float64}=nothing,                  timeWindow::Union{Nothing,Float64}=nothing,
+    pointsPerPeriod::Union{Nothing,Int64}=nothing,                  storeEvery::Union{Nothing,Int64}=nothing,
+    controlSilences::Union{Nothing,Array{Int64,1}}=nothing)
+
+    if  isnothing(levelSelection)   levelSelectionx  = sch.levelSelection   else   levelSelectionx  = levelSelection   end
+    if  isnothing(levelNotations)   levelNotationsx  = sch.levelNotations   else   levelNotationsx  = levelNotations   end
+    if  isnothing(initialState)     initialStatex    = sch.initialState     else   initialStatex    = initialState     end
+    if  isnothing(targetState)      targetStatex     = sch.targetState      else   targetStatex     = targetState      end
+    if  isnothing(gauge)            gaugex           = sch.gauge            else   gaugex           = gauge            end
+    if  isnothing(lossRates)        lossRatesx       = sch.lossRates        else   lossRatesx       = lossRates        end
+    if  isnothing(dephasingRate)    dephasingRatex   = sch.dephasingRate    else   dephasingRatex   = dephasingRate    end
+    if  isnothing(timeWindow)       timeWindowx      = sch.timeWindow       else   timeWindowx      = timeWindow       end
+    if  isnothing(pointsPerPeriod)  pointsPerPeriodx = sch.pointsPerPeriod  else   pointsPerPeriodx = pointsPerPeriod  end
+    if  isnothing(storeEvery)       storeEveryx      = sch.storeEvery       else   storeEveryx      = storeEvery       end
+    if  isnothing(controlSilences)  controlSilencesx = sch.controlSilences  else   controlSilencesx = controlSilences  end
+
+    StimulatedRamanScheme( levelSelectionx, levelNotationsx, initialStatex, targetStatex, gaugex, lossRatesx,
+                           dephasingRatex, timeWindowx, pointsPerPeriodx, storeEveryx, controlSilencesx )
 end
 
 
 function Base.string(scheme::StimulatedRamanScheme)
-    sa = "Stimulated Raman scattering at FEL computation:\n"
+    sa = "Stimulated-Raman transfer, two colours through a common intermediate:\n"
     return( sa )
 end
 
@@ -81,9 +150,15 @@ function Base.show(io::IO, scheme::StimulatedRamanScheme)
     sa = Base.string(scheme);                print(io, sa)
     println(io, "levelSelection:          $(scheme.levelSelection)  ")
     println(io, "levelNotations:          $(scheme.levelNotations)  ")
-    println(io, "gammaR:                  $(scheme.gammaR)  ")
-    println(io, "gammaA:                  $(scheme.gammaA)  ")
-    println(io, "calcPopulations:         $(scheme.calcPopulations)  ")
+    println(io, "initialState:            $(scheme.initialState)  ")
+    println(io, "targetState:             $(scheme.targetState)  ")
+    println(io, "gauge:                   $(scheme.gauge)  ")
+    println(io, "lossRates [1/s]:         $(scheme.lossRates)  ")
+    println(io, "dephasingRate [1/s]:     $(scheme.dephasingRate)  ")
+    println(io, "timeWindow [fs]:         $(scheme.timeWindow)  ")
+    println(io, "pointsPerPeriod:         $(scheme.pointsPerPeriod)  ")
+    println(io, "storeEvery:              $(scheme.storeEvery)  ")
+    println(io, "controlSilences:         $(scheme.controlSilences)  ")
 end
 
 

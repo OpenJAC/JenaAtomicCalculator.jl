@@ -102,7 +102,7 @@ end
         single number that a J-resolved treatment has to use in place of the M-resolved dipole matrix. A `dEff::Float64` is
         returned.
 
-        THE FACTOR IS NOT A CHOICE ANY MORE -- IT WAS MEASURED ON 09-Dec-2026 AND IT IS
+        THE FACTOR IS NOT A CHOICE ANY MORE -- IT WAS MEASURED ON 07-Dec-2026 AND IT IS
 
             d_eff  =  sqrt( S / ( 3 (2J_l+1) ) ) ,
 

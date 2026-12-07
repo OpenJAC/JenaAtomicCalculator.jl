@@ -1,9 +1,9 @@
 #
 println("La) Apply & test the Liouville (time-evolution) computations for the stimulated Raman scattering.")
 #
-# THREE BRANCHES, AND THEY DIFFER IN WHAT THEY CAN CLAIM:
+# SEVEN BRANCHES, AND THEY DIFFER IN WHAT THEY CAN CLAIM:
 #
-#   a)  the StimulatedRamanScheme as it stands -- a SCAFFOLD, no evolution; kept, not dated
+#   a)  the StimulatedRamanScheme: a two-colour Lambda transfer against its EXACT matched-pulse solution
 #   b)  the atomic input of a stimulated absorption/emission problem: line strengths, rates, and the field regime
 #   c)  the evolution itself, against three EXACT solutions
 #   d)  the OBSERVABLES taken off the evolved density matrix, against five more exact ones, plus three guards
@@ -11,52 +11,228 @@ println("La) Apply & test the Liouville (time-evolution) computations for the st
 #   f)  the WEAK-FIELD test that PINS the M-average, against the oscillator strength -- it found the old one wrong
 #   g)  the StimulatedEmissionScheme itself, through Basics.perform, with its field-free control
 #
-# WHY b AND c CAN CARRY A DATE WHILE a CANNOT. Branches (b) and (c) claim only quantities that are fixed by angular
-# momentum, by an analytic solution, or by a ratio -- nothing whose value needs a measurement to confirm. Branch (a)
-# drives `Liouville.perform`, whose evolution and analysis calls are still commented out in
-# `module-Liouville-inc-stimulated-raman.jl`, so it exercises the setup and prints a density matrix of zeros. That is
-# worth keeping as the entry point it will become, and worth NOT dating.
+# WHAT EVERY BRANCH HERE CLAIMS IS FIXED BY SOMETHING OTHER THAN A MEASUREMENT -- angular momentum, an analytic
+# solution of the same problem, a ratio, or a conservation law that two independent routes through the density matrix
+# must both respect. None of them quotes a literature value, and that is deliberate: this module's parts were built
+# in an order chosen so that each could be pinned without one.
 #
-# AND ONE MAGNITUDE IS DELIBERATELY NOT CLAIMED ANYWHERE BELOW: the absolute field strength that an experimental
-# `Pulse.FelPulse` maps to. Of the three things that stood in the way, two are now fixed and one remains.
+# AND THE THREE THINGS THAT ONCE STOOD IN THE WAY OF AN ABSOLUTE FIELD STRENGTH ARE NOW ALL CLOSED, so the branches
+# below may form a field from an experimental `Pulse.FelPulse` and mean it:
 #
-#   FIXED 07-Dec-2026: `Pulse.convertPulse` used to store the peak intensity in the field it calls A0 -- a factor of
-#   76.3 at 3.5e16 W/cm^2 and 890 eV -- and now calls `Pulse.computeFieldAmplitude`.  And that method carried a factor
+#   07-Dec-2026: `Pulse.convertPulse` used to store the peak intensity in the field it calls A0 -- a factor of 76.3 at
+#   3.5e16 W/cm^2 and 890 eV -- and now calls `Pulse.computeFieldAmplitude`.  And that method carried a factor
 #   sqrt(8 pi alpha), correct for an intensity in true atomic flux units but not for the one `Defaults` hands it; the
 #   package now carries ONE relation, I[a.u.] = E0[a.u.]^2 against `CONVERT_INTENSITY_AU_TO_W_CM2`, which is what
 #   `Empirical.electricFieldFromIntensity` always used.  Fields formed from an intensity are larger by 2.33505.
 #
-#   STILL OPEN, and larger than either factor was: A0 is the VECTOR POTENTIAL amplitude, so the field a d*E coupling
-#   needs is E0 = omega*A0 and that factor is applied nowhere -- and, underneath that, there is no CARRIER FREQUENCY in
-#   the evolution at all.  The diagonal carries bare level energies and the coupling a slowly varying envelope, so the
-#   field is quasi-static and a pulse's own omega is never read.
+#   07-Dec-2026: A0 is the VECTOR POTENTIAL amplitude, so the field a d*E coupling needs is E0 = omega*A0, and that
+#   factor is now applied in `Liouville.pulseEnvelope` -- along with two further defects in the same expression, a
+#   probability-density normalisation that made the peak field 440x too small and an exponent that widened the fwhm by
+#   1.665.  And the evolution now HAS a carrier frequency: `Liouville.buildRotatingFrame` removes it, so the diagonal
+#   carries detunings rather than bare level energies and a pulse's own omega is read rather than discarded.
 #
-# So every branch below forms its own field, or drives a constant one, and claims only quantities that are exact at
-# whatever field is supplied.
-
-if  false
-    # Last visit:  16-Oct-2026
-    # Last successful:  unknown ...
-    nm          = Nuclear.Model(10.0)
-    grid        = Radial.Grid(true)
-    refConfigs  = [Configuration("[Ne]"), Configuration("1s 2s^2 2p^6 3p"), Configuration("1s^2 2s^2 2p^5 3p")]
-    pulse1      = Pulse.FelPulse("GaussianSimplified", 890.0, 3.5e16, 8.5, 50.,  8.0)
-    pulse2      = Pulse.FelPulse("GaussianSimplified", 880.0, 3.0e16, 8.5, 50., 10.0)
-    pulses      = JenaAtomicCalculator.Pulse.AbstractPulse[pulse1, pulse2]
-    notations   = ["     1S_0 ground       == |1>", "1P1 exited        == |2>", "J=1 stimulated    == |3>", "J=1 spontaneous   == |4>", 
-                   "               autoionizing/loss == |5>", ]
-    settings    = Liouville.Settings(true)
-    scheme      = Liouville.StimulatedRamanScheme(LevelSelection(true, indices=[1,2,3, 3]), notations, 0., 0., true)
-    
-    wa          = Liouville.Computation(Liouville.Computation(), scheme=scheme, pulses=pulses, freeTime=30.,
-                                        approach=Liouville.FirstOrderTimeEvolution(), 
-                                        nuclearModel=nm, grid=grid, refConfigs=refConfigs,
-                                        settings=settings)
-    @show wa
-    wb          = perform(wa, output=true)
+if  true
+    # Last visit:  07-Dec-2026
+    # Last successful:  07-Dec-2026   # Matched-pulse Lambda against its EXACT solution at A_eff = pi/2, pi, 3pi/2 and
+    #                                 # 2pi: worst |diff| 1.18e-11 over the four areas and all three populations.
+    #                                 # At A_eff = 2pi the transfer is 9.999993e-01 into 3s with the intermediate left
+    #                                 # at 3.4e-07, and the pathway balance -- photons off the COHERENCES against
+    #                                 # population off the DIAGONAL -- closes to 8.66e-13 with no loss and 8.58e-13
+    #                                 # against 5e11/s on the intermediate (transfer then 9.707969e-01).
+    #                                 # Photons: pump -1.000000, Stokes +9.999991 per atom, one each per atom moved.
+    #                                 # CROSS-FEED: the Stokes pulse silenced leaves the target at 2.97e-06 while the
+    #                                 # pump runs at full strength -- so no colour reaches a pair it does not drive.
+    #                                 # The control is itself two-level: 3p = 0.6331185 against sin^2(A/(2 sqrt 2)) =
+    #                                 # 0.6331277, the 9.2e-06 being the 1.13e-05 it lost to spontaneous decay.
+    #                                 # Tr-1 = 2.8e-14, min eigenvalue -2.5e-16;  both pathway guards refused.
+    #
+    # THE StimulatedRamanScheme, ON A LAMBDA SYSTEM THAT HAS AN EXACT SOLUTION. Rebuilt on 07-Dec-2026; what stood here
+    # before drove the scaffold, whose evolution and analysis calls were commented out, and printed a density matrix of
+    # zeros.
+    #
+    # WHY LITHIUM 2s -> 3p -> 3s. A Raman pair must have the SAME parity and the intermediate the opposite one, and the
+    # intermediate must lie ABOVE both -- otherwise it is a ladder and the physics is two-photon absorption. In an
+    # alkali the smallest arrangement that satisfies all three is ns -> n'p -> n's, here 2s -> 3p -> 3s, with a pump at
+    # 3.887 eV and a Stokes photon at 0.472 eV. The price is that the Stokes transition is in the infrared, so the
+    # rotating-wave approximation has the least room there: Omega/omega is quoted for that leg at every field below,
+    # since it is the one that limits the whole calculation.
+    #
+    # AND THE CHECK THIS BRANCH IS FOR: A MATCHED-PULSE LAMBDA IS EXACTLY SOLVABLE, which is a far better test than a
+    # literature number. If the two pulses have the same shape and the same delay, and their amplitudes are scaled so
+    # that d_pump*E_pump(t) = d_Stokes*E_Stokes(t) at EVERY time, then |D> = (|1> - |3>)/sqrt(2) is exactly dark -- the
+    # Hamiltonian annihilates it at all times -- and the remaining |B> = (|1> + |3>)/sqrt(2) and |2> form a closed
+    # two-level problem with Rabi frequency sqrt(2)*Omega(t). Starting in |1> = (|B> + |D>)/sqrt(2):
+    #
+    #     rho_11 = (cos(A/2) + 1)^2 / 4,     rho_22 = sin^2(A/2) / 2,     rho_33 = (cos(A/2) - 1)^2 / 4
+    #
+    # with ONE parameter, the effective area A = sqrt(2) * integral Omega dt, which for a Gaussian is
+    # sqrt(2)*Omega_peak*fwhm*sqrt(pi/(4 ln 2)). At A = 2pi the transfer is COMPLETE and the intermediate ends EMPTY,
+    # which is the case the scheme is run on below. Nothing in the implementation knows any of this.
+    #
+    # THE THREE THINGS BEING TESTED ARE INDEPENDENT, and that is the point of running all three:
+    #   (1) the EVOLUTION against the closed form above, over four areas, with decay switched off;
+    #   (2) the SCHEME through Basics.perform, whose photon balance compares photons counted off the COHERENCES against
+    #       population read off the DIAGONAL -- two routes that share no arithmetic;
+    #   (3) the CROSS-FEED control: with the Stokes pulse silenced and the pump left at full strength, the target must
+    #       stay at what spontaneous decay puts there. It would NOT if the two colours were ever summed into one field,
+    #       which is the mistake `Liouville.pairEnvelopes` exists to prevent and the only one a single-colour scheme
+    #       cannot expose.
+    #
+    # AND WHAT CHECK (1) DOES NOT TEST, WHICH HAS TO BE SAID OR THE 1e-11 WILL BE READ FOR MORE THAN IT IS. The
+    # propagation runs in the ROTATING FRAME, so it solves the rotating-wave problem; the closed form above is the exact
+    # solution of that SAME rotating-wave problem. So the agreement tests the construction and the integrator -- the
+    # per-pair envelopes, the factor 1/2 on the coupling, the frame's reference energies, the Runge-Kutta step -- and it
+    # is completely blind to the error of the rotating-wave approximation itself, which would need a laboratory-frame
+    # propagation carrying the full cos(omega t). That is branch (e)'s job, and it measured the error as O((Omega/omega)^2)
+    # at 1.28 times the Bloch-Siegert deficit. Omega/w_Stokes is printed on every line here so that the regime in which
+    # branch (e)'s measurement applies can be read off.
+    #
+    # NOR DOES ANY NUMBER HERE CLAIM AN ACCURATE DIPOLE. The three-configuration DFS used below gives d_eff(2s-3p) =
+    # 0.265 a.u., i.e. an absorption oscillator strength near 0.02 against a measured 0.0055 -- the orbitals are
+    # optimized for these three configurations with no correlation, and dropping 1s^2 2p from the set moves d_eff by a
+    # factor of 3. Every claim above is exact at WHATEVER dipole the structure run supplies, which is why the pulses are
+    # built from the coupling matrix rather than from written-down numbers.
+    #
+    # rbox = 90 rather than the 40 the 2s-2p branches use: the n = 3 orbitals of NEUTRAL lithium see Z_eff = 1, so Rule
+    # 12 puts their outer turning point near 17 a.u. while the 3p density still reaches 55.8 -- and a 60 a.u. box drew
+    # "BOX TOO SMALL, extent/box = 0.929" when branch (e) first tried it.
+    grid    = Radial.Grid(Radial.Grid(false), rnt=4.0e-6, h=5.0e-2, hp=1.0e-2, rbox=90.0)
+    configs = [Configuration("1s^2 2s"), Configuration("1s^2 3s"), Configuration("1s^2 3p")]
+    #
+    # one throw-away structure run, to find the two carriers and the two dipoles that fix the pulses
+    mp0  = perform(Atomic.Computation(Atomic.Computation(), name="Li 2s/3s/3p, the Lambda system", grid=grid,
+                        nuclearModel=Nuclear.Model(3.), configs=configs,
+                        asfSettings=AsfSettings(AsfSettings(); generateScf=true)); output=true)[ResultKeys.Multiplet]
+    # The roles are found by PARITY and energy order rather than written down as indices, so that a change in the
+    # multiplet's ordering is caught here instead of silently assigning the roles to the wrong levels.
+    evenLa = [ lev.index  for lev in mp0.levels  if  lev.parity == Basics.plus  ]
+    oddLa  = [ lev.index  for lev in mp0.levels  if  lev.parity == Basics.minus ]
+    length(evenLa) >= 2 && length(oddLa) >= 1  ||
+        error("example-La(a): expected at least two even and one odd level, got $(length(evenLa)) and $(length(oddLa)).")
+    selLa  = LevelSelection(true, indices=[evenLa[1], oddLa[1], evenLa[2]])
+    notLa  = ["2s", "3p", "3s"]
+    @printf("\n  roles by parity and energy:  2s = level %d,  3p = level %d,  3s = level %d\n",
+            evenLa[1], oddLa[1], evenLa[2])
+    #
+    sp0  = Liouville.buildLevelSpace(mp0, selLa, notLa)
+    cm0  = Liouville.buildCouplingMatrix(sp0, grid, Basics.Babushkin)
+    en0  = Liouville.relativeEnergies(sp0)
+    wP   = en0[2] - en0[1];     wS = en0[2] - en0[3]
+    dP   = cm0.dipoles[1,2];    dS = cm0.dipoles[2,3]
+    wPev = Defaults.convertUnits("energy: from atomic to eV", wP)
+    wSev = Defaults.convertUnits("energy: from atomic to eV", wS)
+    @printf("  the Lambda:  2s  --pump %.6f eV-->  3p  --Stokes %.6f eV-->  3s\n", wPev, wSev)
+    @printf("  d_eff(pump) = %.6e a.u.,  d_eff(Stokes) = %.6e a.u.,  ratio %.3f\n", dP, dS, dS/dP)
+    @printf("  the 2s - 3s dipole is %.3e  (exactly 0 is required: same parity, no E1, no closed loop)\n", cm0.dipoles[1,3])
+    @printf("  two-photon resonance:  w_pump - w_Stokes = %.10f Ha  against  E(3s) = %.10f Ha\n", wP - wS, en0[3])
+    #
+    fwhmFs    = 193.0
+    tauAu     = fwhmFs * 1.0e-15 / Defaults.convertUnits("time: from atomic to sec", 1.0)
+    gaussArea = tauAu * sqrt(pi/(4*log(2.)))
+    #
+    # One MATCHED pair of pulses for a wanted effective area: equal peak Rabi frequency on both legs, same shape, same
+    # delay -- which is exactly the condition under which the closed form above holds.
+    function pulsesLa(aEff::Float64)
+        om = aEff / (sqrt(2.0) * gaussArea)
+        wa = Defaults.convertUnits("intensity: from atomic to W/cm^2", 1.0)
+        return( (om, Pulse.AbstractPulse[
+                        Pulse.FelPulse("GaussianSimplified", wPev, (om/dP)^2 * wa, fwhmFs, 0., 0.),
+                        Pulse.FelPulse("GaussianSimplified", wSev, (om/dS)^2 * wa, fwhmFs, 0., 0.) ]) )
+    end
+    #
+    println("\n  (1)  the matched-pulse Lambda against its EXACT solution, spontaneous decay switched off:")
+    ndLa   = Liouville.Relaxation(Basics.Babushkin, zeros(4,4), zeros(4), zeros(4,4))
+    rhoLa  = zeros(ComplexF64, 4, 4);    rhoLa[1,1] = 1.0 + 0.0im
+    worstA = 0.
+    for  aEff  in  [0.5*pi, pi, 1.5*pi, 2.0*pi]
+        om, expLa = pulsesLa(aEff)
+        plLa = Pulse.AbstractPulse[ Pulse.convertPulse(p)  for p in expLa ]
+        frLa = Liouville.buildRotatingFrame(sp0, cm0, plLa)
+        dtLa = min( Liouville.suggestTimeStep(sp0, cm0, frLa, Liouville.determineLightField(plLa, 0.);
+                                              pointsPerPeriod=80), tauAu/80 )
+        rsLa = Liouville.propagate(sp0, cm0, ndLa, plLa, Liouville.RungeKutta4();
+                                   tStart=-5*tauAu, tStop=5*tauAu, dt=dtLa, storeEvery=1, rho0=rhoLa, frame=frLa)
+        rhE  = rsLa.matrices[end];    ca = cos(aEff/2)
+        ex1  = (ca+1)^2/4;    ex2 = sin(aEff/2)^2/2;    ex3 = (ca-1)^2/4
+        g1   = real(rhE[1,1]);    g2 = real(rhE[2,2]);    g3 = real(rhE[3,3])
+        dev  = max( abs(g1-ex1), abs(g2-ex2), abs(g3-ex3) )
+        global worstA = max(worstA, dev)
+        @printf("       A_eff = %.4f pi,  Omega/w_Stokes = %.4f:  rho = %.6f  %.6f  %.6f\n",
+                aEff/pi, om/wS, g1, g2, g3)
+        @printf("                                                 exact %.6f  %.6f  %.6f    worst |diff| %.2e\n",
+                ex1, ex2, ex3, dev)
+    end
+    @printf("       worst deviation over the four areas:  %.2e\n", worstA)
+    #
+    println("\n  (2+3)  the scheme itself, through Basics.perform, with the STOKES pulse silenced as the control:")
+    for  (labLa, aEff, lossMid)  in  [("A_eff = 2 pi, the complete transfer, no loss",       2.0*pi, 0.0),
+                                      ("the same against 5e11/s loss on the intermediate",  2.0*pi, 5.0e11)]
+        println("\n", "="^112);    println("  ", labLa);    println("="^112)
+        om, expLa = pulsesLa(aEff)
+        schLa = Liouville.StimulatedRamanScheme(Liouville.StimulatedRamanScheme();
+                      levelSelection  = selLa,              levelNotations = notLa,
+                      initialState    = 1,                  targetState    = 3,
+                      gauge           = Basics.Babushkin,   lossRates      = [0.0, lossMid, 0.0],
+                      pointsPerPeriod = 80,                 storeEvery     = 1,
+                      controlSilences = [2])
+        cpLa  = Liouville.Computation(Liouville.Computation();
+                      scheme = schLa, approach = Liouville.RungeKutta4(), pulses = expLa,
+                      nuclearModel = Nuclear.Model(3.), grid = grid, refConfigs = configs,
+                      asfSettings = AsfSettings(AsfSettings(); generateScf=true), settings = Liouville.Settings())
+        out   = perform(cpLa; output=true)
+        #
+        labs, lhs, rhs = out["pathway balance"]
+        @printf("\n  CHECK 1, pathway balance over %d rows:  worst |(photons + yields) - population| = %.2e\n",
+                length(labs), isempty(labs) ? NaN : maximum(abs.(lhs .- rhs)))
+        @printf("  CHECK 2, the photons:  pump %+.6e, Stokes %+.6e per atom  (one each per atom transferred)\n",
+                out["photon yields"][1], out["photon yields"][2])
+        ctrl = out["control run"]
+        @printf("  CHECK 3, cross-feed:  target with the Stokes pulse %.6e, with it silenced %.3e\n",
+                out["transfer"], real(ctrl.matrices[end][3,3]))
+        # The control is itself exactly solvable, and checking it is what keeps it from being decoration: with the
+        # Stokes pulse silenced the pump alone drives 2s - 3p as a TWO-level problem of area A/sqrt(2), so the
+        # intermediate must end at sin^2(A/(2 sqrt 2)). The residue is the spontaneous decay of 3p, quoted beside it.
+        #
+        # IT IS GATED ON ZERO LOSS, AND THAT IS NOT A CONVENIENCE. A loss rate on the intermediate makes the control a
+        # DAMPED two-level problem, for which sin^2 is simply not the solution -- at 5e11/s it misses by 0.24, which
+        # would read as a failure of a check that does not apply. Printing it there would be worse than not printing
+        # it, since a large number beside the word CHECK trains a reader to ignore the ones that matter.
+        if  lossMid == 0.
+            spLa  = out["level space"];    rxLa = out["relaxation"]
+            decLa = Liouville.fluorescenceYield(ctrl, spLa, rxLa, 2, 1) +
+                    Liouville.fluorescenceYield(ctrl, spLa, rxLa, 2, 3)
+            exLa  = sin(aEff/(2*sqrt(2.0)))^2
+            @printf("  CHECK 4, the control is a two-level problem:  3p = %.7f against sin^2(A/(2 sqrt 2)) = %.7f, diff %.1e\n",
+                    real(ctrl.matrices[end][2,2]), exLa, abs(real(ctrl.matrices[end][2,2]) - exLa))
+            @printf("            and 3p lost %.2e to spontaneous decay during that same control run\n", decLa)
+        else
+            @printf("  CHECK 4 is not applicable here:  a loss rate on the intermediate makes the control a DAMPED\n")
+            @printf("            two-level problem, whose population is not sin^2 of anything.  3p ends at %.7f.\n",
+                    real(ctrl.matrices[end][2,2]))
+        end
+    end
+    #
+    println("\n  (4)  three guards that must FIRE or report:")
+    spD = Liouville.buildLevelSpace(mp0, LevelSelection(true, indices=[evenLa[1], evenLa[2]]), ["2s", "3s"])
+    cmD = Liouville.buildCouplingMatrix(spD, grid, Basics.Babushkin)
+    for  (whatLa, fLa)  in  [ ("a target DIRECTLY E1-coupled to the initial state -- a one-photon transition",
+                               () -> Liouville.determineRamanPathway(sp0, cm0, 1, 2)),
+                              ("a target with NO common intermediate in the space",
+                               () -> Liouville.determineRamanPathway(spD, cmD, 1, 2)) ]
+        try    fLa();   @printf("       NOT REFUSED: %s   <-- a defect\n", whatLa)
+        catch  e;       @printf("       refused -- %s:\n           %s\n", whatLa,
+                                first(split(sprint(showerror, e), ". ")))
+        end
+    end
+    # the degenerate case is not an error: both legs driven by one colour, so the per-leg balance is withheld
+    degLa = Pulse.AbstractPulse[ Pulse.convertPulse(Pulse.FelPulse("GaussianSimplified", wPev, 1.0e10, fwhmFs, 0., 0.)),
+                                 Pulse.convertPulse(Pulse.FelPulse("GaussianSimplified", wPev, 1.0e10, fwhmFs, 0., 0.)) ]
+    pdLa, sdLa = Liouville.determineRamanLegs(Liouville.buildRotatingFrame(sp0, cm0, degLa), 1, 3, [2])
+    @printf("       two pulses of the SAME colour:  legs come back as (%d, %d) -- equal, so the balance is withheld\n",
+            pdLa, sdLa)
 
 elseif  false
-    # Last successful:  09-Dec-2026   # Line-strength ratio S(2p_3/2)/S(2p_1/2) = 2.000035 against the statistical 4:2;
+    # Last successful:  07-Dec-2026   # Line-strength ratio S(2p_3/2)/S(2p_1/2) = 2.000035 against the statistical 4:2;
     #                                 # d_eff = 1.435851 and 2.030618 a.u. for the two partners, a ratio of 1.414214 =
     #                                 # sqrt(2), which the absorption strengths require (f = 0.28513 against 0.57029);
     #                                 # S(2p_3/2 -> 2p_1/2) = 0 exactly, same parity, no E1;
@@ -72,7 +248,7 @@ elseif  false
     #   rather than somewhere below 1e18 -- which is the whole point of the table: at an FEL intensity no rate
     #   coefficient exists.
     #
-    #   09-Dec-2026: this line used to claim that d_eff is EQUAL across the two fine-structure partners, "as the
+    #   07-Dec-2026: this line used to claim that d_eff is EQUAL across the two fine-structure partners, "as the
     #   M-average requires". IT DOES NOT, and the equality was an artefact of a wrong convention -- see branch (f),
     #   which measured the M-average against the oscillator strength and found the old form off by sqrt(3/(2J_u+1)).
     #   The absorption strength of 2p_3/2 is twice that of 2p_1/2, so d_eff must be sqrt(2) larger there, and it now is.
@@ -148,7 +324,7 @@ elseif  false
     end
 
 elseif  false
-    # Last successful:  09-Dec-2026   # Exact two-level solution reproduced to 7.5e-13 / 6.4e-11 / 3.5e-10 / 4.3e-10
+    # Last successful:  07-Dec-2026   # Exact two-level solution reproduced to 7.5e-13 / 6.4e-11 / 3.5e-10 / 4.3e-10
     #                                 # at 2V/Delta = 0.0415 / 0.4153 / 2.0764 / 8.3057  (the labels moved with the
     #                                 # M-average correction of branch (f), d_eff 1.758552 -> 1.435851 a.u.);
     #                                 # spontaneous decay = exp(-2) to 3.7e-10 with the population conserved to 1e-14;
@@ -240,7 +416,7 @@ elseif  false
     @printf("      tr %.1e, herm %.1e, minEv %.1e\n", trDev, herm, minEv)
 
 elseif  false
-    # Last successful:  09-Dec-2026   # fluorescence yield 0.864664717484 against the exact 1-exp(-2) to 7.2e-10;
+    # Last successful:  07-Dec-2026   # fluorescence yield 0.864664717484 against the exact 1-exp(-2) to 7.2e-10;
     #                                 # branching 0.166666686667 / 0.833333333333 against 1/6 and 5/6 to 2.0e-08 / 3.0e-14;
     #                                 # net photons over 20 CLOSED Rabi cycles vanish to 2e-09, 1e-09, 8e-11 of the peak
     #                                 # instantaneous power at 2V/Delta = 0.0831, 0.8306, 20.76;
@@ -383,7 +559,7 @@ elseif  false
     end
 
 elseif  false
-    # Last successful:  09-Dec-2026   # On resonance rho22 = sin^2(Vt) to 1.6e-15 over three decades of field; off
+    # Last successful:  07-Dec-2026   # On resonance rho22 = sin^2(Vt) to 1.6e-15 over three decades of field; off
     #                                 # resonance the peak excursion is 4V^2/(d^2+4V^2) -- 1, 0.8, 0.2, 0.0153846 at
     #                                 # detuning/2V = 0, 0.5, 2, 8 -- to 2.4e-15;
     #                                 # a pi-pulse absorbs EXACTLY one photon per atom, photonYield = -0.999999997944;
@@ -393,7 +569,7 @@ elseif  false
     #                                 # is 7.998e-04 / 1.993e-04 / 4.977e-05 / 1.246e-05 at Omega/omega = 0.1 / 0.05 /
     #                                 # 0.025 / 0.0125 -- exponent 2.00 at every step, and 1.28x the closed-form
     #                                 # Bloch-Siegert deficit (Omega/4omega)^2 at all four points.
-    #                                 # RE-RUN 09-Dec-2026 after the M-average correction of branch (f): every number
+    #                                 # RE-RUN 07-Dec-2026 after the M-average correction of branch (f): every number
     #                                 # on this line is UNCHANGED except the first bound, 1.4e-15 -> 1.6e-15. That is
     #                                 # the expected outcome and worth stating -- part (4) solves for E0 from the
     #                                 # Omega/omega it wants, so V = ratio*Delta/2 does not contain d_eff at all, and
@@ -562,13 +738,13 @@ elseif  false
     end
 
 elseif  false
-    # Last successful:  09-Dec-2026   # The weak-field chain is reproduced to 1e-08: the steady state against
+    # Last successful:  07-Dec-2026   # The weak-field chain is reproduced to 1e-08: the steady state against
     #                                 # V^2/(d^2 + G^2/4 + 2V^2) at five detunings, and the photon flux equal to G rho_uu;
     #                                 # and f_implied = 2 w d_eff^2 now equals JAC's own oscillator strength to 1.1e-15
     #                                 # on all four pairs -- H 1s-2p_1/2, H 1s-2p_3/2, Li 2s-2p_1/2, Li 2s-2p_3/2.
     #                                 # The arbiter is anchored outside JAC: its recast reproduces the exact hydrogenic
     #                                 # f = 0.13875 and 0.27750 to 0.999854 and 0.999826.
-    #                                 # Before the correction of 09-Dec-2026 the ratio was EXACTLY 3/(2J_u+1) --
+    #                                 # Before the correction of 07-Dec-2026 the ratio was EXACTLY 3/(2J_u+1) --
     #                                 # 1.500000, 0.750000, 1.500000, 0.750000 -- which is how the defect was found.
     #
     # --- Branch f: THE TEST THAT PINS THE M-AVERAGE, and it found the previous convention wrong.
@@ -682,7 +858,7 @@ elseif  false
               [(1, 2, "2s", "2p_1/2", -1.0), (1, 3, "2s", "2p_3/2", -1.0)])
 
 elseif  true
-    # Last successful:  09-Dec-2026   # EVERY QUANTUM ACCOUNTED FOR: photons added to the pulse equal the population
+    # Last successful:  07-Dec-2026   # EVERY QUANTUM ACCOUNTED FOR: photons added to the pulse equal the population
     #                                 # arriving below minus the spontaneous yield, to 7.2e-14 / 2.0e-07 / 1.6e-07 at
     #                                 # 1e-4 of a pi-area, at a pi-area, and at a pi-area against a 1e13/s Auger loss;
     #                                 # yields +2.795521e-04, +9.897786e-01 and +7.709384e-01 photons per atom;
