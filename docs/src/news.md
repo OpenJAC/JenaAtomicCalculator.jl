@@ -6,6 +6,28 @@
 
 # 2026
 
+## Version 0.8.1
+
+* **The capabilities register is now published on the documentation site**, not just a repo-root file --
+    `CAPABILITIES.md` is copied into the site at build time and added to the navigation, so a visitor no
+    longer has to know it exists to find it. *(December'26)*
+
+* **The "For pedestrians" page now has real content**: a worked first calculation, a table mapping every
+    `ForPedestrians` function to its physics and its runnable `example-Ma.jl`..`example-Mi.jl` file, and a
+    pointer to `Atomic.Computation`/`perform` for when a reader outgrows the module -- replacing a page
+    that was previously just a bare API listing. The "Getting started" page's own placeholder note was
+    also replaced with real links to the Demos, Examples and How-to pages. *(December'26)*
+
+* **Governance**: a `CODE_OF_CONDUCT.md` (adopting the Julia Community Standards) and two issue templates
+    (bug report; feature request or physics question) are now in place alongside the existing
+    `CONTRIBUTING.md` and pull-request template. *(December'26)*
+
+* **A hygiene pass over docstrings and comments**: five small, previously-undocumented or
+    mismatched-signature functions now carry an accurate docstring, eleven genuinely missing argument
+    types were added where every call site confirmed it safe, and a stray `##` comment marker, 14 isolated
+    comment lines, and 18 over-140-column docstring lines were corrected -- no behaviour change anywhere
+    in this pass. *(December'26)*
+
 ## Version 0.8.0
 
 * **A missing angular coefficient on the one-particle QED term, found by an outside contributor's
