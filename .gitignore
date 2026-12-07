@@ -15,6 +15,7 @@ NewVersionRelease.txt
 
 docs/build
 docs/NewDocumentationRelease.txt
+docs/src/capabilities.md
 demos/mz/
 src/*old.jl
 src/jac-war*

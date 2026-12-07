@@ -6,8 +6,10 @@
 Getting started with Julia (in REPL)
 
 
-!!! info 
-    Link to the Pluto jl and direct start with  example...
+!!! info
+    Prefer to learn by running something first? The [Demos](demos.md) page links interactive Pluto
+    notebooks that start from "using JAC" and build up from there; [Examples](examples.md) and
+    [How do I ...?](how-to.md) give runnable, narrated calculations once you want to go further.
 
 Here, we shall **not introduce** Julia's syntax and concepts for which many tutorials are available on the web. 
 Instead, we just wish to remind and highlight some simple (syntax) features that help to go easier around with JAC, and 

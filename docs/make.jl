@@ -8,6 +8,11 @@ ENV["GKSwstype"] = "100"
 
 using Documenter, JenaAtomicCalculator
 
+# CAPABILITIES.md lives at the repo root and is re-derived by tools/buildCapabilityRegister.jl --write
+# (Rule 17 step 6); it is never hand-edited. Copying it into docs/src/ at build time publishes it on the
+# site without creating a second copy to keep in sync -- the root file stays the one source of truth.
+cp(joinpath(@__DIR__, "..", "CAPABILITIES.md"), joinpath(@__DIR__, "src", "capabilities.md"); force=true)
+
 makedocs(;
     modules=[JenaAtomicCalculator],
     format=Documenter.HTML(prettyurls=false, repolink = "https://github.com/OpenJAC/JenaAtomicCalculator.jl",
@@ -18,6 +23,7 @@ makedocs(;
         "For pedestrians"               => "for-pedestrians.md", 
         "How do I ...?"                 => "how-to.md",
         "What JAC can/cannot supply"    => "scope.md",
+        "Capabilities register"         => "capabilities.md",
         "Self-consistent fields"        => "scf-routes.md",
         "Validation vs. other codes"    => "validation.md",
         "Demos"                         => "demos.md",
