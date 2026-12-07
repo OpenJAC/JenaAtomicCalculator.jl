@@ -569,7 +569,8 @@ end
 
 
 """
-`SelfConsistent.computeGeneralizedOccupationEOL(blockCaches, targetLevels::Array{Level,1}, basis::Basis)`
+`SelfConsistent.computeGeneralizedOccupationEOL(blockCaches::Dict{LevelSymmetry, SelfConsistent.PairCoefficientCache},
+            targetLevels::Array{Level,1}, basis::Basis)`
     ... computes the EOL generalized occupation number per subshell,
         q(nlj) = Σᵣ d²_r · q_r(nlj), with d²_r = Σᵢ WT_i · (c_r⁽ⁱ⁾)² the DIAGONAL (r=r) case of the same
         statistical-(2J+1)-weighted generalized weight used in combineAngularCoefficientsEOL, and q_r(nlj)
@@ -582,7 +583,8 @@ end
         essentially-pure 2s² level in a 2s²/2p² basis would otherwise see occ(2s) diluted by the unrelated
         2p² CSFs, inflating its two-electron potential many-fold). A  Dict{Subshell,Float64}  is returned.
 """
-function computeGeneralizedOccupationEOL(blockCaches, targetLevels::Array{Level,1}, basis::Basis)
+function computeGeneralizedOccupationEOL(blockCaches::Dict{LevelSymmetry, SelfConsistent.PairCoefficientCache},
+            targetLevels::Array{Level,1}, basis::Basis)
     twiceJp1(J) = ( J.den == 1 ? 2*J.num : J.num ) + 1
     sumWeights  = sum( twiceJp1(level.J)  for level in targetLevels )
     weights     = [ twiceJp1(level.J) / sumWeights  for level in targetLevels ]
@@ -659,7 +661,8 @@ end
 
 
 """
-`SelfConsistent.combineAngularCoefficientsEOL(blockCaches, targetLevels::Array{Level,1}; pairs::Symbol=:all)`
+`SelfConsistent.combineAngularCoefficientsEOL(blockCaches::Dict{LevelSymmetry, SelfConsistent.PairCoefficientCache},
+            targetLevels::Array{Level,1}; pairs::Symbol=:all)`
     ... generalizes SelfConsistent.computeAngularCoefficients (AL's single-CSF-average analog: loop CSFs,
         weight 1/ncsf) to CSF PAIRS, weighted by the EOL generalized weight
         d²_rs = Σᵢ WT_i · c_r⁽ⁱ⁾ · c_s⁽ⁱ⁾, with WT_i the normalized statistical (2Jᵢ+1) weight of each
@@ -670,7 +673,8 @@ end
         special-casing. The dedup/condensation logic is identical to computeAngularCoefficients.
         A Tuple  (coeffs1p::Array{Coefficient1p,1}, coeffs2p::Array{Coefficient2p,1})  is returned.
 """
-function combineAngularCoefficientsEOL(blockCaches, targetLevels::Array{Level,1}; pairs::Symbol=:all)
+function combineAngularCoefficientsEOL(blockCaches::Dict{LevelSymmetry, SelfConsistent.PairCoefficientCache},
+            targetLevels::Array{Level,1}; pairs::Symbol=:all)
     twiceJp1(J) = ( J.den == 1 ? 2*J.num : J.num ) + 1
     sumWeights  = sum( twiceJp1(level.J)  for level in targetLevels )
     weights     = [ twiceJp1(level.J) / sumWeights  for level in targetLevels ]
@@ -1379,7 +1383,7 @@ function solveOptimizedLevelFieldByRotation(basis::Basis, nuclearModel::Nuclear.
     else
         relevantSyms = unique( [ LevelSymmetry(csf.J, csf.parity)  for csf in basis.csfs ] )
     end
-    blockCaches = Dict()
+    blockCaches = Dict{LevelSymmetry, SelfConsistent.PairCoefficientCache}()
     for  sym  in  relevantSyms    blockCaches[sym] = SelfConsistent.cacheCsfPairCoefficientsEOL(sym, basis)   end
 
     # Built ONCE: it depends only on the nuclear potential and the B-spline basis, never on the orbitals.

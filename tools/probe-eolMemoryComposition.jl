@@ -71,7 +71,7 @@ blocks = unique( [ LevelSymmetry(c.J, c.parity) for c in csfs ] )
 prim = Bsplines.generatePrimitives(grid)
 mark("B-spline primitives")
 
-caches = Dict{LevelSymmetry,Any}()
+caches = Dict{LevelSymmetry, SC.PairCoefficientCache}()
 for sym in blocks   caches[sym] = SC.cacheCsfPairCoefficientsEOL(sym, basis)   end
 storeMB = sum( Base.summarysize(c) for (_,c) in caches ) / 1024^2
 mark(@sprintf("angular store, ALL blocks (%.0f MB live)", storeMB))
