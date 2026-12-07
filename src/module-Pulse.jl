@@ -119,7 +119,8 @@ abstract type  AbstractBeam  end
 `struct  Pulse.PlaneWaveBeam  <: AbstractBeam`   
     ... to represent a plane-wave beam with given (real) amplitude, frequency and carrier-envelope phase.
 
-    + A0            ::Float64            ... (Constant) Amplitude of the light pulse. 
+    + A0            ::Float64            ... (Constant) peak amplitude of the VECTOR POTENTIAL of the light pulse [a.u.];
+                                             the peak electric field is E0 = omega * A0.
     + omega         ::Float64            ... Central frequency. 
     + cep           ::Float64            ... Carrier-envelope phase. 
 """
@@ -326,7 +327,8 @@ end
         restricted to 5*fwhm.
 
     + omega            ::Float64       ... Central frequency (a.u.) of the em pulse.
-    + A0               ::Float64       ... peak amplitude of the pulse.
+    + A0               ::Float64       ... peak amplitude of the VECTOR POTENTIAL of the pulse [a.u.]; the peak electric
+                                           field is E0 = omega * A0.
     + fwhm             ::Float64       ... full-width-half-maximum in time (a.u.) of the Gaussian pulse. 
     + timeDelay        ::Float64       ... Propagation time (a.u.) of the pulse before its peak arrives at the atomic target.
     + energySpread     ::Float64       ... Energy spread (a.u.) of the em pulse.
@@ -412,25 +414,59 @@ end
 
 """
 `Pulse.computeFieldAmplitude(intensity::Float64, omega::Float64)`  
-    ... compute the field amplitude from the given (maximum) intensity [in a.u.] and the central frequency [in a.u.]
-        of the light field: A0 = sqrt( 8pi * alpha * intensity) / omega.
+    ... computes A0 = sqrt( 8pi * alpha * intensity) / omega from the given (maximum) intensity [in a.u.] and the central
+        frequency [in a.u.] of the light field. An `A0::Float64` is returned, in atomic units.
+
+        WHAT IS RETURNED IS THE VECTOR POTENTIAL AND NOT THE ELECTRIC FIELD, which the name invites a reader to assume. The
+        peak electric field of the same pulse is E0 = omega * A0, so a caller that needs a dipole coupling -d.E needs E0 and
+        must multiply. The convention is fixed by the rest of this module rather than by this docstring: every ponderomotive
+        energy here is written Up = A0^2/4, which holds for A0 = E0/omega only, so the strong-field machinery is consistent
+        with what is returned. Only the reading of the name goes wrong, and it did on 06-Dec-2026 in a Liouville field-regime
+        report that fed this method a W/cm^2 number and then used the result as a field.
+
+        THE INTENSITY IS EXPECTED IN ATOMIC UNITS, NOT IN W/cm^2. `Defaults.convertUnits("intensity: from W/cm^2 to atomic",
+        ...)` is the conversion an experimental number needs first; `Pulse.convertPulse` does exactly that before calling here.
+
+        AND THE PACKAGE HOLDS TWO CONVENTIONS FOR THAT ATOMIC UNIT, which is a question for the maintainer and NOT something
+        to be silently flipped here -- measured 07-Dec-2026. `Defaults.CONVERT_INTENSITY_AU_TO_W_CM2 = 3.50944758e16` is the
+        SI relation I = c eps0 E0^2 / 2, i.e. I[a.u.] = E0[a.u.]^2, and that is what `Empirical.electricFieldFromIntensity`
+        states and uses: E0 = sqrt(I[a.u.]). The formula here instead carries the Gaussian-cgs relation I = c E0^2 / (8pi),
+        whose own atomic unit of intensity is 6.4364e15 W/cm^2. The two therefore disagree by sqrt(8pi*alpha) = 0.428255 in
+        the field for one and the same W/cm^2: at 3.5e16 W/cm^2, `Empirical` gives E0 = 0.998653 and omega*A0 from here gives
+        0.427678. Changing the prefactor would move the strong-field branches of `examples/example-Ib.jl`, `-Ic.jl` and
+        `-Id.jl` and would break the closed form asserted in `TestFrames.testModule_Pulse`, so it is a deliberate physics
+        decision and is left open.
 """
 function computeFieldAmplitude(intensity::Float64, omega::Float64)
+    intensity >= 0.  ||  error("Pulse.computeFieldAmplitude(): a NEGATIVE intensity = $intensity was given. The square root "  *
+                               "below would raise a bare DomainError that says nothing about where the number came from.")
+    omega > 0.       ||  error("Pulse.computeFieldAmplitude(): omega = $omega must be positive, since A0 = E0/omega is not "  *
+                               "defined at a vanishing frequency.")
     wa = sqrt(8 * pi * Defaults.getDefaults("alpha") * intensity) / omega
+
     return( wa )
 end
 
 
 """
 `Pulse.convertPulse(expPulse::Pulse.FelPulse)`  
-    ... converts the experimentally specified FEL pulse into a proper computational pulse that can be utilized for 
-        the Liouville time evolution.
+    ... converts the experimentally specified FEL pulse -- frequency and energy spread in eV, peak intensity in W/cm^2, fwhm
+        and time delay in fs -- into a proper computational pulse in atomic units that can be utilized for the Liouville time
+        evolution. A `compPulse::Pulse.AbstractPulse` is returned, today always a `Pulse.GaussianSimplified`.
+
+        THE PEAK INTENSITY BECOMES AN AMPLITUDE HERE, WHICH UNTIL 07-Dec-2026 IT DID NOT. The `A0` field of every computational
+        pulse is an amplitude (see `Pulse.computeFieldAmplitude`), and this method used to assign it the intensity converted
+        to atomic units and nothing more -- so a pulse built from experimental parameters carried an intensity in the field
+        every consumer reads as a vector potential. Measured at the parameters of `examples/example-La.jl`, 3.5e16 W/cm^2 at
+        890 eV: it stored 0.997308 where the amplitude is 1.307609e-02, a factor of 76.3. Nothing dated used this path, so no
+        recorded number moves.
 """
 function convertPulse(expPulse::Pulse.FelPulse)
     
     omega        = Defaults.convertUnits("energy: from eV to atomic",        expPulse.omega)
     energySpread = Defaults.convertUnits("energy: from eV to atomic",        expPulse.energySpread)
-    A0           = Defaults.convertUnits("intensity: from W/cm^2 to atomic", expPulse.intensity)
+    intensity    = Defaults.convertUnits("intensity: from W/cm^2 to atomic", expPulse.intensity)
+    A0           = Pulse.computeFieldAmplitude(intensity, omega)
     fwhm         = expPulse.fwhm      * 1.0e-15 / Defaults.convertUnits("time: from atomic to sec", 1.0)
     timeDelay    = expPulse.timeDelay * 1.0e-15 / Defaults.convertUnits("time: from atomic to sec", 1.0)
     
