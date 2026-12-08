@@ -3,6 +3,30 @@
 `module  JAC.MultipoleMoment`  
 ... a submodel of JAC that contains all methods for computing (electric) dipole D_z amplitudes 
     between two bound-state levels.
+
+    STATUS, 28-Aug-2026: `MultipoleMoment.transitionAmplitude` IS PARKED AND REFUSES TO RETURN A NUMBER. The decision is
+    recorded in the assistant's challenges entry S7, "FOUR MODULES PARKED UNDER RULE 13", which was consolidated on the
+    maintainer's instruction of 03-Sep-2026 after every Rule 13 block in `src/` had been checked. **DO NOT UN-PARK IT WITHOUT
+    ASKING THE MAINTAINER FIRST.** The rest of this module -- `amplitude`, `dipoleAmplitude`, `emmStaticAmplitude` -- is NOT
+    parked and is used elsewhere; only `transitionAmplitude` refuses.
+
+    WHAT IS KNOWN, in enough detail to resume from. It had not been callable for some time before it was parked: it asked for
+    its angular coefficients through the Ratip2013 route, whose include is commented out of `JenaAtomicCalculator.jl`, so a
+    call raised `UndefVarError: AngularCoefficientsRatip2013` rather than returning anything -- which is why nothing ever
+    validated the routine. ROUTING IT THROUGH `SpinAngular` WAS TRIED AND WITHDRAWN: it then ran and obeyed the E1 selection
+    rule, but its two gauges disagreed (length/velocity ratio -0.57 and -1.45 at the true transition energy, with a SIGN
+    difference), and against `PhotoEmission.amplitude` for the SAME transition of Be-like C it came out too large by a factor
+    of 1974 in length and 9309 in velocity. Shipping that would have turned a loud failure into a silent wrong answer.
+    Reviving it needs its NORMALIZATION derived and checked against `PhotoEmission`, not guessed.
+
+    USE INSTEAD: `PhotoEmission.amplitude(Basics.Absorption(), mp, gauge, omega, fLevel, iLevel, grid)`, which the test suite
+    and several examples exercise.
+
+    AND DO NOT READ THESE AS PROGRESS. Three edits since the parking are housekeeping and nothing more: the explicit
+    angular-coefficient stub left in the body on 30-Aug-2026 (kept so that whoever un-parks this sees its coefficients must be
+    re-sourced -- it is unreachable, since the function raises at its first statement), the raise message itself, and THIS
+    BLOCK, added 08-Dec-2026 only because the module refused without saying why to anyone who merely OPENED the file. The
+    physics is exactly where it was on 28-Aug-2026: nothing has been derived, measured or fixed since.
 """
 module MultipoleMoment
 
