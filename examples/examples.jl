@@ -176,9 +176,9 @@ elseif  char == 'H'
 elseif  char == 'I'
     println("I)  Examples, tests & development of atomic response computations")
     println("-----------------------------------------------------------------")
-    println("Ib) Apply & test the StrongField module to calculate ATI energy distributions in the SFA with hydrogen-like initial states.")
-    println("Ic) Apply & test the StrongField module to demonstrate the Coulomb asymmetry in ATI azimuthal angular distributions.")
-    println("Id) Apply & test the StrongField module to compute in ATI photoelectron momentum distributions.   [POSTPONED until 2027]")
+    # The StrongField module and its Ib/Ic/Id examples were RETIRED 08-Dec-2026; those three letters are
+    # retired identifiers and are not reused. This branch is empty while StrongField and HighHarmonics are
+    # rebuilt on the SFA formulated in partial waves (Boening & Fritzsche).
     #
 elseif  char == 'J'
     println("J)  Examples, tests & development of plasma computations")

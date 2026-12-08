@@ -870,7 +870,6 @@ function testStructConstructors(; short::Bool=true)
         # Further module settings
         ("Plasma.Settings()",                       () -> Plasma.Settings()                            ),
         ("Liouville.Settings()",                    () -> Liouville.Settings()                         ),
-        ("StrongField.Settings()",                  () -> StrongField.Settings()                       ),
     ]
 
     for (name, fn) in items

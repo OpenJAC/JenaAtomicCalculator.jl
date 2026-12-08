@@ -298,10 +298,6 @@ end
                                                     ## to its PRIOR value rather than left at the scheme's own Z.
     end
 
-    @testset "JAC strongfield" begin
-        ## no tests defined yet
-    end
-
     @testset "JAC Liouville" begin
         @test TestFrames.testModule_Liouville()
     end

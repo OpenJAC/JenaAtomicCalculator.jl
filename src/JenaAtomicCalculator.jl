@@ -64,7 +64,6 @@ incAdvancedProcesses    = true
 incCascades             = true  # Requires: incBasicProcesses
 incPlasma               = true  # Requires: incProperties
 incLiouville            = true  # Requires: incProperties
-incStrongField          = true
 incRacahAlgebra         = true
 incDeepLearning         = true
 
@@ -75,7 +74,6 @@ incAdvancedProcesses    = false
 incCascades             = false  # Requires: incBasicProcesses
 incPlasma               = false  # Requires: incProperties
 incLiouville            = false  # Requires: incProperties
-incStrongField          = false
 incRacahAlgebra         = false  ==#
 
 
@@ -150,7 +148,7 @@ export AbstractComputeTheme, AbstractConfigurationRestriction, AbstractConfigura
        SelfConsistent, Semiempirical, setDefaults, Shell, ShellSelection, SolidAngle,
        SphericalMesh, SphericalMultipoles, SphericalTensor, SpinAngularGaigalas, SpinAngular, SpinAngularTables, StarkBroadening, StarkShift, StarkZeeman, StartFromHydrogenic,
        StartFromPrevious, StartFromThomasFermi, StaticField,
-       StaticQuantizationAxis, Statistical, StrongField, Subshell, SuperConfigurations,
+       StaticQuantizationAxis, Statistical, Subshell, SuperConfigurations,
        tabulate, ThomasFermiField, ThreeBodyRecombination, ThreeParameterFermiNucleus, TimeHarmonicField, TotalAM,
        Triangle,
        TwoElectronOnePhoton,
@@ -276,11 +274,6 @@ include("module-DoubleAutoIonization.jl")
 include("module-ResonantImpactIonization.jl")
 end
 
-
-if incStrongField
-# Functions/methods for the computation of atomic responses
-include("module-StrongField.jl") 
-end
 
 # Functions/methods for semi-empirical estimations
 include("module-ImpactIonization.jl")
