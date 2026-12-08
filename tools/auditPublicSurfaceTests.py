@@ -134,9 +134,14 @@ def coverageOf(covRoot):
     for name in os.listdir(srcDir):
         if not name.endswith(".cov"):
             continue
+        #  KEYED BY BASENAME, NEVER BY ABSOLUTE PATH.  The coverage run happens in an isolated WORKTREE
+        #  (the shared tree must not be flooded with `.cov` files), so its paths are `/tmp/.../cov-wt/src/x.jl`
+        #  while the definitions are read from `/home/.../JAC.jl/src/x.jl`.  Keying on the absolute path
+        #  therefore matched NOTHING and every function read as never executed -- which printed
+        #  "executed by the suite: 0" after a 124/124 run, and 42 names as CERTAIN GAPS that are nothing of
+        #  the kind.  A false gap list is the most expensive kind of wrong answer a detector can give.
         base = re.sub(r"\.\d+\.cov$", "", name)
-        target = os.path.join(srcDir, base)
-        counts = cov.setdefault(target, {})
+        counts = cov.setdefault(base, {})
         for i, line in enumerate(open(os.path.join(srcDir, name), encoding="utf-8",
                                      errors="replace").read().splitlines(), start=1):
             head = line[:9].strip()
@@ -202,6 +207,9 @@ def main():
     print(f"  exports in all (a superset, reachable only as `Module.x`);  {len(defs)} defined names in src/")
     if a.cov:
         print(f"  coverage from {a.cov}:  {len(cov)} source files carry .cov counters")
+        #  A SANITY GATE, because the failure above was silent: if almost nothing reads as executed after a
+        #  passing suite, the mapping is broken rather than the suite empty.  Refuse to print a gap list then.
+        pass  # the gate is applied below, once the sets exist
     else:
         print("  NO --cov GIVEN: only the MENTION half runs, which OVER-ESTIMATES the gap and decides nothing")
     print()
@@ -222,21 +230,43 @@ def main():
         for (path, lo, hi, kind) in places:
             if kind != "function":
                 continue
-            counts = cov.get(path)
+            counts = cov.get(os.path.basename(path))
             if counts and any(counts.get(ln, 0) > 0 for ln in range(lo, hi + 1)):
                 ran = True
                 break
         (executed if ran else notExecuted).add(n)
 
     if a.cov:
-        certain = sorted(notExecuted - mentioned)
+        if executed and len(executed) < 0.2 * (len(executed) + len(notExecuted)):
+            print(f"  REFUSING TO REPORT: only {len(executed)} of {len(executed) + len(notExecuted)} exported")
+            print(f"  functions read as executed after a suite that PASSES.  That is a broken path mapping,")
+            print(f"  not an untested package -- check that the `.cov` basenames match the `src/` filenames.")
+            return 2
+        #  RULE 9: `module-ForPedestrians.jl` IS NOT TESTED BY THE SUITE BY DESIGN -- "the M-branch example
+        #  files (example-Ma.jl through example-Mf.jl and beyond) are the ACTIVE TEST SUITE" for it, carrying
+        #  `Last successful` dates.  Measured 08-Dec-2026: NINE of the 21 names this reported as certain gaps
+        #  are ForPedestrians, so listing them as untested is wrong by design and would send work at something
+        #  already covered by another mechanism.  They are separated, not dropped: the question "is the M-branch
+        #  date current?" is a real one, it is just not THIS tool's question.
+        pedestrian = set()
+        for nm in sorted(exports):
+            for (path, _, _, _) in defs.get(nm, []):
+                if os.path.basename(path) == "module-ForPedestrians.jl":
+                    pedestrian.add(nm)
+        certain = sorted(notExecuted - mentioned - pedestrian)
+        byExamples = sorted((notExecuted - mentioned) & pedestrian)
         suspicious = sorted(notExecuted & mentioned)
         viaCaller = sorted(executed - mentioned)
         print(f"  EXPORTED FUNCTIONS, {len(executed) + len(notExecuted)} with a readable body")
         print(f"      executed by the suite                      {len(executed)}")
         print(f"      NOT executed and NOT mentioned  -- A GAP   {len(certain)}")
+        print(f"      ... plus ForPedestrians, tested by the        {len(byExamples)}   (Rule 9 -- the M-branch")
+        print(f"          M-branch EXAMPLES and not by the suite          examples are its test suite)")
         print(f"      NOT executed but MENTIONED      -- suspect {len(suspicious)}")
         print(f"      executed but never mentioned (via caller)  {len(viaCaller)}")
+        if byExamples:
+            print(f"\n  COVERED ELSEWHERE, NOT A GAP -- ForPedestrians, whose test suite is the M-branch examples:")
+            print("      " + ", ".join(byExamples))
         print(f"\n  THE CERTAIN GAPS -- nothing in the suite runs these, and nothing names them:")
         for n in (certain if a.verbose else certain[:40]):
             print(f"      {n}")
