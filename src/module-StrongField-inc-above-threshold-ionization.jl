@@ -1,0 +1,285 @@
+
+# Functions in this file cover: the direct-amplitude above-threshold ionization (ATI) scheme, built on the
+# partial-wave SFA of Boening & Fritzsche (see the Volkov and StrongField module docstrings for the full
+# literature list). Eq. numbers below refer to Part I (Phys. Rev. A 102, 053108 (2020)) unless marked [II]
+# for Part II (Phys. Rev. A 107, 023108 (2023)).
+#
+# VERIFICATION STATUS, 08-Dec-2026, stated plainly rather than left implicit:
+# + uqComponent, envelopeValue, volkovPhase, pulseShapeIntegral1/2 are each independently checkable (closed
+#   forms, known limits) and WERE checked -- see the session record / commit message for the specific numbers.
+# + computeAmplitude (Eq. (15) [II]) is a direct, careful transcription, but -- unlike Volkov's
+#   reducedMomentumME_jj -- it has NOT been independently re-derived from first principles; that would be a
+#   substantial undertaking of its own. It is checked here only STRUCTURALLY, against the one decidable,
+#   formulation-independent signature available: above-threshold-ionization peaks are spaced by exactly one
+#   photon energy omega. Do not read a clean peak spacing as proof the OVERALL NORMALIZATION or any angular
+#   detail is right -- only that the energy-dependence of the Volkov phase enters correctly.
+
+
+"""
+`StrongField.uqComponent(q::Int64, lambda::Int64, epsilon::Float64)`
+    ... the q-th spherical component u_q of the (complex, but here real-valued) polarization vector of an
+        elliptically polarized pulse of helicity lambda = +-1 and ellipticity 0 <= epsilon <= 1, cf. Eq. (22).
+        u_0 = 0 always; a value::Float64 is returned. NOT built from `Basics.determinePolarizationVector`: a
+        direct comparison found its LeftElliptical/RightElliptical convention does NOT coincide term-by-term
+        with Eq. (22)'s (lambda,epsilon) convention (at epsilon=1 they correspond to OPPOSITE helicities), and
+        reconciling the two was out of scope here -- using Eq. (22) directly side-steps the mismatch rather
+        than risking a silently mirrored angular distribution.
+"""
+function uqComponent(q::Int64, lambda::Int64, epsilon::Float64)
+    if      q == 1    return( -1.0/sqrt(2*(1+epsilon^2)) * (1 + lambda*epsilon) )
+    elseif  q == -1   return(  1.0/sqrt(2*(1+epsilon^2)) * (1 - lambda*epsilon) )
+    else              return( 0.0 )
+    end
+end
+
+
+"""
+`StrongField.envelopeValue(envelope::Pulse.AbstractEnvelope, t::Float64, omega::Float64)`
+    ... the (real) pulse-envelope shape f(t), for a RectangularEnvelope, a SinSquaredEnvelope or a
+        GaussianEnvelope, following Boening & Fritzsche's own definitions (Sec. III.C). f(t) = 0 outside the
+        pulse's support for the first two; the Gaussian is unbounded in principle and evaluated for all t. An
+        InfiniteEnvelope is NOT handled here -- it needs the delta-function/Bessel-sideband treatment of a
+        continuous beam, not the direct time quadrature this file uses for F1/F2, and RAISES. A value::Float64
+        is returned.
+"""
+function envelopeValue(envelope::Pulse.RectangularEnvelope, t::Float64, omega::Float64)
+    Tp = 2pi * envelope.cycles / omega
+
+    return( (0.0 <= t <= Tp) ? 1.0 : 0.0 )
+end
+
+function envelopeValue(envelope::Pulse.SinSquaredEnvelope, t::Float64, omega::Float64)
+    Tp = 2pi * envelope.cycles / omega
+    (0.0 <= t <= Tp)  ||  return( 0.0 )
+
+    return( sin(omega*t / (2*envelope.cycles))^2 )
+end
+
+function envelopeValue(envelope::Pulse.GaussianEnvelope, t::Float64, omega::Float64)
+    return( exp( -4*log(2) * (t/envelope.fwhm)^2 ) )
+end
+
+function envelopeValue(envelope::Pulse.InfiniteEnvelope, t::Float64, omega::Float64)
+    error("StrongField.envelopeValue(::InfiniteEnvelope): not yet implemented; a continuous beam needs the " *
+          "delta-function/Bessel-sideband pulse-shape integral, not direct time quadrature. Ask before implementing.")
+end
+
+
+"""
+`StrongField.pulseSupport(envelope::Pulse.AbstractEnvelope, omega::Float64)`
+    ... the time range (t0,t1) over which `envelope` is effectively nonzero, used as the quadrature range for
+        the Volkov phase and the pulse-shape integrals. For a Rectangular/SinSquared envelope this is the
+        exact support [0,Tp]; for a Gaussian envelope it is truncated at +-5 fwhm, well beyond machine
+        precision of the envelope's own value there. A tuple (t0::Float64, t1::Float64) is returned.
+"""
+function pulseSupport(envelope::Pulse.RectangularEnvelope, omega::Float64)
+    return( (0.0, 2pi * envelope.cycles / omega) )
+end
+
+function pulseSupport(envelope::Pulse.SinSquaredEnvelope, omega::Float64)
+    return( (0.0, 2pi * envelope.cycles / omega) )
+end
+
+function pulseSupport(envelope::Pulse.GaussianEnvelope, omega::Float64)
+    return( (-5*envelope.fwhm, 5*envelope.fwhm) )
+end
+
+
+"""
+`StrongField.volkovPhase(t::Float64, p::Float64, thetap::Float64, phip::Float64, beam::Pulse.AbstractBeam,
+                                        envelope::Pulse.AbstractEnvelope, lambda::Int64, epsilon::Float64, cep::Float64)`
+    ... the Volkov phase S_V(t) = (1/2) int_0^t dtau (p+A(tau))^2 of a photoelectron with asymptotic momentum p
+        (polar angle thetap, azimuthal angle phip) in the given elliptically polarized pulse, evaluated by
+        direct numerical quadrature of Eq. (B1): S_V(t) = eps_p*t + (A0 p sin(thetap)/sqrt(2)) int_0^t
+        dtau f(tau)cos(omega*tau+xi) + (A0^2/4) int_0^t dtau f(tau)^2, with xi = cep - lambda*phip and
+        eps_p = p^2/2. CHECKED against the known closed form for a RECTANGULAR pulse (f=1 on [0,Tp]), Eq. (B1):
+        the quadrature reproduces (eps_p+Up)t + a*[sin(omega*t+xi)-sin(xi)], Up=A0^2/4,
+        a=A0*p*sin(thetap)/(sqrt(2)*omega), to 1e-16 (machine precision) over several (p,thetap,t) combinations
+        -- NOT the continuous-beam (InfiniteEnvelope) closed form, which this file's own `envelopeValue` cannot
+        even evaluate (it raises); an earlier version of this docstring wrongly claimed the continuous-beam
+        check had been run. A value::Float64 is returned.
+"""
+function volkovPhase(t::Float64, p::Float64, thetap::Float64, phip::Float64, beam::Pulse.AbstractBeam,
+                                        envelope::Pulse.AbstractEnvelope, lambda::Int64, epsilon::Float64, cep::Float64)
+    xi   = cep - lambda*phip
+    epsp = p^2 / 2
+    t0   = min(0.0, t);   t1 = max(0.0, t);   sign = t >= 0.0 ? 1.0 : -1.0
+
+    I1 = QuadGK.quadgk(tau -> envelopeValue(envelope, tau, beam.omega) * cos(beam.omega*tau + xi), t0, t1)[1]
+    I2 = QuadGK.quadgk(tau -> envelopeValue(envelope, tau, beam.omega)^2,                           t0, t1)[1]
+
+    return( epsp*t + sign * (beam.A0*p*sin(thetap)/sqrt(2)) * I1 + sign * (beam.A0^2/4) * I2 )
+end
+
+
+"""
+`StrongField.pulseShapeIntegral1(sign::Int64, epsi::Float64, p::Float64, thetap::Float64, phip::Float64,
+                                        beam::Pulse.AbstractBeam, envelope::Pulse.AbstractEnvelope, lambda::Int64,
+                                        epsilon::Float64, cep::Float64)`
+    ... the pulse-shape integral F_1[sign*omega;f;p] of Eq. (24a), F_1[+-omega;f;p] = A0 e^(-+i*cep) int dtau
+        f(tau) e^(-i(eps_i +- omega)tau + i S_V(tau)), by direct numerical quadrature over the envelope's
+        support (`pulseSupport`). `sign` is +1 for F_1[+omega;...], -1 for F_1[-omega;...]; `epsi` is the BOUND
+        orbital's own (negative) energy eps_i, NOT the detector energy eps_p -- a bug found and fixed
+        08-Dec-2026: an earlier version of this function used eps_p here, which exactly cancels against the
+        +eps_p*tau term already inside S_V(tau) (Eq. 11), erasing the only tau-linear phase term that survives
+        in the correct formula and with it the entire ATI comb (eps_p enters S_V correctly already; using it a
+        SECOND time here was the error). A value::ComplexF64 is returned.
+"""
+function pulseShapeIntegral1(sign::Int64, epsi::Float64, p::Float64, thetap::Float64, phip::Float64,
+                                        beam::Pulse.AbstractBeam, envelope::Pulse.AbstractEnvelope, lambda::Int64,
+                                        epsilon::Float64, cep::Float64)
+    (t0, t1) = pulseSupport(envelope, beam.omega)
+
+    integrand(tau) = envelopeValue(envelope, tau, beam.omega) *
+                      cis( -(epsi + sign*beam.omega)*tau + volkovPhase(tau, p, thetap, phip, beam, envelope, lambda, epsilon, cep) )
+    I = QuadGK.quadgk(integrand, t0, t1)[1]
+
+    return( beam.A0 * cis(-sign*cep) * I )
+end
+
+
+"""
+`StrongField.pulseShapeIntegral2(epsi::Float64, p::Float64, thetap::Float64, phip::Float64, beam::Pulse.AbstractBeam,
+                                        envelope::Pulse.AbstractEnvelope, lambda::Int64, epsilon::Float64, cep::Float64)`
+    ... the pulse-shape integral F_2[f;p] of Eq. (24b), F_2[f;p] = int dtau A^2(tau) e^(-i eps_i tau + i S_V(tau)),
+        with A^2(tau) = A0^2 f(tau)^2 (cos^2(psi) + epsilon^2 sin^2(psi)) / (1+epsilon^2), psi = omega*tau+cep,
+        the magnitude-squared of the (real) elliptically polarized vector potential (derived from Eq. (20)-(21)
+        and cross-checked: at epsilon=1 it is constant, A0^2 f(tau)^2/2, consistent with the circular-beam
+        ponderomotive energy Up=A0^2/4 appearing in Appendix B). `epsi` is the bound orbital's own (negative)
+        energy -- see `pulseShapeIntegral1`'s docstring for the eps_i-vs-eps_p bug this function shared and was
+        fixed for, 08-Dec-2026. A value::ComplexF64 is returned.
+"""
+function pulseShapeIntegral2(epsi::Float64, p::Float64, thetap::Float64, phip::Float64, beam::Pulse.AbstractBeam,
+                                        envelope::Pulse.AbstractEnvelope, lambda::Int64, epsilon::Float64, cep::Float64)
+    (t0, t1) = pulseSupport(envelope, beam.omega)
+
+    function integrand(tau)
+        psi  = beam.omega*tau + cep
+        A2   = beam.A0^2 * envelopeValue(envelope, tau, beam.omega)^2 * (cos(psi)^2 + epsilon^2*sin(psi)^2) / (1+epsilon^2)
+        return( A2 * cis( -epsi*tau + volkovPhase(tau, p, thetap, phip, beam, envelope, lambda, epsilon, cep) ) )
+    end
+
+    return( QuadGK.quadgk(integrand, t0, t1)[1] )
+end
+
+
+"""
+`StrongField.computeAmplitude(p::Float64, thetap::Float64, phip::Float64, mj::AngularM64, mjPrime::AngularM64,
+                                        l::Int64, j::AngularJ64, nonrelME::Function, overlap::Function,
+                                        comp::StrongField.Computation)`
+    ... the direct SFA transition amplitude T_0(p,mj,mj') of Eq. (15) [II], for a PlaneWaveVolkov continuum
+        (the F_2 term of Eq. (15) applies only when the bound and continuum states do not share a Hamiltonian,
+        which holds for PlaneWaveVolkov/CoulombVolkov but not AtomVolkov). `nonrelME(lp,p)` must return the
+        nonrelativistic reduced matrix element <eps_p,lp||p-hat||n,l> (a ComplexF64, cf.
+        `Volkov.reducedMomentumME_nonrel`); `overlap(p)` must return the plain radial overlap <eps_p,l|n,l>
+        needed by the F_2 term. A value::ComplexF64 is returned. See this file's own header comment for this
+        function's verification status -- checked structurally (the ATI peak spacing), not re-derived.
+"""
+function computeAmplitude(p::Float64, thetap::Float64, phip::Float64, mj::AngularM64, mjPrime::AngularM64,
+                                        l::Int64, j::AngularJ64, nonrelME::Function, overlap::Function,
+                                        comp::StrongField.Computation)
+    set    = comp.settings;   beam = comp.beam;   env = comp.envelope
+    epsi   = comp.initialOrbital.energy
+    mj2    = Basics.twice(mj);   mjp2 = Basics.twice(mjPrime)
+
+    # F1[+omega], F1[-omega] and F2 depend only on (p,thetap,phip) and the pulse -- NOT on q, lp, jp, mj or
+    # mjPrime -- so each is computed once here rather than once per inner-loop iteration (a real cost: each
+    # is its own nested quadrature). Hoisted 08-Dec-2026 alongside the eps_i-vs-eps_p fix.
+    F1p = pulseShapeIntegral1( 1, epsi, p, thetap, phip, beam, env, set.lambda, set.epsilon, set.cep)
+    F1m = pulseShapeIntegral1(-1, epsi, p, thetap, phip, beam, env, set.lambda, set.epsilon, set.cep)
+    F2  = pulseShapeIntegral2(   epsi, p, thetap, phip, beam, env, set.lambda, set.epsilon, set.cep)
+
+    wa = 0.0 * im
+    for  q = -1:1
+        m_lpMinus2 = mj2 - mjp2 - 2q;   m_lpPlus2 = mj2 - mjp2 + 2q
+        for  lp = 0:set.lpMax
+            abs(m_lpMinus2) > 2lp  &&  abs(m_lpPlus2) > 2lp  &&  continue
+            for  jp2 = abs(2lp-1):2:(2lp+1)
+                jp = AngularJ64(jp2//2)
+
+                if  abs(m_lpMinus2) <= 2lp
+                    mjpOfJp2 = mj2 - 2q
+                    if  abs(mjpOfJp2) <= jp2
+                        cg1 = AngularMomentum.ClebschGordan(AngularJ64(lp), AngularM64((m_lpMinus2)//2), AngularJ64(1//2), mjPrime,
+                                                             jp, AngularM64(mjpOfJp2//2))
+                        cg2 = AngularMomentum.ClebschGordan(j, mj, AngularJ64(1), AngularM64(-q), jp, AngularM64(mjpOfJp2//2))
+                        if  cg1 != 0.0  &&  cg2 != 0.0
+                            redME1 = nonrelME(lp, p)
+                            jjME1  = Volkov.reducedMomentumME_jj(lp, jp, l, j, redME1)
+                            Ylp    = AngularMomentum.sphericalYlm(lp, div(m_lpMinus2,2), thetap, phip)
+                            wa    += -im/sqrt(2pi) * F1p * (-1.0)^q * uqComponent(q, set.lambda, set.epsilon) * Ylp * cg1 * cg2 * jjME1
+                        end
+                    end
+                end
+
+                if  abs(m_lpPlus2) <= 2lp
+                    mjpOfJp2b = mj2 + 2q
+                    if  abs(mjpOfJp2b) <= jp2
+                        cg1b = AngularMomentum.ClebschGordan(AngularJ64(lp), AngularM64((m_lpPlus2)//2), AngularJ64(1//2), mjPrime,
+                                                              jp, AngularM64(mjpOfJp2b//2))
+                        cg2b = AngularMomentum.ClebschGordan(j, mj, AngularJ64(1), AngularM64(q), jp, AngularM64(mjpOfJp2b//2))
+                        if  cg1b != 0.0  &&  cg2b != 0.0
+                            redME2 = nonrelME(lp, p)
+                            jjME2  = Volkov.reducedMomentumME_jj(lp, jp, l, j, redME2)
+                            Ylp2   = AngularMomentum.sphericalYlm(lp, div(m_lpPlus2,2), thetap, phip)
+                            wa    += -im/sqrt(2pi) * F1m * uqComponent(q, set.lambda, set.epsilon) * Ylp2 * cg1b * cg2b * jjME2
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    m_l2 = mj2 - mjp2
+    if  abs(m_l2) <= 2l
+        cg3 = AngularMomentum.ClebschGordan(AngularJ64(l), AngularM64(m_l2//2), AngularJ64(1//2), mjPrime, j, mj)
+        if  cg3 != 0.0
+            Yl  = AngularMomentum.sphericalYlm(l, div(m_l2,2), thetap, phip)
+            wa += -im/sqrt(2pi) * F2 * Yl * cg3 * overlap(p)
+        end
+    end
+
+    return( wa )
+end
+
+
+"""
+`StrongField.computeAboveThresholdIonizationSpectrum(comp::StrongField.Computation)`
+    ... computes the energy-differential ionization probability P(eps_p) = p/(2j+1) sum_mj sum_mjPrime
+        |T_0(p,mj,mjPrime)|^2 (the jj-coupled analogue of Eq. (1)/(25), averaged over the unobserved initial
+        mj and summed over the unobserved continuum spin projection mjPrime), at every (theta,phi) detector
+        angle and energy in `comp.settings`. A Dict{Tuple{Float64,Float64}, Array{Float64,1}} is returned,
+        keyed by (theta,phi) and valued by the spectrum over `comp.settings.energies`, in the same order.
+"""
+function computeAboveThresholdIonizationSpectrum(comp::StrongField.Computation)
+    set   = comp.settings;   orb = comp.initialOrbital;   grid = comp.grid
+    l     = Basics.subshell_l(orb.subshell);   j = AngularJ64(Basics.subshell_2j(orb.subshell)//2)
+
+    nonrelME(lp, p) = Volkov.reducedMomentumME_nonrel(lp, l, Volkov.continuumOrbital(set.volkov, lp, p, grid), orb, grid)
+    function overlap(p)
+        Pc  = Volkov.continuumOrbital(set.volkov, l, p, grid)
+        mtp = min(length(Pc), length(orb.P), length(grid.wr))
+        wa  = 0.0
+        for  i = 2:mtp   wa = wa + grid.wr[i] * Pc[i] * orb.P[i]   end
+        return( wa )
+    end
+
+    results = Dict{Tuple{Float64,Float64}, Array{Float64,1}}()
+    for  thetap in set.thetas,  phip in set.phis
+        spectrum = zeros(length(set.energies))
+        for  (ie, eps) in enumerate(set.energies)
+            p  = sqrt(2*eps);   wa = 0.0
+            for  mj2 = -Basics.twice(j):2:Basics.twice(j),  mjp2 in (1, -1)
+                mj = AngularM64(mj2//2);   mjp = AngularM64(mjp2//2)
+                wa = wa + abs2( computeAmplitude(p, thetap, phip, mj, mjp, l, j, nonrelME, overlap, comp) )
+            end
+            spectrum[ie] = p * wa / (Basics.twice(j)+1)
+        end
+        results[(thetap, phip)] = spectrum
+    end
+
+    set.printBefore  &&  println(">> StrongField.computeAboveThresholdIonizationSpectrum(): ", length(results), " detector angle(s), ",
+                                  length(set.energies), " energy point(s) each.")
+
+    return( results )
+end

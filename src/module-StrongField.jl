@@ -1,0 +1,203 @@
+
+"""
+`module  JAC.StrongField`
+... a submodel of JAC for strong-field ionization processes (above-threshold ionization and its
+    rescattering extensions), built on the SFA formulated in partial waves and spherical tensors, due to
+    Boening & Fritzsche -- see the module docstring of `Volkov`, which carries the full literature list and
+    is the shared infrastructure this module consumes (the Volkov continuum states and the reduced matrix
+    elements of the momentum operator). `HighHarmonics`, for the recombination/photon-emission branch of the
+    same theory, is a separate, sibling module -- the two terminate in categorically different observables
+    (a free photoelectron here, an emitted photon there) even though they share the same underlying machinery.
+
+    Every process is selected by a scheme <: AbstractStrongFieldScheme, following the pattern already used by
+    `Liouville`, `Plasma`, `Cascade` and `MultiPhotonTransition`: scheme structs and their constructors live in
+    this file, while the algorithm for each scheme lives one-scheme-per-file in the `-inc-` includes below, and
+    `perform` dispatches on the scheme.
+
+    SCHEME NAMING, the maintainer's own instruction, 08-Dec-2026: "a standard user will not understand the
+    details of the amplitude evaluation ... he/she should always recognize the physics to be modeled." So
+    schemes are named by the PHYSICAL PROCESS (above-threshold ionization, high-order above-threshold
+    ionization, nonsequential double ionization), never by which amplitude term computes it. For the same
+    reason, the length/velocity GAUGE and the MULTIPOLE expansion are NOT separate schemes -- they are
+    `Settings` fields (`gauges`, `multipoles`), exactly as `PhotoIonization.Settings` already treats them,
+    since neither changes the physics being modeled.
+
+    STATUS, 08-Dec-2026: UNDER ACTIVE CONSTRUCTION, the second of three modules (Volkov done; StrongField and
+    HighHarmonics to follow) rebuilding strong-field physics on the partial-wave SFA, replacing the retired
+    `module-StrongField.jl` (commit cc1e2fe9). `AboveThresholdIonizationScheme` is the only scheme implemented
+    so far; `HighOrderAboveThresholdIonizationScheme` (the rescattering amplitude) and
+    `NonsequentialDoubleIonizationScheme` (explicitly deferred by the maintainer to a later phase) are not yet
+    built. Non-dipole physics is NOT a separate scheme either (per the maintainer's instruction) but is not yet
+    implemented as a `multipoles` option beyond E1 -- see `Settings`' own docstring.
+"""
+module  StrongField
+
+using  QuadGK
+using  ..AngularMomentum, ..Basics, ..ManyElectron, ..Nuclear, ..Pulse, ..Radial, ..Volkov
+
+
+"""
+`abstract type StrongField.AbstractStrongFieldScheme`
+    ... defines an abstract type to distinguish different strong-field processes; see also:
+
+    + struct AboveThresholdIonizationScheme
+        ... the direct SFA amplitude: a bound electron absorbs enough photons from the pulse to reach the
+            continuum directly, with NO rescattering off the photoion. Gives the above-threshold ionization
+            (ATI) photoelectron energy, angular and momentum distributions. Does NOT account for the electron
+            returning to and rescattering off the photoion -- that is
+            `HighOrderAboveThresholdIonizationScheme`, not yet built.
+"""
+abstract type  AbstractStrongFieldScheme  end
+
+
+"""
+`struct  StrongField.AboveThresholdIonizationScheme  <: StrongField.AbstractStrongFieldScheme`
+    ... the direct-amplitude above-threshold ionization scheme; see the abstract type's own docstring. It has
+        no fields of its own -- every parameter of the computation lives in `StrongField.Settings`.
+"""
+struct   AboveThresholdIonizationScheme  <: AbstractStrongFieldScheme   end
+
+
+#####  Settings and Computation  #####
+
+"""
+`struct  StrongField.Settings`
+    ... defines a type for the details and parameters of a strong-field computation.
+
+    + multipoles          ::Array{Basics.EmMultipole,1}
+        ... Multipoles of the laser-electron coupling to include. ONLY [E1] is presently supported -- the
+            partial-wave SFA this module implements (Boening & Fritzsche, Phys. Rev. A 102, 053108 (2020))
+            is, in its published form, an electric-dipole theory; a multipole list other than [E1] RAISES
+            rather than silently falling back to E1-only.
+    + gauges              ::Array{Basics.UseGauge,1}
+        ... Gauge(s) of the laser-electron coupling to compute. ONLY [UseCoulomb] (velocity gauge) is
+            presently supported -- length gauge (UseBabushkin) is explicitly left as future work by the
+            theory's own source paper ("we will therefore focus on the SFA in velocity gauge and leave the
+            reformulation in length gauge ... a future task") and RAISES rather than silently no-op'ing.
+    + volkov              ::Volkov.AbstractVolkovState    ... Representation of the outgoing photoelectron's continuum state.
+    + lambda              ::Int64                         ... Helicity of the driving pulse, +-1 (cf. Volkov module docstring).
+    + epsilon             ::Float64                       ... Ellipticity of the driving pulse, 0 (linear) to 1 (circular).
+    + cep                 ::Float64                       ... Carrier-envelope phase of the driving pulse [rad].
+    + thetas              ::Array{Float64,1}               ... Polar detector angles [rad] at which the spectrum is evaluated.
+    + phis                ::Array{Float64,1}               ... Azimuthal detector angles [rad] at which the spectrum is evaluated.
+    + energies            ::Array{Float64,1}               ... Photoelectron energies [a.u.] at which the spectrum is evaluated.
+    + lpMax               ::Int64                          ... Largest continuum partial-wave orbital angular momentum kept in the sum.
+    + printBefore         ::Bool                           ... True if the settings are printed before the computation starts.
+"""
+struct Settings
+    multipoles            ::Array{Basics.EmMultipole,1}
+    gauges                ::Array{Basics.UseGauge,1}
+    volkov                ::Volkov.AbstractVolkovState
+    lambda                ::Int64
+    epsilon               ::Float64
+    cep                   ::Float64
+    thetas                ::Array{Float64,1}
+    phis                  ::Array{Float64,1}
+    energies              ::Array{Float64,1}
+    lpMax                 ::Int64
+    printBefore           ::Bool
+end
+
+
+"""
+`StrongField.Settings()`  ... constructor for the default values of strong-field computations.
+        A `settings::StrongField.Settings` is returned.
+"""
+function Settings()
+    Settings( [Basics.E1], [Basics.UseCoulomb], Volkov.PlaneWaveVolkov(), 1, 1.0, 0.0, [pi/2], [0.0], Float64[], 15, false )
+end
+
+
+"""
+`StrongField.Settings(set::StrongField.Settings; multipoles=.., gauges=.., volkov=.., lambda=.., epsilon=.., cep=..,
+                                                  thetas=.., phis=.., energies=.., lpMax=.., printBefore=..)`
+    ... constructor for modifying the given StrongField.Settings by 'overwriting' the previously selected parameters.
+        A settings::StrongField.Settings is returned.
+"""
+function Settings(set::StrongField.Settings;
+    multipoles::Union{Nothing,Array{Basics.EmMultipole,1}}=nothing,   gauges::Union{Nothing,Array{Basics.UseGauge,1}}=nothing,
+    volkov::Union{Nothing,Volkov.AbstractVolkovState}=nothing,        lambda::Union{Nothing,Int64}=nothing,
+    epsilon::Union{Nothing,Float64}=nothing,                          cep::Union{Nothing,Float64}=nothing,
+    thetas::Union{Nothing,Array{Float64,1}}=nothing,                  phis::Union{Nothing,Array{Float64,1}}=nothing,
+    energies::Union{Nothing,Array{Float64,1}}=nothing,                lpMax::Union{Nothing,Int64}=nothing,
+    printBefore::Union{Nothing,Bool}=nothing)
+
+    if  isnothing(multipoles)    multipolesx = set.multipoles    else   multipolesx = multipoles    end
+    if  isnothing(gauges)        gaugesx     = set.gauges        else   gaugesx     = gauges         end
+    if  isnothing(volkov)        volkovx     = set.volkov        else   volkovx     = volkov         end
+    if  isnothing(lambda)        lambdax     = set.lambda        else   lambdax     = lambda         end
+    if  isnothing(epsilon)       epsilonx    = set.epsilon       else   epsilonx    = epsilon        end
+    if  isnothing(cep)           cepx        = set.cep           else   cepx        = cep            end
+    if  isnothing(thetas)        thetasx     = set.thetas        else   thetasx     = thetas         end
+    if  isnothing(phis)          phisx       = set.phis          else   phisx       = phis           end
+    if  isnothing(energies)      energiesx   = set.energies      else   energiesx   = energies       end
+    if  isnothing(lpMax)         lpMaxx      = set.lpMax         else   lpMaxx      = lpMax          end
+    if  isnothing(printBefore)   printBeforex= set.printBefore   else   printBeforex= printBefore    end
+
+    Settings( multipolesx, gaugesx, volkovx, lambdax, epsilonx, cepx, thetasx, phisx, energiesx, lpMaxx, printBeforex )
+end
+
+
+function Base.show(io::IO, settings::StrongField.Settings)
+    println(io, "multipoles:         $(settings.multipoles)  ")
+    println(io, "gauges:             $(settings.gauges)  ")
+    println(io, "volkov:             $(settings.volkov)  ")
+    println(io, "lambda:             $(settings.lambda)  ")
+    println(io, "epsilon:            $(settings.epsilon)  ")
+    println(io, "cep:                $(settings.cep)  ")
+    println(io, "thetas:             $(settings.thetas)  ")
+    println(io, "phis:               $(settings.phis)  ")
+    println(io, "energies:           $(settings.energies)  ")
+    println(io, "lpMax:              $(settings.lpMax)  ")
+    println(io, "printBefore:        $(settings.printBefore)  ")
+end
+
+
+"""
+`struct  StrongField.Computation`
+    ... defines a type for a strong-field computation of a single bound electron's response to an intense laser pulse.
+
+    + scheme              ::StrongField.AbstractStrongFieldScheme   ... Scheme (kind) of strong-field computation.
+    + nuclearModel        ::Nuclear.Model                           ... Model, charge and parameters of the nucleus.
+    + grid                ::Radial.Grid                             ... The radial grid to be used for the computation.
+    + initialOrbital      ::Radial.Orbital                          ... The (single-active-electron) bound orbital ionized by the pulse.
+    + beam                ::Pulse.AbstractBeam                      ... Amplitude, frequency and CEP of the driving pulse.
+    + envelope            ::Pulse.AbstractEnvelope                  ... Temporal shape of the driving pulse.
+    + settings            ::StrongField.Settings                    ... communicates the general settings of the computation.
+"""
+struct  Computation
+    scheme                ::AbstractStrongFieldScheme
+    nuclearModel           ::Nuclear.Model
+    grid                  ::Radial.Grid
+    initialOrbital        ::Radial.Orbital
+    beam                  ::Pulse.AbstractBeam
+    envelope              ::Pulse.AbstractEnvelope
+    settings              ::StrongField.Settings
+end
+
+
+include("module-StrongField-inc-above-threshold-ionization.jl")
+
+
+"""
+`StrongField.perform(comp::StrongField.Computation)`
+    ... performs the strong-field computation specified by `comp.scheme`, dispatching to the one `-inc-` file
+        that implements it. For `AboveThresholdIonizationScheme`, a Dict mapping each (theta,phi) detector
+        angle pair to its photoelectron energy spectrum (an Array{Float64,1}, parallel to `comp.settings.energies`)
+        is returned; see `computeAboveThresholdIonizationSpectrum`'s own docstring for the full return shape.
+"""
+function perform(comp::StrongField.Computation)
+    any(m -> m != Basics.E1, comp.settings.multipoles)  &&
+        error("StrongField.perform(): only multipoles = [Basics.E1] is supported; the partial-wave SFA this " *
+              "module implements is, in its published form, an electric-dipole theory.")
+    any(g -> g != Basics.UseCoulomb, comp.settings.gauges)  &&
+        error("StrongField.perform(): only gauges = [Basics.UseCoulomb] (velocity gauge) is supported; length " *
+              "gauge is explicitly future work in the theory's own source paper, not a silent fallback here.")
+
+    if      comp.scheme == AboveThresholdIonizationScheme()
+        return( computeAboveThresholdIonizationSpectrum(comp) )
+    else    error("StrongField.perform(): unsupported scheme $(comp.scheme).")
+    end
+end
+
+end # module
