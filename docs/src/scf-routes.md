@@ -43,29 +43,33 @@ descends monotonically, keeps the orbital basis orthonormal to about 1e-15, and 
 everything else here was measured. Its cost is iterations: 60–400 on small cases, and more on larger ones.
 
 !!! note "What `CONVERGED` means, and the reference's own uncertainty"
-    This route finds a *stationary point*, and which one it finds depends on where it started. Measured on three
-    systems from two sensible starting bases, the converged energies differ by **0.05 to 0.6 mHa** — and every run
-    reported `CONVERGED`. Asking for a tighter `accuracyScf` does not close the gap: the iteration already stops
-    at the energy's own double-precision resolution, so the runs are converged as far as arithmetic allows and
-    still differ. The variational principle still applies, so a lower energy is the better calculation, but
-    nothing identifies the lowest as global. **Where a milli-Hartree matters, run from more than one starting
-    basis and keep the lowest.** The accuracy figures in the table above are differences against this route, so
-    they carry this slack too — negligible at Z = 4, about 18 % of the quoted deficit at Z = 26.
+    This route finds a *stationary point*, and which one it finds depends on where it started. Started from the
+    two bases the driver itself offers — its own average-level pre-pass, or `startScfFrom` with the Fock-route
+    orbitals — the converged energies differ, and every run reports `CONVERGED`. **The size of that difference is
+    measured per system in the last two columns of the table below**, and it belongs to this route rather than to
+    the fast one: the figures there are differences *against* this reference, so they carry its slack.
+    Asking for a tighter `accuracyScf` does not close the gap — the iteration already stops at the energy's own
+    double-precision resolution, so the runs are converged as far as arithmetic allows and still differ. The
+    variational principle still applies, so a lower energy is the better calculation, but nothing identifies the
+    lowest as global, and which of the two starts wins varies from system to system. **Where a milli-Hartree
+    matters, run from more than one starting basis and keep the lowest.**
 
 **Use `FockRoute` for exploration, scans, and highly charged ions.** It solves the Fock equations to
 self-consistency in roughly 10–25 iterations. It is *approximate*: it converges to a slightly different
 condition than the energy minimum, and it lands above the rotation route by
 
 <!-- BEGIN generated: route accuracy -->
-| system | absolute | relative to the total energy |
-|---|---|---|
-| Be-like, Z = 4   | 8.9 mHa | 6e-04 |
-| Be-like, Z = 10  | 4.4 mHa | 4e-05 |
-| Be-like, Z = 26  | 3.2 mHa | 4e-06 |
-| Be-like, Z = 92  | 7.1 mHa | 6e-07 |
-| C-like, Z = 6    | 10.1 mHa | 3e-04 |
+| system | Fock above rotation | relative to the total energy | the rotation route's own spread | spread as a share of the deficit |
+|---|---|---|---|---|
+| Be-like, Z = 4   | 8.9 mHa | 6e-04 | -0.046 mHa | 0.5 % |
+| Be-like, Z = 10  | 4.4 mHa | 4e-05 | +1.095 mHa | 25.1 % |
+| Be-like, Z = 26  | 3.2 mHa | 4e-06 | -0.574 mHa | 18.2 % |
+| Be-like, Z = 92  | 7.1 mHa | 6e-07 | -0.169 mHa | 2.4 % |
+| C-like, Z = 6    | 10.1 mHa | 3e-04 | -0.007 mHa | 0.1 % |
 
-*Measured 04 December 2026 at commit `91ef6f32`; regenerate with `julia --project=. tools/regenerateRouteAccuracy.jl --write`.*
+*The last two columns are the reference's own uncertainty, not an error of the Fock route: the rotation route converges to 0.007-1.095 mHa apart (0.1-25.1 % of the quoted deficit) depending on which of its two legitimate starting bases it begins from, and every run reports `CONVERGED`. A POSITIVE spread means the Fock-point start lands above the default average-level one; the sign varies, so neither start is systematically the better.*
+
+*Measured 08 December 2026 at commit `ff918a8c`; regenerate with `julia --project=. tools/regenerateRouteAccuracy.jl --write`.*
 <!-- END generated: route accuracy -->
 
 The pattern is the useful part: **the relative error falls by three orders of magnitude from neutral-like to

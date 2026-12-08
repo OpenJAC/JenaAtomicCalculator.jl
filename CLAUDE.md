@@ -568,10 +568,16 @@ gitignored and therefore reaches nobody.
    `docs/src/scf-routes.md` quotes for each SCF route, and rewrites only the region between its markers. A user
    reads those figures to decide whether a number is safe to publish, and they were hand-typed until 10-Sep-2026.
    **If the regenerated table differs from what the page said, that is the point of running it** — the code has
-   moved and the page was stale; commit the new numbers rather than reverting them. Ten SCF runs, a few minutes.
+   moved and the page was stale; commit the new numbers rather than reverting them. **Fifteen SCF runs, 110 s on a
+   quiet machine** -- ten until 08-Dec-2026, when the table gained the reference's OWN spread, which costs one
+   further rotation per case.
    The hand-recorded number that goes quietly stale is this project's most repeated failure: the 28-Aug Stobbe
    comparison hid a factor of two for a fortnight because its own scatter was measured on a code state that had
-   since improved.
+   since improved. **AND THAT IS WHAT THE SPREAD COLUMN CAUGHT, 08-Dec-2026.** The page quoted the rotation
+   route's starting-basis spread as "0.05 to 0.6 mHa" in PROSE, outside the markers, with a share-of-deficit
+   ratio formed against the generated table -- so a number carried its own denominator's staleness. Re-derived,
+   the range is **0.007 to 1.095 mHa, up to 25 % of the quoted deficit**: the prose had been measured on three
+   systems and quoted as if it covered the five the page tabulates, and the worst of them was never in it.
 3a. **`julia --project=. tools/crossCheckBenchmark.jl --write`** re-derives the cross-code validation table of
    `docs/src/validation.md` and the machine-readable `docs/src/validation-rows.csv` beside it, rewriting only
    the region between the markers. Added 20-Nov-2026; the E1 and transition-energy rows came 21/22-Nov and it now
