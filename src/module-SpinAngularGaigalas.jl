@@ -32,8 +32,6 @@ module SpinAngularGaigalas
 
 using  Printf, ..AngularMomentum, ..Basics,  ..Defaults, ..ManyElectron, ..Radial, ..SpinAngularTables
 
-export  Xronecker
-
 """
 `abstract type SpinAngularGaigalas.AbstractAngularType` 
     ... defines an abstract type and a number of data types to work with one- and two-particle operators of given rank, see also:

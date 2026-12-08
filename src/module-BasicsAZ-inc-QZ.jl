@@ -1,5 +1,4 @@
 
-export  dummyQZ
 using FortranFiles, Dierckx
 
 """

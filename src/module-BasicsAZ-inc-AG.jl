@@ -1,6 +1,4 @@
 
-export recastAG
-
 """
 `Basics.add(pota::Radial.Potential, potb::Radial.Potential)`  
     ... to add two radial potentials together that are defined on the same grid. A potential::RadialPotential is returned 
