@@ -181,6 +181,7 @@ elseif  char == 'I'
     # waves (Boening & Fritzsche); HighHarmonics, the sibling module, has not been started yet.
     println("Ie) Apply & test the StrongField module's AboveThresholdIonizationScheme: the ATI comb away from threshold.")
     println("If) Apply & test the StrongField module's AboveThresholdIonizationScheme: the OPEN near-threshold question.")
+    println("Ig) Apply & test the StrongField module's AboveThresholdIonizationScheme on a REAL many-electron orbital.")
     #
 elseif  char == 'J'
     println("J)  Examples, tests & development of plasma computations")
