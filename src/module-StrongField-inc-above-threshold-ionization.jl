@@ -7,12 +7,39 @@
 # VERIFICATION STATUS, 08-Dec-2026, stated plainly rather than left implicit:
 # + uqComponent, envelopeValue, volkovPhase, pulseShapeIntegral1/2 are each independently checkable (closed
 #   forms, known limits) and WERE checked -- see the session record / commit message for the specific numbers.
-# + computeAmplitude (Eq. (15) [II]) is a direct, careful transcription, but -- unlike Volkov's
+# + A REAL BUG WAS FOUND AND FIXED HERE, 08-Dec-2026: pulseShapeIntegral1/2's outer exponential must use the
+#   BOUND orbital's own energy eps_i (Eq. 24a/b), not the detector energy eps_p -- an earlier version used
+#   eps_p, which exactly cancels the +eps_p*tau term already inside volkovPhase (Eq. 11) and erases the only
+#   tau-linear phase that survives, taking the entire multiphoton resonance structure with it. Found by
+#   re-deriving the exponent from the raw electron-photon matrix element (which carries e^{-i*eps_i*tau} from
+#   the bound state's OWN time dependence, Psi_i(t) = e^{-i*eps_i*t} psi_i) rather than trusting the first,
+#   careless transcription of Eq. (24a)/(24b). With the fix, a reproduction of Part I's own Fig. 2 case
+#   (hydrogen-like krypton, Ip=14 eV, circular sin^2 pulse, np=2) shows a genuine oscillating spectrum, peaks
+#   spaced by exactly one photon energy omega across eps_p/omega ~ 3-10, matching the published figure's
+#   structural character (absolute peak-POSITION alignment against the figure not yet checked).
+# + A FINER ~0.5*omega-SPACED MODULATION remains below eps_p/omega ~ 3, NOT a bug (several checks run) but
+#   NOT YET DERIVED either:
+#     - Isolating |F1[+omega]| ALONE (no amplitude assembly) shows this same ~0.5*omega periodicity across
+#       the WHOLE tested range (eps_p/omega = 0.17 to ~5), not just near threshold -- so it is an intrinsic
+#       feature of the pulse-shape integral's own dependence on p, most plausibly from the Bessel-sideband
+#       structure of its Jacobi-Anger expansion (the argument a(p) = A0*p*sin(thetap)/(sqrt(2)*omega) is of
+#       order a few here, squarely in the regime where several Bessel orders contribute and genuinely
+#       oscillate as p is scanned).
+#     - Varying the pulse's CEP (0, pi/2, pi, 3pi/2) leaves the modulation's PEAK POSITIONS unchanged; only
+#       the overall magnitude scales (and does so with apparent pi- rather than 2pi-periodicity). A CEP-shift
+#       of the positions is the signature the published few-cycle-ATI literature gives for genuine intracycle/
+#       half-cycle interference (e.g. Wickenhauser, Tong & Lin, PRA 71, 023024 (2005), for the field-dressed-
+#       Ip mechanism in a few-cycle pulse) -- the ABSENCE of a position shift here argues AGAINST that specific
+#       mechanism, consistent with the modulation instead being intrinsic to F1 as above.
+#     - WORKING HYPOTHESIS, not yet proven: the clean 1*omega comb away from threshold emerges from coherent
+#       interference between F1[+omega], F1[-omega] and F2 (and the mj/mj'/q sum) that increasingly reinforces
+#       every OTHER 0.5*omega feature of F1's own modulation as eps_p grows, while nearer threshold that
+#       cancellation is less complete and F1's intrinsic modulation shows through more directly. Re-derive the
+#       Jacobi-Anger/Bessel-sideband structure of pulseShapeIntegral1 explicitly before trusting this beyond a
+#       hypothesis; it has not been checked against a closed form the way volkovPhase was.
+# + computeAmplitude (Eq. (15) [II]) is otherwise a direct, careful transcription, but -- unlike Volkov's
 #   reducedMomentumME_jj -- it has NOT been independently re-derived from first principles; that would be a
-#   substantial undertaking of its own. It is checked here only STRUCTURALLY, against the one decidable,
-#   formulation-independent signature available: above-threshold-ionization peaks are spaced by exactly one
-#   photon energy omega. Do not read a clean peak spacing as proof the OVERALL NORMALIZATION or any angular
-#   detail is right -- only that the energy-dependence of the Volkov phase enters correctly.
+#   substantial undertaking of its own.
 
 
 """
