@@ -67,6 +67,37 @@ FIELD = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_!]*)\s*::")
 OPENER = re.compile(r"^\s*(?:function|if|for|while|begin|let|do|quote|try|module|macro)\b")
 
 
+PKGFILE = "src/JenaAtomicCalculator.jl"
+
+
+def packageExports(rev):
+    """
+    The PACKAGE's own export list at one revision -- the surface item 3 calls "promised".
+
+    THIS IS NOT THE SAME SET AS EVERY `export` LINE IN `src/`, and conflating the two was a real error
+    in this file: a module-level `export` inside `module Basics ... end` makes a name reachable as
+    `Basics.x`, while what `using JenaAtomicCalculator` brings into scope -- and therefore what 1.0.0
+    would promise -- is only this one list. Measured 08-Dec-2026: 348 package-level against 607
+    module-level, and clause (a)'s own October figure was 318, which is the package scale. Three names
+    (`Xronecker`, `dummyQZ`, `recastAG`) are exported by a module and defined NOWHERE, and none of them
+    reaches this list -- a defect, but not a defect of the promised surface, and the difference only
+    becomes visible once the two sets are kept apart.
+    """
+    names, collecting = set(), False
+    for line in fileAt(rev, PKGFILE).splitlines():
+        bare = line.split("#")[0]
+        if re.match(r"^\s*export\s", bare):
+            collecting, bare = True, re.sub(r"^\s*export\s", "", bare)
+        elif not collecting:
+            continue
+        for n in bare.replace(" ", "").split(","):
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_!]*", n or ""):
+                names.add(n)
+        if not bare.rstrip().endswith(","):
+            collecting = False
+    return names
+
+
 def parseSurface(rev):
     """
     Parse the exported names and every struct's field list at one revision.
@@ -180,12 +211,19 @@ def main():
 
     e0, f0, u0 = parseSurface(start)
     e1, f1, u1 = parseSurface(head)
+    p0, p1 = packageExports(start), packageExports(head)
+
+    #  THE PACKAGE LIST IS THE PROMISE AND LEADS THE REPORT;  the module-level superset follows, because
+    #  a name reachable only as `Basics.x` is not what 1.0.0 would be promising to keep.
+    pAdd, pRem = sorted(p1 - p0), sorted(p0 - p1)
+    print(f"  PACKAGE-LEVEL EXPORTS (the promised surface)   {len(p0)} -> {len(p1)}")
+    for n in pAdd:    print(f"      + {n}")
+    for n in pRem:    print(f"      - {n}")
+    if not pAdd and not pRem:   print("      no promised name added or removed")
 
     added, removed = sorted(e1 - e0), sorted(e0 - e1)
-    print(f"  EXPORTED NAMES   {len(e0)} -> {len(e1)}")
-    for n in added:    print(f"      + {n}")
-    for n in removed:  print(f"      - {n}")
-    if not added and not removed:   print("      no name added or removed")
+    print(f"\n  module-level exports (a SUPERSET, reachable only as `Module.x`)   {len(e0)} -> {len(e1)}")
+    print(f"      {len(added)} added, {len(removed)} removed -- not the promise surface, listed for context")
 
     #  the struct half:  a field gained or lost in ANY struct that both revisions carry
     changed, newStructs, goneStructs = {}, sorted(set(f1) - set(f0)), sorted(set(f0) - set(f1))
@@ -221,7 +259,7 @@ def main():
     if not a.verbose and len(touching) > 12:
         print(f"      ... and {len(touching) - 12} more (--verbose for all)")
 
-    mechanical = not (added or removed or changed or newStructs or goneStructs)
+    mechanical = not (pAdd or pRem or changed or newStructs or goneStructs)
     print("\n  " + "=" * 96)
     if mechanical:
         print("  THE MECHANICAL HALF IS CLEAN: no export and no struct field changed across the window.")
