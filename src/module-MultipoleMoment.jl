@@ -1,6 +1,12 @@
 
 """
 `module  JAC.MultipoleMoment`  
+... **PARTLY AVAILABLE IN THIS RELEASE, AND THE SCOPE MATTERS** -- `transitionAmplitude` RAISES and returns no
+    number, while `amplitude`, `dipoleAmplitude` and `emmStaticAmplitude` are IN SERVICE and used elsewhere in
+    JAC.  **So this is not a parked module, it is a parked FUNCTION.**  For a multipole transition amplitude use
+    `PhotoEmission.amplitude(Basics.Absorption(), mp, gauge, omega, fLevel, iLevel, grid)`, which the test suite
+    and several examples exercise;  the STATUS block below says why this one refuses.
+
 ... a submodel of JAC that contains all methods for computing (electric) dipole D_z amplitudes 
     between two bound-state levels.
 

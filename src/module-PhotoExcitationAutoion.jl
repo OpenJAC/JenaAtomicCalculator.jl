@@ -1,6 +1,11 @@
 
 """
 `module  PhotoExcitationAutoion`  
+... **NOT AVAILABLE IN THIS RELEASE** -- set aside under Rule 13, and its entry points RAISE rather than return a
+    number.  The name is exported so that it RESOLVES and this reason is reachable, not because it can be called.
+    **JAC offers no replacement for it today**;  the STATUS block below says what is wrong and what reviving it
+    would need.
+
 ... a submodel of JAC that contains all methods for computing photo-excitation-autoionization cross sections and rates.
 
     STATUS, 31-Aug-2026: PARKED BY THE MAINTAINER. Do NOT pick this module up as a task without saying so first.
