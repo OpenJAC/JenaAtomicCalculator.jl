@@ -291,6 +291,67 @@ def audit(path):
             code = re.sub(r'".*?"', '', l)
             depth = max(0, depth + code.count("(") + code.count("[") - code.count(")") - code.count("]"))
 
+    # ------------------------------------------------- Rule 15.2: alphabetical order WITHIN a banner section
+    #  ADDED 08-Dec-2026, the dimension this file did not check at all (priority item 35).  Rule 15.2: the
+    #  `#####` banners fix the order of the SECTIONS, and alphabetical order arranges the methods INSIDE each
+    #  one;  sorting a file end to end would scatter a topic's methods and destroy the grouping the banners
+    #  carry.  A section is counted ONCE however many names are out of place, because the unit a `/hygiene`
+    #  pass would act on is the section.
+    #
+    #  FOUR CALIBRATIONS, each anticipating the over-count that every previous detector in this file made:
+    #    (a) A SECTION CONTAINING A `struct` IS EXEMPT.  Rule 15.1 puts each struct together with its
+    #        constructors and its `Base.show` FIRST, so that block is ordered by GROUPING, not alphabetically,
+    #        and testing it would flag the convention itself.  Counted separately as `bannerStruct`.
+    #    (b) `Base.*` METHODS ARE SKIPPED.  They belong to their struct by Rule 15.1, and sorting `Base.show`
+    #        under "show" inserts a spurious step into an otherwise ordered run.
+    #    (c) SEVERAL METHODS OF ONE NAME ARE ONE ENTRY.  A function with five methods appears five times and
+    #        is not five violations;  consecutive repeats are collapsed before the order is tested.
+    #    (d) THE `Module.` PREFIX IS STRIPPED.  JAC writes `function PhotoEmission.computeLines`, and the order
+    #        a reader scans is by the bare name.
+    #  Sections of at most two distinct names are not tested, matching item 35's own measurement.
+    #
+    #  WHAT IT WOULD MISS, since a quiet detector has been read as good news here before: a method filed under
+    #  the WRONG BANNER reads as perfectly ordered.  This tests order within a section, never whether the
+    #  section is the right one -- and a topic's method sitting in a neighbouring section is the defect Rule
+    #  15.2 exists to prevent, invisible to any alphabetical test.
+    #  AND A FILE WITH NO BANNER AT ALL IS TESTED AS ONE WHOLE SECTION -- Rule 15.2's own closing clause, "in a
+    #  file with no banners, alphabetical order applies to the file as a whole".  Measured 08-Dec-2026: 165 of
+    #  213 files carry no `#####` separator, so a loop that only tests BETWEEN separators silently skips 77 % of
+    #  `src/`.  The first version of this detector did exactly that and reported 31 sections where the one-off
+    #  script of 07-Dec had reported 195;  the gap was this, not a disagreement about ordering.
+    hasBanner = any(re.match(r'^\s*#{5,}', x) for x in L)
+    secNames, secHasStruct, inSection = [], False, not hasBanner
+    def closeSection(idx):
+        nonlocal secNames, secHasStruct
+        seen = [n for k, n in enumerate(secNames) if k == 0 or n.lower() != secNames[k-1].lower()]
+        if len(seen) > 2:
+            if secHasStruct:
+                r["bannerStruct"] += 1
+            elif [x.lower() for x in seen] != sorted(x.lower() for x in seen):
+                #  RECORD THE FIRST OFFENDING PAIR, not the section's start line.  A sample that prints the
+                #  banner line teaches nobody anything -- the reader needs the two names that are the wrong way
+                #  round, which is what makes `--sample` the one-command version of "read what it flagged".
+                pair = next(("%s before %s" % (seen[k], seen[k+1])
+                             for k in range(len(seen)-1) if seen[k].lower() > seen[k+1].lower()), "")
+                r["bannerOrder"] += 1;  sites["bannerOrder"].append((idx, pair))
+            else:
+                r["bannerOk"] += 1
+        secNames, secHasStruct = [], False
+    secStart = 1
+    for i, l in enumerate(L):
+        if re.match(r'^\s*#{5,}', l):
+            if inSection:  closeSection(secStart)
+            inSection, secStart = True, i + 1
+            continue
+        if doc[i] or dis[i] or l.strip().startswith("#"):  continue
+        if re.match(r'^(struct|mutable\s+struct|abstract\s+type)\b', l):  secHasStruct = True
+        m = FUNANY.match(l)
+        if m and not m.group(1):
+            nm = m.group(2)
+            if nm.startswith("Base."):  continue
+            secNames.append(nm.split(".")[-1])
+    if inSection:  closeSection(secStart)
+
     # ---------------------------------------------------------------- functions
     stack = []
     for i, l in enumerate(L):
@@ -427,6 +488,9 @@ ROWS = [("funcs",           "function definitions"),
         ("noSigInDoc",      "docstrings carrying no signature at all"),
         ("untyped",         "functions with an argument lacking a type"),
         ("", ""),
+        ("bannerOrder",     "banner sections out of alphabetical order (Rule 15.2)"),
+        ("bannerOk",        "   banner sections correctly ordered"),
+        ("bannerStruct",    "   banner sections holding a struct, ordered by GROUPING (exempt)"),
         ("textBanner",      "`#####` separators carrying a label (kept, Rule 15.7)"),
         ("nestedFunc",      "nested helper functions (correctly indented)"),
         ("hashRule",        "pure `#####` separators (kept)"),
@@ -438,11 +502,19 @@ ROWS = [("funcs",           "function definitions"),
         ("bare",            "`function name(` definitions")]
 
 
+#  A HELPER PLACED BESIDE ITS CALLER IS THE KNOWN FALSE-POSITIVE CLASS OF `bannerOrder`, found by reading a
+#  sample on 08-Dec-2026: `meanEnergyInClosedForm` sits between two `Basics.determineMeanEnergy` methods in
+#  `module-BasicsAZ-inc-AG.jl` and is flagged, yet putting a one-use helper next to the function that uses it is
+#  a readability choice Rule 15's own "READ THESE RULES WITH TOLERANCE" protects.  The count is therefore an
+#  upper bound on what a pass should ACT on, and the sample exists so the judgement is made per section.
+
+
 def actionable(key):
     """True for a row a pass would ACT on, as against a total or a deliberately kept form.  Only these are
     worth sampling;  printing three of the 324 kept separators teaches nobody anything."""
     return key in {"standalone2", "appended2", "emptyHash", "sep1", "sep0", "longProse", "eqNothing",
-                   "indentedTop", "noDoc", "sigMismatch", "docFamily", "noSigInDoc", "untyped", "docOnDoc"}
+                   "indentedTop", "noDoc", "sigMismatch", "docFamily", "noSigInDoc", "untyped", "docOnDoc",
+                   "bannerOrder"}
 
 
 def main():
@@ -480,10 +552,14 @@ def main():
                                                   sum(1 for f in files if per[f].get(key))))
             shown = 0
             for f in files:
-                for ln in allSites[f].get(key, []):
+                for site in allSites[f].get(key, []):
                     if shown >= n:  break
+                    #  A SITE MAY CARRY A NOTE as `(line, note)` where the flagged LINE is not the useful thing
+                    #  to print -- `bannerOrder`'s line is the banner, while what a reader needs is the two
+                    #  names the wrong way round.  Plain integers keep behaving exactly as before.
+                    ln, note = site if isinstance(site, tuple) else (site, None)
                     L = open(os.path.join(SRC, f), encoding="utf-8", errors="replace").read().split("\n")
-                    text = L[ln-1].strip() if 0 < ln <= len(L) else "<out of range>"
+                    text = note if note else (L[ln-1].strip() if 0 < ln <= len(L) else "<out of range>")
                     print("      %-44s %s" % ("%s:%d" % (f.replace("module-", ""), ln), text[:88]))
                     shown += 1
                 if shown >= n:  break
