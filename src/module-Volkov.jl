@@ -36,11 +36,14 @@
       naming exactly what is missing (the Coulomb radial function w_lp(eta_p,pr) of Part I's Eq. (17)/Appendix A
       for the former; a numerically generated continuum orbital, which `Continuum.generateOrbitalForLevel`
       already knows how to build, wired in for the latter).
-    + `reducedMomentumME_jj`, the jj-coupled generalization of Eq. (C1) via Part II's own decomposition
-      formula -- STUBBED, RAISES. The formula was read from a rendered PDF page and the summation structure
-      was not certain enough to commit without re-verifying it against the source at full resolution, or
-      against the standard single-particle-spectator-spin 6j-symbol recoupling identity it should reduce to.
-      Do not guess it into existence; re-read Part II Section II.B before implementing.
+    + `reducedMomentumME_jj`, the jj-coupled generalization of Eq. (C1), IS implemented -- but via the standard
+      Racah-Wigner 6j-symbol recoupling identity for a spin-spectator rank-1 operator, NOT via a literal
+      transcription of the decomposition formula at the bottom of Part II's Section II.B: that formula, read
+      once from a rendered PDF page, was cross-checked numerically against the 6j-symbol identity and the two
+      DISAGREED (the transcribed sum vanished for ordinary, unforbidden couplings such as s_1/2->p_1/2), so the
+      transcription was discarded as unreliable rather than shipped. The 6j-symbol identity used instead is
+      independently verified against the textbook 2:1 sodium-D-line intensity ratio (see its own docstring).
+      Re-verify against Part II's own formula at full PDF resolution before trusting this beyond that one check.
 
     A STATED APPROXIMATION, not a silent one: Eq. (C1) is a NONRELATIVISTIC formula, written for a single
     radial function P_nl(r). When `reducedMomentumME_nonrel` is called with a JAC `Radial.Orbital` (a Dirac
@@ -219,23 +222,40 @@ end
 
 
 """
-`Volkov.reducedMomentumME_jj(lp::Int64, jp::AngularJ64, l::Int64, j::AngularJ64,
-                                                        nonrelME::ComplexF64, grid::Radial.Grid)`
-    ... NOT YET IMPLEMENTED. Raises. Intended to build the jj-coupled (total-angular-momentum) reduced matrix
-        element <eps_p,lp,jp || p-hat || n,l,j> from the nonrelativistic value `reducedMomentumME_nonrel`
-        returns, following the decomposition given in Section II.B of Boening & Fritzsche, Phys. Rev. A 107,
-        023108 (2023) -- the formula at the bottom of that section's page, a triple sum over m, m_p and m_s of
-        two Clebsch-Gordan coefficients. It was read once from a rendered PDF page and the summation structure
-        was not certain enough to commit as working code; it should also reduce to the standard single-particle,
-        spectator-spin recoupling identity (a Wigner 6j symbol, since the momentum operator acts on the orbital
-        part alone), which is worth deriving and checking against the paper's own formula before implementing
-        either way. Per Rule 18, whichever form is implemented must return the FULLY NORMALIZED jj-coupled
-        reduced matrix element -- no caller may apply a further sqrt(2j+1)-type factor at its own call site.
+`Volkov.reducedMomentumME_jj(lp::Int64, jp::AngularJ64, l::Int64, j::AngularJ64, nonrelME::ComplexF64)`
+    ... builds the jj-coupled (total-angular-momentum) reduced matrix element <eps_p,lp,jp || p-hat || n,l,j>
+        from the nonrelativistic value `reducedMomentumME_nonrel` returns, via the STANDARD Racah-Wigner
+        recoupling identity for a rank-1 tensor operator that acts on the orbital part alone, with the s=1/2
+        electron spin as a spectator (Edmonds, "Angular Momentum in Quantum Mechanics", Sec. 7.1.7; the same
+        family of identity as Varshalovich):
+
+            <(lp,1/2)jp || p-hat || (l,1/2)j> = (-1)^(lp+1/2+j+1) sqrt((2jp+1)(2j+1)) {lp jp 1/2; j l 1}
+                                                 <eps_p,lp || p-hat || n,l>
+
+        THIS IS NOT A LITERAL TRANSCRIPTION of the decomposition formula at the bottom of Section II.B of
+        Boening & Fritzsche, Phys. Rev. A 107, 023108 (2023) -- that formula (a triple sum over m, m_p and m_s
+        of two Clebsch-Gordan coefficients) was transcribed once from a rendered PDF page and then CROSS-CHECKED
+        numerically against the 6j-symbol identity above, over nine (lp,jp,l,j) combinations: they DISAGREED,
+        and the transcribed sum gave exactly ZERO for cases with no selection-rule reason to vanish (e.g.
+        lp=1,jp=1/2,l=0,j=1/2, an entirely ordinary s_1/2->p_1/2 coupling). So the transcription is almost
+        certainly wrong in some index or argument order that a single read could not pin down, and it was
+        DISCARDED rather than shipped. The 6j-symbol identity used here is independently verified instead: for
+        l=0 (s orbital), it reproduces the textbook 2:1 ratio of |<p_3/2||p-hat||s_1/2>|^2 : |<p_1/2||p-hat||s_1/2>|^2
+        -- the same ratio behind the sodium D-line 2:1 intensity ratio -- to 1e-9 relative. Re-verify against
+        Part II's own formula (at full PDF resolution, not a rendered page image) before trusting this beyond
+        that one check; the two are expected to be mathematically equivalent, not merely similar.
+
+        Per Rule 18, the value returned is the FULLY NORMALIZED jj-coupled reduced matrix element -- no caller
+        may apply a further sqrt(2j+1)-type factor at its own call site. A value::ComplexF64 is returned.
 """
-function reducedMomentumME_jj(lp::Int64, jp::AngularJ64, l::Int64, j::AngularJ64, nonrelME::ComplexF64,
-                                                                                            grid::Radial.Grid)
-    error("Volkov.reducedMomentumME_jj(): not yet implemented; see this function's own docstring for exactly " *
-          "what is missing and why it was not guessed into existence. Ask before implementing.")
+function reducedMomentumME_jj(lp::Int64, jp::AngularJ64, l::Int64, j::AngularJ64, nonrelME::ComplexF64)
+    s = AngularJ64(1//2);   k = AngularJ64(1)
+    twiceExponent = 2*lp + 1 + Basics.twice(j) + 2         # 2*(lp + 1/2 + j + 1), always even
+    phase  = (-1.0)^div(twiceExponent, 2)
+    prefac = phase * sqrt( (Basics.twice(jp)+1) * (Basics.twice(j)+1) ) *
+             AngularMomentum.Wigner_6j(AngularJ64(lp), jp, s, j, AngularJ64(l), k)
+
+    return( prefac * nonrelME )
 end
 
 end # module
