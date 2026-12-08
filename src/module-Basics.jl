@@ -15,7 +15,7 @@ include("module-Basics-inc-first.jl")
 include("module-Basics-inc-abstract.jl")
 include("module-Basics-inc-second.jl")
 
-export  add, analyze, compute, diagonalize, generate, integrate, perform, recast, run,
+export  add, analyze, compute, diagonalize, generate, perform, recast, run,
         tabulate       
 
 export  checkConfigurations,  displayConfiguration,  displayConfigurations,  extractConfiguration,  extractConfigurations,  
@@ -92,12 +92,6 @@ function generateShellList                                      end
 function generateSubshellList                                   end
 function generateSpectrumLorentzian                             end
 function hasSubshell                                            end
-"""
-`Basics.integrate()`
-    ... generic function for the numerical integration of a (radial) function on a grid; see the methods of
-        Basics.integrate for the integration rules that are available.
-"""
-function integrate                                              end
 function interpolateOnGridGrasp92                               end
 function isSimilar                                              end
 function isSymmetric                                            end

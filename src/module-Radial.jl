@@ -25,6 +25,13 @@ export Grid, Potential, Orbital, SingleElecSpectrum
 # common case, raised UndefVarError.  All of it is now gone, and Radial.Grid describes one thing: a
 # Gauss-Legendre mesh laid over B-spline break points, which is what every JAC calculation has actually used.
 
+# "ALL OF IT IS NOW GONE" WAS NOT QUITE TRUE, AND THE REMAINDER WAS REMOVED 08-Dec-2026.  The METHODS went with
+# the cleanup above;  the generic declaration `function integrate end`, its docstring, and its exports from both
+# Basics and the package were left behind.  So `integrate` stayed a PROMISED name with zero methods -- a call
+# raised MethodError with an empty candidate list, while the docstring still offered "the integration rules that
+# are available".  Found by item 3 clause (d), and it is the class clause (a) deleted twenty of on 07-Oct-2026:
+# a name comes back WITH its implementation.  Nothing called it in src/, examples/ or test/, so no number moved.
+
 
 """
 `abstract type Radial.AbstractGridGaussLegendreScheme`

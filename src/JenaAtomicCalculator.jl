@@ -26,8 +26,8 @@
     + the **85 exported MODULES**, which are the main surface, because JAC's convention is the QUALIFIED call: one
       writes `Hfs.Settings(...)` and `PhotoEmission.Settings(...)`, never an imported bare `Settings`.  This is why
       an "exported names only" rule would be meaningless for JAC -- `AngularMomentum` exports 1 name of 70.
-    + the **35 exported FUNCTIONS**, the verbs: `perform`, `generate`, `compute...`, `display...`, `extract...`,
-      `convertUnits`, `setDefaults`, `integrate`, `diagonalize`, `evaluate`, `tabulate` and the rest.
+    + the **34 exported FUNCTIONS**, the verbs: `perform`, `generate`, `compute...`, `display...`, `extract...`,
+      `convertUnits`, `setDefaults`, `diagonalize`, `evaluate`, `tabulate` and the rest.
     + the **172 exported CONCRETE TYPES** that a user constructs: every `Settings`, every scheme, `Configuration`,
       `Level`, `Shell`, `Subshell`, the nuclear models, the fields and the SCF routes.
     + the **12 exported CONSTANTS**: `E1`..`E4`, `M1`..`M4`, `UseCoulomb`, `UseBabushkin`, `plus`, `minus`.
@@ -118,7 +118,7 @@ export AbstractComputeTheme, AbstractConfigurationRestriction, AbstractConfigura
        HyperfineStructure,
        ZeemanStructure,
        ImpactExc, ImpactExcAuto, ImpactExcitation, ImpactIonization, IncrementBelow, IncrementRatioBelow,
-       Integral, integrate,
+       Integral,
        InteractionStrength, InternalConv, InternalConversion, InternalRecombination, IsOccupied,
        IsotopeShift, IsotopicFraction,
        Kronecker,
