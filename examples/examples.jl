@@ -176,9 +176,11 @@ elseif  char == 'H'
 elseif  char == 'I'
     println("I)  Examples, tests & development of atomic response computations")
     println("-----------------------------------------------------------------")
-    # The StrongField module and its Ib/Ic/Id examples were RETIRED 08-Dec-2026; those three letters are
-    # retired identifiers and are not reused. This branch is empty while StrongField and HighHarmonics are
-    # rebuilt on the SFA formulated in partial waves (Boening & Fritzsche).
+    # The old StrongField module and its Ia/Ib/Ic/Id examples were RETIRED 08-Dec-2026; those four letters are
+    # retired identifiers and are not reused. StrongField is being rebuilt on the SFA formulated in partial
+    # waves (Boening & Fritzsche); HighHarmonics, the sibling module, has not been started yet.
+    println("Ie) Apply & test the StrongField module's AboveThresholdIonizationScheme: the ATI comb away from threshold.")
+    println("If) Apply & test the StrongField module's AboveThresholdIonizationScheme: the OPEN near-threshold question.")
     #
 elseif  char == 'J'
     println("J)  Examples, tests & development of plasma computations")
