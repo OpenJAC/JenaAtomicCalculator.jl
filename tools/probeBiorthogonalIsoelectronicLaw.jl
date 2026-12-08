@@ -107,23 +107,46 @@ const JAC = JenaAtomicCalculator
 #  mismatch does not reach the conclusion;  if it moves, the quotient is an artifact of the cut and must not
 #  be read as physics.
 const CUT      = haskey(ENV, "BIO_CUT") ? parse(Float64, ENV["BIO_CUT"]) : 1.0e-4
-const ZDEFAULT = [6.0, 8.0, 10.0, 14.0, 18.0, 26.0, 36.0, 47.0, 54.0, 66.0, 79.0, 92.0]
+#  TWO CASES, EACH CARRYING ITS JAC AND ITS GRASP SPECIFICATION SIDE BY SIDE so that the two codes' views of
+#  one case cannot drift apart unnoticed.  The GRASP strings are Z-INDEPENDENT, which is what makes a single
+#  specification valid along a whole sequence, and `graspCore = 0` throughout because marking subshells
+#  inactive by hand makes `rcsfgenerate` emit zero CSFs and then complain about parity.
+#
+#  `base`/`partner`/`b` name the three subshells the MECHANISM runs through:  `base` is the s orbital carrying
+#  the dominant transition, `b` is the p orbital at the other end of it, and the admixture is whatever the
+#  transformation mixes INTO `base` from the rest of its own kappa block.  `partner` is only a HINT for the
+#  report -- the probe reads the LARGEST off-diagonal coefficient in `base`'s column and names which subshell
+#  it actually belongs to, so a wrong hint cannot bias a number.
+#
+#  WHY A SECOND CASE EXISTS, 08-Dec-2026.  Route (B) found the partner's Babushkin correction crossing zero on
+#  the Be-like case, and the whole attribution then rested on ONE configuration pair.  The Mg-like case is
+#  chosen to be as DIFFERENT as it can be while still showing a correction of measurable size: twelve
+#  electrons instead of four, the transition one principal shell further out, and a kappa = -1 block of THREE
+#  subshells {1s, 2s, 3s} rather than two -- so it exercises a richer admixture instead of a rescaled copy of
+#  the same one.  It is also very nearly the ONE-CSF case (1 CSF against 2), which is the regime where section
+#  K records the 1/Z law to be analytic;  the Be-like case is not.
+const CASES = [
+ (label = "Be-like 2s^2 -> 2s2p",   tag = "be",
+  zs     = [6.0, 8.0, 10.0, 14.0, 18.0, 26.0, 36.0, 47.0, 54.0, 66.0, 79.0, 92.0],
+  confsA = ["1s^2 2s^2", "1s^2 2p^2", "2s^2 2p^2", "1s^1 2s^1 2p^2"],
+  confsB = ["1s^2 2s^1 2p^1", "1s^1 2s^2 2p^1", "1s^1 2p^3", "2s^1 2p^3"],
+  symA   = [LevelSymmetry(AngularJ64(0), Basics.plus)],
+  symB   = [LevelSymmetry(AngularJ64(1), Basics.minus)],
+  base = Subshell(1,-1), partner = Subshell(2,-1), b = Subshell(2,-2),
+  graspA = "1s(2,*)2s(2,*);1s(2,*)2p(2,*);2s(2,*)2p(2,*);1s(1,*)2s(1,*)2p(2,*)", graspJA = "0,0",
+  graspB = "1s(2,*)2s(1,*)2p(1,*);1s(1,*)2s(2,*)2p(1,*);1s(1,*)2p(3,*);2s(1,*)2p(3,*)", graspJB = "2,2",
+  graspCore = "0", graspAct = "2s,2p"),
 
-#  item 30's own case, unchanged, so that the Z = 6 row reproduces the numbers already on record
-const CONFSA = ["1s^2 2s^2", "1s^2 2p^2", "2s^2 2p^2", "1s^1 2s^1 2p^2"]
-const CONFSB = ["1s^2 2s^1 2p^1", "1s^1 2s^2 2p^1", "1s^1 2p^3", "2s^1 2p^3"]
-const SYMA   = [LevelSymmetry(AngularJ64(0), Basics.plus)]
-const SYMB   = [LevelSymmetry(AngularJ64(1), Basics.minus)]
-
-#  the SAME case in GRASP's own notation, kept here beside the JAC specification above so that the two cannot
-#  drift apart unnoticed;  these strings are Z-INDEPENDENT, which is what makes one sequence of them valid at
-#  every Z.  `graspCore = 0` because marking subshells inactive by hand makes `rcsfgenerate` emit zero CSFs.
-const GRASPA    = "1s(2,*)2s(2,*);1s(2,*)2p(2,*);2s(2,*)2p(2,*);1s(1,*)2s(1,*)2p(2,*)"
-const GRASPB    = "1s(2,*)2s(1,*)2p(1,*);1s(1,*)2s(2,*)2p(1,*);1s(1,*)2p(3,*);2s(1,*)2p(3,*)"
-const GRASPJA   = "0,0"
-const GRASPJB   = "2,2"
-const GRASPCORE = "0"
-const GRASPACT  = "2s,2p"
+ (label = "Mg-like 3s^2 -> 3s3p",   tag = "mg",
+  zs     = [14.0, 18.0, 22.0, 26.0, 36.0, 47.0, 54.0, 66.0, 79.0, 92.0],
+  confsA = ["1s^2 2s^2 2p^6 3s^2"],
+  confsB = ["1s^2 2s^2 2p^6 3s^1 3p^1"],
+  symA   = [LevelSymmetry(AngularJ64(0), Basics.plus)],
+  symB   = [LevelSymmetry(AngularJ64(1), Basics.minus)],
+  base = Subshell(3,-1), partner = Subshell(2,-1), b = Subshell(3,-2),
+  graspA = "1s(2,*)2s(2,*)2p(6,*)3s(2,*)", graspJA = "0,0",
+  graspB = "1s(2,*)2s(2,*)2p(6,*)3s(1,*)3p(1,*)", graspJB = "2,2",
+  graspCore = "0", graspAct = "3s,3p")  ]
 
 
 """
@@ -160,29 +183,41 @@ end
 
 
 """
-`mixOf(mUpper::Multiplet, mLower::Multiplet, grid::Radial.Grid)`
-    ... extracts the one gauge-blind coefficient the whole mechanism runs through: the 2s admixture into
-        the transformed 1s of the side that receives it. The pairing is production's -- `computeLines`
+`mixOf(mUpper::Multiplet, mLower::Multiplet, base::Subshell, grid::Radial.Grid)`
+    ... extracts the one gauge-blind coefficient the whole mechanism runs through: the admixture into the
+        transformed `base` orbital of the side that receives it, read as the LARGEST off-diagonal coefficient
+        in `base`'s own column of its kappa block, so that the subshell responsible is measured and named
+        rather than nominated. The pairing is production's -- `computeLines`
         passes INITIAL as LEFT and FINAL as RIGHT, and the symmetric split is symmetric in NORMS and not
         in MIXING, so the RIGHT side takes essentially all the admixture. Both sides' coefficients are
         returned so the 151x asymmetry measured on 07-Dec stays visible rather than assumed. A tuple
-        tpl(mixRight::Float64, mixLeft::Float64, diagRight::Float64) is returned, the third entry being
-        the diagonal coefficient the identity needs beside `mix`.
+        tpl(mixRight::Float64, mixLeft::Float64, diagRight::Float64, whoRight::Subshell) is returned, the
+        third entry being the diagonal coefficient the identity needs beside `mix` and the fourth the
+        subshell the admixture actually came from.
 """
-function mixOf(mUpper::Multiplet, mLower::Multiplet, grid::Radial.Grid)
+function mixOf(mUpper::Multiplet, mLower::Multiplet, base::Subshell, grid::Radial.Grid)
     dict = redirect_stdout(devnull) do
         BiOrthogonal.computeTransformationMatrices(mUpper.levels[1].basis, mLower.levels[1].basis, grid)
     end
-    haskey(dict, -1)  ||  return( NaN, NaN, NaN )
-    (lList, rList, Cleft, Cright) = dict[-1]
-    i1l = findfirst(sh -> sh.n == 1, lList);    i2l = findfirst(sh -> sh.n == 2, lList)
-    i1r = findfirst(sh -> sh.n == 1, rList);    i2r = findfirst(sh -> sh.n == 2, rList)
-    #  newOrb[i] = sum_j C[j,i] * oldOrb[j], so the 2s content of the new 1s is C[i2, i1]
-    mixL = (isnothing(i1l) || isnothing(i2l)) ? NaN : Cleft[i2l,  i1l]
-    mixR = (isnothing(i1r) || isnothing(i2r)) ? NaN : Cright[i2r, i1r]
-    diagR = isnothing(i1r) ? NaN : Cright[i1r, i1r]
+    haskey(dict, base.kappa)  ||  return( NaN, NaN, NaN, base )
+    (lList, rList, Cleft, Cright) = dict[base.kappa]
+    #  newOrb[i] = sum_j C[j,i] * oldOrb[j], so the content of subshell j in the new `base` is C[j, i_base];
+    #  the LARGEST such j is read rather than a nominated one, and is named in the report, so that a wrong
+    #  hint in the case table cannot bias a number
+    pick(C, list) = begin
+        ib = findfirst(sh -> sh == base, list)
+        isnothing(ib)  &&  return( NaN, NaN, base )
+        best = 0.0;   who = base
+        for  j = 1:length(list)
+            list[j] == base  &&  continue
+            abs(C[j, ib]) > abs(best)  &&  (best = C[j, ib];   who = list[j])
+        end
+        ( best, C[ib, ib], who )
+    end
+    (mixR, diagR, whoR) = pick(Cright, rList)
+    (mixL, _,     _   ) = pick(Cleft,  lList)
 
-    return( mixR, mixL, diagR )
+    return( mixR, mixL, diagR, whoR )
 end
 
 
@@ -222,21 +257,22 @@ end
 
 
 """
-`leversOf(mUpper::Multiplet, mLower::Multiplet, omega::Float64, grid::Radial.Grid)`
+`leversOf(mUpper::Multiplet, mLower::Multiplet, base::Subshell, partner::Subshell, bShell::Subshell, omega::Float64, grid::Radial.Grid)`
     ... forms the one gauge-DEPENDENT factor of the mechanism, the lever M(2s-2p)/M(1s-2p), in each gauge
-        and with no CI and no amplitude sum in it. The convention is the one the mechanism was established
-        in on 07-Dec: `a` from the lower (final) set, `b` from the upper (initial) set, since production's
-        pairing puts the admixture on the final side. A tuple tpl(leverC::Float64, leverB::Float64) is
+        and with no CI and no amplitude sum in it, as the ratio of the ADMIXED partner's element to the
+        `base` element. The convention is the one the mechanism was established in on 07-Dec: `a` from the
+        lower (final) set, `b` from the upper (initial) set, since production's pairing puts the admixture on
+        the final side. A tuple tpl(leverC::Float64, leverB::Float64) is
         returned, NaN where either set does not carry the subshells.
 """
-function leversOf(mUpper::Multiplet, mLower::Multiplet, omega::Float64, grid::Radial.Grid)
+function leversOf(mUpper::Multiplet, mLower::Multiplet, base::Subshell, partner::Subshell,
+                  bShell::Subshell, omega::Float64, grid::Radial.Grid)
     oL = mLower.levels[1].basis.orbitals;    oU = mUpper.levels[1].basis.orbitals
-    sh1s = Subshell(1, -1);   sh2s = Subshell(2, -1);   sh2p = Subshell(2, -2)
-    (haskey(oL, sh1s) && haskey(oL, sh2s) && haskey(oU, sh2p))  ||  return( NaN, NaN )
+    (haskey(oL, base) && haskey(oL, partner) && haskey(oU, bShell))  ||  return( NaN, NaN )
     mab(g, a, b) = try  InteractionStrength.MabEmission(E1, g, omega, a, b, grid)  catch;  NaN  end
     lever(g) = begin
-        core = mab(g, oL[sh1s], oU[sh2p]);    val = mab(g, oL[sh2s], oU[sh2p])
-        (isnan(core) || abs(core) < 1.0e-14) ? NaN : val / core
+        bas = mab(g, oL[base], oU[bShell]);    adm = mab(g, oL[partner], oU[bShell])
+        (isnan(bas) || abs(bas) < 1.0e-14) ? NaN : adm / bas
     end
 
     return( lever(Basics.Coulomb), lever(Basics.Babushkin) )
@@ -244,7 +280,7 @@ end
 
 
 """
-`graspRatiosAt(Z::Float64)`
+`graspRatiosAt(c::NamedTuple, Z::Float64)`
     ... runs GRASP2018 on the same Be-like case at the given Z through `tools/graspBiorthogonal.sh` and
         reduces its two tables to the same dimensionless on/off ratio per gauge that `ratiosOf` returns for
         JAC, over the lines within `CUT` of the strongest. OFF is paired to ON by TRANSITION ENERGY within
@@ -253,11 +289,11 @@ end
         returned, with nLines = 0 and the reason in `commit` where the oracle produced nothing usable --
         the (A) part of the report does not depend on this succeeding.
 """
-function graspRatiosAt(Z::Float64)
+function graspRatiosAt(c::NamedTuple, Z::Float64)
     script = joinpath(@__DIR__, "graspBiorthogonal.sh")
     isfile(script)  ||  return( 0, NaN, NaN, "graspBiorthogonal.sh not found" )
     out = try
-        cmd = Cmd([script, string(Int(Z)), GRASPCORE, GRASPA, GRASPJA, GRASPB, GRASPJB, GRASPACT])
+        cmd = Cmd([script, string(Int(Z)), c.graspCore, c.graspA, c.graspJA, c.graspB, c.graspJB, c.graspAct])
         read(Cmd(cmd; env = merge(copy(ENV), Dict("GRASP_LEVELS" => "all"))), String)
     catch err
         return( 0, NaN, NaN, "GRASP failed: " * first(sprint(showerror, err), 60) )
@@ -310,10 +346,11 @@ function fitPower(zs::Array{Float64,1}, ys::Array{Float64,1})
 end
 
 
-function main()
-    zs = isempty(ARGS) ? ZDEFAULT : [parse(Float64, a) for a in ARGS]
-    @printf("  [BIO-ISOELECTRONIC-LAW]  item 30 route (A) -- does the biorthogonal correction vanish as it must?\n")
-    @printf("  Be-like sequence, 4 electrons, item 30's own configuration lists;  box from Basics.recommendedGrid\n")
+function runCase(c::NamedTuple, zsArg::Array{Float64,1})
+    zs = isempty(zsArg) ? c.zs : zsArg
+    @printf("  [BIO-ISOELECTRONIC-LAW]  item 30 routes (A) and (B) -- does the biorthogonal correction vanish as it must?\n")
+    @printf("  CASE: %s   (%d electrons);  box from Basics.recommendedGrid\n",
+            c.label, Configuration(c.confsA[1]).NoElectrons)
     @printf("  at every Z (Rule 12), rnt scaled as 1/Z, accuracyScf = 1.0e-10 (section K's first row).\n")
     @printf("  weight cut %.0e of each code's OWN strongest line%s\n\n", CUT,
             haskey(ENV, "BIO_CUT") ? "  [BIO_CUT set -- this is a cut-sensitivity control run]" : "")
@@ -329,24 +366,39 @@ function main()
     for  Z  in  zs
         nm   = Nuclear.Model(Z)
         grid = redirect_stdout(devnull) do
-            Basics.recommendedGrid(Configuration.(vcat(CONFSA, CONFSB)), nm; rnt = 2.0e-6 * 6.0/Z)
+            #  the rnt reference is the CASE's own first Z and NOT the Z list actually being run:  running a
+            #  single Z must put the same grid under it as the full sweep does, or a spot check silently
+            #  measures something else
+            Basics.recommendedGrid(Configuration.(vcat(c.confsA, c.confsB)), nm; rnt = 2.0e-6 * c.zs[1]/Z)
         end
         asf(syms) = AsfSettings(AsfSettings(); scField = Basics.DFSField(), accuracyScf = 1.0e-10,
                         levelSelectionCI = LevelSelection(true; symmetries = syms))
         (mA, mB) = try
             redirect_stdout(devnull) do
-                (SelfConsistent.performSCF(Configuration.(CONFSA), nm, grid, asf(SYMA); printout=false),
-                 SelfConsistent.performSCF(Configuration.(CONFSB), nm, grid, asf(SYMB); printout=false))
+                (SelfConsistent.performSCF(Configuration.(c.confsA), nm, grid, asf(c.symA); printout=false),
+                 SelfConsistent.performSCF(Configuration.(c.confsB), nm, grid, asf(c.symB); printout=false))
             end
         catch err
             @printf("  %5.0f  SCF FAILED: %s\n", Z, first(sprint(showerror, err), 100));    continue
         end
         mUpper, mLower = mB, mA
 
+        #  THE MODULE'S OWN DOCUMENTED CAVEAT, CHECKED AT THE FIRST Z OF EACH CASE RATHER THAN REASONED ABOUT.
+        #  `computeTransformation` is only approximate where a CSF list is not closed under de-excitation, and
+        #  an incomplete counter-rotation need NOT be gauge-neutral -- so it would explain a gauge-selective
+        #  symptom entirely.  It is free to check and a new case is exactly where it must not be assumed.
+        if  Z == zs[1]
+            for  (lab, mp)  in  [("lower", mLower), ("upper", mUpper)]
+                v = BiOrthogonal.checkClosureUnderDeexcitation(mp.levels[1].basis)
+                @printf("  closure under de-excitation, %-6s %d violation(s)%s\n", lab, length(v),
+                        isempty(v) ? "" : "   <<< would explain a gauge-selective symptom: " * v[1])
+            end
+            @printf("\n")
+        end
         (offDiag, diagDev)        = separationOf(mLower.levels[1].basis, mUpper.levels[1].basis, grid)
-        (mixR, mixL, diagR)       = mixOf(mUpper, mLower, grid)
+        (mixR, mixL, diagR, whoR) = mixOf(mUpper, mLower, c.base, grid)
         (n, ratioC, ratioB, omPk) = ratiosOf(mUpper, mLower, grid)
-        (leverC, leverB)          = leversOf(mUpper, mLower, omPk, grid)
+        (leverC, leverB)          = leversOf(mUpper, mLower, c.base, whoR, c.b, omPk, grid)
         dC = ratioC - 1.0;    dB = ratioB - 1.0
         #  the one-electron prediction of the correction, with no CI in it at all
         pC = mixR * leverC;   pB = mixR * leverB
@@ -360,7 +412,7 @@ function main()
         #  ROUTE (B):  the same quantity as the partner computes it.  Its line COUNT is printed beside ours
         #  because the two codes' line sets after the weight cut need not contain the same lines, and two
         #  summed ratios over different sets average different things -- a caveat, not a defect.
-        (nG, rCG, rBG, commitG) = graspRatiosAt(Z)
+        (nG, rCG, rBG, commitG) = graspRatiosAt(c, Z)
         gC = nG > 0 ? rCG - 1.0 : NaN;    gB = nG > 0 ? rBG - 1.0 : NaN
         if  nG > 0
             @printf("  %5s %7s %6d %4s %10.3e %10.3e %11s %11s %10s %10s %9s\n\n",
@@ -440,6 +492,51 @@ function main()
             @printf("\n  JAC/GRASP Babushkin CHANGES SIGN across the sequence -- one code's correction reverses\n")
             @printf("  while the other's does not, which is a finding in itself;  read the F1/F2 lines below.\n")
         end
+        #  ============================================================================================
+        #  THE DISCRIMINATOR, and it is the sharpest thing in this probe.  Two codes can disagree about a
+        #  biorthogonal correction for two COMPLETELY DIFFERENT reasons, and the one question that separates
+        #  them is whether the disagreement is the SAME IN BOTH GAUGES:
+        #
+        #    GAUGE-BLIND (the factor is equal in C and B)  ->  the two codes' ORBITAL SETS are differently
+        #        separated, because their mean fields differ (JAC runs DFS here, GRASP its own AL).  `mix` is
+        #        gauge-blind, so a difference in it scales BOTH gauges by one factor.  **THAT IS NOT A DEFECT
+        #        IN EITHER TRANSFORMATION** -- it is two different calculations, and must not be filed as one.
+        #    GAUGE-SELECTIVE (the factors differ)  ->  the disagreement is in the AMPLITUDE machinery, since
+        #        no difference in the orbitals can reach one gauge and not the other.  That is the class item
+        #        30 lives in.
+        #
+        #  The comparison is made against JAC's one-electron PREDICTION `mix * lever` rather than its measured
+        #  summed ratio, deliberately: where our own summed correction sits in a near-cancellation (which it
+        #  does in the Mg-like case, at 1e-05) the measured value carries a dilution factor of its own, and
+        #  dividing by the prediction leaves the orbital-separation factor bare.
+        @printf("\n  THE DISCRIMINATOR -- is the cross-code disagreement GAUGE-BLIND or GAUGE-SELECTIVE?\n")
+        @printf("  equal factors in the two gauges = the ORBITAL SETS differ (mean field, NOT a defect);\n")
+        @printf("  unequal = the AMPLITUDE machinery differs, which is the class item 30 lives in.\n\n")
+        #  A ROW IS FLAGGED BY THE SIGN OF ITS `mix`, NOT BY THE SIZE OF IT -- corrected 08-Dec-2026, having
+        #  first been written the wrong way round.  `mix` decays along the sequence, so an absolute threshold
+        #  flags the HIGHEST Z merely for having decayed (it flagged Z = 92 of the Mg-like case, whose quotient
+        #  is perfectly in line) while saying nothing about a zero CROSSING.  The crossing is what matters: a
+        #  row on the far side of `mix`'s own zero from the bulk of the sequence has a correction of the
+        #  opposite sign, and since the two codes' zeros need not sit at the same Z, the quotient there is
+        #  meaningless.  So the test is whether a row's `mix` disagrees in SIGN with the
+        #  MAJORITY of the sequence -- the majority, and NOT the largest |mix|, which was the second wrong
+        #  version of this flag: on the Mg-like case the largest |mix| sits at the LOWEST Z, itself on the
+        #  minority branch, so keying on it flagged the whole bulk of the sequence and cleared the two bad rows.
+        nPos    = count(r -> r.mix > 0.0, gRows)
+        domSign = nPos * 2 >= length(gRows) ? 1.0 : -1.0
+        @printf("  %5s %14s %14s %16s\n", "Z", "G_C/pred_C", "G_B/pred_B", "ratio (1 = blind)")
+        for  r  in  gRows
+            pc = r.mix * r.leverC;    pb = r.mix * r.leverB
+            (isfinite(pc) && isfinite(pb) && abs(pc) > 0.0 && abs(pb) > 0.0)  ||  continue
+            qc = r.gC/pc;    qb = r.gB/pb
+            @printf("  %5.0f %14.1f %14.1f %16.2f%s\n", r.Z, qc, qb,
+                    abs(qb) > 0.0 ? qc/qb : NaN,
+                    sign(r.mix) != domSign ? "   <- WRONG SIDE of mix's own zero, row meaningless" : "")
+        end
+        @printf("\n  A flagged row says nothing.  The correction is proportional to `mix`, and the two codes'\n")
+        @printf("  zeros of `mix` need not sit at the same Z, so between them the quotient compares a positive\n")
+        @printf("  correction with a negative one.  Read such rows OUT of the sequence rather than into it.\n")
+
         #  the partner's own F1/F2, asked exactly as they were asked of our side
         @printf("\n  THE PARTNER'S OWN VERDICTS, asked exactly as they were asked of ours:\n")
         for  (g, ys)  in  [("Coulomb  ", [r.gC for r in gRows]), ("Babushkin", [r.gB for r in gRows])]
@@ -494,5 +591,28 @@ function main()
 
     return( nothing )
 end
+
+"""
+`main()`
+    ... runs the case named on the command line -- `be` or `mg`, optionally followed by explicit Z values --
+        or every case if none is named, printing each one's report in full; nothing is returned, the report
+        being the product. Naming a case with no Z uses that case's own sequence from the table above.
+"""
+function main()
+    wanted = String[];    zs = Float64[]
+    for  a  in  ARGS
+        z = tryparse(Float64, a)
+        isnothing(z) ? push!(wanted, lowercase(a)) : push!(zs, z)
+    end
+    cases = isempty(wanted) ? CASES : [c for c in CASES if c.tag in wanted || lowercase(c.label) in wanted]
+    isempty(cases)  &&  error("no case matches $(wanted);  the tags are " * join([c.tag for c in CASES], ", "))
+    for  (i, c)  in  enumerate(cases)
+        i > 1  &&  @printf("\n\n%s\n\n", "#"^118)
+        runCase(c, zs)
+    end
+
+    return( nothing )
+end
+
 
 main()
