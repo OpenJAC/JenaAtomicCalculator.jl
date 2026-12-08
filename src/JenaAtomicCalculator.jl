@@ -153,7 +153,7 @@ export AbstractComputeTheme, AbstractConfigurationRestriction, AbstractConfigura
        Triangle,
        TwoElectronOnePhoton,
        UncertaintyEstimate, UniformNucleus, UseBabushkin, UseCoulomb, UseGauge,
-       ValenceOccupation, ValenceShells,
+       ValenceOccupation, ValenceShells, Volkov,
        W3j, W6j, W9j, WeakInteractionEnhancement, WeakInteractionMoment,
        Ylm
      
@@ -190,6 +190,9 @@ include("module-Bsplines.jl");          using ..Bsplines
 include("module-Pulse.jl");             using ..Pulse
 include("module-Beam.jl")
 include("module-Continuum.jl")
+# Volkov continuum states and the reduced matrix elements of the momentum operator -- shared infrastructure
+# for the strong-field modules (StrongField, HighHarmonics) below
+include("module-Volkov.jl");            using ..Volkov
 include("module-RadialIntegrals.jl");   using ..RadialIntegrals
 include("module-HydrogenicIon.jl")
 include("module-InteractionStrength.jl")
