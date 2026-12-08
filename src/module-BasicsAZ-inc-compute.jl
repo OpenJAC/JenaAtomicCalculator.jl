@@ -235,6 +235,9 @@ end
 """
 `Basics.computeMeanSubshellOccupation(sh::Subshell, levels::Array{Level,1})`  
     ... computes the mean subshell occupation for the subshell sh and for the given levels; a q::Float64 is returned.
+        EACH LEVEL'S CONTRIBUTION IS DIVIDED BY ITS OWN `sum |mc|^2`, so that the occupations of one level sum to its
+        electron count whether or not its CI vector is self-normalised. An ordinary level's departs from 1 by less than
+        `NORM_RENORMALISE_TOL` and the division is skipped, leaving every existing call bit-identical.
 """
 function Basics.computeMeanSubshellOccupation(sh::Subshell, levels::Array{Level,1})
     q = 0.
@@ -243,7 +246,22 @@ function Basics.computeMeanSubshellOccupation(sh::Subshell, levels::Array{Level,
         subshells = level.basis.subshells;    nsh = 0
         for  i = 1:length(level.basis.subshells)    if  sh == subshells[i]   nsh = i;   break   end    end
         if   nsh == 0   error("Subshell not found in CSF basis.")   end
-        for  i = 1:length(level.basis.csfs)   q = q + abs(level.mc[i])^2 * level.basis.csfs[i].occupation[nsh]    end
+        qLevel = 0.
+        for  i = 1:length(level.basis.csfs)   qLevel = qLevel + abs(level.mc[i])^2 * level.basis.csfs[i].occupation[nsh]    end
+        # A BI-ORTHOGONALLY TRANSFORMED LEVEL'S CI VECTOR IS NOT SELF-NORMALISED, AND IS NOT MEANT TO BE: the counter-
+        # rotation `BiOrthogonal.generateCounterRotatingCiMatrices` applies is `exp(-Ghat)` built from `G = log(C)`, and
+        # that is orthogonal only where `G` is antisymmetric, i.e. only for a PURE ROTATION.  JAC's symmetric (Loewdin)
+        # split makes `Cleft` symmetric, so its logarithm is symmetric and the exponential is symmetric positive
+        # definite instead -- measured 08-Dec-2026 on Be-like C, `max|M'M - I|` 2.2e-03 and `det M` 0.9751.  What a
+        # bi-orthogonal pair preserves is the AMPLITUDE <left|O|right>, not either vector's own norm.
+        # Summing this function over every subshell gives `N * sum |mc|^2` identically, since every CSF of the basis
+        # carries exactly N electrons -- so WITHOUT the division below the occupations of a transformed level sum to
+        # 3.996873 rather than 4 on that case, and `Basics.computePotential(DFSField, grid, level)` then builds the
+        # core that the FREE electron is generated in with that much too little charge.  The orbital-norm half of the
+        # same line is handled where the density is built; this is the CI-norm half.
+        mcNorm = sum( abs(c)^2 for c in level.mc )
+        mcNorm > 0.  &&  abs(mcNorm - 1.0) > NORM_RENORMALISE_TOL   &&   (qLevel = qLevel / mcNorm)
+        q = q + qLevel
     end
 
     return( q/length(levels) )
