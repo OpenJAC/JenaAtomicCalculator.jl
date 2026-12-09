@@ -7,7 +7,7 @@ module TestFrames
 
 
 using  Printf, SymEngine, JLD2, QuadGK, JenaAtomicCalculator,
-       ..AngularMomentum, ..Basics, ..Continuum, ..Defaults, ..ManyElectron, ..Math, ..Nuclear, ..Radial,
+       ..AngularMomentum, ..Basics, ..Continuum, ..Defaults, ..Levin, ..ManyElectron, ..Math, ..Nuclear, ..Radial,
        ..TableStrings, ..ResultKeys
 
 export testDummy

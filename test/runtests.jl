@@ -59,6 +59,9 @@ end
         @test TestFrames.testModule_HfsPaschenBack()   ## added 26-Oct-2026; bit-for-bit against StarkZeeman at I=0
         @test TestFrames.testModule_Hamiltonian()          ## added 28-Aug-2026; trace, the variational bound,
         @test TestFrames.testModule_InteractionStrength()  ## and two quadratures of one operator
+        @test TestFrames.testModule_Levin()           ## added 09-Dec-2026; a non-stationary closed form over
+                                                       ## three orders of magnitude in omega, a stationary point
+                                                       ## against a tightened QuadGK reference, and two degenerate limits
         @test TestFrames.testModule_SelfConsistent()  ## added 28-Aug-2026; the converged SCF is a FIXED POINT,
                                                       ## and a frozen subshell does not move at all
         @test TestFrames.testModule_Radial()        ## the three added 29-Aug-2026 check documented RECIPES and exact

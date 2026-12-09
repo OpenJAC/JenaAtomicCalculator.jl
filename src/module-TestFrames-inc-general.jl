@@ -2990,6 +2990,77 @@ end
 
 
 """
+`TestFrames.testModule_Levin(; short::Bool=true)`
+    ... tests module Levin on its own terms, with no reach into StrongField/HighHarmonics (that regression
+        check belongs to the later task that wires Levin into those modules, not to this one): (1) a
+        non-stationary closed form, int_a^b e^{i*omega*t}dt, at several omega spanning three orders of
+        magnitude, checking both accuracy and that it stays accurate at the LARGEST omega tested -- the whole
+        point of the method; (2) a phase WITH an interior stationary point (S(t)=a*t^2, S'(0)=0), checked
+        against a tightened QuadGK reference rather than a hand-derived closed form, since this is exactly
+        the case the module's own truncated-SVD regularization exists for; (3) the degenerate S'=0 limit
+        (the p=p' case `Levin` will meet in the rescattering amplitude's own h(tau;p,p') once wired in),
+        which must reduce exactly to the plain integral of f; (4) the exact sign flip under a reversed
+        interval. A success::Bool is returned.
+"""
+function testModule_Levin(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-Levin-new.sum")
+    printstyled("\n\nTest the module  Levin  ... closed forms, a stationary point, and two degenerate limits \n", color=:cyan)
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+
+    # (1) non-stationary closed form, several omega spanning three orders of magnitude
+    for  omega in (1.0, 100.0, 10000.0)
+        a, b = 0.0, 1.0
+        f(t) = 1.0;    S(t) = omega*t;    Sprime(t) = omega
+        got  = Levin.integrate(f, S, Sprime, a, b)
+        want = (cis(omega*b) - cis(omega*a)) / (im*omega)
+        if  abs(got-want) > 1.0e-10 * abs(want)
+            success = false
+            if printTest   info(iostream, "Levin: omega=$omega, integrate=$got, closed form=$want")   end
+        end
+    end
+
+    # (2) an interior stationary point, S'(0)=0, checked against a tightened QuadGK reference
+    for  a in (5.0, 500.0)
+        lo, hi = -1.0, 1.3
+        f(t) = 1.0 + 0.3*t;    S(t) = a*t^2;    Sprime(t) = 2*a*t
+        got  = Levin.integrate(f, S, Sprime, lo, hi)
+        want = QuadGK.quadgk(t -> f(t)*cis(S(t)), lo, hi; rtol=1.0e-13, order=21)[1]
+        if  abs(got-want) > 1.0e-9 * abs(want)
+            success = false
+            if printTest   info(iostream, "Levin: a=$a (interior stationary point), integrate=$got, QuadGK reference=$want")   end
+        end
+    end
+
+    # (3) S' = 0 identically -- the p=p' limit of the later h(tau;p,p') use case -- reduces to the plain
+    #     integral of f
+    f3(t) = 2.0 + 0.5*t;    S3(t) = 0.0;    Sprime3(t) = 0.0;    a3, b3 = 0.3, 5.7
+    got3  = Levin.integrate(f3, S3, Sprime3, a3, b3)
+    want3 = 2.0*(b3-a3) + 0.25*(b3^2-a3^2)
+    if  abs(got3-want3) > 1.0e-10 * abs(want3)
+        success = false
+        if printTest   info(iostream, "Levin: S'=0 identically, integrate=$got3, plain integral of f=$want3")   end
+    end
+
+    # (4) a reversed interval is the exact negative of the forward one
+    f4(t) = 1.0 + 0.2*t;    S4(t) = t;    Sprime4(t) = 1.0
+    forward  = Levin.integrate(f4, S4, Sprime4, 0.0, 3.0)
+    reversed = Levin.integrate(f4, S4, Sprime4, 3.0, 0.0)
+    if  abs(forward+reversed) > 1.0e-12
+        success = false
+        if printTest   info(iostream, "Levin: forward=$forward, reversed=$reversed, must sum to 0")   end
+    end
+
+    println(iostream, "Levin: a non-stationary closed form over three orders of magnitude in omega, a phase " *
+                      "with an interior stationary point against a tightened QuadGK reference, the S'=0 " *
+                      "degenerate limit against the plain integral of f, and the sign flip under a reversed " *
+                      "interval. No approved data is used.")
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_Levin()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testModule_LSjj(; short::Bool=true)`  ... tests on module LSjj; a success::Bool is returned.
 """
 function testModule_LSjj(; short::Bool=true)
