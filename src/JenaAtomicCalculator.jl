@@ -170,6 +170,9 @@ include("module-ResultKeys.jl")
 export ResultKeys
 include("module-Radial.jl");            using ..Radial
 include("module-Math.jl");              using ..Math
+# Generic Levin-method oscillatory-integral solver -- no dependency on any other JAC module; see its own
+# docstring for why it exists and where it is headed (b26.05-strongfield-hati-derivation-claude.txt, section 10)
+include("module-Levin.jl");             using ..Levin
 include("module-Defaults.jl");          using ..Defaults
 include("module-Distribution.jl");      using ..Defaults
 include("module-ManyElectron.jl");      using ..ManyElectron
