@@ -77,7 +77,13 @@ reading a sample of what it changes.
 import os, re, sys, json, collections
 
 SRC  = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
-SKIP = {"module-RacahAlgebra-inc-sumrules.jl", "module-RacahAlgebra-inc-special.jl"}
+#  THE WHOLE `RacahAlgebra-inc-` FAMILY IS OUT OF SCOPE -- the maintainer's instruction, 09-Dec-2026, widening
+#  Rule 15.0, which had named only `-inc-sumrules` and `-inc-special`.  The two further files are
+#  `-inc-differentiationrules` and `-inc-integralrules`, and they are written the same way: a rule's `#` lines
+#  and its layout are structural to how the rule is set out, not clutter around it.  A prefix test rather than a
+#  list, so a fifth file added to the family is exempt the day it appears.
+SKIP = {f for f in os.listdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
+        if f.startswith("module-RacahAlgebra-inc-")}
 DATA = {"module-LSjj-inc.jl", "module-LSjj.jl", "module-PeriodicTable.jl",
         "module-Empirical-inc-freefree-gaunt-data.jl", "module-SpinAngularTables-inc-data.jl"}
 
@@ -86,6 +92,54 @@ FUNCOL = re.compile(r'^function\s+(.+?)\s*$')
 GENDEC = re.compile(r'^\s*function\s+[A-Za-z_][\w.!]*\s*end\s*$')
 BLOCK  = re.compile(r'^\s*(module|function|for|while|if|let|begin|try|quote|struct|mutable\s+struct|macro)\b')
 TRIVIAL = re.compile(r'^(Base\.(show|string|isless|unique|hash|length|getindex|==))')
+
+
+#  A ONE-USE HELPER PLACED BESIDE ITS CALLER IS NOT A VIOLATION, AND IS EXEMPT FROM THE ORDER TEST.  Rule 15's
+#  "READ THESE RULES WITH TOLERANCE" protects it, and the item that opened this work named the first entry
+#  below as its own sampled false positive.  A pinned helper is MERGED INTO ITS CALLER'S BLOCK and the pair
+#  then sorts under the CALLER's name, so adjacency survives and everything else is still ordered.
+#
+#  THE LIST IS HAND-MAINTAINED AND EACH ENTRY CARRIES WHAT EARNED IT, deliberately, for the reason Rule 17
+#  step 3a keeps `PARTNER_LIMITED` out of a harness's hands: "this helper belongs beside that caller" is a
+#  readability judgement, not a measurement.  What IS mechanical is the candidate test, and all three parts of
+#  it must hold -- the name is exported nowhere in src/, it is called from exactly ONE top-level function in
+#  all of src/, and that function is the block immediately beside it.  Measured 09-Dec-2026: 12 of the 303
+#  blocks that must move.  An earlier form of that test used only "called at most once in src/" and flagged
+#  280 of 303, because a function called nowhere in `src/` is the ordinary shape of a public entry point
+#  called from `examples/` and of a `testModule_*` called from `test/runtests.jl`.
+PIN = {("meanEnergyInClosedForm",       "determineMeanEnergy"),          # the item's own sampled false positive
+       ("runRasStep!",                  "generate"),
+       ("electrostaticIntegral",        "reducedMatrixElement"),
+       ("reducedMatrixElement",         "computeInteractionMatrix"),
+       ("racahW",                       "reducedBif"),
+       ("resonanceAutoionizationWidth", "resonanceAutoionizationWidths"),
+       ("solveAverageAtomSpectra",      "solveAverageAtomField"),
+       ("openShells",                   "computeCoefficientsNonScalar"),
+       ("shellReducedWUncached",        "shellReducedW"),
+       ("junctionFactor",               "treeRecoupling"),
+       ("computeAmplitude",             "computeAboveThresholdIonizationSpectrum"),
+       ("testCompareLines",             "testCompareFiles")}
+
+
+OPENKW = {"module", "function", "for", "while", "if", "let", "begin", "try", "quote", "struct", "macro", "do"}
+
+
+def blockDelta(l):
+    """The block openings and closings a single line performs, in order, as (+1, kind) / (-1, None) pairs.
+       Keywords inside a string, a comment or brackets (`a[2:end]`) do not count, so a one-line
+       `if x   y = 1   else   y = 2   end` nets zero and `ovl = try ... catch ... end` likewise."""
+    c = re.sub(r'"(?:[^"\\]|\\.)*"', '""', l)
+    c = re.sub(r"'(?:[^'\\]|\\.)'", "''", c).split("#")[0]
+    out, brk = [], 0
+    for tok in re.finditer(r'\b\w+\b|[()\[\]]', c):
+        t = tok.group(0)
+        if   t in "([":      brk += 1
+        elif t in ")]":      brk = max(0, brk - 1)
+        elif brk > 0:        continue
+        elif t == "end":     out.append((-1, None))
+        elif t in OPENKW:    out.append((+1, "function" if t == "function" else
+                                             "struct"   if t == "struct"   else "other"))
+    return out
 RETURNED = re.compile(r'is returned|are returned|returns|nothing is returned', re.I)
 
 
@@ -324,6 +378,14 @@ def audit(path):
     def closeSection(idx):
         nonlocal secNames, secHasStruct
         seen = [n for k, n in enumerate(secNames) if k == 0 or n.lower() != secNames[k-1].lower()]
+        #  DROP A PINNED HELPER THAT STANDS BESIDE ITS CALLER (see PIN above).  Without this the detector
+        #  reports the protected class as a violation for ever, and a residue nobody can explain is a residue
+        #  a reader learns to discount -- which is how a quiet detector came to be read as good news here
+        #  before.  The helper is dropped, never the caller, so the section is still tested as a whole.
+        def isPinnedHelper(k):
+            nb = seen[max(0, k-1):k] + seen[k+1:k+2]
+            return any((seen[k], o) in PIN for o in nb)
+        seen = [n for k, n in enumerate(seen) if not isPinnedHelper(k)]
         if len(seen) > 2:
             if secHasStruct:
                 r["bannerStruct"] += 1
@@ -377,11 +439,19 @@ def audit(path):
             elif nested:               r["noDocNested"] += 1
             else:                      r["noDoc"] += 1;  sites["noDoc"].append(i+1)
         if doc[i] or l.strip().startswith("#"):  continue
-        if BLOCK.match(l) and not re.search(r'\bend\b\s*$', l) and not re.match(r'^\s*\w+\s*\(.*\)\s*=', l):
-            stack.append("function" if re.match(r'^\s*function\b', l) else
-                         "struct"   if re.match(r'^\s*(mutable\s+)?struct\b', l) else "other")
-        elif re.match(r'^\s*end\b', l) and stack:
-            stack.pop()
+        #  THE NESTING STACK IS DRIVEN BY THE LINE'S NET BLOCK BALANCE, NOT BY WHAT IT STARTS WITH -- corrected
+        #  09-Dec-2026, and the correction was forced by a REAL misreading.  The old test pushed only when a line
+        #  BEGAN with a block keyword, so `spectrum = function(lev::Level, ...)` and `drawPair() = begin` pushed
+        #  nothing while their `end` still popped.  The stack then lost the ENCLOSING function, and every nested
+        #  helper after that point in the file was counted as a top-level function with no docstring.
+        #  **THAT MADE THREE COUNTERS DEPEND ON THE ORDER OF THE FUNCTIONS IN THE FILE** (`indentedTop`, `noDoc`
+        #  against `noDocNested`, and `nestedFunc`), which came out on 09-Dec when the Rule 15.2 reordering pass
+        #  of item 35 moved `testModule_CrystalField` and `indentedTop` went 0 -> 1 with no line rewritten.  A
+        #  detector that answers differently depending on where a function sits cannot verify a pass that moves
+        #  functions.  Measured over `src/`: 49 lines bind a block keyword after `=`.
+        for d, kind in blockDelta(l):
+            if   d > 0:   stack.append(kind)
+            elif stack:   stack.pop()
 
     # ---------------------------------------------------------------- docstring bodies
     i = 0
@@ -526,7 +596,7 @@ def main():
         r, s = audit(os.path.join(SRC, f))
         per[f] = dict(r);  allSites[f] = {k: v for k, v in s.items()}
         tot.update(r)
-    print("src/ hygiene, %d files, %d lines   (the two RacahAlgebra-inc- files are out of scope)"
+    print("src/ hygiene, %d files, %d lines   (the RacahAlgebra-inc- family is out of scope)"
           % (len(files), tot["lines"]))
     print("-" * 78)
     for key, label in ROWS:
