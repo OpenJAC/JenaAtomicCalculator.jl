@@ -361,9 +361,19 @@ reader finding what they expect where they expect it.
 
 **Order within the file**
 
-0. **`RacahAlgebra-inc-*` IS OUT OF SCOPE FOR HYGIENE ENTIRELY** -- the maintainer's decision, 28-Aug-2026. Do
-   not run `/hygiene` on `module-RacahAlgebra-inc-sumrules.jl` or `module-RacahAlgebra-inc-special.jl`, and do
-   not re-propose them. Their `#` lines are structural to how the sum rules are written out, not clutter.
+0. **THE WHOLE `module-RacahAlgebra-inc-*` FAMILY IS OUT OF SCOPE FOR HYGIENE ENTIRELY** -- the maintainer's
+   decision of 28-Aug-2026, **widened on 09-Dec-2026 from the two files it used to name to every file of the
+   family**. Do not run `/hygiene` on any of them, and do not re-propose them. In each, the `#` lines and the
+   layout are structural to how a rule is set out rather than clutter around it, and that is as true of a
+   differentiation or integral rule as of a sum rule.
+
+   **THE RULE NAMES THE FAMILY BY ITS PREFIX, NOT BY A LIST, AND THAT IS THE POINT OF THE WIDENING.** The
+   heading had said `RacahAlgebra-inc-*` since 28-Aug while the body named only `-inc-sumrules` and
+   `-inc-special`, so `-inc-differentiationrules` and `-inc-integralrules` were in scope by the letter of it
+   and out by its spirit -- and a trial run of the Rule 15.2 pass on 09-Dec-2026 duly reordered a section of
+   `-inc-integralrules`, which is how the discrepancy came to light. That change was never applied to `src/`:
+   the file stands as it always did. `tools/auditHygiene.py` now derives its own exclusion set from the
+   prefix, so a fifth file is exempt the day it appears and no list can go stale behind it.
 
 1. **Structs and their associated methods come first** -- each struct together with its constructors and its
    `Base.show` -- and only then the compute-, determine- and display-methods.
