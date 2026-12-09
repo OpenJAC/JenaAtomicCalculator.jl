@@ -271,13 +271,22 @@ aMod(a, ta) = -sqrt(Basics.subshell_2j(a) + 1.0) * AM.CL_reduced_me(ta, 1, a) / 
 #
 # `uncRef` is the uncoupled alpha this system must reproduce with the induced term switched off (0.0 to skip
 # the control), and `refValue`/`refName` the external number both routes are finally compared against.
+#
+# `coreOrbs`/`coreOccs`, given TOGETHER, are handed straight to `DalgarnoLewis.solve` and make the LEFT-HAND
+# SIDE Dirac-Fock instead of merely local -- added 09-Dec-2026 for CASE N.  They change nothing else: the
+# induced potential, the angular bookkeeping, the Pauli projection and the GMRES are the same code, so a
+# difference between a run with them and one without them is a difference in H_0 and in nothing else.  They
+# must describe the same field `pot` does, and `pot` must then be the CANONICAL one -- the full Hartree term
+# over every occupied subshell with no (w_a-1) -- see [[reference_canonical_vs_aoc_fock_operator]].
 # A tuple (alpha_uncoupled, alpha_mResolved, alpha_moduleConvention, gsMres, chans) is returned -- the last
 # two so that a caller can compare the m-resolved coupled functions themselves against the module's.
 # ==========================================================================================================
 function runCoupledCase(label::String, grid, prim, orbs, pot, shells, occ, uncRef::Float64,
                         refValue::Float64, refName::String; showOperator::Bool=true,
                         projectShells::Union{Nothing,Array{Subshell,1}}=nothing, selfMode::Symbol=:partners,
-                        exchangeSign::Float64=0.0)
+                        exchangeSign::Float64=0.0,
+                        coreOrbs::Union{Nothing,Dict{Subshell,Orbital}}=nothing,
+                        coreOccs::Union{Nothing,Dict{Subshell,Float64}}=nothing)
     # the set that blocks Pauli-forbidden components is not always the ACTIVE set:  for alpha_core of Ba+ the
     # 6s valence is occupied and must block the s channels, while not itself being an active core subshell.
     proj  = isnothing(projectShells) ? shells : projectShells
@@ -296,7 +305,8 @@ function runCoupledCase(label::String, grid, prim, orbs, pot, shells, occ, uncRe
         for  (k, ch)  in  enumerate(chans)
             gs[ch] = redirect_stdout(devnull) do
                 DL.solve(E1, Basics.Babushkin, 0.0, ch[2], orbs[ch[1]], pot, prim; settings=dls,
-                         staticDrive=true, extraSource = fixV[ch] + s[(k-1)*msz+1 : k*msz])
+                         staticDrive=true, extraSource = fixV[ch] + s[(k-1)*msz+1 : k*msz],
+                         coreOrbitals=coreOrbs, coreOccupations=coreOccs)
             end
         end
         return( gs )
@@ -1257,4 +1267,125 @@ end
 caseM(gridM, primM, orbsM, potM, shellsM, occM)
 else
     println("\n(CASE M -- the E1/E2 split -- skipped;  pass \"hsplit\" to run it.)")
+end
+
+
+# ==========================================================================================================
+# CASE N -- 09-Dec-2026.  DOES THE INDUCED (RPA) TERM RAISE OR LOWER alpha(Ne) ON A DIRAC-FOCK LEFT-HAND SIDE?
+#
+# WHY THIS RUN EXISTS, AND IT IS THE LAST CAVEAT OF CHALLENGE S30(b).  The coupled numbers on record -- the
+# induced term LOWERING alpha by 21 % to 36.4 % -- were measured on a LOCAL left-hand side, before
+# `DalgarnoLewis.solve` gained the nonlocal Dirac-Fock one (`511fff03`, 22-Oct-2026).  So every published
+# comparison since has mixed two H_0's, and the direction of the coupling has never been measured on the
+# left-hand side the uncoupled baseline 1.976847 is itself computed on.
+#
+# WHAT THE LITERATURE LOOKUP OF 09-Dec-2026 TURNED THIS INTO.  RPAE/RRPA *is* coupled Hartree-Fock at the
+# mean-field level (independently Kaneko & Arai, J. Phys. Soc. Japan 26, 170 (1969): 0.3494 A^3 = 2.358 a.u.;
+# the published RPAE is 2.37674 and RRPA 2.38).  Our uncoupled Dirac-Fock alpha(Ne) is 1.976847.  So
+#
+#       THE COUPLING MUST CARRY 1.976847 **UP** TO ABOUT 2.38, i.e. IT MUST SUPPLY ABOUT +20 %.
+#
+# A run that lowers alpha on a MATCHED Dirac-Fock left-hand side therefore makes the sign defect of S30(a) a
+# measured fact rather than a suspicion;  a run that raises it by ~20 % closes most of S30 outright.  Either
+# way this is decidable here, with no further literature.
+#
+# AND THE PREMISE THAT USED TO MAKE 1.976847 LOOK WRONG IS WITHDRAWN -- at HARTREE-FOCK level an uncoupled
+# alpha sits BELOW a coupled one, which is where ours sits (Zope, Baruah, Pederson & Dunlap,
+# arXiv cond-mat/0701466: over 142 molecules the uncoupled sum-over-states value overestimates the coupled
+# finite-field one in PBE and B3LYP and "this trend is reversed in the HF method", because HF OVERestimates
+# the occupied-virtual gap).  The ~40 % screening REDUCTIONS everyone quotes are density-functional results.
+#
+# THE DESIGN -- ONE QUESTION, ONE VARIABLE.  Three runs on the SAME grid, the SAME Dirac-Fock (AL) orbitals
+# and the SAME canonical potential:
+#
+#   N1   local left-hand side,           self-mode :partners   -- the reference, i.e. what was measured before
+#   N2   DIRAC-FOCK left-hand side,      self-mode :partners   -- the answer;  the ONLY change from N1 is H_0
+#   N3   DIRAC-FOCK left-hand side,      self-mode :full       -- see below;  the ONLY change from N2 is the
+#                                                                 self term
+#
+# WHY N3 IS NOT PADDING.  The induced direct self-field is spurious ONLY while there is no exchange to cancel
+# it, which is why `:partners` (screening by the N-1 subshell partners) has been the right choice all along on
+# a local H_0.  The canonical Dirac-Fock operator is h + SUM_b [J_b - K_b] over EVERY occupied subshell
+# INCLUDING a, so on THIS left-hand side the orbital's own self-interaction is already carried and cancelled
+# in H_0 -- which is an argument that `:full` is now the consistent choice.  The argument is not conclusive
+# (the cancellation that matters is between the induced direct and induced EXCHANGE vertices, and the latter
+# is still unwired), so it is MEASURED rather than decided, and both numbers are reported.
+#
+# THE BOX IS DELIBERATELY NOT THE HARNESS'S.  rbox = 120 above is far wider than Ne's orbitals and Rule 12
+# cuts both ways;  1.976847 was measured box-independent over rbox = 20/40/70, so this case builds its own
+# grid at rbox = 40 and the uncoupled control is what proves the setup is the one that number came from.
+# ==========================================================================================================
+function caseN()
+    gridN = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6/5, h = 5.0e-2, hp = 1.0, rbox = 40.0)
+    primN = Bsplines.generatePrimitives(gridN)
+    nmN   = Nuclear.Model(10.0, PointNucleus())
+    shellsN = [Subshell("1s_1/2"), Subshell("2s_1/2"), Subshell("2p_1/2"), Subshell("2p_3/2")]
+
+    # ---- the Dirac-Fock (AL) orbitals.  ALField uses the average-of-configuration form and its ORBITALS are
+    #      Dirac-Fock;  only the OPERATOR may not be reused as H_0, which is what the canonical build below is
+    #      for (j-averaged Ne 2p = -0.84978 against the published HF -0.8504, 0.07 %).
+    mpN = redirect_stdout(devnull) do
+        SelfConsistent.performSCF([Configuration("1s^2 2s^2 2p^6")], nmN, gridN,
+                                  AsfSettings(AsfSettings(); scField = Basics.ALField(), gridStopper = false);
+                                  printout=false)
+    end
+    basN  = mpN.levels[1].basis
+    orbsN = Dict{Subshell,Orbital}();   occN = Dict{Subshell,Float64}()
+    for  sh  in  shellsN
+        orbsN[sh] = basN.orbitals[sh]
+        occN[sh]  = Basics.computeMeanSubshellOccupation(sh, basN)
+    end
+
+    # ---- THE CANONICAL POTENTIAL: nuclear + the FULL Hartree term over every occupied subshell, no (w_a-1)
+    #      and no Slater exchange.  This is `computePotential(DFSField, ...)` with its exchange term left out,
+    #      written here rather than in `src/` because a local HF-like field was DECLINED by the maintainer on
+    #      22-Oct-2026 and is not to be re-proposed.
+    rho = zeros(gridN.NoPoints)
+    mtp = maximum( length(orbsN[sh].P)   for sh in shellsN )
+    for  sh  in  shellsN
+        ob = orbsN[sh]
+        for  i = 1:length(ob.P)   rho[i] = rho[i] + occN[sh] * (ob.P[i]^2 + ob.Q[i]^2)   end
+    end
+    yk = Bsplines.ykOnGrid(0, rho, 1, mtp, gridN.NoPoints, gridN)
+    zr = zeros(gridN.NoPoints)
+    for  i = 2:gridN.NoPoints   zr[i] = -yk[i] * gridN.r[i]   end
+    potN = Basics.add( Nuclear.nuclearPotential(nmN, gridN), Radial.Potential("canonical Hartree", zr, gridN) )
+
+    @printf("\n=== CASE N:  Ne, Dirac-Fock (AL) orbitals on the CANONICAL potential, rbox = %.1f, %d points ===\n",
+            gridN.r[gridN.NoPoints], gridN.NoPoints)
+    for  sh  in  shellsN
+        @printf("   %-10s  occ %4.1f   eps = %+.8f\n", string(sh), occN[sh], orbsN[sh].energy)
+    end
+
+    runs = Tuple{String,Tuple}[]
+    push!(runs, ("N1  local H_0,      :partners",
+                 runCoupledCase("CASE N1 -- Ne, LOCAL left-hand side, :partners", gridN, primN, orbsN, potN,
+                                shellsN, occN, 0.0, 2.37674, "published RPAE"; showOperator=false,
+                                selfMode=:partners)))
+    push!(runs, ("N2  DIRAC-FOCK H_0, :partners",
+                 runCoupledCase("CASE N2 -- Ne, DIRAC-FOCK left-hand side, :partners", gridN, primN, orbsN,
+                                potN, shellsN, occN, 1.976847, 2.37674, "published RPAE"; showOperator=false,
+                                selfMode=:partners, coreOrbs=orbsN, coreOccs=occN)))
+    push!(runs, ("N3  DIRAC-FOCK H_0, :full",
+                 runCoupledCase("CASE N3 -- Ne, DIRAC-FOCK left-hand side, :full", gridN, primN, orbsN, potN,
+                                shellsN, occN, 1.976847, 2.37674, "published RPAE"; showOperator=false,
+                                selfMode=:full, coreOrbs=orbsN, coreOccs=occN)))
+
+    @printf("\n=== CASE N -- THE ANSWER.  Does the induced term raise or lower alpha(Ne)? ===\n")
+    @printf("%-34s %12s %12s %10s %12s\n", "run", "uncoupled", "coupled", "change", "vs RPAE")
+    for  (lab, r)  in  runs
+        @printf("%-34s %12.6f %12.6f %+9.1f %% %+11.1f %%\n", lab, r[1], r[2], 100*(r[2]/r[1] - 1),
+                100*(r[2]/2.37674 - 1))
+    end
+    @printf("\n>> THE TARGET IS %+.1f %%:  the coupling must carry the uncoupled Dirac-Fock %.6f up to the\n",
+            100*(2.37674/1.976847 - 1), 1.976847)
+    @printf(">> coupled-Hartree-Fock 2.37674.  A NEGATIVE change on N2 makes S30(a)'s sign defect a measured\n")
+    @printf(">> fact on a MATCHED left-hand side;  about %+.1f %% closes most of S30.\n",
+            100*(2.37674/1.976847 - 1))
+    return( runs )
+end
+if  "df"  in  ARGS
+    caseN()
+else
+    println("\n(CASE N -- the Dirac-Fock left-hand side -- skipped;  pass \"df\" to run it.)")
 end
