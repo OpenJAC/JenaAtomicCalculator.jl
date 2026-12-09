@@ -39,25 +39,6 @@ using  Printf, ..Basics, ..Bsplines, ..Defaults, ..ManyElectron, ..Nuclear, ..Ra
 
 
 """
-`MuonicAtom.recommendedGrid(Z::Float64, nMax::Int64)`  
-    ... returns a Radial.Grid suited to the MUON's orbitals of an atom with nuclear charge Z, up to principal
-        quantum number nMax.  A grid::Radial.Grid is returned.
-
-        This exists because Rule 12 -- the box must be matched to the orbitals -- bites twice as hard for a muon.
-        A muon orbit is ~207 times smaller than the corresponding electron orbit, so an electron grid is both far
-        too coarse near the nucleus and enormously too wide; the B-spline basis then spends its splines on empty
-        space and misrepresents exactly the innermost orbital one is after.  The outer turning point of a
-        hydrogenic (n,l) orbit is r+ = (n^2/Z)(1 + sqrt(1 - l(l+1)/n^2)) / m, and the box is taken as 2.5 r+ for
-        the l = n-1 member of the highest shell requested.
-"""
-function recommendedGrid(Z::Float64, nMax::Int64)
-    mass = Defaults.getDefaults("mass: muon")
-    rPlus = (nMax^2 / Z) * (1.0 + sqrt(max(0., 1.0 - (nMax-1)*nMax / nMax^2))) / mass
-    return( Radial.Grid(Radial.Grid(false); rnt = 1.0e-9, h = 4.0e-2, hp = 0., rbox = 2.5*rPlus) )
-end
-
-
-"""
 `MuonicAtom.computeOrbitals(subshells::Array{Subshell,1}, nm::Nuclear.Model, grid::Radial.Grid;
                             electronPotential::Union{Nothing,Radial.Potential}=nothing, printout::Bool=false)`  
     ... solves the one-particle Dirac equation for a MUON in the potential of the nucleus nm, optionally with the
@@ -82,43 +63,6 @@ function computeOrbitals(subshells::Array{Subshell,1}, nm::Nuclear.Model, grid::
     primitives = Bsplines.generatePrimitives(grid)
 
     return( Bsplines.generateOrbitals(subshells, pot, nm, primitives; printout=printout, mass=mass) )
-end
-
-
-"""
-`MuonicAtom.screeningPotential(orbital::Orbital, grid::Radial.Grid)`  
-    ... forms the potential that the bound MUON presents to the electrons, in the Zr convention of
-        Radial.Potential.  A potential::Radial.Potential is returned, to be ADDED to the nuclear one when the
-        electronic structure of a muonic atom is computed.
-
-        The classical statement about muonic atoms falls out of this: because the muon orbits some two hundred
-        times closer than any electron, the electrons cannot resolve it from the nucleus and see one unit of
-        charge glued on.  Zr tends to 1 at electron distances, so a muonic atom of charge Z behaves chemically
-        like an ordinary atom of charge Z-1 -- and that limit is the natural check on this function.
-"""
-function screeningPotential(orbital::Orbital, grid::Radial.Grid)
-    nr = min(length(orbital.P), length(grid.r))
-    D  = [ orbital.P[i]^2 + orbital.Q[i]^2  for i = 1:nr ]      # radial density of the muon
-    Zr = zeros( length(grid.r) )
-    # Zr(r) = INT_0^r D dr'  +  r INT_r^inf (D/r') dr'   -- the standard Hartree screening of one particle.
-    # The integrals use the grid's OWN Gauss-Legendre weights, grid.wr, and not a hand-rolled trapezoidal rule:
-    # on the exponential mesh a trapezoid left the large-r limit at 1.000374 instead of 1, i.e. it broke the one
-    # exact statement this function has to satisfy.  A quadrature error is indistinguishable from a physics error
-    # in the answer, and only the exact limit tells them apart.
-    tail = zeros(nr)
-    outer = 0.
-    for  i = nr:-1:2
-        outer     = outer + D[i]/grid.r[i] * grid.wr[i]
-        tail[i-1] = outer
-    end
-    inner = 0.
-    for  i = 2:nr
-        inner  = inner + D[i] * grid.wr[i]
-        Zr[i]  = inner + grid.r[i] * tail[i]
-    end
-    for  i = nr+1:length(grid.r)    Zr[i] = Zr[nr]    end
-
-    return( Radial.Potential("muon screening", Zr, grid) )
 end
 
 
@@ -179,6 +123,62 @@ function displayTransitions(stream::IO, orbitals::Dict{Subshell,Orbital})
     println(stream, "    applied, so a pair that no E1 photon can connect is still listed above.")
 
     return( nothing )
+end
+
+
+"""
+`MuonicAtom.recommendedGrid(Z::Float64, nMax::Int64)`  
+    ... returns a Radial.Grid suited to the MUON's orbitals of an atom with nuclear charge Z, up to principal
+        quantum number nMax.  A grid::Radial.Grid is returned.
+
+        This exists because Rule 12 -- the box must be matched to the orbitals -- bites twice as hard for a muon.
+        A muon orbit is ~207 times smaller than the corresponding electron orbit, so an electron grid is both far
+        too coarse near the nucleus and enormously too wide; the B-spline basis then spends its splines on empty
+        space and misrepresents exactly the innermost orbital one is after.  The outer turning point of a
+        hydrogenic (n,l) orbit is r+ = (n^2/Z)(1 + sqrt(1 - l(l+1)/n^2)) / m, and the box is taken as 2.5 r+ for
+        the l = n-1 member of the highest shell requested.
+"""
+function recommendedGrid(Z::Float64, nMax::Int64)
+    mass = Defaults.getDefaults("mass: muon")
+    rPlus = (nMax^2 / Z) * (1.0 + sqrt(max(0., 1.0 - (nMax-1)*nMax / nMax^2))) / mass
+    return( Radial.Grid(Radial.Grid(false); rnt = 1.0e-9, h = 4.0e-2, hp = 0., rbox = 2.5*rPlus) )
+end
+
+
+"""
+`MuonicAtom.screeningPotential(orbital::Orbital, grid::Radial.Grid)`  
+    ... forms the potential that the bound MUON presents to the electrons, in the Zr convention of
+        Radial.Potential.  A potential::Radial.Potential is returned, to be ADDED to the nuclear one when the
+        electronic structure of a muonic atom is computed.
+
+        The classical statement about muonic atoms falls out of this: because the muon orbits some two hundred
+        times closer than any electron, the electrons cannot resolve it from the nucleus and see one unit of
+        charge glued on.  Zr tends to 1 at electron distances, so a muonic atom of charge Z behaves chemically
+        like an ordinary atom of charge Z-1 -- and that limit is the natural check on this function.
+"""
+function screeningPotential(orbital::Orbital, grid::Radial.Grid)
+    nr = min(length(orbital.P), length(grid.r))
+    D  = [ orbital.P[i]^2 + orbital.Q[i]^2  for i = 1:nr ]      # radial density of the muon
+    Zr = zeros( length(grid.r) )
+    # Zr(r) = INT_0^r D dr'  +  r INT_r^inf (D/r') dr'   -- the standard Hartree screening of one particle.
+    # The integrals use the grid's OWN Gauss-Legendre weights, grid.wr, and not a hand-rolled trapezoidal rule:
+    # on the exponential mesh a trapezoid left the large-r limit at 1.000374 instead of 1, i.e. it broke the one
+    # exact statement this function has to satisfy.  A quadrature error is indistinguishable from a physics error
+    # in the answer, and only the exact limit tells them apart.
+    tail = zeros(nr)
+    outer = 0.
+    for  i = nr:-1:2
+        outer     = outer + D[i]/grid.r[i] * grid.wr[i]
+        tail[i-1] = outer
+    end
+    inner = 0.
+    for  i = 2:nr
+        inner  = inner + D[i] * grid.wr[i]
+        Zr[i]  = inner + grid.r[i] * tail[i]
+    end
+    for  i = nr+1:length(grid.r)    Zr[i] = Zr[nr]    end
+
+    return( Radial.Potential("muon screening", Zr, grid) )
 end
 
 end # module

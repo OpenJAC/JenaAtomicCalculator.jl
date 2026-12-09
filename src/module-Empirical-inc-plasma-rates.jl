@@ -31,37 +31,6 @@ end
 
 
 """
-`Empirical.freeFreeGauntFactor(u::Float64, gamma2::Float64)`
-    ... to provide the thermally-averaged, frequency-resolved free-free (bremsstrahlung) Gaunt factor
-        <gff(u,gamma^2)>, the quantum correction to the classical Kramers free-free cross section used by
-        Empirical.freeFreeAbsorptionCoefficient. u = omega/kT is the scaled photon energy and gamma^2 =
-        Z^2*Ry/kT the scaled ionic binding scale [P. A. M. van Hoof et al., MNRAS 444, 420 (2014), eq. (21)].
-        Looked up by bilinear interpolation, in log10(u) and log10(gamma^2), on Sutherland's (1998, MNRAS
-        300, 321) table `FREEFREE_GAUNT_TABLE` (module-Empirical-inc-freefree-gaunt-data.jl); arguments
-        outside the table's own log10 range [-4,4] x [-4,4] are CLAMPED to the nearest edge rather than
-        extrapolated, since the table gives no information on the function's behaviour beyond it. A
-        gff::Float64 is returned.
-"""
-function freeFreeGauntFactor(u::Float64, gamma2::Float64)
-    ( u > 0.0  &&  gamma2 > 0.0 )   ||
-        error("Empirical.freeFreeGauntFactor(): u = $u and gamma2 = $gamma2 must both be positive.")
-    logU  = clamp( log10(u),      FREEFREE_LOG10_U_GRID[1],  FREEFREE_LOG10_U_GRID[end]  )
-    logG2 = clamp( log10(gamma2), FREEFREE_LOG10_G2_GRID[1], FREEFREE_LOG10_G2_GRID[end] )
-
-    dU  = step(FREEFREE_LOG10_U_GRID);    dG2 = step(FREEFREE_LOG10_G2_GRID)
-    i   = clamp( 1 + floor(Int64, (logU  - FREEFREE_LOG10_U_GRID[1])  / dU),  1, length(FREEFREE_LOG10_U_GRID)-1  )
-    j   = clamp( 1 + floor(Int64, (logG2 - FREEFREE_LOG10_G2_GRID[1]) / dG2), 1, length(FREEFREE_LOG10_G2_GRID)-1 )
-    tU  = (logU  - FREEFREE_LOG10_U_GRID[i])  / dU
-    tG2 = (logG2 - FREEFREE_LOG10_G2_GRID[j]) / dG2
-
-    g00 = FREEFREE_GAUNT_TABLE[i][j];        g01 = FREEFREE_GAUNT_TABLE[i][j+1]
-    g10 = FREEFREE_GAUNT_TABLE[i+1][j];      g11 = FREEFREE_GAUNT_TABLE[i+1][j+1]
-
-    return( (1-tU)*(1-tG2)*g00 + (1-tU)*tG2*g01 + tU*(1-tG2)*g10 + tU*tG2*g11 )
-end
-
-
-"""
 `Empirical.freeFreeAbsorptionCoefficient(omegas::Array{Float64,1}, Z::Int64, ne::Float64, kT::Float64)`
     ... to provide the free-free (inverse-bremsstrahlung) absorption coefficient, PER ABSORBING ION of
         charge Z, at every photon energy in `omegas` [a.u.], for a Maxwellian electron gas of density
@@ -98,6 +67,37 @@ function freeFreeAbsorptionCoefficient(omegas::Array{Float64,1}, Z::Int64, ne::F
     end
 
     return( kappaFF )
+end
+
+
+"""
+`Empirical.freeFreeGauntFactor(u::Float64, gamma2::Float64)`
+    ... to provide the thermally-averaged, frequency-resolved free-free (bremsstrahlung) Gaunt factor
+        <gff(u,gamma^2)>, the quantum correction to the classical Kramers free-free cross section used by
+        Empirical.freeFreeAbsorptionCoefficient. u = omega/kT is the scaled photon energy and gamma^2 =
+        Z^2*Ry/kT the scaled ionic binding scale [P. A. M. van Hoof et al., MNRAS 444, 420 (2014), eq. (21)].
+        Looked up by bilinear interpolation, in log10(u) and log10(gamma^2), on Sutherland's (1998, MNRAS
+        300, 321) table `FREEFREE_GAUNT_TABLE` (module-Empirical-inc-freefree-gaunt-data.jl); arguments
+        outside the table's own log10 range [-4,4] x [-4,4] are CLAMPED to the nearest edge rather than
+        extrapolated, since the table gives no information on the function's behaviour beyond it. A
+        gff::Float64 is returned.
+"""
+function freeFreeGauntFactor(u::Float64, gamma2::Float64)
+    ( u > 0.0  &&  gamma2 > 0.0 )   ||
+        error("Empirical.freeFreeGauntFactor(): u = $u and gamma2 = $gamma2 must both be positive.")
+    logU  = clamp( log10(u),      FREEFREE_LOG10_U_GRID[1],  FREEFREE_LOG10_U_GRID[end]  )
+    logG2 = clamp( log10(gamma2), FREEFREE_LOG10_G2_GRID[1], FREEFREE_LOG10_G2_GRID[end] )
+
+    dU  = step(FREEFREE_LOG10_U_GRID);    dG2 = step(FREEFREE_LOG10_G2_GRID)
+    i   = clamp( 1 + floor(Int64, (logU  - FREEFREE_LOG10_U_GRID[1])  / dU),  1, length(FREEFREE_LOG10_U_GRID)-1  )
+    j   = clamp( 1 + floor(Int64, (logG2 - FREEFREE_LOG10_G2_GRID[1]) / dG2), 1, length(FREEFREE_LOG10_G2_GRID)-1 )
+    tU  = (logU  - FREEFREE_LOG10_U_GRID[i])  / dU
+    tG2 = (logG2 - FREEFREE_LOG10_G2_GRID[j]) / dG2
+
+    g00 = FREEFREE_GAUNT_TABLE[i][j];        g01 = FREEFREE_GAUNT_TABLE[i][j+1]
+    g10 = FREEFREE_GAUNT_TABLE[i+1][j];      g11 = FREEFREE_GAUNT_TABLE[i+1][j+1]
+
+    return( (1-tU)*(1-tG2)*g00 + (1-tU)*tG2*g01 + tU*(1-tG2)*g10 + tU*tG2*g11 )
 end
 
 
@@ -1217,6 +1217,80 @@ end
 
     
 #################################################################################################################################
+"""
+`Empirical.dielectronicRecombinationPlasmaAlpha(eDist::Distribution.ElectronMaxwell, iConf::Configuration;
+                                                approx::Empirical.AbstractEmpiricalApproximation=Arnaud1985DR(),
+                                                printout::Bool=false)`
+    ... to estimate empirically the dielectronic recombination (DR) plasma rate coefficient alpha^(DR)(T_e) for
+        the resonant-capture-plus-stabilization channel iConf + e -> (doubly-excited)* -> (radiative decay),
+        following the semi-empirical fits of M. Arnaud & R. Rothenflug, A&AS 60, 425 (1985). Only two
+        isoelectronic sequences of the recombining ion iConf are supported by that paper with self-contained,
+        reproducible parameters (everything else relies on external calculations not tabulated there):
+            + H-like  (iConf.NoElectrons == 1): a per-ion fit alpha_d(T) = ADI T^(-3/2) exp(-T0/T), tabulated for
+              only 4 ions -- O VIII, Mg XII, Ca XX, Fe XXVI -- via
+              PeriodicTable.dielectronicRecombinationParameters_Arnaud1985(Z).
+            + He-like (iConf.NoElectrons == 2): a general Z-scaling closed form (any Z >= 3), Sect. 3.2.2 of the
+              paper: alpha_d(T) = 7.6e-11 A(z) exp(-D(z)/chi) / chi^(3/2) cm^3/s, chi = kT/I_Li, z = Z-2, with
+              I_Li the ionization potential of the corresponding Li-like ion (taken here from the already-tabulated
+              PeriodicTable.ionizationPotentials_Nist2025, i.e. its (Z-2)-th successive ionization potential,
+              rather than re-transcribing further numbers from the 1985 paper).
+        Any other electron number, or approx != Arnaud1985DR(), raises an informative error rather than silently
+        returning zero. An alpha::Float64 [a.u.] is returned.
+        Quantity: a (two-body) recombination rate coefficient [cm^3/s] -- multiply by the electron number density
+            n_e [1/cm^3] to obtain the rate per ion [1/s].
+"""
+function dielectronicRecombinationPlasmaAlpha(eDist::Distribution.ElectronMaxwell, iConf::Configuration;
+                                              approx::Empirical.AbstractEmpiricalApproximation=Arnaud1985DR(),
+                                              printout::Bool=false)
+    if  typeof(approx) != Empirical.Arnaud1985DR
+        error("The DR plasma rate coefficient is presently supported only for approx = Arnaud1985DR().")
+    end
+    Z = Int64( Defaults.getDefaults("nuclear: charge") );   sequence = ""
+
+    if      iConf.NoElectrons == 1
+        sequence = "H-like"
+        ADI, T0  = PeriodicTable.dielectronicRecombinationParameters_Arnaud1985(Z)
+        TeKelvin = Defaults.convertUnits("temperature: from atomic to Kelvin", eDist.T)
+        alphaCgs = ADI * TeKelvin^(-1.5) * exp(-T0/TeKelvin)
+    elseif  iConf.NoElectrons == 2
+        sequence = "He-like"
+        z = Z - 2
+        if  z < 1   error("Empirical.dielectronicRecombinationPlasmaAlpha (Arnaud1985DR, He-like) requires " *
+                          "nuclear charge Z >= 3; got Z = $Z.")   end
+        ILi_eV = PeriodicTable.ionizationPotentials_Nist2025(Z)[Z-2]
+        ILi    = Defaults.convertUnits("energy: from eV to atomic", ILi_eV)
+        chi    = eDist.T / ILi
+        Az     = (z+1)^3 / ( z^2 * sqrt(z^2 + 13.4) * (1 + 0.16*(z+1) + 0.017*(z+1)^2) )
+        Dz     = 3.0*(z+1)^2/z^2 / (1 + 0.015*z^3/(z+1)^3)
+        alphaCgs = 7.6e-11 * Az * exp(-Dz/chi) / chi^1.5
+    else
+        error("Empirical.dielectronicRecombinationPlasmaAlpha (Arnaud1985DR) is presently supported only for the " *
+              "H-like (iConf.NoElectrons == 1) and He-like (iConf.NoElectrons == 2) sequences; got iConf = $iConf " *
+              "with NoElectrons = $(iConf.NoElectrons).")
+    end
+
+    # alphaCgs is in cm^3/s (the paper's native units); convert to a.u. for the return value, matching the
+    # convention of Empirical.photorecombinationPlasmaAlpha/threeBodyRecombinationPlasmaAlpha.
+    factor = Defaults.convertUnits("length: from atomic to cm", 1.0)^3 / Defaults.convertUnits("time: from atomic to sec", 1.0)
+    alpha  = alphaCgs / factor
+
+    # Report about this estimate
+    if  printout
+        Tex = Defaults.convertUnits("temperature: from atomic to Kelvin", eDist.T)
+        sa  = "\n* Estimate empirically the dielectronic recombination plasma rate coefficient alpha for the " *
+              "ion iConf = $iConf ($sequence sequence, Z = $Z) with the following assumptions/simplifications: " *
+              "\n    + Electron field: $eDist,  i.e. T_e [K] = $(Tex). " *
+              "\n    + Semi-empirical fit of Arnaud & Rothenflug (1985), $sequence sequence. " *
+              "\n    + Plasma rate coefficient alpha^(DR) [cm^3/s] = $alphaCgs " *
+              "\n    + Quantity: a recombination rate coefficient [cm^3/s] -- multiply by the electron number " *
+              "density n_e [1/cm^3] for the rate per ion [1/s]. " * "\n"
+        println(sa)
+    end
+
+    return( alpha )
+end
+
+
 ### Three-Body Recombination (TBR) ##############################################################################################
 
 
@@ -1401,110 +1475,7 @@ function threeBodyRecombinationPlasmaAlpha(eDist::Distribution.ElectronMaxwell, 
 end
 
 
-"""
-`Empirical.dielectronicRecombinationPlasmaAlpha(eDist::Distribution.ElectronMaxwell, iConf::Configuration;
-                                                approx::Empirical.AbstractEmpiricalApproximation=Arnaud1985DR(),
-                                                printout::Bool=false)`
-    ... to estimate empirically the dielectronic recombination (DR) plasma rate coefficient alpha^(DR)(T_e) for
-        the resonant-capture-plus-stabilization channel iConf + e -> (doubly-excited)* -> (radiative decay),
-        following the semi-empirical fits of M. Arnaud & R. Rothenflug, A&AS 60, 425 (1985). Only two
-        isoelectronic sequences of the recombining ion iConf are supported by that paper with self-contained,
-        reproducible parameters (everything else relies on external calculations not tabulated there):
-            + H-like  (iConf.NoElectrons == 1): a per-ion fit alpha_d(T) = ADI T^(-3/2) exp(-T0/T), tabulated for
-              only 4 ions -- O VIII, Mg XII, Ca XX, Fe XXVI -- via
-              PeriodicTable.dielectronicRecombinationParameters_Arnaud1985(Z).
-            + He-like (iConf.NoElectrons == 2): a general Z-scaling closed form (any Z >= 3), Sect. 3.2.2 of the
-              paper: alpha_d(T) = 7.6e-11 A(z) exp(-D(z)/chi) / chi^(3/2) cm^3/s, chi = kT/I_Li, z = Z-2, with
-              I_Li the ionization potential of the corresponding Li-like ion (taken here from the already-tabulated
-              PeriodicTable.ionizationPotentials_Nist2025, i.e. its (Z-2)-th successive ionization potential,
-              rather than re-transcribing further numbers from the 1985 paper).
-        Any other electron number, or approx != Arnaud1985DR(), raises an informative error rather than silently
-        returning zero. An alpha::Float64 [a.u.] is returned.
-        Quantity: a (two-body) recombination rate coefficient [cm^3/s] -- multiply by the electron number density
-            n_e [1/cm^3] to obtain the rate per ion [1/s].
-"""
-function dielectronicRecombinationPlasmaAlpha(eDist::Distribution.ElectronMaxwell, iConf::Configuration;
-                                              approx::Empirical.AbstractEmpiricalApproximation=Arnaud1985DR(),
-                                              printout::Bool=false)
-    if  typeof(approx) != Empirical.Arnaud1985DR
-        error("The DR plasma rate coefficient is presently supported only for approx = Arnaud1985DR().")
-    end
-    Z = Int64( Defaults.getDefaults("nuclear: charge") );   sequence = ""
-
-    if      iConf.NoElectrons == 1
-        sequence = "H-like"
-        ADI, T0  = PeriodicTable.dielectronicRecombinationParameters_Arnaud1985(Z)
-        TeKelvin = Defaults.convertUnits("temperature: from atomic to Kelvin", eDist.T)
-        alphaCgs = ADI * TeKelvin^(-1.5) * exp(-T0/TeKelvin)
-    elseif  iConf.NoElectrons == 2
-        sequence = "He-like"
-        z = Z - 2
-        if  z < 1   error("Empirical.dielectronicRecombinationPlasmaAlpha (Arnaud1985DR, He-like) requires " *
-                          "nuclear charge Z >= 3; got Z = $Z.")   end
-        ILi_eV = PeriodicTable.ionizationPotentials_Nist2025(Z)[Z-2]
-        ILi    = Defaults.convertUnits("energy: from eV to atomic", ILi_eV)
-        chi    = eDist.T / ILi
-        Az     = (z+1)^3 / ( z^2 * sqrt(z^2 + 13.4) * (1 + 0.16*(z+1) + 0.017*(z+1)^2) )
-        Dz     = 3.0*(z+1)^2/z^2 / (1 + 0.015*z^3/(z+1)^3)
-        alphaCgs = 7.6e-11 * Az * exp(-Dz/chi) / chi^1.5
-    else
-        error("Empirical.dielectronicRecombinationPlasmaAlpha (Arnaud1985DR) is presently supported only for the " *
-              "H-like (iConf.NoElectrons == 1) and He-like (iConf.NoElectrons == 2) sequences; got iConf = $iConf " *
-              "with NoElectrons = $(iConf.NoElectrons).")
-    end
-
-    # alphaCgs is in cm^3/s (the paper's native units); convert to a.u. for the return value, matching the
-    # convention of Empirical.photorecombinationPlasmaAlpha/threeBodyRecombinationPlasmaAlpha.
-    factor = Defaults.convertUnits("length: from atomic to cm", 1.0)^3 / Defaults.convertUnits("time: from atomic to sec", 1.0)
-    alpha  = alphaCgs / factor
-
-    # Report about this estimate
-    if  printout
-        Tex = Defaults.convertUnits("temperature: from atomic to Kelvin", eDist.T)
-        sa  = "\n* Estimate empirically the dielectronic recombination plasma rate coefficient alpha for the " *
-              "ion iConf = $iConf ($sequence sequence, Z = $Z) with the following assumptions/simplifications: " *
-              "\n    + Electron field: $eDist,  i.e. T_e [K] = $(Tex). " *
-              "\n    + Semi-empirical fit of Arnaud & Rothenflug (1985), $sequence sequence. " *
-              "\n    + Plasma rate coefficient alpha^(DR) [cm^3/s] = $alphaCgs " *
-              "\n    + Quantity: a recombination rate coefficient [cm^3/s] -- multiply by the electron number " *
-              "density n_e [1/cm^3] for the rate per ion [1/s]. " * "\n"
-        println(sa)
-    end
-
-    return( alpha )
-end
-
-
 #################################################################################################################################
-### Autoionization (AI) #########################################################################################################
-
-
-"""
-`Empirical.fluorescenceYield(Z::Int64; data::PeriodicTable.AbstractYieldData=PeriodicTable.KrauseAdopted2016())`
-    ... to provide the K-shell fluorescence yield omega_K of the neutral element with nuclear charge Z, i.e. the
-        probability that a K-shell vacancy is filled by a radiative (K X-ray) rather than a radiationless (Auger)
-        transition. A yield::Float64 in [0,1] is returned; cf. Empirical.augerYield for its complement.
-"""
-function fluorescenceYield(Z::Int64; data::PeriodicTable.AbstractYieldData=PeriodicTable.KrauseAdopted2016())
-    if  typeof(data) == PeriodicTable.KrauseAdopted2016
-        return( PeriodicTable.fluorescenceYields_KrauseAdopted2016(Z) )
-    else
-        error("Unsupported fluorescence-yield data set = $data")
-    end
-end
-
-
-"""
-`Empirical.augerYield(Z::Int64; data::PeriodicTable.AbstractYieldData=PeriodicTable.KrauseAdopted2016())`
-    ... to provide the K-shell Auger yield a_K = 1 - omega_K of the neutral element with nuclear charge Z, i.e. the
-        probability that a K-shell vacancy decays by a (radiationless) Auger transition. A yield::Float64 in [0,1]
-        is returned.
-"""
-function augerYield(Z::Int64; data::PeriodicTable.AbstractYieldData=PeriodicTable.KrauseAdopted2016())
-    return( 1.0 - Empirical.fluorescenceYield(Z, data=data) )
-end
-
-
 """
 `Empirical.augerRate(iConf::Configuration, fConf::Configuration, approx::Empirical.ScaledHydrogenic;
                      printout::Bool=false, data::PeriodicTable.AbstractEnergyData=PeriodicTable.XrayDataBooklet(),
@@ -1559,6 +1530,35 @@ function augerRate(iConf::Configuration, fConf::Configuration, approx::Empirical
 end
 
 
+"""
+`Empirical.augerYield(Z::Int64; data::PeriodicTable.AbstractYieldData=PeriodicTable.KrauseAdopted2016())`
+    ... to provide the K-shell Auger yield a_K = 1 - omega_K of the neutral element with nuclear charge Z, i.e. the
+        probability that a K-shell vacancy decays by a (radiationless) Auger transition. A yield::Float64 in [0,1]
+        is returned.
+"""
+function augerYield(Z::Int64; data::PeriodicTable.AbstractYieldData=PeriodicTable.KrauseAdopted2016())
+    return( 1.0 - Empirical.fluorescenceYield(Z, data=data) )
+end
+
+
+### Autoionization (AI) #########################################################################################################
+
+
+"""
+`Empirical.fluorescenceYield(Z::Int64; data::PeriodicTable.AbstractYieldData=PeriodicTable.KrauseAdopted2016())`
+    ... to provide the K-shell fluorescence yield omega_K of the neutral element with nuclear charge Z, i.e. the
+        probability that a K-shell vacancy is filled by a radiative (K X-ray) rather than a radiationless (Auger)
+        transition. A yield::Float64 in [0,1] is returned; cf. Empirical.augerYield for its complement.
+"""
+function fluorescenceYield(Z::Int64; data::PeriodicTable.AbstractYieldData=PeriodicTable.KrauseAdopted2016())
+    if  typeof(data) == PeriodicTable.KrauseAdopted2016
+        return( PeriodicTable.fluorescenceYields_KrauseAdopted2016(Z) )
+    else
+        error("Unsupported fluorescence-yield data set = $data")
+    end
+end
+
+
 #################################################################################################################################
 ### Electron-impact excitation (EIE) ############################################################################################
 
@@ -1579,158 +1579,6 @@ function effectiveGauntFactor(x2::Float64, isIon::Bool)
     if  isIon    return( max(0.2, gLog) )
     else         x = sqrt(x2);    return( min( 0.074 * x * (1.0 + x2), max(0.2, gLog) ) )
     end
-end
-
-
-"""
-`Empirical.impactExcitationCrossSection(energies::Array{Float64,1}, iConf::Configuration, fConf::Configuration,
-                                        approx::Empirical.VanRegemorter1962; printout::Bool=false,
-                                        aSource::Empirical.AbstractEmpiricalApproximation=Empirical.ScaledHydrogenic(),
-                                        data::PeriodicTable.AbstractEnergyData=PeriodicTable.XrayDataBooklet())`
-    ... to estimate empirically the electron-impact excitation (EIE) cross section for the optically allowed
-        transition iConf -> fConf at the given (free-electron) energies, by using Van Regemorter's (1962) formula
-            sigma^(EIE) (eps) = 8 pi / sqrt(3) * pi a_o^2 * (E_Ryd^2 / (eps deltaE)) * f * gbar(x),
-        where f is the absorption oscillator strength of the transition, obtained from the (empirical) Einstein-A
-        value via f = (g_f/g_i) A / (2 alpha^3 omega^2), and gbar the effective Gaunt factor, cf.
-        Empirical.effectiveGauntFactor(). The approx = VanRegemorter1962() argument selects this formula (as opposed
-        to, e.g., the forbidden-transition treatment of a different approx type); the separate aSource keyword fixes
-        how the Einstein-A value itself is estimated, with both ScaledHydrogenic() and GivenEinsteinA(..) supported.
-        A css::Array{Float64,1} [a.u.] is returned.
-        Quantity: a cross section [a.u.] -- a property of the ion alone, independent of the plasma; fold it with the
-            electron field, or pass the configurations to Empirical.impactExcitationPlasmaAlpha, to obtain a rate.
-
-        Note: Van Regemorter's formula applies to optically allowed (E1) transitions only and is accurate to about
-              a factor 2; it fails for forbidden transitions, for which no estimate is returned (an error is raised).
-"""
-function impactExcitationCrossSection(energies::Array{Float64,1}, iConf::Configuration, fConf::Configuration,
-                                      approx::Empirical.VanRegemorter1962; printout::Bool=false,
-                                      aSource::Empirical.AbstractEmpiricalApproximation=Empirical.ScaledHydrogenic(),
-                                      data::PeriodicTable.AbstractEnergyData=PeriodicTable.XrayDataBooklet())
-    Z = Defaults.getDefaults("nuclear: charge")
-
-    # Obtain the (downward) Einstein-A value of the transition fConf -> iConf; iConf is here the *lower* level.
-    if      typeof(aSource) == Empirical.GivenEinsteinA
-        ea = Empirical.photoemissionEinsteinA(aSource, printout=false)
-    elseif  typeof(aSource) == Empirical.ScaledHydrogenic
-        ea = Empirical.photoemissionEinsteinA(fConf, iConf, aSource, printout=false, data=data)
-    else
-        error("Unsupported aSource $aSource for the EIE cross section; use ScaledHydrogenic() or GivenEinsteinA(..).")
-    end
-    if  ea.multipole != Basics.E1
-        error("Van Regemorter's formula applies to optically allowed (E1) transitions only; " *
-              "the transition iConf -> fConf was assigned the multipole $(ea.multipole).")
-    end
-    deltaE = ea.energy
-    if  deltaE <= 0.    error("Non-positive transition energy; fConf must lie above iConf.")   end
-
-    # Absorption oscillator strength from the Einstein-A value:  f = (g_f/g_i) A / (2 alpha^3 omega^2)
-    alfa   = Defaults.getDefaults("alpha")
-    gf_gi  = Basics.extractFromConfiguration(Basics.Multiplicity(), fConf) /
-             Basics.extractFromConfiguration(Basics.Multiplicity(), iConf)
-    fosc   = gf_gi * ea.rate / (2 * alfa^3 * deltaE^2)
-
-    # Van Regemorter's cross section; in atomic units 8 pi/sqrt(3) E_Ryd^2 = 2 pi/sqrt(3), since E_Ryd = 1/2 Hartree.
-    # A positive ion is recognized from the net charge of the target configuration.
-    isIon  = Z - iConf.NoElectrons >= 1
-    css    = Float64[]
-    for  eps in energies
-        if  eps > deltaE    x2 = (eps - deltaE) / deltaE
-                            push!(css, 2pi / sqrt(3.0) * fosc * Empirical.effectiveGauntFactor(x2, isIon) / (eps * deltaE))
-        else                push!(css, 0.)
-        end
-    end
-
-    # Report about these estimates
-    if  printout
-        unCs    = Defaults.getDefaults("unit: cross section");   unEnergy = Defaults.getDefaults("unit: energy")
-        energyx = Defaults.convertUnits("energy: from atomic to " * unEnergy, deltaE)
-        epsx    = Float64[];   cssx = Float64[]
-        for eps in energies  push!(epsx, Defaults.convertUnits("energy: from atomic to " * unEnergy, eps))   end
-        for cs  in css       push!(cssx, Defaults.convertUnits("cross section: from atomic to " * unCs, cs))   end
-        sa = "\n* Estimate empirically the electron-impact excitation cross section for a given transition i -> f with the " *
-             "following assumptions/simplifications: " *
-             "\n    + Use Van Regemorter's (1962) formula with the effective Gaunt factor for a " *
-             (isIon ? "positive ion. " : "neutral atom. ") *
-             "\n    + Einstein-A values are determined in the $aSource approximation. " *
-             "\n    + iConf = $iConf  -->  fConf = $fConf " *
-             "\n    + Transition energy [$unEnergy] = $energyx " *
-             "\n    + Oscillator strength f = $fosc " *
-             "\n    + Electron energies [$unEnergy] = $epsx " *
-             "\n    + EIE cross sections [$unCs] = $cssx " *
-             "\n    + Quantity: cross section [$unCs] -- a property of the ion alone, independent of the plasma; fold it with the photon/electron field, or pass iConf/fConf to a *PlasmaRatePerIon / *PlasmaAlpha function, to obtain a rate. " * "\n"
-        println(sa)
-    end
-
-    return( css )
-end
-
-
-"""
-`Empirical.impactExcitationPlasmaAlpha(eDist::Distribution.AbstractElectronDistribution,
-                                       iConf::Configuration, fConf::Configuration;
-                                       approx::Empirical.VanRegemorter1962=Empirical.VanRegemorter1962(), printout::Bool=false,
-                                       aSource::Empirical.AbstractEmpiricalApproximation=Empirical.ScaledHydrogenic(),
-                                       data::PeriodicTable.AbstractEnergyData=PeriodicTable.XrayDataBooklet())`
-    ... to estimate empirically the electron-impact excitation plasma rate coefficient alpha^(EIE) for the optically
-        allowed transition iConf -> fConf and an electron distribution eDist at the electron temperature T_e, by
-        folding Van Regemorter's cross section with the electron distribution,
-            alpha^(EIE) (T_e; i -> f) = int d(eps) f_e(eps; T_e) v(eps) sigma^(EIE)(eps).
-        The approx = VanRegemorter1962() argument selects this formula; the separate aSource keyword fixes how the
-        Einstein-A value itself is estimated, with both ScaledHydrogenic() and GivenEinsteinA(..) supported.
-        An alpha::Float64 [a.u.] is returned.
-        Quantity: a rate coefficient [cm^3/s] -- multiply by the electron number density n_e [1/cm^3] to obtain the rate
-            per ion [1/s].
-"""
-function impactExcitationPlasmaAlpha(eDist::Distribution.AbstractElectronDistribution,
-                                     iConf::Configuration, fConf::Configuration;
-                                     approx::Empirical.VanRegemorter1962=Empirical.VanRegemorter1962(), printout::Bool=false,
-                                     aSource::Empirical.AbstractEmpiricalApproximation=Empirical.ScaledHydrogenic(),
-                                     data::PeriodicTable.AbstractEnergyData=PeriodicTable.XrayDataBooklet())
-    # <sigma v> IS ONLY A RATE COEFFICIENT IF f INTEGRATES TO ONE, and `eDist` is dispatched on the ABSTRACT
-    # type, so this function cannot tell from its own signature.  An ElectronFermiDirac integrates to the
-    # electron density n instead, and passing one would return a rate PER UNIT VOLUME -- too large by n, which
-    # is no sort of number a reader would catch by eye.  Refusing is the honest answer rather than dividing by
-    # n here, because only the degenerate type carries n at all;  supporting degenerate plasmas properly is a
-    # separate piece of work.  See priority item 15.
-    Distribution.isNormalizedToOne(eDist)  ||
-        error("Empirical.impactExcitationPlasmaAlpha(): the electron distribution $(typeof(eDist)) is " *
-              "an ABSOLUTE number density integrating to the electron density n, not a probability density " *
-              "integrating to one, so the integral below would give a rate PER UNIT VOLUME and not a rate " *
-              "coefficient.  Pass a Distribution.ElectronMaxwell, or divide the result by n yourself.")
-
-    alpha = 0.
-    # The EIE cross section of an ion is finite at threshold; the mesh therefore starts at the threshold, so that
-    # the Gauss-Legendre quadrature does not straddle this step, and follows the electron temperature.
-    if      typeof(aSource) == Empirical.GivenEinsteinA   deltaE = aSource.energy
-    else    ea = Empirical.photoemissionEinsteinA(fConf, iConf, aSource, printout=false, data=data);   deltaE = ea.energy
-    end
-    if      hasproperty(eDist, :T)       Te = eDist.T
-    elseif  hasproperty(eDist, :Tpar)    Te = max(eDist.Tpar, eDist.Tperp)
-    else    error("No electron temperature can be extracted from $eDist.")
-    end
-    gridGL    = Radial.GridGL(Radial.GridGaussLegendreFinite(), deltaE, deltaE + 30*Te, 96; printout=true)
-    css       = Empirical.impactExcitationCrossSection(gridGL.t, iConf, fConf, approx; printout=false, aSource=aSource, data=data)
-    for  n = 1:gridGL.nt
-        alpha = alpha + css[n] * sqrt(2*gridGL.t[n]) * Distribution.electronEnergyDistribution(eDist, gridGL.t[n]) * gridGL.wt[n]
-    end
-
-    # Report about this estimate
-    if  printout
-        Tex    = Defaults.convertUnits("temperature: from atomic to Kelvin", Te)
-        factor = Defaults.convertUnits("length: from atomic to cm", 1.0)
-        factor = factor^3 / Defaults.convertUnits("time: from atomic to sec", 1.0)
-        alphax = factor * alpha
-        sa = "\n* Estimate empirically the electron-impact excitation plasma rate coefficient alpha for a given transition " *
-             "i -> f with the following assumptions/simplifications: " *
-             "\n    + Electron field: $eDist,  i.e. T_e [K] = $(Tex). " *
-             "\n    + EIE cross sections follow Van Regemorter (1962); Einstein-A values from the $aSource approximation. " *
-             "\n    + iConf = $iConf  -->  fConf = $fConf " *
-             "\n    + Plasma rate coefficient alpha^(EIE) [cm^3/s] = $alphax " *
-             "\n    + Quantity: a rate coefficient [cm^3/s] -- multiply by the electron number density n_e [1/cm^3] for the rate per ion [1/s]. " * "\n"
-        println(sa)
-    end
-
-    return( alpha )
 end
 
 
@@ -1891,6 +1739,158 @@ function forbiddenExcitationPlasmaAlpha(eDist::Distribution.AbstractElectronDist
              "transition i -> f with the following assumptions/simplifications: " *
              "\n    + Electron field: $eDist,  i.e. T_e [K] = $(Tex). " *
              "\n    + EIE cross sections follow a constant collision strength Omega = $(approx.Omega). " *
+             "\n    + iConf = $iConf  -->  fConf = $fConf " *
+             "\n    + Plasma rate coefficient alpha^(EIE) [cm^3/s] = $alphax " *
+             "\n    + Quantity: a rate coefficient [cm^3/s] -- multiply by the electron number density n_e [1/cm^3] for the rate per ion [1/s]. " * "\n"
+        println(sa)
+    end
+
+    return( alpha )
+end
+
+
+"""
+`Empirical.impactExcitationCrossSection(energies::Array{Float64,1}, iConf::Configuration, fConf::Configuration,
+                                        approx::Empirical.VanRegemorter1962; printout::Bool=false,
+                                        aSource::Empirical.AbstractEmpiricalApproximation=Empirical.ScaledHydrogenic(),
+                                        data::PeriodicTable.AbstractEnergyData=PeriodicTable.XrayDataBooklet())`
+    ... to estimate empirically the electron-impact excitation (EIE) cross section for the optically allowed
+        transition iConf -> fConf at the given (free-electron) energies, by using Van Regemorter's (1962) formula
+            sigma^(EIE) (eps) = 8 pi / sqrt(3) * pi a_o^2 * (E_Ryd^2 / (eps deltaE)) * f * gbar(x),
+        where f is the absorption oscillator strength of the transition, obtained from the (empirical) Einstein-A
+        value via f = (g_f/g_i) A / (2 alpha^3 omega^2), and gbar the effective Gaunt factor, cf.
+        Empirical.effectiveGauntFactor(). The approx = VanRegemorter1962() argument selects this formula (as opposed
+        to, e.g., the forbidden-transition treatment of a different approx type); the separate aSource keyword fixes
+        how the Einstein-A value itself is estimated, with both ScaledHydrogenic() and GivenEinsteinA(..) supported.
+        A css::Array{Float64,1} [a.u.] is returned.
+        Quantity: a cross section [a.u.] -- a property of the ion alone, independent of the plasma; fold it with the
+            electron field, or pass the configurations to Empirical.impactExcitationPlasmaAlpha, to obtain a rate.
+
+        Note: Van Regemorter's formula applies to optically allowed (E1) transitions only and is accurate to about
+              a factor 2; it fails for forbidden transitions, for which no estimate is returned (an error is raised).
+"""
+function impactExcitationCrossSection(energies::Array{Float64,1}, iConf::Configuration, fConf::Configuration,
+                                      approx::Empirical.VanRegemorter1962; printout::Bool=false,
+                                      aSource::Empirical.AbstractEmpiricalApproximation=Empirical.ScaledHydrogenic(),
+                                      data::PeriodicTable.AbstractEnergyData=PeriodicTable.XrayDataBooklet())
+    Z = Defaults.getDefaults("nuclear: charge")
+
+    # Obtain the (downward) Einstein-A value of the transition fConf -> iConf; iConf is here the *lower* level.
+    if      typeof(aSource) == Empirical.GivenEinsteinA
+        ea = Empirical.photoemissionEinsteinA(aSource, printout=false)
+    elseif  typeof(aSource) == Empirical.ScaledHydrogenic
+        ea = Empirical.photoemissionEinsteinA(fConf, iConf, aSource, printout=false, data=data)
+    else
+        error("Unsupported aSource $aSource for the EIE cross section; use ScaledHydrogenic() or GivenEinsteinA(..).")
+    end
+    if  ea.multipole != Basics.E1
+        error("Van Regemorter's formula applies to optically allowed (E1) transitions only; " *
+              "the transition iConf -> fConf was assigned the multipole $(ea.multipole).")
+    end
+    deltaE = ea.energy
+    if  deltaE <= 0.    error("Non-positive transition energy; fConf must lie above iConf.")   end
+
+    # Absorption oscillator strength from the Einstein-A value:  f = (g_f/g_i) A / (2 alpha^3 omega^2)
+    alfa   = Defaults.getDefaults("alpha")
+    gf_gi  = Basics.extractFromConfiguration(Basics.Multiplicity(), fConf) /
+             Basics.extractFromConfiguration(Basics.Multiplicity(), iConf)
+    fosc   = gf_gi * ea.rate / (2 * alfa^3 * deltaE^2)
+
+    # Van Regemorter's cross section; in atomic units 8 pi/sqrt(3) E_Ryd^2 = 2 pi/sqrt(3), since E_Ryd = 1/2 Hartree.
+    # A positive ion is recognized from the net charge of the target configuration.
+    isIon  = Z - iConf.NoElectrons >= 1
+    css    = Float64[]
+    for  eps in energies
+        if  eps > deltaE    x2 = (eps - deltaE) / deltaE
+                            push!(css, 2pi / sqrt(3.0) * fosc * Empirical.effectiveGauntFactor(x2, isIon) / (eps * deltaE))
+        else                push!(css, 0.)
+        end
+    end
+
+    # Report about these estimates
+    if  printout
+        unCs    = Defaults.getDefaults("unit: cross section");   unEnergy = Defaults.getDefaults("unit: energy")
+        energyx = Defaults.convertUnits("energy: from atomic to " * unEnergy, deltaE)
+        epsx    = Float64[];   cssx = Float64[]
+        for eps in energies  push!(epsx, Defaults.convertUnits("energy: from atomic to " * unEnergy, eps))   end
+        for cs  in css       push!(cssx, Defaults.convertUnits("cross section: from atomic to " * unCs, cs))   end
+        sa = "\n* Estimate empirically the electron-impact excitation cross section for a given transition i -> f with the " *
+             "following assumptions/simplifications: " *
+             "\n    + Use Van Regemorter's (1962) formula with the effective Gaunt factor for a " *
+             (isIon ? "positive ion. " : "neutral atom. ") *
+             "\n    + Einstein-A values are determined in the $aSource approximation. " *
+             "\n    + iConf = $iConf  -->  fConf = $fConf " *
+             "\n    + Transition energy [$unEnergy] = $energyx " *
+             "\n    + Oscillator strength f = $fosc " *
+             "\n    + Electron energies [$unEnergy] = $epsx " *
+             "\n    + EIE cross sections [$unCs] = $cssx " *
+             "\n    + Quantity: cross section [$unCs] -- a property of the ion alone, independent of the plasma; fold it with the photon/electron field, or pass iConf/fConf to a *PlasmaRatePerIon / *PlasmaAlpha function, to obtain a rate. " * "\n"
+        println(sa)
+    end
+
+    return( css )
+end
+
+
+"""
+`Empirical.impactExcitationPlasmaAlpha(eDist::Distribution.AbstractElectronDistribution,
+                                       iConf::Configuration, fConf::Configuration;
+                                       approx::Empirical.VanRegemorter1962=Empirical.VanRegemorter1962(), printout::Bool=false,
+                                       aSource::Empirical.AbstractEmpiricalApproximation=Empirical.ScaledHydrogenic(),
+                                       data::PeriodicTable.AbstractEnergyData=PeriodicTable.XrayDataBooklet())`
+    ... to estimate empirically the electron-impact excitation plasma rate coefficient alpha^(EIE) for the optically
+        allowed transition iConf -> fConf and an electron distribution eDist at the electron temperature T_e, by
+        folding Van Regemorter's cross section with the electron distribution,
+            alpha^(EIE) (T_e; i -> f) = int d(eps) f_e(eps; T_e) v(eps) sigma^(EIE)(eps).
+        The approx = VanRegemorter1962() argument selects this formula; the separate aSource keyword fixes how the
+        Einstein-A value itself is estimated, with both ScaledHydrogenic() and GivenEinsteinA(..) supported.
+        An alpha::Float64 [a.u.] is returned.
+        Quantity: a rate coefficient [cm^3/s] -- multiply by the electron number density n_e [1/cm^3] to obtain the rate
+            per ion [1/s].
+"""
+function impactExcitationPlasmaAlpha(eDist::Distribution.AbstractElectronDistribution,
+                                     iConf::Configuration, fConf::Configuration;
+                                     approx::Empirical.VanRegemorter1962=Empirical.VanRegemorter1962(), printout::Bool=false,
+                                     aSource::Empirical.AbstractEmpiricalApproximation=Empirical.ScaledHydrogenic(),
+                                     data::PeriodicTable.AbstractEnergyData=PeriodicTable.XrayDataBooklet())
+    # <sigma v> IS ONLY A RATE COEFFICIENT IF f INTEGRATES TO ONE, and `eDist` is dispatched on the ABSTRACT
+    # type, so this function cannot tell from its own signature.  An ElectronFermiDirac integrates to the
+    # electron density n instead, and passing one would return a rate PER UNIT VOLUME -- too large by n, which
+    # is no sort of number a reader would catch by eye.  Refusing is the honest answer rather than dividing by
+    # n here, because only the degenerate type carries n at all;  supporting degenerate plasmas properly is a
+    # separate piece of work.  See priority item 15.
+    Distribution.isNormalizedToOne(eDist)  ||
+        error("Empirical.impactExcitationPlasmaAlpha(): the electron distribution $(typeof(eDist)) is " *
+              "an ABSOLUTE number density integrating to the electron density n, not a probability density " *
+              "integrating to one, so the integral below would give a rate PER UNIT VOLUME and not a rate " *
+              "coefficient.  Pass a Distribution.ElectronMaxwell, or divide the result by n yourself.")
+
+    alpha = 0.
+    # The EIE cross section of an ion is finite at threshold; the mesh therefore starts at the threshold, so that
+    # the Gauss-Legendre quadrature does not straddle this step, and follows the electron temperature.
+    if      typeof(aSource) == Empirical.GivenEinsteinA   deltaE = aSource.energy
+    else    ea = Empirical.photoemissionEinsteinA(fConf, iConf, aSource, printout=false, data=data);   deltaE = ea.energy
+    end
+    if      hasproperty(eDist, :T)       Te = eDist.T
+    elseif  hasproperty(eDist, :Tpar)    Te = max(eDist.Tpar, eDist.Tperp)
+    else    error("No electron temperature can be extracted from $eDist.")
+    end
+    gridGL    = Radial.GridGL(Radial.GridGaussLegendreFinite(), deltaE, deltaE + 30*Te, 96; printout=true)
+    css       = Empirical.impactExcitationCrossSection(gridGL.t, iConf, fConf, approx; printout=false, aSource=aSource, data=data)
+    for  n = 1:gridGL.nt
+        alpha = alpha + css[n] * sqrt(2*gridGL.t[n]) * Distribution.electronEnergyDistribution(eDist, gridGL.t[n]) * gridGL.wt[n]
+    end
+
+    # Report about this estimate
+    if  printout
+        Tex    = Defaults.convertUnits("temperature: from atomic to Kelvin", Te)
+        factor = Defaults.convertUnits("length: from atomic to cm", 1.0)
+        factor = factor^3 / Defaults.convertUnits("time: from atomic to sec", 1.0)
+        alphax = factor * alpha
+        sa = "\n* Estimate empirically the electron-impact excitation plasma rate coefficient alpha for a given transition " *
+             "i -> f with the following assumptions/simplifications: " *
+             "\n    + Electron field: $eDist,  i.e. T_e [K] = $(Tex). " *
+             "\n    + EIE cross sections follow Van Regemorter (1962); Einstein-A values from the $aSource approximation. " *
              "\n    + iConf = $iConf  -->  fConf = $fConf " *
              "\n    + Plasma rate coefficient alpha^(EIE) [cm^3/s] = $alphax " *
              "\n    + Quantity: a rate coefficient [cm^3/s] -- multiply by the electron number density n_e [1/cm^3] for the rate per ion [1/s]. " * "\n"

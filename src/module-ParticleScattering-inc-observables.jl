@@ -46,6 +46,29 @@ end
 
 
 """
+`ParticleScattering.extractCrossSections(events::Array{ParticleScattering.Event,1}, energy::Float64, phi::Float64)`
+    ... to collect, for the given impact energy and azimuthal angle, the scattering angles together with the differential
+        cross sections and Sherman functions of all events, in a form convenient for plotting. The impact energy is
+        given in the CURRENTLY selected unit, as everywhere else in JAC, and is converted here to compare against the
+        atomic-unit energies stored in each event. A named tuple (thetas, dcs, sherman)::NamedTuple is returned.
+"""
+function extractCrossSections(events::Array{ParticleScattering.Event,1}, energy::Float64, phi::Float64)
+    thetas = Float64[];    dcs = Float64[];    sherman = Float64[]
+    energyAu = Defaults.convertUnits("energy: to atomic", energy)
+
+    for  event in events
+        if  abs(event.impactEnergy - energyAu) > 1.0e-10    continue    end
+        for  obs in event.angular
+            if  abs(obs.phi - phi) > 1.0e-10              continue    end
+            push!(thetas, obs.theta);    push!(dcs, obs.dcs);    push!(sherman, obs.sherman)
+        end
+    end
+
+    return( (thetas=thetas, dcs=dcs, sherman=sherman) )
+end
+
+
+"""
 `ParticleScattering.integratedObservables(pws::Array{ParticleScattering.PartialWave,1}, energy::Float64;
                                           noAngles::Int64=64)`
     ... to compute the angle-integrated cross sections by Gauss-Legendre quadrature over x = cos(theta),
@@ -71,27 +94,4 @@ function integratedObservables(pws::Array{ParticleScattering.PartialWave,1}, ene
     end
 
     return( ParticleScattering.IntegratedObservables( 2pi * sigmaEl, 2pi * sigma1, 3pi * sigma2 ) )
-end
-
-
-"""
-`ParticleScattering.extractCrossSections(events::Array{ParticleScattering.Event,1}, energy::Float64, phi::Float64)`
-    ... to collect, for the given impact energy and azimuthal angle, the scattering angles together with the differential
-        cross sections and Sherman functions of all events, in a form convenient for plotting. The impact energy is
-        given in the CURRENTLY selected unit, as everywhere else in JAC, and is converted here to compare against the
-        atomic-unit energies stored in each event. A named tuple (thetas, dcs, sherman)::NamedTuple is returned.
-"""
-function extractCrossSections(events::Array{ParticleScattering.Event,1}, energy::Float64, phi::Float64)
-    thetas = Float64[];    dcs = Float64[];    sherman = Float64[]
-    energyAu = Defaults.convertUnits("energy: to atomic", energy)
-
-    for  event in events
-        if  abs(event.impactEnergy - energyAu) > 1.0e-10    continue    end
-        for  obs in event.angular
-            if  abs(obs.phi - phi) > 1.0e-10              continue    end
-            push!(thetas, obs.theta);    push!(dcs, obs.dcs);    push!(sherman, obs.sherman)
-        end
-    end
-
-    return( (thetas=thetas, dcs=dcs, sherman=sherman) )
 end

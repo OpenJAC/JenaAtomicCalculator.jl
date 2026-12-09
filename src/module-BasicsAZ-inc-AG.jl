@@ -562,6 +562,30 @@ end
 
 
 """
+`Basics.determinePolarizationLambda(kind::Basics.LeftCircular)`  
+    ... determines the (standard) lambda value for the given kind of polarization; a lambda::Int64 is returned.
+"""
+function Basics.determinePolarizationLambda(kind::Basics.LeftCircular)   return(  1 )    end
+"""
+`Basics.determinePolarizationLambda(kind::Basics.RightCircular)`
+    ... gives the helicity lambda = -1 of RightCircular light; a value::Int64 is returned.
+"""
+function Basics.determinePolarizationLambda(kind::Basics.RightCircular)  return( -1 )    end
+"""
+`Basics.determinePolarizationLambda(kind::Basics.LeftElliptical)`
+    ... gives the helicity lambda = 1 of LeftElliptical light; a value::Int64 is returned.
+        Elliptical light is treated by its dominant helicity here.
+"""
+function Basics.determinePolarizationLambda(kind::Basics.LeftElliptical)   return(  1 )    end
+"""
+`Basics.determinePolarizationLambda(kind::Basics.RightElliptical)`
+    ... gives the helicity lambda = -1 of RightElliptical light; a value::Int64 is returned.
+        Elliptical light is treated by its dominant helicity here.
+"""
+function Basics.determinePolarizationLambda(kind::Basics.RightElliptical)  return( -1 )    end
+
+
+"""
 `Basics.determinePolarizationVector(q::Int64, kind::Basics.AbstractPolarization; star::Bool)`  
     ... determines the q-th component of the (complex and unit) polarization vector u for the given kind of polarization;
         for star = true, the complex-conjugate component is returned.  a comp::Float64 is returned.
@@ -671,30 +695,6 @@ end
 
 
 """
-`Basics.determinePolarizationLambda(kind::Basics.LeftCircular)`  
-    ... determines the (standard) lambda value for the given kind of polarization; a lambda::Int64 is returned.
-"""
-function Basics.determinePolarizationLambda(kind::Basics.LeftCircular)   return(  1 )    end
-"""
-`Basics.determinePolarizationLambda(kind::Basics.RightCircular)`
-    ... gives the helicity lambda = -1 of RightCircular light; a value::Int64 is returned.
-"""
-function Basics.determinePolarizationLambda(kind::Basics.RightCircular)  return( -1 )    end
-"""
-`Basics.determinePolarizationLambda(kind::Basics.LeftElliptical)`
-    ... gives the helicity lambda = 1 of LeftElliptical light; a value::Int64 is returned.
-        Elliptical light is treated by its dominant helicity here.
-"""
-function Basics.determinePolarizationLambda(kind::Basics.LeftElliptical)   return(  1 )    end
-"""
-`Basics.determinePolarizationLambda(kind::Basics.RightElliptical)`
-    ... gives the helicity lambda = -1 of RightElliptical light; a value::Int64 is returned.
-        Elliptical light is treated by its dominant helicity here.
-"""
-function Basics.determinePolarizationLambda(kind::Basics.RightElliptical)  return( -1 )    end
-
-
-"""
 `Basics.determineSelectedLines(lineList::Array{Tuple{Int64,Int64},1}, initialMultiplet::Multiplet, finalMultiplet::Multiplet)`  
     ... to determine the specified lines as tupels of initial- and final levels. A level index is 0 in lineList always refers to
         all levels from the corresponding multiplet. A (unique) newList::Array{Tuple{Int64,Int64},1} is returned.
@@ -789,40 +789,6 @@ function Basics.diagonalize(::GeneralizedEigenvaluesWithLinearAlgebra, matrixA::
     for  i = 0:d-1    push!(vectors, wb[i*d+1:i*d+d])    end
 
     return( Basics.Eigen( wa.values, vectors ) )
-end
-
-
-"""
-`Basics.fixEigenvectorPhase!(eigen::Basics.Eigen)`
-    ... fixes the arbitrary overall sign of every eigenvector in eigen by the convention that its
-        largest-magnitude component be positive; the eigen is modified in place and returned.
-
-        An eigenvector of a Hermitian matrix is defined only up to an overall phase: |psi> and -|psi>
-        are the same physical state, and every observable is built from |c|^2 or from products in which
-        the sign cancels. Which of the two a diagonalizer hands back is therefore not physics -- it is
-        whatever LAPACK's normalisation happened to produce, and it can differ between machines, library
-        versions and even between two runs on matrices that differ in the last bit. The CI mixing
-        coefficients ARE printed, however, and so are transition amplitudes built linearly from them, so
-        an unfixed phase makes those outputs irreproducible for no physical reason. This convention makes
-        them deterministic without touching a single observable.
-
-        Applied to the CI (level mixing) eigenvectors only. It is deliberately NOT applied to the
-        B-spline orbitals or to the continuum waves: an orbital's sign propagates into every matrix
-        element built from it, and a continuum wave's phase is fixed by its normalisation at large r
-        rather than being free.
-"""
-function Basics.fixEigenvectorPhase!(eigen::Basics.Eigen)
-    for  vector in eigen.vectors
-        imax = 1;   vmax = 0.
-        for  i = 1:length(vector)
-            if  abs(vector[i]) > vmax    vmax = abs(vector[i]);    imax = i    end
-        end
-        if  vector[imax] < 0.
-            for  i = 1:length(vector)    vector[i] = -vector[i]    end
-        end
-    end
-
-    return( eigen )
 end
 
 
@@ -1159,7 +1125,7 @@ function Basics.displayOrbitalProperties(stream::IO, orbitals::Dict{Subshell, Or
     return ( nothing )
 end
 
-    
+
 """
 `Basics.expandOrbital(orbital::Orbital, boundOrbitals::Dict{Subshell, Orbital}, threshold::Float64, grid::Radial.Grid; 
                         printout::Bool=false)`  
@@ -1220,7 +1186,7 @@ function Basics.extractMeanOccupation(basis::Basis)
     return( meanOccs )
 end
 
-
+    
 """
 `Basics.extractNonrelativisticShellList(subshells::Array{Subshell,1})`  
     ... extract a nonrelativistic shell list from the given subshell list; the shells appear in the same order
@@ -1497,6 +1463,30 @@ end
 
 
 """
+`Basics.extractShellOccupationFromCsfR(csfR::CsfR, basis::Basis)`  
+    ... extracts the nonrelativistic shell list as well as the (nonrelativistic) occupation of the given CsfR. 
+        Here, we assume that csfR is defined in the given basis and that all subshells occur in standard sequence
+        for a jjJ-LSJ transformation. A tuple tp::Tuple{Array{Shell,1},Array{Int64,1}}  of two arrays of equal 
+        length is returned that contains the nonrelativistic shells and their occupation in the specification of 
+        csfR. 
+"""
+function Basics.extractShellOccupationFromCsfR(csfR::CsfR, basis::Basis)
+    shellList = Basics.extractNonrelativisticShellList(basis.subshells) 
+    occList   = Int64[]
+    
+    for  s = 1:length(basis.subshells)
+        l = Basics.subshell_l(basis.subshells[s]);   j2 = Basics.subshell_2j(basis.subshells[s])
+        if      l == 0          push!( occList, csfR.occupation[s])
+        elseif  2*l + 1 == j2   continue    # contributions from j = l + 1/2 are collected together with j = l - 1/2 below
+        else    push!( occList, csfR.occupation[s] + csfR.occupation[s+1])
+        end
+    end 
+    
+    return( (shellList, occList) )
+end
+
+
+"""
 `Basics.extractSubshellList(confList::Array{ConfigurationR,1})`  
     ... extract all (relativistic) subshells that (will) contribute to the given configuration list. 
         A subshellList::Array{Subshell,1} is returned.
@@ -1536,30 +1526,6 @@ end
 
 
 """
-`Basics.extractShellOccupationFromCsfR(csfR::CsfR, basis::Basis)`  
-    ... extracts the nonrelativistic shell list as well as the (nonrelativistic) occupation of the given CsfR. 
-        Here, we assume that csfR is defined in the given basis and that all subshells occur in standard sequence
-        for a jjJ-LSJ transformation. A tuple tp::Tuple{Array{Shell,1},Array{Int64,1}}  of two arrays of equal 
-        length is returned that contains the nonrelativistic shells and their occupation in the specification of 
-        csfR. 
-"""
-function Basics.extractShellOccupationFromCsfR(csfR::CsfR, basis::Basis)
-    shellList = Basics.extractNonrelativisticShellList(basis.subshells) 
-    occList   = Int64[]
-    
-    for  s = 1:length(basis.subshells)
-        l = Basics.subshell_l(basis.subshells[s]);   j2 = Basics.subshell_2j(basis.subshells[s])
-        if      l == 0          push!( occList, csfR.occupation[s])
-        elseif  2*l + 1 == j2   continue    # contributions from j = l + 1/2 are collected together with j = l - 1/2 below
-        else    push!( occList, csfR.occupation[s] + csfR.occupation[s+1])
-        end
-    end 
-    
-    return( (shellList, occList) )
-end
-
-
-"""
 `Basics.extractValenceShell(basis::Basis)`  
     ... extract the valence shell from basis, ie. the Shell with the (in its magnitude) lowest binding energy.
         A shell::Shell is returned.
@@ -1585,4 +1551,38 @@ function Basics.FermiDirac(epsilon::Float64, mu::Float64, temp::Float64)
     wa = (epsilon - mu) / temp
     wa = 1.0 / (exp(wa) + 1.)
     return( wa )
+end
+
+
+"""
+`Basics.fixEigenvectorPhase!(eigen::Basics.Eigen)`
+    ... fixes the arbitrary overall sign of every eigenvector in eigen by the convention that its
+        largest-magnitude component be positive; the eigen is modified in place and returned.
+
+        An eigenvector of a Hermitian matrix is defined only up to an overall phase: |psi> and -|psi>
+        are the same physical state, and every observable is built from |c|^2 or from products in which
+        the sign cancels. Which of the two a diagonalizer hands back is therefore not physics -- it is
+        whatever LAPACK's normalisation happened to produce, and it can differ between machines, library
+        versions and even between two runs on matrices that differ in the last bit. The CI mixing
+        coefficients ARE printed, however, and so are transition amplitudes built linearly from them, so
+        an unfixed phase makes those outputs irreproducible for no physical reason. This convention makes
+        them deterministic without touching a single observable.
+
+        Applied to the CI (level mixing) eigenvectors only. It is deliberately NOT applied to the
+        B-spline orbitals or to the continuum waves: an orbital's sign propagates into every matrix
+        element built from it, and a continuum wave's phase is fixed by its normalisation at large r
+        rather than being free.
+"""
+function Basics.fixEigenvectorPhase!(eigen::Basics.Eigen)
+    for  vector in eigen.vectors
+        imax = 1;   vmax = 0.
+        for  i = 1:length(vector)
+            if  abs(vector[i]) > vmax    vmax = abs(vector[i]);    imax = i    end
+        end
+        if  vector[imax] < 0.
+            for  i = 1:length(vector)    vector[i] = -vector[i]    end
+        end
+    end
+
+    return( eigen )
 end

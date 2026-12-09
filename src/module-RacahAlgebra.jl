@@ -972,6 +972,26 @@ end
 
 
 """
+`RacahAlgebra.freshIndex(rex::RacahAlgebra.RacahExpression, baseName::AbstractString)`
+    ... returns a new (symbolic) index, named baseName if that name does not already occur anywhere in rex
+        (RacahAlgebra.usedVariableNames), and baseName with an increasing numerical suffix ("_1", "_2", ...)
+        otherwise. A sum rule that needs to introduce a genuinely NEW coupling variable -- one that is not one
+        of the caller's own quantum numbers -- must use this rather than a literal Basic(:name): a literal can,
+        and did, collide with a caller's own variable of the same name, leaving a (symbolic) result in which
+        that name is simultaneously a free argument and a summed-over index. A newIndex::Basic is returned.
+"""
+function freshIndex(rex::RacahAlgebra.RacahExpression, baseName::AbstractString)
+    used = RacahAlgebra.usedVariableNames(rex)
+    name = baseName;    k = 0
+    while  name in used
+        k = k + 1;    name = baseName * "_$k"
+    end
+
+    return( Basic(Symbol(name)) )
+end
+
+
+"""
 `RacahAlgebra.hasAllVars(indexList::Array{SymEngine.Basic,1}, varList::Array{SymEngine.Basic,1})`  
     ... returns true if all indices from indexList are in varList and false otherwise.
 """
@@ -1157,55 +1177,6 @@ function obsoletePhaseVars(rex::RacahExpression)
     end
     
     return( vars )    
-end
-
-
-"""
-`RacahAlgebra.usedVariableNames(rex::RacahAlgebra.RacahExpression)`
-    ... collects the name of every (symbolic) variable that occurs anywhere in rex -- its summations, integrals,
-        phase, weight, deltas, triangles, W3j/W6j/W9j symbols, Ylm's and Djpq's. A names::Set{String} is returned.
-"""
-function usedVariableNames(rex::RacahAlgebra.RacahExpression)
-    vars = Basic[];    append!(vars, rex.summations);    push!(vars, rex.phase);    push!(vars, rex.weight)
-    for  ntg      in rex.integrals    push!(vars, ntg.var);      push!(vars, ntg.low);     push!(vars, ntg.up)       end
-    for  delta    in rex.deltas       push!(vars, delta.i);      push!(vars, delta.k)                                end
-    for  triangle in rex.triangles    push!(vars, triangle.ja);  push!(vars, triangle.jb); push!(vars, triangle.jc)  end
-    for  w3j      in rex.w3js         push!(vars, w3j.ja);   push!(vars, w3j.jb);   push!(vars, w3j.jc)
-                                       push!(vars, w3j.ma);   push!(vars, w3j.mb);   push!(vars, w3j.mc)              end
-    for  w6j      in rex.w6js         push!(vars, w6j.a);    push!(vars, w6j.b);    push!(vars, w6j.c)
-                                       push!(vars, w6j.d);    push!(vars, w6j.e);    push!(vars, w6j.f)               end
-    for  w9j      in rex.w9js         push!(vars, w9j.a);    push!(vars, w9j.b);    push!(vars, w9j.c)
-                                       push!(vars, w9j.d);    push!(vars, w9j.e);    push!(vars, w9j.f)
-                                       push!(vars, w9j.g);    push!(vars, w9j.h);    push!(vars, w9j.i)               end
-    for  ylm      in rex.ylms         push!(vars, ylm.l);    push!(vars, ylm.m);    push!(vars, ylm.theta)
-                                       push!(vars, ylm.phi)                                                          end
-    for  djpq     in rex.djpqs        push!(vars, djpq.j);   push!(vars, djpq.p);   push!(vars, djpq.q)
-                                       push!(vars, djpq.beta)                                                        end
-
-    names = Set{String}()
-    for  v in vars    for  s in SymEngine.free_symbols(v)    push!(names, string(s))    end    end
-
-    return( names )
-end
-
-
-"""
-`RacahAlgebra.freshIndex(rex::RacahAlgebra.RacahExpression, baseName::AbstractString)`
-    ... returns a new (symbolic) index, named baseName if that name does not already occur anywhere in rex
-        (RacahAlgebra.usedVariableNames), and baseName with an increasing numerical suffix ("_1", "_2", ...)
-        otherwise. A sum rule that needs to introduce a genuinely NEW coupling variable -- one that is not one
-        of the caller's own quantum numbers -- must use this rather than a literal Basic(:name): a literal can,
-        and did, collide with a caller's own variable of the same name, leaving a (symbolic) result in which
-        that name is simultaneously a free argument and a summed-over index. A newIndex::Basic is returned.
-"""
-function freshIndex(rex::RacahAlgebra.RacahExpression, baseName::AbstractString)
-    used = RacahAlgebra.usedVariableNames(rex)
-    name = baseName;    k = 0
-    while  name in used
-        k = k + 1;    name = baseName * "_$k"
-    end
-
-    return( Basic(Symbol(name)) )
 end
 
 
@@ -1538,113 +1509,6 @@ end
 
 
 """
-`RacahAlgebra.selectW3j(n::Int64)`  
-    ... selects one of various pre-defined Wigner 3j symbols for which usually special values are known;
-        this function has been implemented mainly for test purposes. A w3j::W3j is returned. 
-        If n = 99, all pre-defined Wigner 3j symbols are printed to screen and nothing is returned in this
-        case.
-"""
-function selectW3j(n::Int64)
-    if  n == 99     for  i = 1:20   println("  $i    $(selectW3j(i))")      end
-        return(nothing)
-    end
-    
-    j1 = Basic(:j1);    j2 = Basic(:j2);    j3 = Basic(:j3)
-    j  = Basic(:j);     m = Basic(:m);      
-    
-    if      n ==  1     w3j = W3j(j1, j2, j3, 0, 0, 0)
-    elseif  n ==  2     w3j = W3j(j, j, 0, m, -m, 0)
-    elseif  n ==  3     w3j = W3j(j, j-1//2, 1//2, m, -m-1//2, 1//2)
-    elseif  n ==  4     w3j = W3j(j+1, j, 1, m, -m-1, 1)
-    elseif  n ==  5     w3j = W3j(j+1, j, 1, m, -m, 0)
-    elseif  n ==  6     w3j = W3j(j, j, 1, m, -m-1, 1)
-    elseif  n ==  7     w3j = W3j(j, j, 1, m, -m, 0)
-    elseif  n ==  8     w3j = W3j(j+3//2, j, 3//2, m, -m-3//2, 3//2)
-    elseif  n ==  9     w3j = W3j(j+3//2, j, 3//2, m, -m-1//2, 1//2)
-    elseif  n == 10     w3j = W3j(j+1//2, j, 3//2, m, -m-1//2, 1//2)
-    elseif  n == 11     w3j = W3j(j+2, j, 2, m, -m-2, 2)
-    elseif  n == 12     w3j = W3j(j+2, j, 2, m, -m, 0)
-    elseif  n == 13     w3j = W3j(j+1, j, 2, m, -m-2, 2)
-    elseif  n == 14     w3j = W3j(j+1, j, 2, m, -m-1, 1)
-    elseif  n == 15     w3j = W3j(j+1, j, 2, m, -m, 0)
-    elseif  n == 16     w3j = W3j(j, j, 2, m, -m, 0)
-
-    elseif  n == 20     w3j = FAIL
-    else    error("RacahAlgebra.selectW3j(): there is no test W3j numbered $n. Valid: 1-16 and 20.")
-    end
-    
-    return( w3j )
-end
-
-
-"""
-`RacahAlgebra.selectW6j(n::Int64)`  
-    ... selects one of various pre-defined Wigner 6j symbols for which usually special values are known; this function has been 
-        implemented mainly for test purposes. A w6j::W6j is returned. If n = 99, all pre-defined Wigner 6j symbols are printed to 
-        screen and nothing is returned in this case.
-"""
-function selectW6j(n::Int64)
-    if  n == 99     for  i = 1:20   println("  $i    $(selectW6j(i))")      end
-        return(nothing)
-    end
-    
-    j1 = Basic(:j1);    j2 = Basic(:j2);    j3 = Basic(:j3);    l1 = Basic(:l1);   l2 = Basic(:l2)
-    j  = Basic(:j);     m = Basic(:m);      a  = Basic(:a);     b  = Basic(:b);    c  = Basic(:c)
-    
-    if      n ==  1     w6j = W6j( j1, j2, j3, l1, l2, 0)
-    elseif  n ==  2     w6j = W6j( j1, j2, j3, 1//2, j3-1//2, j2+1//2)
-    elseif  n ==  3     w6j = W6j( j1, j2, j3, 1//2, j3+1//2, j2+1//2)
-    elseif  n ==  4     w6j = W6j( j1, j2, j3, 1, j3-1, j2-1)
-    elseif  n ==  5     w6j = W6j( j1, j2, j3, 1, j3-1, j2)
-    elseif  n ==  6     w6j = W6j( j1, j2, j3, 1, j3-1, j2+1)
-    elseif  n ==  7     w6j = W6j( j1, j2, j3, 1, j3, j2)
-    elseif  n ==  8     w6j = W6j( a, b, c, 3//2, c-3//2, b-3//2)
-    elseif  n ==  9     w6j = W6j( a, b, c, 3//2, c-3//2, b-1//2)
-    elseif  n == 10     w6j = W6j( a, b, c, 3//2, c-3//2, b+1//2)
-    elseif  n == 11     w6j = W6j( a, b, c, 3//2, c-3//2, b+3//2)
-    elseif  n == 12     w6j = W6j( a, b, c, 3//2, c-1//2, b-1//2)
-    elseif  n == 13     w6j = W6j( a, b, c, 3//2, c-1//2, b+1//2)
-    elseif  n == 14     w6j = W6j( a, b, c, 2, c-2, b-2)
-    elseif  n == 15     w6j = W6j( a, b, c, 2, c-2, b-1)
-    elseif  n == 16     w6j = W6j( a, b, c, 2, c-2, b)
-    elseif  n == 17     w6j = W6j( a, b, c, 2, c-2, b+1)
-    elseif  n == 18     w6j = W6j( a, b, c, 2, c-2, b+2)
-    elseif  n == 19     w6j = W6j( a, b, c, 2, c-1, b-1)
-    elseif  n == 20     w6j = W6j( a, b, c, 2, c-1, b)
-    elseif  n == 21     w6j = W6j( a, b, c, 2, c-1, b+1)
-    elseif  n == 22     w6j = W6j( a, b, c, 2, c  , b)
-    else    error("RacahAlgebra.selectW6j(): there is no test W6j numbered $n. Valid: 1-22.")
-    end
-    
-    return( w6j )
-end
-
-
-"""
-`RacahAlgebra.selectW9j(n::Int64)`  
-    ... selects one of various pre-defined Wigner 9j symbols for which usually special values are known;
-        this function has been implemented mainly for test purposes. A w9j::W9j is returned. 
-        If n = 99, all pre-defined Wigner 9j symbols are printed to screen and nothing is returned in this
-        case.
-"""
-function selectW9j(n::Int64)
-    if  n == 99     for  i = 1:1   println("  $i    $(selectW9j(i))")      end
-        return(nothing)
-    end
-    
-    a = Basic(:a);    b = Basic(:b);    c = Basic(:c);    d = Basic(:d);    ee = Basic(:ee)
-    f = Basic(:f);    g = Basic(:g);    h = Basic(:h)
-    
-    if      n ==  1     w9j = W9j(a, b, 0, c, d, 0, ee, f, 0)
-    elseif  n ==  2     w9j = W9j(a, b, c, d, ee, f, g, h, 0)
-    else    error("RacahAlgebra.selectW9j(): there is no test W9j numbered $n. Valid: 1-2.")
-    end
-    
-    return( w9j )
-end
-
-
-"""
 `RacahAlgebra.selectRacahExpression(n::Int64)`  
     ... selects one of various pre-defined Racah expression as they often occur on the lhs of some sum rule;
         this function has been implemented mainly for test purposes. A rex::RacahExpression is returned. 
@@ -1865,7 +1729,113 @@ function selectRacahIntegral(n::Int64)
     
     return( rex )
 end
-        
+
+
+"""
+`RacahAlgebra.selectW3j(n::Int64)`  
+    ... selects one of various pre-defined Wigner 3j symbols for which usually special values are known;
+        this function has been implemented mainly for test purposes. A w3j::W3j is returned. 
+        If n = 99, all pre-defined Wigner 3j symbols are printed to screen and nothing is returned in this
+        case.
+"""
+function selectW3j(n::Int64)
+    if  n == 99     for  i = 1:20   println("  $i    $(selectW3j(i))")      end
+        return(nothing)
+    end
+    
+    j1 = Basic(:j1);    j2 = Basic(:j2);    j3 = Basic(:j3)
+    j  = Basic(:j);     m = Basic(:m);      
+    
+    if      n ==  1     w3j = W3j(j1, j2, j3, 0, 0, 0)
+    elseif  n ==  2     w3j = W3j(j, j, 0, m, -m, 0)
+    elseif  n ==  3     w3j = W3j(j, j-1//2, 1//2, m, -m-1//2, 1//2)
+    elseif  n ==  4     w3j = W3j(j+1, j, 1, m, -m-1, 1)
+    elseif  n ==  5     w3j = W3j(j+1, j, 1, m, -m, 0)
+    elseif  n ==  6     w3j = W3j(j, j, 1, m, -m-1, 1)
+    elseif  n ==  7     w3j = W3j(j, j, 1, m, -m, 0)
+    elseif  n ==  8     w3j = W3j(j+3//2, j, 3//2, m, -m-3//2, 3//2)
+    elseif  n ==  9     w3j = W3j(j+3//2, j, 3//2, m, -m-1//2, 1//2)
+    elseif  n == 10     w3j = W3j(j+1//2, j, 3//2, m, -m-1//2, 1//2)
+    elseif  n == 11     w3j = W3j(j+2, j, 2, m, -m-2, 2)
+    elseif  n == 12     w3j = W3j(j+2, j, 2, m, -m, 0)
+    elseif  n == 13     w3j = W3j(j+1, j, 2, m, -m-2, 2)
+    elseif  n == 14     w3j = W3j(j+1, j, 2, m, -m-1, 1)
+    elseif  n == 15     w3j = W3j(j+1, j, 2, m, -m, 0)
+    elseif  n == 16     w3j = W3j(j, j, 2, m, -m, 0)
+
+    elseif  n == 20     w3j = FAIL
+    else    error("RacahAlgebra.selectW3j(): there is no test W3j numbered $n. Valid: 1-16 and 20.")
+    end
+    
+    return( w3j )
+end
+
+
+"""
+`RacahAlgebra.selectW6j(n::Int64)`  
+    ... selects one of various pre-defined Wigner 6j symbols for which usually special values are known; this function has been 
+        implemented mainly for test purposes. A w6j::W6j is returned. If n = 99, all pre-defined Wigner 6j symbols are printed to 
+        screen and nothing is returned in this case.
+"""
+function selectW6j(n::Int64)
+    if  n == 99     for  i = 1:20   println("  $i    $(selectW6j(i))")      end
+        return(nothing)
+    end
+    
+    j1 = Basic(:j1);    j2 = Basic(:j2);    j3 = Basic(:j3);    l1 = Basic(:l1);   l2 = Basic(:l2)
+    j  = Basic(:j);     m = Basic(:m);      a  = Basic(:a);     b  = Basic(:b);    c  = Basic(:c)
+    
+    if      n ==  1     w6j = W6j( j1, j2, j3, l1, l2, 0)
+    elseif  n ==  2     w6j = W6j( j1, j2, j3, 1//2, j3-1//2, j2+1//2)
+    elseif  n ==  3     w6j = W6j( j1, j2, j3, 1//2, j3+1//2, j2+1//2)
+    elseif  n ==  4     w6j = W6j( j1, j2, j3, 1, j3-1, j2-1)
+    elseif  n ==  5     w6j = W6j( j1, j2, j3, 1, j3-1, j2)
+    elseif  n ==  6     w6j = W6j( j1, j2, j3, 1, j3-1, j2+1)
+    elseif  n ==  7     w6j = W6j( j1, j2, j3, 1, j3, j2)
+    elseif  n ==  8     w6j = W6j( a, b, c, 3//2, c-3//2, b-3//2)
+    elseif  n ==  9     w6j = W6j( a, b, c, 3//2, c-3//2, b-1//2)
+    elseif  n == 10     w6j = W6j( a, b, c, 3//2, c-3//2, b+1//2)
+    elseif  n == 11     w6j = W6j( a, b, c, 3//2, c-3//2, b+3//2)
+    elseif  n == 12     w6j = W6j( a, b, c, 3//2, c-1//2, b-1//2)
+    elseif  n == 13     w6j = W6j( a, b, c, 3//2, c-1//2, b+1//2)
+    elseif  n == 14     w6j = W6j( a, b, c, 2, c-2, b-2)
+    elseif  n == 15     w6j = W6j( a, b, c, 2, c-2, b-1)
+    elseif  n == 16     w6j = W6j( a, b, c, 2, c-2, b)
+    elseif  n == 17     w6j = W6j( a, b, c, 2, c-2, b+1)
+    elseif  n == 18     w6j = W6j( a, b, c, 2, c-2, b+2)
+    elseif  n == 19     w6j = W6j( a, b, c, 2, c-1, b-1)
+    elseif  n == 20     w6j = W6j( a, b, c, 2, c-1, b)
+    elseif  n == 21     w6j = W6j( a, b, c, 2, c-1, b+1)
+    elseif  n == 22     w6j = W6j( a, b, c, 2, c  , b)
+    else    error("RacahAlgebra.selectW6j(): there is no test W6j numbered $n. Valid: 1-22.")
+    end
+    
+    return( w6j )
+end
+
+
+"""
+`RacahAlgebra.selectW9j(n::Int64)`  
+    ... selects one of various pre-defined Wigner 9j symbols for which usually special values are known;
+        this function has been implemented mainly for test purposes. A w9j::W9j is returned. 
+        If n = 99, all pre-defined Wigner 9j symbols are printed to screen and nothing is returned in this
+        case.
+"""
+function selectW9j(n::Int64)
+    if  n == 99     for  i = 1:1   println("  $i    $(selectW9j(i))")      end
+        return(nothing)
+    end
+    
+    a = Basic(:a);    b = Basic(:b);    c = Basic(:c);    d = Basic(:d);    ee = Basic(:ee)
+    f = Basic(:f);    g = Basic(:g);    h = Basic(:h)
+    
+    if      n ==  1     w9j = W9j(a, b, 0, c, d, 0, ee, f, 0)
+    elseif  n ==  2     w9j = W9j(a, b, c, d, ee, f, g, h, 0)
+    else    error("RacahAlgebra.selectW9j(): there is no test W9j numbered $n. Valid: 1-2.")
+    end
+    
+    return( w9j )
+end
 
 
 """
@@ -1969,6 +1939,7 @@ function simplifyDeltas(rex::RacahExpression)
     end
     return( nrex )
 end
+        
 
 
 """
@@ -2532,160 +2503,6 @@ end
 
 
 """
-`RacahAlgebra.testRecursions(; short::Bool=true)`  
-    ... tests the implemented recursion by just comparing comparing the number of Wigner symbols; this does not include tests on 
-        the proper phase nor the algebraic factors of the Racah expression(s). The success::Bool of these tests is returned.
-"""
-function testRecursions(; short::Bool=true)
-    success  = true;   error("nothing tested yet")
-    # For each rule in nnList, nwnjList gives to correct number of Wigner symbols after the evaluation
-    nnList   =        [  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
-    nwnjList =        [  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  0,  0,  2,  2,  0,  0,  1,  2,  2,  2,  1,  1,  0,  1,  1,  1,  1,  3,  1,  1]
-    append!(nnList,   [ 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47])
-    append!(nwnjList, [  1,  4,  3,  2,  1,  2,  1,  2,  0,  2,  2,  2,  2,  3,  3,  6,  8])
-
-    for (n, nn) in enumerate(nnList)
-        rex = RacahAlgebra.selectRacahExpression(nn);    nrex = RacahAlgebra.evaluate(rex);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
-        if  nwnjs != nwnjList[n]   println(">> Test fails for rule  $nn :");    @show rex;    @show nrex;    @show nwnjs     end
-        success = success && (nwnjs == nwnjList[n])
-    end
-    
-    return( success )
-end
-
-
-"""
-`RacahAlgebra.testPrint(sa::String, success::Bool)`
-    ... writes one line of a self-test report -- the label sa padded to column 100, then `[OK]` or `[Fail]` -- to
-        the test stream. Nothing is returned. The twin of `TestFrames.testPrint`, kept here so that this module's
-        self-tests do not depend on the test framework.
-"""
-function testPrint(sa::String, success::Bool)
-    printTest, iostream = Defaults.getDefaults("test flag/stream")
-    ok(succ) =  succ ? "[OK]" : "[Fail]"
-    sb = sa * repeat(" ", 110);   sb = sb[1:100] * ok(success);    println(iostream, sb)
-    return( nothing )
-end
-
-
-"""
-`RacahAlgebra.testSpecialValuesW3j(; short::Bool=true)`
-    ... tests the implemented special values of the Wigner 3j symbols by just comparing comparing the number of Wigner symbols,
-        which must be 0 in all cases. The success::Bool of these tests is returned.
-"""
-function testSpecialValuesW3j(; short::Bool=true)
-    success  = true;
-
-    for n = 2:16
-        w3j = RacahAlgebra.selectW3j(n);;    nrex = RacahAlgebra.evaluate(w3j);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
-        if  nwnjs != 0   println(">> Test fails for special value rule  $n :");      @show w3j;    @show nrex;    @show nwnjs     end
-        success = success && (nwnjs == 0)
-    end
-    testPrint("testSpecialValuesW3j()::", success)
-    return( success )
-end
-
-
-"""
-`RacahAlgebra.testSpecialValuesW6j(; short::Bool=true)`  
-    ... tests the implemented special values of the Wigner 6j symbols by just comparing comparing the number of Wigner symbols,
-        which must be 0 in all cases. The success::Bool of these tests is returned.
-"""
-function testSpecialValuesW6j(; short::Bool=true)
-    success  = true;
-
-    for n = 1:22
-        w6j = RacahAlgebra.selectW6j(n);;    nrex = RacahAlgebra.evaluate(w6j);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
-        if  nwnjs != 0   println(">> Test fails for special value rule  $n :");      @show w6j;    @show nrex;    @show nwnjs     end
-        success = success && (nwnjs == 0)
-    end
-    testPrint("testSpecialValuesW6j()::", success)
-    return( success )
-end
-
-
-"""
-`RacahAlgebra.testSpecialValuesW9j(; short::Bool=true)`  
-    ... tests the implemented special values of the Wigner 9j symbols by just comparing comparing the number of Wigner symbols,
-        which must be 0 in all cases. The success::Bool of these tests is returned.
-"""
-function testSpecialValuesW9j(; short::Bool=true)
-    success  = true;
-
-    for n = 1:2
-        w9j = RacahAlgebra.selectW6j(n);;    nrex = RacahAlgebra.evaluate(w9j);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
-        if  nwnjs != 0   println(">> Test fails for special value rule  $n :");      @show w6j;    @show nrex;    @show nwnjs     end
-        success = success && (nwnjs == 0)
-    end
-    testPrint("testSpecialValuesW9j()::", success)
-    return( success )
-end
-
-
-"""
-`RacahAlgebra.testSpecialValuesYlm(; short::Bool=true)`  
-    ... tests the implemented special values of the spherical harmonics by just comparing the number of spherical harmonics,
-        which must be 0 in all cases. The success::Bool of these tests is returned.
-"""
-function testSpecialValuesYlm(; short::Bool=true)
-    success  = true;   
-
-    for n = 1:2
-        error("Not yet implemented.")
-        w9j = RacahAlgebra.selectW6j(n);;    nrex = RacahAlgebra.evaluate(w9j);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
-        if  nwnjs != 0   println(">> Test fails for special value rule  $n :");      @show w6j;    @show nrex;    @show nwnjs     end
-        success = success && (nwnjs == 0)
-    end
-    
-    return( success )
-end
-
-
-"""
-`RacahAlgebra.testSpecialValuesDjpq(; short::Bool=true)`  
-    ... tests the implemented special values of the small Wigner matrices by just comparing the number of these matrices,
-        which must be 0 in all cases. The success::Bool of these tests is returned.
-"""
-function testSpecialValuesDjpq(; short::Bool=true)
-    success  = true;   
-
-    for n = 1:2
-        error("Not yet implemented.")
-        w9j = RacahAlgebra.selectW6j(n);;    nrex = RacahAlgebra.evaluate(w9j);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
-        if  nwnjs != 0   println(">> Test fails for special value rule  $n :");      @show w6j;    @show nrex;    @show nwnjs     end
-        success = success && (nwnjs == 0)
-    end
-    
-    return( success )
-end
-
-
-"""
-`RacahAlgebra.testSumRules(; short::Bool=true)`  
-    ... tests the implemented sum rules by just comparing comparing the number of Wigner symbols; this does not include tests on 
-        the proper phase nor the algebraic factors of the Racah expression. The success::Bool of these tests is returned.
-"""
-function testSumRules(; short::Bool=true)
-    success  = true
-    # For each rule in nnList, nwnjList gives to correct number of Wigner symbols after the evaluation
-    nnList   =        [  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
-    nwnjList =        [  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  0,  0,  2,  2,  0,  0,  1,  2,  2,  2,  1,  1,  0,  1,  1,  1,  1,  3,  1,  1]
-    append!(nnList,   [ 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47])
-    append!(nwnjList, [  1,  4,  3,  2,  1,  2,  1,  0,  0,  2,  2,  2,  2,  3,  3,  6,  8])
-
-    for (n, nn) in enumerate(nnList)
-        if  n in [46,47]    continue    end
-        rex = RacahAlgebra.selectRacahExpression(nn);    nrex = RacahAlgebra.evaluate(rex);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
-        if  nwnjs != nwnjList[n]   println(">> Test fails for rule  $nn :");    @show rex;    @show nrex;    @show nwnjs     end
-        success = success && (nwnjs == nwnjList[n])
-        if  !(nwnjs == nwnjList[n])     println("\n**** Test for rule $n  with nwnjs = $(nwnjs)  !=== $(nwnjList[n])")       end
-    end
-    testPrint("testSumRules()::", success)
-    return( success )
-end
-
-
-"""
 `RacahAlgebra.testIntegralRules(; short::Bool=true)`
     ... tests the implemented integral rules both structurally (the Ylm and Integral entries are fully resolved)
         and numerically, by quadrature against AngularMomentum.sphericalYlm for a few (l,m) combinations.
@@ -2832,6 +2649,189 @@ function testIntegralRules(; short::Bool=true)
     end
 
     return( success )
+end
+
+
+"""
+`RacahAlgebra.testPrint(sa::String, success::Bool)`
+    ... writes one line of a self-test report -- the label sa padded to column 100, then `[OK]` or `[Fail]` -- to
+        the test stream. Nothing is returned. The twin of `TestFrames.testPrint`, kept here so that this module's
+        self-tests do not depend on the test framework.
+"""
+function testPrint(sa::String, success::Bool)
+    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    ok(succ) =  succ ? "[OK]" : "[Fail]"
+    sb = sa * repeat(" ", 110);   sb = sb[1:100] * ok(success);    println(iostream, sb)
+    return( nothing )
+end
+
+
+"""
+`RacahAlgebra.testRecursions(; short::Bool=true)`  
+    ... tests the implemented recursion by just comparing comparing the number of Wigner symbols; this does not include tests on 
+        the proper phase nor the algebraic factors of the Racah expression(s). The success::Bool of these tests is returned.
+"""
+function testRecursions(; short::Bool=true)
+    success  = true;   error("nothing tested yet")
+    # For each rule in nnList, nwnjList gives to correct number of Wigner symbols after the evaluation
+    nnList   =        [  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+    nwnjList =        [  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  0,  0,  2,  2,  0,  0,  1,  2,  2,  2,  1,  1,  0,  1,  1,  1,  1,  3,  1,  1]
+    append!(nnList,   [ 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47])
+    append!(nwnjList, [  1,  4,  3,  2,  1,  2,  1,  2,  0,  2,  2,  2,  2,  3,  3,  6,  8])
+
+    for (n, nn) in enumerate(nnList)
+        rex = RacahAlgebra.selectRacahExpression(nn);    nrex = RacahAlgebra.evaluate(rex);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
+        if  nwnjs != nwnjList[n]   println(">> Test fails for rule  $nn :");    @show rex;    @show nrex;    @show nwnjs     end
+        success = success && (nwnjs == nwnjList[n])
+    end
+    
+    return( success )
+end
+
+
+"""
+`RacahAlgebra.testSpecialValuesDjpq(; short::Bool=true)`  
+    ... tests the implemented special values of the small Wigner matrices by just comparing the number of these matrices,
+        which must be 0 in all cases. The success::Bool of these tests is returned.
+"""
+function testSpecialValuesDjpq(; short::Bool=true)
+    success  = true;   
+
+    for n = 1:2
+        error("Not yet implemented.")
+        w9j = RacahAlgebra.selectW6j(n);;    nrex = RacahAlgebra.evaluate(w9j);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
+        if  nwnjs != 0   println(">> Test fails for special value rule  $n :");      @show w6j;    @show nrex;    @show nwnjs     end
+        success = success && (nwnjs == 0)
+    end
+    
+    return( success )
+end
+
+
+"""
+`RacahAlgebra.testSpecialValuesW3j(; short::Bool=true)`
+    ... tests the implemented special values of the Wigner 3j symbols by just comparing comparing the number of Wigner symbols,
+        which must be 0 in all cases. The success::Bool of these tests is returned.
+"""
+function testSpecialValuesW3j(; short::Bool=true)
+    success  = true;
+
+    for n = 2:16
+        w3j = RacahAlgebra.selectW3j(n);;    nrex = RacahAlgebra.evaluate(w3j);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
+        if  nwnjs != 0   println(">> Test fails for special value rule  $n :");      @show w3j;    @show nrex;    @show nwnjs     end
+        success = success && (nwnjs == 0)
+    end
+    testPrint("testSpecialValuesW3j()::", success)
+    return( success )
+end
+
+
+"""
+`RacahAlgebra.testSpecialValuesW6j(; short::Bool=true)`  
+    ... tests the implemented special values of the Wigner 6j symbols by just comparing comparing the number of Wigner symbols,
+        which must be 0 in all cases. The success::Bool of these tests is returned.
+"""
+function testSpecialValuesW6j(; short::Bool=true)
+    success  = true;
+
+    for n = 1:22
+        w6j = RacahAlgebra.selectW6j(n);;    nrex = RacahAlgebra.evaluate(w6j);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
+        if  nwnjs != 0   println(">> Test fails for special value rule  $n :");      @show w6j;    @show nrex;    @show nwnjs     end
+        success = success && (nwnjs == 0)
+    end
+    testPrint("testSpecialValuesW6j()::", success)
+    return( success )
+end
+
+
+"""
+`RacahAlgebra.testSpecialValuesW9j(; short::Bool=true)`  
+    ... tests the implemented special values of the Wigner 9j symbols by just comparing comparing the number of Wigner symbols,
+        which must be 0 in all cases. The success::Bool of these tests is returned.
+"""
+function testSpecialValuesW9j(; short::Bool=true)
+    success  = true;
+
+    for n = 1:2
+        w9j = RacahAlgebra.selectW6j(n);;    nrex = RacahAlgebra.evaluate(w9j);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
+        if  nwnjs != 0   println(">> Test fails for special value rule  $n :");      @show w6j;    @show nrex;    @show nwnjs     end
+        success = success && (nwnjs == 0)
+    end
+    testPrint("testSpecialValuesW9j()::", success)
+    return( success )
+end
+
+
+"""
+`RacahAlgebra.testSpecialValuesYlm(; short::Bool=true)`  
+    ... tests the implemented special values of the spherical harmonics by just comparing the number of spherical harmonics,
+        which must be 0 in all cases. The success::Bool of these tests is returned.
+"""
+function testSpecialValuesYlm(; short::Bool=true)
+    success  = true;   
+
+    for n = 1:2
+        error("Not yet implemented.")
+        w9j = RacahAlgebra.selectW6j(n);;    nrex = RacahAlgebra.evaluate(w9j);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
+        if  nwnjs != 0   println(">> Test fails for special value rule  $n :");      @show w6j;    @show nrex;    @show nwnjs     end
+        success = success && (nwnjs == 0)
+    end
+    
+    return( success )
+end
+
+
+"""
+`RacahAlgebra.testSumRules(; short::Bool=true)`  
+    ... tests the implemented sum rules by just comparing comparing the number of Wigner symbols; this does not include tests on 
+        the proper phase nor the algebraic factors of the Racah expression. The success::Bool of these tests is returned.
+"""
+function testSumRules(; short::Bool=true)
+    success  = true
+    # For each rule in nnList, nwnjList gives to correct number of Wigner symbols after the evaluation
+    nnList   =        [  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+    nwnjList =        [  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  0,  0,  2,  2,  0,  0,  1,  2,  2,  2,  1,  1,  0,  1,  1,  1,  1,  3,  1,  1]
+    append!(nnList,   [ 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47])
+    append!(nwnjList, [  1,  4,  3,  2,  1,  2,  1,  0,  0,  2,  2,  2,  2,  3,  3,  6,  8])
+
+    for (n, nn) in enumerate(nnList)
+        if  n in [46,47]    continue    end
+        rex = RacahAlgebra.selectRacahExpression(nn);    nrex = RacahAlgebra.evaluate(rex);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
+        if  nwnjs != nwnjList[n]   println(">> Test fails for rule  $nn :");    @show rex;    @show nrex;    @show nwnjs     end
+        success = success && (nwnjs == nwnjList[n])
+        if  !(nwnjs == nwnjList[n])     println("\n**** Test for rule $n  with nwnjs = $(nwnjs)  !=== $(nwnjList[n])")       end
+    end
+    testPrint("testSumRules()::", success)
+    return( success )
+end
+
+
+"""
+`RacahAlgebra.usedVariableNames(rex::RacahAlgebra.RacahExpression)`
+    ... collects the name of every (symbolic) variable that occurs anywhere in rex -- its summations, integrals,
+        phase, weight, deltas, triangles, W3j/W6j/W9j symbols, Ylm's and Djpq's. A names::Set{String} is returned.
+"""
+function usedVariableNames(rex::RacahAlgebra.RacahExpression)
+    vars = Basic[];    append!(vars, rex.summations);    push!(vars, rex.phase);    push!(vars, rex.weight)
+    for  ntg      in rex.integrals    push!(vars, ntg.var);      push!(vars, ntg.low);     push!(vars, ntg.up)       end
+    for  delta    in rex.deltas       push!(vars, delta.i);      push!(vars, delta.k)                                end
+    for  triangle in rex.triangles    push!(vars, triangle.ja);  push!(vars, triangle.jb); push!(vars, triangle.jc)  end
+    for  w3j      in rex.w3js         push!(vars, w3j.ja);   push!(vars, w3j.jb);   push!(vars, w3j.jc)
+                                       push!(vars, w3j.ma);   push!(vars, w3j.mb);   push!(vars, w3j.mc)              end
+    for  w6j      in rex.w6js         push!(vars, w6j.a);    push!(vars, w6j.b);    push!(vars, w6j.c)
+                                       push!(vars, w6j.d);    push!(vars, w6j.e);    push!(vars, w6j.f)               end
+    for  w9j      in rex.w9js         push!(vars, w9j.a);    push!(vars, w9j.b);    push!(vars, w9j.c)
+                                       push!(vars, w9j.d);    push!(vars, w9j.e);    push!(vars, w9j.f)
+                                       push!(vars, w9j.g);    push!(vars, w9j.h);    push!(vars, w9j.i)               end
+    for  ylm      in rex.ylms         push!(vars, ylm.l);    push!(vars, ylm.m);    push!(vars, ylm.theta)
+                                       push!(vars, ylm.phi)                                                          end
+    for  djpq     in rex.djpqs        push!(vars, djpq.j);   push!(vars, djpq.p);   push!(vars, djpq.q)
+                                       push!(vars, djpq.beta)                                                        end
+
+    names = Set{String}()
+    for  v in vars    for  s in SymEngine.free_symbols(v)    push!(names, string(s))    end    end
+
+    return( names )
 end
 
 

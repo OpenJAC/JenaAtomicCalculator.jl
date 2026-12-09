@@ -323,68 +323,6 @@ end
 
 
 """
-`AutoIonization.captureAmplitude(kind::AbstractEeInteraction, kappa::Int64, phase::Float64, continuumLevel::Level, initialLevel::Level,`
-                                 `grid::Radial.Grid; printout::Bool=true)`
-    ... to compute the DIELECTRONIC-CAPTURE amplitude <alpha_i J_i || O^(capture, kind) || (alpha_f J_f, kappa) J_i>, i.e. the amplitude for
-        the reverse of the Auger decay computed by `AutoIonization.amplitude`, in the INCOMING-WAVE convention.  A value::ComplexF64 is
-        returned.
-
-        WHY THIS EXISTS, AND WHY conj(amplitude) IS NOT IT.  A continuum orbital in JAC is real; the physics of a given direction sits in
-        the phase factor that each caller attaches to it, and JAC does not use one convention throughout:
-
-            AutoIonization.amplitude       multiplies the real reduced matrix element by  i^l exp(-i phase)   (outgoing wave)
-            PhotoRecombination.amplitude   multiplies its own reduced matrix element by   i^l exp(+i phase)   (incoming wave)
-
-        The capture amplitude has to describe the SAME scattering state |c> = i^l exp(+i phase)|real orbital> that a recombination amplitude
-        describes, so it is the Auger amplitude with its phase factor turned round,
-
-            captureAmplitude = amplitude * exp(2 i phase)  =  i^l exp(+i phase) * M   with M real,
-
-        whereas  conj(amplitude) = (-i)^l exp(+i phase) * M  differs from it by (-1)^l.
-
-        That factor is harmless in any quantity that squares the amplitude, which is why `ElectronCapture.amplitude` may take the conjugate
-        and still obtain correct capture RATES, and why the discrepancy went unnoticed.  It is NOT harmless when a capture amplitude is
-        added COHERENTLY to another amplitude -- as in the interference of dielectronic with radiative recombination -- because (-1)^l
-        depends on the partial wave and therefore reweights the partial waves against one another inside the coherent sum rather than
-        producing an overall sign.  Use this function, and not a conjugate, whenever the result is to be added to something rather than
-        squared.
-"""
-function captureAmplitude(kind::AbstractEeInteraction, kappa::Int64, phase::Float64, continuumLevel::Level, initialLevel::Level,
-                          grid::Radial.Grid; printout::Bool=true)
-    wa = AutoIonization.amplitude(kind, kappa, phase, continuumLevel, initialLevel, grid; printout=printout) * exp( 2im * phase )
-
-    return( wa )
-end
-
-
-"""
-`AutoIonization.amplitudeForPhotoionizationConvention(kind::AbstractEeInteraction, kappa::Int64, phase::Float64,
-                                                      continuumLevel::Level, initialLevel::Level, grid::Radial.Grid;
-                                                      printout::Bool=true)`
-    ... to compute the SAME outgoing-wave Auger decay amplitude as `AutoIonization.amplitude`, but with the real reduced matrix
-        element multiplied by i^(-l) exp(-i phase) -- `PhotoIonization.amplitude`'s own continuum-phase convention -- rather than
-        this module's native i^(+l) exp(-i phase). A value::ComplexF64 is returned.
-
-        WHY THIS EXISTS, AND WHY A PLAIN CALL TO `amplitude` IS NOT IT. Both conventions share the SAME phase factor exp(-i phase)
-        -- both describe an OUTGOING continuum electron -- but differ in the l-PREFACTOR: i^(+l) here against i^(-l) there, a
-        mismatch of i^(2l) = (-1)^l. That factor is harmless in any quantity that squares the amplitude (an ordinary Auger rate,
-        for instance), which is why it is easy to miss; it is NOT harmless when this amplitude is added COHERENTLY to a
-        `PhotoIonization` amplitude reaching the same (f, kappa) channel, as in `PhotoIonizationInterference`, because (-1)^l
-        depends on the partial wave and therefore reweights the partial waves against one another inside the coherent sum. This is
-        the exact counterpart, for photoionization, of why `AutoIonization.captureAmplitude` exists for recombination -- there the
-        two conventions differ in the PHASE (exp(+i phase) against exp(-i phase)); here they differ in the L-PREFACTOR instead,
-        so the fix is a real sign (-1)^l rather than a phase rotation exp(2i phase).
-"""
-function amplitudeForPhotoionizationConvention(kind::AbstractEeInteraction, kappa::Int64, phase::Float64, continuumLevel::Level,
-                                               initialLevel::Level, grid::Radial.Grid; printout::Bool=true)
-    wa = AutoIonization.amplitude(kind, kappa, phase, continuumLevel, initialLevel, grid; printout=printout)
-    l  = Basics.subshell_l(Subshell(101, kappa))
-
-    return( wa * (-1)^l )
-end
-
-
-"""
 `AutoIonization.amplitude(kind::AbstractEeInteraction, kappa::Int64, phase::Float64, continuumLevel::Level,
                           initialLevel::Level, grid::Radial.Grid, plasmaModel::Basics.AbstractPlasmaModel; printout::Bool=true)`
     ... to compute the Auger amplitude as AutoIonization.amplitude(...) above, but with the electron-electron Coulomb interaction
@@ -445,6 +383,68 @@ function amplitude(kind::AbstractEeInteraction, kappa::Int64, phase::Float64, co
     amplitude = im^Basics.subshell_l(Subshell(101, kappa)) * exp( -im*phase ) * amplitude
 
     return( amplitude )
+end
+
+
+"""
+`AutoIonization.amplitudeForPhotoionizationConvention(kind::AbstractEeInteraction, kappa::Int64, phase::Float64,
+                                                      continuumLevel::Level, initialLevel::Level, grid::Radial.Grid;
+                                                      printout::Bool=true)`
+    ... to compute the SAME outgoing-wave Auger decay amplitude as `AutoIonization.amplitude`, but with the real reduced matrix
+        element multiplied by i^(-l) exp(-i phase) -- `PhotoIonization.amplitude`'s own continuum-phase convention -- rather than
+        this module's native i^(+l) exp(-i phase). A value::ComplexF64 is returned.
+
+        WHY THIS EXISTS, AND WHY A PLAIN CALL TO `amplitude` IS NOT IT. Both conventions share the SAME phase factor exp(-i phase)
+        -- both describe an OUTGOING continuum electron -- but differ in the l-PREFACTOR: i^(+l) here against i^(-l) there, a
+        mismatch of i^(2l) = (-1)^l. That factor is harmless in any quantity that squares the amplitude (an ordinary Auger rate,
+        for instance), which is why it is easy to miss; it is NOT harmless when this amplitude is added COHERENTLY to a
+        `PhotoIonization` amplitude reaching the same (f, kappa) channel, as in `PhotoIonizationInterference`, because (-1)^l
+        depends on the partial wave and therefore reweights the partial waves against one another inside the coherent sum. This is
+        the exact counterpart, for photoionization, of why `AutoIonization.captureAmplitude` exists for recombination -- there the
+        two conventions differ in the PHASE (exp(+i phase) against exp(-i phase)); here they differ in the L-PREFACTOR instead,
+        so the fix is a real sign (-1)^l rather than a phase rotation exp(2i phase).
+"""
+function amplitudeForPhotoionizationConvention(kind::AbstractEeInteraction, kappa::Int64, phase::Float64, continuumLevel::Level,
+                                               initialLevel::Level, grid::Radial.Grid; printout::Bool=true)
+    wa = AutoIonization.amplitude(kind, kappa, phase, continuumLevel, initialLevel, grid; printout=printout)
+    l  = Basics.subshell_l(Subshell(101, kappa))
+
+    return( wa * (-1)^l )
+end
+
+
+"""
+`AutoIonization.captureAmplitude(kind::AbstractEeInteraction, kappa::Int64, phase::Float64, continuumLevel::Level, initialLevel::Level,`
+                                 `grid::Radial.Grid; printout::Bool=true)`
+    ... to compute the DIELECTRONIC-CAPTURE amplitude <alpha_i J_i || O^(capture, kind) || (alpha_f J_f, kappa) J_i>, i.e. the amplitude for
+        the reverse of the Auger decay computed by `AutoIonization.amplitude`, in the INCOMING-WAVE convention.  A value::ComplexF64 is
+        returned.
+
+        WHY THIS EXISTS, AND WHY conj(amplitude) IS NOT IT.  A continuum orbital in JAC is real; the physics of a given direction sits in
+        the phase factor that each caller attaches to it, and JAC does not use one convention throughout:
+
+            AutoIonization.amplitude       multiplies the real reduced matrix element by  i^l exp(-i phase)   (outgoing wave)
+            PhotoRecombination.amplitude   multiplies its own reduced matrix element by   i^l exp(+i phase)   (incoming wave)
+
+        The capture amplitude has to describe the SAME scattering state |c> = i^l exp(+i phase)|real orbital> that a recombination amplitude
+        describes, so it is the Auger amplitude with its phase factor turned round,
+
+            captureAmplitude = amplitude * exp(2 i phase)  =  i^l exp(+i phase) * M   with M real,
+
+        whereas  conj(amplitude) = (-i)^l exp(+i phase) * M  differs from it by (-1)^l.
+
+        That factor is harmless in any quantity that squares the amplitude, which is why `ElectronCapture.amplitude` may take the conjugate
+        and still obtain correct capture RATES, and why the discrepancy went unnoticed.  It is NOT harmless when a capture amplitude is
+        added COHERENTLY to another amplitude -- as in the interference of dielectronic with radiative recombination -- because (-1)^l
+        depends on the partial wave and therefore reweights the partial waves against one another inside the coherent sum rather than
+        producing an overall sign.  Use this function, and not a conjugate, whenever the result is to be added to something rather than
+        squared.
+"""
+function captureAmplitude(kind::AbstractEeInteraction, kappa::Int64, phase::Float64, continuumLevel::Level, initialLevel::Level,
+                          grid::Radial.Grid; printout::Bool=true)
+    wa = AutoIonization.amplitude(kind, kappa, phase, continuumLevel, initialLevel, grid; printout=printout) * exp( 2im * phase )
+
+    return( wa )
 end
 
 

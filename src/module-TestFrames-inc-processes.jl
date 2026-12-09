@@ -40,6 +40,67 @@ end
 
 
 """
+`TestFrames.testModule_AutoIonization_partialWaveDivision(; short::Bool=true)`
+    ... tests how an Auger amplitude DIVIDES between partial waves, which nothing else in the suite constrains.
+
+        WHY IT IS NEEDED.  Every validation AutoIonization.amplitude has ever had SUMS over kappa -- the total
+        width Gamma_a = 2 pi Sum_kappa |A|^2, the DR resonance-strength calibration, and every approved Auger
+        rate.  A reweighting between partial waves that preserved the sum would pass all of them.
+
+        THE CASE, from an independent published FAC calculation: Li-like Z = 53, the doubly-excited 1s 2s^2 2p
+        J = 1- level decaying to 1s^2 2s, with the BREIT interaction in the Auger operator.  Breit is not a
+        refinement here but the whole effect: the p_3/2 capture amplitude has NO rank-0 Coulomb term at all,
+        since <eps p_3/2 || C^0 || 2p_1/2> vanishes, so what remains is a small exchange residue that the
+        magnetic interaction dominates.  Coulomb alone gives 0.67 for this ratio and Coulomb+Breit gives 0.25 --
+        a factor of 2.6, which is what makes the test sharp.
+
+        ON THE VALUE.  The independent FAC comparison gave 0.2458.  This ratio is basis-sensitive: measured over
+        radial boxes of 6, 8, 10, 12 and 16 a.u. it spans 0.2389 to 0.2569, so 0.2458 and the value asserted
+        here are the same physics on different bases rather than a discrepancy.  The grid is therefore FIXED in
+        this test and the tolerance is 5 %, which cannot be reached by anything except a genuine reweighting.
+        A value::Bool is returned.
+"""
+function testModule_AutoIonization_partialWaveDivision(; short::Bool=true)
+    printstyled("\n\nTest the module  AutoIonization  ... partial-wave division of the amplitude \n", color=:cyan)
+    # THE MESH WAS REFINED ON 06-Nov-2026:  hp = 1.0e-2 is 13.0 points per oscillation of this 7.2478e+02 Hartree
+    # Auger electron and Continuum.checkMatchingRadius refuses it.  The ratio is nearly normalization-independent,
+    # as a ratio of two amplitudes at ONE energy must be, and it converges quickly -- 0.2412 at hp = 5.0e-3, then
+    # 0.2413 at both 3.0e-3 and 2.0e-3.  hp = 3.0e-3 also clears the 40-point warning, so the test runs silently.
+    grid = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 3.0e-3, rbox = 6.0)
+    aSet = AutoIonization.Settings(AutoIonization.Settings(); calcAnisotropy=false, printBefore=false,
+                                   maxKappa=4, lineSelection=LineSelection(), operator=CoulombBreit(0.))
+    wa   = Atomic.Computation(Atomic.Computation(); name="Li-like Z=53 KLL", grid=grid,
+                              nuclearModel = Nuclear.Model(53.),
+                              initialConfigs = [Configuration("1s 2s^2 2p")],
+                              finalConfigs   = [Configuration("1s^2 2s")],
+                              initialAsfSettings = AsfSettings(AsfSettings(); eeInteractionCI=CoulombBreit(0.)),
+                              finalAsfSettings   = AsfSettings(AsfSettings(); eeInteractionCI=CoulombBreit(0.)),
+                              processSettings = aSet )
+    wb = redirect_stdout(devnull) do;  perform(wa; output=true)  end
+
+    ratio = 0.;   found = false
+    for  lines  in  values(wb)
+        isa(lines, Array)  ||  continue
+        for  ln  in  lines
+            isdefined(ln, :partialWaves)  ||  continue
+            (string(ln.initialLevel.J) == "1"  &&  string(ln.initialLevel.parity) == "-")  ||  continue
+            ln.initialLevel.index == 1  ||  continue        # the 2p_1/2 level, the lower of the two J = 1-
+            d = Dict{Int64,Float64}( pw.kappa => abs(pw.amplitude)  for pw in ln.partialWaves )
+            if  haskey(d, -2)  &&  haskey(d, 1)  &&  d[1] != 0.
+                ratio = d[-2] / d[1];    found = true
+            end
+        end
+    end
+    success = found  &&  abs(ratio - 0.2413) / 0.2413 < 0.05
+    @printf("   |A(kappa=-2)/A(kappa=+1)| = %.4f   against 0.2413 on this grid (FAC: 0.2458)   %s\n",
+            ratio, success ? "" : "  <-- OUTSIDE 5 %")
+    testPrint("testModule_AutoIonization_partialWaveDivision()::", success)
+
+    return(success)
+end
+
+
+"""
 `TestFrames.testModule_CoulombExcitation(; short::Bool=true)`  ... tests on module CoulombExcitation.
 """
 function testModule_CoulombExcitation(; short::Bool=true)
@@ -142,6 +203,370 @@ end
 
 
 """
+`TestFrames.testModule_ElectronCapture(; short::Bool=true)`  ... tests on module ElectronCapture; a success::Bool is returned.
+"""
+function testModule_ElectronCapture(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-ElectronCapture-new.sum")
+    printstyled("\n\nTest the module  ElectronCapture  ... \n", color=:cyan)
+    # Two EXACT statements, so neither needs a stored reference and neither can drift.
+
+    # (1) DETAILED BALANCE.  The capture is the time reverse of an Auger transition, so the rate this module
+    #     computes and the rate AutoIonization computes for the REVERSED pair must satisfy
+    #         P_cap(0 -> d) = (2J_d + 1) / (2 (2J_0 + 1)) * P_A(d -> 0)
+    #     level by level (Fritzsche, Kabachnik & Surzhykov, PRA 78, 032703 (2008), Eq. 3).  This is the strongest
+    #     check available here because it ties TWO modules together: it fails if either normalization is wrong,
+    #     and it is what caught a missing (2J_d+1) on 02-Sep-2026.
+
+    # (2) THE ALIGNMENT SELECTION RULES.  A_k0 exists only for EVEN k with k <= 2J_d, and not at all for J_d < 1.
+    #     An unpolarized electron on an unpolarized ion can ALIGN the resonance but never ORIENT it.
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    grid     = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 12.0)
+    ionConf  = [Configuration("1s")]
+    resConfs = [Configuration("2s^2"), Configuration("2s 2p")]
+    wcap = redirect_stdout(devnull) do
+        perform( Atomic.Computation(Atomic.Computation(); name = "capture", grid = grid, nuclearModel = Nuclear.Model(6.),
+                 initialConfigs = ionConf, finalConfigs = resConfs,
+                 processSettings = ElectronCapture.Settings(ElectronCapture.Settings(); maxKappa = 4,
+                                                            calcAlignment = true) ); output = true )
+    end
+    waug = redirect_stdout(devnull) do
+        perform( Atomic.Computation(Atomic.Computation(); name = "Auger", grid = grid, nuclearModel = Nuclear.Model(6.),
+                 initialConfigs = resConfs, finalConfigs = ionConf,
+                 processSettings = AutoIonization.Settings(AutoIonization.Settings(); maxKappa = 4) ); output = true )
+    end
+    capLines = wcap[ElectronCapture.Settings];    augLines = waug[AutoIonization.Settings]
+    if  length(capLines) == 0
+        success = false
+        if printTest   info(iostream, "no electron-capture line was built at all")   end
+    end
+
+    # (1) detailed balance, on every pair that both computations share
+    nChecked = 0
+    for  cl in capLines,  al in augLines
+        if  cl.initialLevel.index != al.finalLevel.index  ||  cl.finalLevel.index != al.initialLevel.index   continue   end
+        if  al.totalRate <= 0.                                                                               continue   end
+        expected = (Basics.twice(cl.finalLevel.J) + 1) / (2 * (Basics.twice(cl.initialLevel.J) + 1))
+        ratio    = (cl.totalRate / al.totalRate) / expected
+        nChecked = nChecked + 1
+        if  abs(ratio - 1.0) > 1.0e-8
+            success = false
+            if printTest   info(iostream, "detailed balance fails for d = $(cl.finalLevel.index): P_cap/P_A = " *
+                                          "$(cl.totalRate/al.totalRate) against an expected $expected")   end
+        end
+    end
+    if  nChecked == 0
+        success = false
+        if printTest   info(iostream, "no capture/Auger pair could be matched, so detailed balance was never tested")   end
+    end
+
+    # (2) the alignment selection rules, and that an aligned case actually occurs
+    sawAligned = false
+    for  cl in capLines
+        Jd = Basics.twice(cl.finalLevel.J) / 2.0
+        if      Jd < 1.0  &&  length(cl.alignment) != 0
+            success = false
+            if printTest   info(iostream, "the J_d = $Jd resonance carries $(length(cl.alignment)) alignment " *
+                                          "parameters, but a level with J_d < 1 cannot be aligned")   end
+        elseif  Jd >= 1.0
+            if  length(cl.alignment) != Int(floor(Jd))
+                success = false
+                if printTest   info(iostream, "the J_d = $Jd resonance carries $(length(cl.alignment)) alignment " *
+                                              "parameters; the even ranks k <= 2J_d give $(Int(floor(Jd)))")   end
+            end
+            if  any(a -> !isfinite(a), cl.alignment)
+                success = false
+                if printTest   info(iostream, "a non-finite alignment parameter for d = $(cl.finalLevel.index)")   end
+            end
+            if  length(cl.alignment) > 0  &&  cl.alignment[1] != 0.    sawAligned = true    end
+        end
+    end
+    if  !sawAligned
+        success = false
+        if printTest   info(iostream, "no resonance came out aligned, so the selection-rule checks above are vacuous")   end
+    end
+
+    println(iostream, "ElectronCapture: detailed balance against AutoIonization for the reversed pair, " *
+                      "P_cap/P_A = (2J_d+1)/(2(2J_0+1)), on $nChecked pairs; and the alignment parameters exist " *
+                      "only for even k <= 2J_d. No approved data is used.")
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_ElectronCapture()::", success)
+    return( success )
+end
+
+
+"""
+`TestFrames.testModule_GeneralizedOscillatorStrength(; short::Bool=true)`  ... tests on module
+    GeneralizedOscillatorStrength; a success::Bool is returned.
+"""
+function testModule_GeneralizedOscillatorStrength(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-GeneralizedOscillatorStrength-new.sum")
+    printstyled("\n\nTest the module  GeneralizedOscillatorStrength  ... \n", color=:cyan)
+    # A SANITY test, deliberately not a comparison against a stored .sum.  Both checks below are absolute --
+    # one against a closed-form result and one against a statistical weight -- so neither can pass on a stale
+    # reference, which is the failure mode a file comparison cannot rule out.  Atomic hydrogen is used because
+    # Inokuti (1971) gives its GOS in closed form, Eq. (4.2):  f_2p(q) = 2^13 3^-9 [1 + (4/9) q]^-6.
+    # Basics.NuclearField() is essential rather than a detail: with the default DFS field a ONE-electron system
+    # acquires a spurious self-interaction, and the initial and final orbitals then solve different one-body
+    # operators.  See examples/example-Dw.jl, branch a, for the full acceptance test this is cut down from.
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    f2pExact(q) = 2.0^13 * 3.0^-9 * (1 + (4/9)*q)^-6
+    grid   = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 1.2e-1, hp = 3.0e-2, rbox = 30.0)
+    Defaults.setDefaults("standard grid", grid)
+    nModel = Nuclear.Model(1., UniformNucleus(), 1., 0.8783, AngularJ64(1//2), 2.7928473, 0.0, 0.0)
+    asfH   = AsfSettings(AsfSettings(); scField = Basics.NuclearField())
+    Ks     = [1.0]
+    gosSettings = GeneralizedOscillatorStrength.Settings(GeneralizedOscillatorStrength.Settings();
+                      qValues = Ks, calcOpticalLimit = false, printBefore = false)
+    wa = Atomic.Computation(Atomic.Computation(), name="GOS sanity: H 1s -> 2p", grid=grid, nuclearModel=nModel,
+             initialConfigs = [Configuration("1s")],   initialAsfSettings = asfH,
+             finalConfigs   = [Configuration("2p")],   finalAsfSettings   = asfH,
+             processSettings = gosSettings)
+    lines = perform(wa; output=true)[GeneralizedOscillatorStrength.Settings]
+
+    f2p = zeros(length(Ks));    fsSplit = Dict{String,Vector{Float64}}()
+    for  line in lines
+        f2p .+= line.gosValues
+        fsSplit[string(LevelSymmetry(line.finalLevel.J, line.finalLevel.parity))] = line.gosValues
+    end
+    # (1) the summed GOS against the closed form; 2e-5 is reached, and 1e-3 leaves room for the grid
+    ratio = f2p[1] / f2pExact(Ks[1]^2)
+    if  abs(ratio - 1.0) > 1.0e-3
+        success = false
+        if printTest   info(iostream, "f_2p(q=1) = $(f2p[1]) against the exact $(f2pExact(Ks[1]^2)), ratio $ratio")   end
+    end
+    # (2) the two spin-orbit partners carry the GOS in the ratio of their statistical weights.  That ratio is
+    #     2 only in the NON-RELATIVISTIC limit -- 2p_1/2 and 2p_3/2 are different radial functions -- so the
+    #     measured 1.999967 is not an error but the O((alpha Z)^2) = 5e-5 correction at Z = 1.  The tolerance is
+    #     set at 1e-3, which still catches what this check is for: a module that mishandled the fine-structure
+    #     sum would be wrong by a FACTOR, not by two parts in 1e5, and would look perfectly healthy otherwise.
+    if  haskey(fsSplit, "3/2 -")  &&  haskey(fsSplit, "1/2 -")
+        wRatio = fsSplit["3/2 -"][1] / fsSplit["1/2 -"][1]
+        if  abs(wRatio - 2.0) > 1.0e-3
+            success = false
+            if printTest   info(iostream, "f(2p_3/2)/f(2p_1/2) = $wRatio, must be 2 by statistical weight")   end
+        end
+    else
+        success = false
+        if printTest   info(iostream, "the two 2p levels were not both returned: $(keys(fsSplit))")   end
+    end
+
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_GeneralizedOscillatorStrength()::", success)
+    return(success)
+end
+
+
+"""
+`TestFrames.testModule_HyperfineInduced(; short::Bool=true)`  ... tests on module HyperfineInduced.
+"""
+function testModule_HyperfineInduced(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-HyperfineInduced-new.sum")
+    printstyled("\n\nTest the module  HyperfineInduced  ... \n", color=:cyan)
+    ### Make the tests
+    # NUCLEAR HYPERFINE MIXING in H-like 229Th89+ -- deliberately the smallest system that exercises the whole
+    # chain: two nuclear states in one hyperfine basis, the mixing that follows, both terms of the amplitude
+    # (nuclear radiation and the borrowed electronic one), and the level lifetimes. One electron, one electronic
+    # level, four hyperfine levels, five lines -- it runs in seconds.
+
+    # Basics.NuclearField() rather than the default DFS: a DFS potential self-interacts badly on a one-electron
+    # system (H 1s comes out at -0.194 instead of -0.5 a.u.) and would corrupt exactly the hyperfine matrix
+    # elements under test.
+    elemM = Nuclear.reducedTransitionAmplitude(M1, 0.008, 229, AngularJ64(3//2))
+    gsTh  = Nuclear.Isomer(Nuclear.Isomer(); spinI = AngularJ64(5//2), parity = Basics.plus, energy = 0.0,
+                           mu =  0.360, multipoleM = [M1], elementM = [elemM])
+    isTh  = Nuclear.Isomer(Nuclear.Isomer(); spinI = AngularJ64(3//2), parity = Basics.plus, energy = 8.356,
+                           mu = -0.378, multipoleM = [M1], elementM = [elemM])
+    asfTh = AsfSettings(AsfSettings(); scField = Basics.NuclearField())
+    grid  = Radial.Grid(Radial.Grid(false), rnt = 1.0e-7, h = 3.0e-2, hp = 1.0e-2, rbox = 6.0)
+    wa = Atomic.Computation(Atomic.Computation(), name="xx", grid=grid,
+                            nuclearModel   = Nuclear.Model(90.0, FermiNucleus()),
+                            initialConfigs = [Configuration("1s")],
+                            finalConfigs   = [Configuration("1s")],
+                            initialAsfSettings = asfTh, finalAsfSettings = asfTh,
+                            processSettings = HyperfineInduced.Settings(HyperfineInduced.Settings();
+                                multipoles = [M1], hfMultipoles = [M1], gauges = [UseCoulomb],
+                                isomers = Nuclear.Isomer[gsTh, isTh], calcOverview = false,
+                                lineSelection = LineSelection(), printBefore = false, calcLifetimes = true ) )
+    wb = perform(wa)
+    ###
+    Defaults.setDefaults("print summary: close", "")
+    # Make the comparison with approved data
+    success = testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-HyperfineInduced-approved.sum"),
+                                joinpath(@__DIR__, "..", "test", "test-HyperfineInduced-new.sum"),
+                                "Hyperfine-induced transition rates", 11)
+    testPrint("testModule_HyperfineInduced()::", success)
+    return(success)
+end
+
+
+"""
+`TestFrames.testModule_ImpactExcitation(; short::Bool=true)`  ... tests on module ImpactExcitation; a
+    success::Bool is returned.
+"""
+function testModule_ImpactExcitation(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-ImpactExcitation-new.sum")
+    printstyled("\n\nTest the module  ImpactExcitation  ... \n", color=:cyan)
+    # THE SYSTEM IS H-LIKE C5+, and the choice is deliberate. The survey of 04-Aug-2026 found this module solid
+    # for compact, highly charged ions -- C5+ and C V reproduce the analytic Bethe limit to 0.5-0.7 % -- and
+    # questionable for near-neutral ones, where Mg II misses it by 45 %. A test belongs where the module is known
+    # to work; the Mg II shortfall is a separate open question and must NOT be wired into the suite, or the test
+    # would fail for a reason that is not its business.
+
+    # NOTHING BELOW IS COMPARED WITH A STORED NUMBER. Both statements are exact.
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    grid = Radial.Grid(Radial.Grid(false); rnt = 2.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 12.0)
+    nm   = Nuclear.Model(6.)
+    asf  = AsfSettings(AsfSettings(); scField = Basics.NuclearField())
+
+    function collisionStrengths(iConf::Configuration, fConf::Configuration, energy::Float64)
+        ieS = ImpactExcitation.Settings(ImpactExcitation.Settings(); electronEnergies = [energy],
+                                       calcRateCoefficient = false, maxKappa = 5, printBefore = false)
+        wa  = Atomic.Computation(Atomic.Computation(), name = "C5+", grid = grid, nuclearModel = nm,
+                  initialConfigs = [iConf], initialAsfSettings = asf,
+                  finalConfigs   = [fConf], finalAsfSettings   = asf, processSettings = ieS)
+        return( redirect_stdout(devnull) do;  perform(wa; output = true)[ImpactExcitation.Settings]  end )
+    end
+
+    # (1) Omega(i -> f) = Omega(f -> i), EXACTLY. The collision strength is symmetric under exchange of the two
+    #     states by detailed balance, while the CROSS SECTION is not -- sigma carries the statistical weight and
+    #     the incident momentum, so the two directions differ by a factor of about 4 here. That is what makes this
+    #     a real test rather than a tautology: the same amplitudes enter both runs, but the bookkeeping around
+    #     them -- weights, momenta, which electron is incident -- is different and must cancel exactly.
+    #     THE COMPARISON MUST BE AT THE SAME COLLISION, not at the same incident energy: the de-excitation starts
+    #     where the excitation ended, so E_in(reverse) = E_out(forward), channel by channel.
+    fwd = collisionStrengths(Configuration("1s"), Configuration("2p"), 500.)
+    for  l  in  fwd
+        eBack = Defaults.convertUnits("energy: from atomic to eV", l.finalElectronEnergy)
+        rev   = collisionStrengths(Configuration("2p"), Configuration("1s"), eBack)
+        # pick the reverse line whose initial J matches this forward line's final J
+        wa = filter(x -> x.initialLevel.J == l.finalLevel.J, rev)
+        if  length(wa) == 0
+            success = false
+            if printTest   info(iostream, "ImpactExcitation: no reverse line for J = $(l.finalLevel.J)")   end
+            continue
+        end
+        if  abs( wa[1].collisionStrength / l.collisionStrength - 1.0 ) > 1.0e-3
+            success = false
+            if printTest   info(iostream, "ImpactExcitation: Omega(i->f) = $(l.collisionStrength) against " *
+                                          "Omega(f->i) = $(wa[1].collisionStrength) for J = $(l.finalLevel.J)")  end
+        end
+    end
+
+    # (2) THE FINE-STRUCTURE RATIO, free from the same runs. For 1s -> 2p the two spin-orbit partners are
+    #     populated in the ratio of their statistical weights, Omega(2p_3/2)/Omega(2p_1/2) = 2, exactly in the
+    #     non-relativistic limit; the residue is the O((alpha Z)^2) correction, which at Z = 6 is small. A wrong
+    #     angular factor or a mis-assigned kappa breaks this while leaving the sum of the two unchanged, so it
+    #     sees what a check on the total cannot.
+    o12 = 0.;   o32 = 0.
+    for  l  in  fwd
+        if      Basics.twice(l.finalLevel.J) == 1    o12 = l.collisionStrength
+        elseif  Basics.twice(l.finalLevel.J) == 3    o32 = l.collisionStrength     end
+    end
+    if  o12 == 0.  ||  o32 == 0.
+        success = false
+        if printTest   info(iostream, "ImpactExcitation: the 2p_1/2 or 2p_3/2 channel is missing")   end
+    elseif  abs( o32/o12 - 2.0 ) > 2.0e-2
+        success = false
+        if printTest   info(iostream, "ImpactExcitation: Omega(2p_3/2)/Omega(2p_1/2) = $(o32/o12), not 2")   end
+    end
+
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_ImpactExcitation()::", success)
+    return( success )
+end
+
+
+"""
+`TestFrames.testModule_MultiPhotonIonization(; short::Bool=true)`  ... tests on module MultiPhotonIonization;
+    a success::Bool is returned.
+"""
+function testModule_MultiPhotonIonization(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-MultiPhotonIonization-new.sum")
+    printstyled("\n\nTest the module  MultiPhotonIonization  ... \n", color=:cyan)
+    # WHAT IS **NOT** ASSERTED HERE, and the reason belongs in the file rather than in a list: GAUGE EQUALITY.
+    # For a one-photon amplitude the length and velocity forms agree at the physical photon energy and that makes
+    # a powerful test (see testModule_PhotoIonization). A SECOND-ORDER amplitude is different: every intermediate
+    # step is evaluated OFF SHELL -- the operator carries the driving frequency omega, not the level difference --
+    # and the two forms are then equivalent only through CLOSURE over a COMPLETE intermediate set. This module
+    # sums bound states, so the set is incomplete and the gauges are EXPECTED to differ, by a lot. Asserting their
+    # equality here would produce a test that fails for a correct code.
+
+    # The three statements below hold regardless of that, and none needs a stored reference.
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+
+    function setup(Z::Float64)
+        # everything scales as 1/Z, so the grids are scaled copies and the Z-law below is exact, not approximate
+        grid = Radial.Grid(Radial.Grid(false); rnt = 2.0e-6/Z, h = 5.0e-2, hp = 1.0e-2/Z, rbox = 90.0/Z)
+        nm   = Nuclear.Model(Z, Nuclear.PointNucleus(), 0., 0., AngularJ64(0), 0., 0., 0.)
+        prim = Bsplines.generatePrimitives(grid)
+        shs  = Subshell[]
+        for  n = 1:8
+            push!(shs, Subshell(n,-1))
+            if n >= 2   push!(shs, Subshell(n,1));   push!(shs, Subshell(n,-2))   end
+            if n >= 3   push!(shs, Subshell(n,2));   push!(shs, Subshell(n,-3))   end
+        end
+        orbs = redirect_stdout(devnull) do;  Bsplines.generateOrbitalsHydrogenic(shs, nm, prim; printout=false)  end
+        return( (orbs, Nuclear.nuclearPotential(nm, grid)) )
+    end
+
+    # (1) THE HYDROGENIC Z^-6 LAW, which is an ABSOLUTE statement and the strongest thing available here.
+    #     sigma^(2) is not an area: it has units of cm^4 s, because a two-photon rate goes as the flux SQUARED.
+    #     In atomic units that is length^4 x time, and under Z-scaling length -> 1/Z and time -> 1/Z^2, so at a
+    #     FIXED omega/I every hydrogen-like ion must give exactly Z^-6 times the hydrogen value. No wrong power of
+    #     omega, of Z, or of the flux normalisation can satisfy that, and it needs no reference data at all.
+    ref = 0.
+    for  Z  in [1.0, 2.0]
+        orbs, pot = setup(Z)
+        iOrb  = orbs[Subshell("1s_1/2")]
+        omega = 0.30 * Z^2                      # the same fraction of the threshold for every Z
+        cs, _ = redirect_stdout(devnull) do
+            MultiPhotonIonization.crossSection2pOneElectron(:linear, iOrb, omega, omega, [E1],
+                                                            Basics.Babushkin, orbs, pot)   end
+        if  Z == 1.0    ref = cs
+        elseif  abs( cs * Z^6 / ref - 1.0 ) > 2.0e-2
+            success = false
+            if printTest   info(iostream, "MultiPhotonIonization, Z = $Z: Z^6 sigma2 = $(cs*Z^6) against " *
+                                          "$(ref) at Z = 1, a departure of $(abs(cs*Z^6/ref - 1.0)) from Z^-6")  end
+        end
+    end
+
+    # (2) THE MONOCHROMATIC AND BICHROMATIC CONVENTIONS MUST MEET as omega_1 -> omega_2. The single-beam factor is
+    #     a CONVENTION, and the module pins it by requiring exactly this; a mismatched factor of 2 between the two
+    #     is the classic error in two-photon work and would show up here as a factor of 2.
+    orbs, pot = setup(1.0)
+    iOrb = orbs[Subshell("1s_1/2")]
+    csMono, _ = redirect_stdout(devnull) do
+        MultiPhotonIonization.crossSection2pOneElectron(:linear, iOrb, 0.30, 0.30, [E1], Basics.Babushkin, orbs, pot)  end
+    csBi, _   = redirect_stdout(devnull) do
+        MultiPhotonIonization.crossSection2pOneElectron(:linear, iOrb, 0.30 - 1.0e-6, 0.30 + 1.0e-6, [E1],
+                                                        Basics.Babushkin, orbs, pot)  end
+    if  abs(csMono/csBi - 1.0) > 1.0e-3
+        success = false
+        if printTest   info(iostream, "MultiPhotonIonization: monochromatic $csMono and bichromatic $csBi do not " *
+                                      "meet as omega_1 -> omega_2; ratio $(csMono/csBi)")   end
+    end
+
+    # (3) THE RESONANCE GUARD REFUSES RATHER THAN RETURNING A NUMBER, and it is RELATIVE for a reason worth
+    #     keeping: an ABSOLUTE tolerance of 1e-6 a.u. did NOT trip on hydrogen's own 1s -> 2p resonance, whose
+    #     computed position is 0.3750046, leaving a denominator of 4.6e-6 that looked "safe" while inflating that
+    #     one term by 2e5. Dropping the term instead of refusing would remove most of the amplitude and hand back
+    #     a small number in place of no number.
+    try
+        redirect_stdout(devnull) do
+            MultiPhotonIonization.crossSection2pOneElectron(:linear, iOrb, 0.3750046, 0.3750046, [E1],
+                                                            Basics.Babushkin, orbs, pot)   end
+        success = false
+        if printTest   info(iostream, "MultiPhotonIonization: the 1s -> 2p resonance at omega = 0.3750046 was " *
+                                      "not refused")   end
+    catch                                                                                              end
+
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_MultiPhotonIonization()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testModule_MultiPhotonTransition(; short::Bool=true)`  ... tests on module MultiPhotonTransition.
 """
 function testModule_MultiPhotonTransition(; short::Bool=true)
@@ -206,6 +631,233 @@ end
 
 
 """
+`TestFrames.testModule_ParticleScattering(; short::Bool=true)`  ... tests on module ParticleScattering.
+"""
+function testModule_ParticleScattering(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-ParticleScattering-new.sum")
+    printstyled("\n\nTest the module  ParticleScattering  ... \n", color=:cyan)
+    # The module was rebuilt onto Dirac partial waves on 17-Aug-2026; before that its only coverage was a
+    # ParticleScattering.Settings() entry in testStructConstructors, i.e. a test that could not fail. The checks below
+    # are cheap and each of them was verified to FAIL under a matching perturbation of the source.
+    success = true
+    oldEnergyUnit = Defaults.getDefaults("unit: energy")
+    Defaults.setDefaults("unit: energy", "eV")
+
+    # Test 1: kappa is the only quantum number stored in a PartialWave, and l and j must follow from it.
+    for  kappa in [-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5]
+        sh = Subshell(101, kappa)
+        l  = (kappa < 0) ? -kappa - 1 : kappa
+        success = success && Basics.subshell_l(sh) == l
+        success = success && Basics.subshell_j(sh) == AngularJ64( (2*abs(kappa) - 1)//2 )
+    end
+
+    # Test 2: e-He elastic scattering at 300 eV, plane wave, static field with local exchange.
+    grid   = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.5e-2, rbox = 10.0)
+    thetas = [0.3, 1.0, 2.0, 3.0]
+    # 100 eV rather than 300: the assertions below are identities and bounds, none of which needs a high energy, and
+    # the partial-wave series is much shorter there. Keeping this test cheap matters -- it is one of ~50 in the suite.
+    psSet  = ParticleScattering.Settings(ParticleScattering.Settings(), impactEnergies=[100.0], polarThetas=thetas,
+                                         polarPhis=[0.0], printBefore=false, epsPartialWave=1.0e-6, maxL=60)
+    wc     = Atomic.Computation(Atomic.Computation(), name="e-He elastic", grid=grid, nuclearModel=Nuclear.Model(2.0),
+                                initialConfigs = [Configuration("1s^2")], finalConfigs = [Configuration("1s^2")],
+                                processSettings = psSet )
+    wd     = redirect_stdout(devnull) do
+        perform(wc, output=true)
+    end
+    event  = wd[ParticleScattering.Settings][1]
+    pws    = event.partialWaves
+
+    # Test 3: the series must have converged well inside maxL, i.e. the epsPartialWave criterion ended it, not the
+    #   backstop. This is the check the earlier hard-coded l = 0:30 loop made impossible.
+    lMax    = maximum( Basics.subshell_l(Subshell(101, pw.kappa)) for pw in pws )
+    success = success && 0 < lMax < 60
+    # ... and BOTH spin-orbit partners must be present for every l >= 1; a single-kappa treatment carries no spin.
+    success = success && length(pws) == 2*lMax + 1
+
+    # Test 4: the total elastic cross section computed two independent ways -- by Gauss-Legendre quadrature of
+    #   |f|^2 + |g|^2 over the scattering angle, and from the partial-wave sum of sin^2(delta) -- must agree.
+    sigmaQuad  = event.integrated.sigmaElastic
+    sigmaPhase = ParticleScattering.elasticCrossSectionFromPhases(pws, event.impactEnergy)
+    success = success && sigmaQuad > 0.  &&  abs(sigmaQuad/sigmaPhase - 1.0) < 1.0e-8
+
+    # Test 5: the transport cross sections are positive and ordered sigma_1 < sigma_el for forward-peaked scattering.
+    success = success && event.integrated.sigmaMomentumTransfer > 0.
+    success = success && event.integrated.sigmaViscosity        > 0.
+    success = success && event.integrated.sigmaMomentumTransfer < event.integrated.sigmaElastic
+
+    # Test 6: the Sherman function is bounded by unity at every angle, and it is NOT identically zero -- a non-zero S
+    #   is only possible because the two kappa branches carry different phase shifts.
+    success = success && all( abs(obs.sherman) <= 1.0 + 1.0e-10  for obs in event.angular )
+    success = success && any( abs(obs.sherman) >  1.0e-12        for obs in event.angular )
+    # ... and it vanishes in the forward direction, where the spin-flip amplitude has no P_l^1 to build on.
+    success = success && abs( ParticleScattering.angularObservables(pws, event.impactEnergy, 0., 0.).sherman ) < 1.0e-10
+
+    # Test 7: the f/g projection must REFUSE a target that it does not describe. It rests on a spinless target, so an
+    #   initial level with J /= 0 has to raise rather than return a plausible-looking number.
+    psErr = 0
+    badEvent = ParticleScattering.Event(ParticleScattering.Electron(), ParticleScattering.ElasticScattering(),
+                                        ParticleScattering.StaticFieldFurnessMcCarthy(), Beam.PlaneWave(),
+                                        Level(AngularJ64(1), AngularM64(0), Basics.plus, 0, 0., 0., false, Basis(), Float64[]),
+                                        Level(), 1.0, pws, ParticleScattering.ScatteringChannel[],
+                                        ParticleScattering.AngularObservables[], ParticleScattering.IntegratedObservables())
+    try     ParticleScattering.assertSpinlessTarget(badEvent)
+    catch;  psErr = psErr + 1
+    end
+    # ... and a twisted beam must raise too, rather than fall back on the plane-wave superposition.
+    try     ParticleScattering.beamObservables(Beam.BesselBeam(), pws, event.impactEnergy, 1.0, 0.)
+    catch;  psErr = psErr + 1
+    end
+    success = success && psErr == 2
+
+    # Test 8: an ABSOLUTE check against PUBLISHED values, and the only assertion here that is not internal.
+    #   Jablonski, Salvat & Powell, J. Phys. Chem. Ref. Data 33, 409 (2004), Table 3 give the transport cross section
+    #   of helium at 100 eV as 0.928 a0^2 from their Dirac-Hartree-Fock potential and 0.834 from Thomas-Fermi-Dirac,
+    #   against 0.754 derived from measurement. Their sigma_tr is our sigma_1 and is the same integral (their Eq. (15)
+    #   of NSRDS-64), so this is like-for-like. With the Furness-McCarthy exchange that ELSEPA also uses -- the default
+    #   model, hence the main run above -- we get 0.9432, i.e. 1.6 % from DHF. The window below is about 4 % wide and
+    #   pins the absolute normalisation of the amplitudes, the phase-shift convention, the transport integral and the
+    #   exchange term together; no internal identity can do that. It costs NOTHING, reusing the run already made.
+    #   (The high-energy Rutherford limit is the other absolute check and lives in examples/example-Ob.jl, where it
+    #   can afford the energies it needs.)
+    success = success && 0.90 < event.integrated.sigmaMomentumTransfer < 1.00
+    # Test 9: the POSITRON path, which shares every piece of machinery with the electron one and differs only in the
+    #   potential -- the electrostatic interaction changes sign and no exchange term applies. Two consequences are
+    #   checked, and both are textbook rather than conventional: the s-wave phase shift must change SIGN, an attractive
+    #   potential advancing the phase and a repulsive core retarding it; and the positron, kept away from the nucleus,
+    #   must scatter LESS than an electron in the same static field, most of all backwards. Cheap: at 100 eV the
+    #   positron series is as short as the electron one.
+    posSet = ParticleScattering.Settings(ParticleScattering.Settings(), projectile=ParticleScattering.Positron(),
+                                         interaction=ParticleScattering.StaticField(), impactEnergies=[100.0],
+                                         polarThetas=[Float64(pi)], polarPhis=[0.0], printBefore=false,
+                                         epsPartialWave=1.0e-4, maxL=40)   # signs and orderings only: precision not needed
+    eSet   = ParticleScattering.Settings(posSet, projectile=ParticleScattering.Electron())
+    posEv, eEv = map( (posSet, eSet) ) do  st
+        wcx = Atomic.Computation(Atomic.Computation(), name="positron/electron", grid=grid,
+                                 nuclearModel=Nuclear.Model(2.0), initialConfigs=[Configuration("1s^2")],
+                                 finalConfigs=[Configuration("1s^2")], processSettings=st )
+        (redirect_stdout(devnull) do;  perform(wcx, output=true);  end)[ParticleScattering.Settings][1]
+    end
+    dPos = ParticleScattering.phaseShift(posEv.partialWaves, -1)
+    dEle = ParticleScattering.phaseShift(eEv.partialWaves,   -1)
+    success = success && dPos < 0.  &&  dEle > 0.
+    success = success && posEv.integrated.sigmaElastic < eEv.integrated.sigmaElastic
+    success = success && posEv.angular[1].dcs          < eEv.angular[1].dcs
+
+    # Test 10: the exchange model must MATTER and must be energy-dependent. The Furness-McCarthy term used by ELSEPA
+    #   deepens the well relative to the pure static field, so it must raise the elastic cross section; and it is not
+    #   the Slater term of JAC's DFS field, which is built for a bound electron and (measured against Jablonski,
+    #   Salvat & Powell 2004, Table 3) overshoots -- see examples/example-Od.jl.
+    #   No extra computation is needed: the main run above already uses the default Furness-McCarthy model, at the same
+    #   energy and on the same grid as eSet, so `event` IS the FM case and eEv the static one.
+    success = success && event.integrated.sigmaElastic > eEv.integrated.sigmaElastic
+    success = success && ParticleScattering.phaseShift(event.partialWaves, -1) > dEle
+
+    Defaults.setDefaults("unit: energy", oldEnergyUnit)
+    Defaults.setDefaults("print summary: close", "")
+    _, iostream = Defaults.getDefaults("test flag/stream")
+    println(iostream, "ParticleScattering: kappa bookkeeping, partial-wave convergence, the two routes to sigma_el, " *
+                      "the transport cross sections, the Sherman function, and the two guards.")
+    testPrint("testModule_ParticleScattering()::", success)
+    return(success)
+end
+
+
+"""
+`TestFrames.testModule_PhotoDoubleIonization(; short::Bool=true)`  ... tests on module PhotoDoubleIonization;
+    a success::Bool is returned.
+"""
+function testModule_PhotoDoubleIonization(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-PhotoDoubleIonization-new.sum")
+    printstyled("\n\nTest the module  PhotoDoubleIonization  ... \n", color=:cyan)
+    # THIS MODULE IS PARKED UNDER RULE 13 AND ITS ABSOLUTE SCALE IS NOT TRUSTED, so this test asserts nothing
+    # about the VALUE of a cross section.  What it does assert are three invariants that hold whatever the scale
+    # turns out to be, and each of them has already been broken once:
+
+    #   (1) THE OUTPUT PATH RUNS.  displayResults was CALLED by computeLines and never written, and displayLines'
+    #       second table read a `channels` field that the 15-Aug rebuild had moved onto the PartialWavePair.  Both
+    #       were repaired on 15-Sep-2026; a module whose display routines raise cannot be used at all, and nothing
+    #       else in the suite would notice.
+    #   (2) MIRROR SYMMETRY OF THE SHARING DISTRIBUTION.  Exchanging the two electrons' energies must give the same
+    #       differential cross section, because the pair set is exchange-closed by construction.  This tests the
+    #       pair bookkeeping and the continuum orbitals, and it is independent of any prefactor.
+    #   (3) THE QUADRATURE ADDS UP.  The total must equal 1/2 SUM_k weight_k * (dsigma/d eps_1)_k, which is how
+    #       computeAmplitudesProperties forms it; a mismatch means the weights and the integrand have parted company.  The
+    #       1/2 is the identical-particle factor, supplied there since 03-Nov-2026 because the sharing integral runs over
+    #       the FULL range and so counts every final state twice; `Basics.determineEnergySharings` deliberately omits it.
+
+    # WHAT IS DELIBERATELY **NOT** ASSERTED: gauge equality.  As for MultiPhotonIonization above, a second-order
+    # amplitude is evaluated off shell at every intermediate step and the two gauge forms agree only through
+    # closure over a COMPLETE intermediate set.  This module sums a handful of states, so the gauges are EXPECTED
+    # to differ, by a lot; asserting their equality would produce a test that fails for a correct code.
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+
+    # Helium, the cheapest case that has two electrons to remove; maxKappa = 2 and three sharings keep it seconds.
+    grid = Radial.generateGrid(Basics.recommendedGrid(Dict(Shell("1s") => 2), 2.0);
+                               maximumFreeElectronEnergy = 42.0)
+    nm   = Nuclear.Model(2.0)
+    asf  = AsfSettings(AsfSettings(); scField = Basics.DFSField())
+    mult(c, n) = redirect_stdout(devnull) do
+        perform(Atomic.Computation(Atomic.Computation(); name=n, grid=grid, nuclearModel=nm,
+                configs=c, asfSettings=asf); output=true)[ResultKeys.Multiplet]
+    end
+    mi = mult([Configuration("1s^2")], "He");    mf = mult([Configuration("1s^0")], "He2+")
+    gm = mult([Configuration("1s")],   "He+")
+    set = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
+              multipoles=[Basics.E1], photonEnergies=[200.0], NoEnergySharings=3,
+              maxKappa=2, gMultiplet=gm, printBefore=false)
+
+    newLine = nothing
+    try
+        lines = PhotoDoubleIonization.determineLines(mf, mi, set)
+        ln    = lines[1]
+        mE    = maximum(max(sh.epsilon1, sh.epsilon2) for sh in ln.sharings)
+        newLine = redirect_stdout(devnull) do
+            PhotoDoubleIonization.computeAmplitudesProperties(ln, nm, grid,
+                Continuum.gridConsistency(mE, grid), set;
+                nuclearPot=Nuclear.nuclearPotential(nm, grid), primitives=Bsplines.generatePrimitives(grid))
+        end
+        # (1) both display routines must run to completion on a real line
+        redirect_stdout(devnull) do
+            PhotoDoubleIonization.displayLines(stdout, lines)
+            PhotoDoubleIonization.displayResults(stdout, [newLine], set)
+        end
+    catch  err
+        success = false
+        if printTest   info(iostream, "PhotoDoubleIonization raised: $(first(sprint(showerror, err), 200))")   end
+    end
+
+    if  success  &&  newLine !== nothing
+        shs = newLine.sharings
+        # (2) mirror symmetry: sharing k and sharing (end+1-k) exchange the two electrons
+        for  k = 1:div(length(shs), 2)
+            a = shs[k].differentialCs.Coulomb;    b = shs[end+1-k].differentialCs.Coulomb
+            if  abs(a) < 1.0e-30  ||  abs(a-b)/abs(a) > 1.0e-2
+                success = false
+                if printTest   info(iostream, "mirror symmetry of the sharing distribution is broken: " *
+                                              "$a against $b at sharing $k")   end
+            end
+        end
+        # (3) the total is the weighted sum of the integrand, halved for the two identical electrons
+        tot = 0.5 * sum(sh.weight * sh.differentialCs.Coulomb for sh in shs)
+        if  abs(newLine.crossSection.Coulomb) < 1.0e-30  ||
+            abs(tot - newLine.crossSection.Coulomb)/abs(newLine.crossSection.Coulomb) > 1.0e-8
+            success = false
+            if printTest   info(iostream, "the quadrature does not add up: SUM w*dsigma = $tot against " *
+                                          "crossSection = $(newLine.crossSection.Coulomb)")   end
+        end
+    end
+
+    if printTest   info(iostream, "PhotoDoubleIonization: the output path runs, the sharing distribution is " *
+                                  "mirror-symmetric and the quadrature adds up. NOTHING is asserted about the " *
+                                  "absolute scale, which is not trusted, nor about gauge equality, which an " *
+                                  "incomplete intermediate set does not provide. No approved data is used.")   end
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_PhotoDoubleIonization()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testModule_PhotoEmission(; short::Bool=true)`  ... tests on module PhotoEmission.
 """
 function testModule_PhotoEmission(; short::Bool=true)
@@ -250,6 +902,702 @@ function testModule_PhotoExcitation(; short::Bool=true)
                             "Photoexcitation integrated cross sections", 200)
     testPrint("testModule_PhotoExcitation()::", success)
     return(success)
+end
+
+
+"""
+`TestFrames.testModule_PhotoIonization(; short::Bool=true)`  ... tests on module PhotoIonization.
+"""
+function testModule_PhotoIonization(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-PhotoIonization-new.sum")
+    printstyled("\n\nTest the module  PhotoIonization  ... \n", color=:cyan)
+    ### Make the tests
+    grid = Radial.Grid(Radial.Grid(false), rnt = 2.0e-5, h = 5.0e-2, hp = 2.0e-2, rbox = 10.0)
+    wa = Atomic.Computation(Atomic.Computation(), name="xx", grid=grid, nuclearModel=Nuclear.Model(36.),
+                            initialConfigs=[Configuration("1s^2 2s^2 2p^6")],
+                            finalConfigs  =[Configuration("1s^2 2s^2 2p^5"), Configuration("1s^2 2s 2p^6") ],
+                            processSettings=PhotoIonization.Settings(PhotoIonization.Settings(), multipoles=[E1, M1], photonEnergies=[3000., 4000.],
+                                                                     calcAnisotropy=true, printBefore=true,
+                                                                     lineSelection=LineSelection(true, indexPairs=[(1,1), (1,2)])) )
+    wb = perform(wa; output=true)
+    piLines = wb[PhotoIonization.Settings]
+    ###
+    Defaults.setDefaults("print summary: close", "")
+    # Make the comparison with approved data
+    success = testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-PhotoIonization-approved.sum"),
+                                joinpath(@__DIR__, "..", "test", "test-PhotoIonization-new.sum"), "Total photoionization c", 10)
+    # Check the summed (grand-total) cross sections separately: they must stay consistent with the
+    # line-resolved table above, of which they are the sum over all final levels.
+    success = success  &&
+              testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-PhotoIonization-approved.sum"),
+                                joinpath(@__DIR__, "..", "test", "test-PhotoIonization-new.sum"),
+                                "Total photoionization cross sections, summed", 15)
+    # ----------------------------------------------------------------------------------------------------------
+    # TWO EXACT INVARIANTS, added 01-Sep-2026, and they test something the comparison above CANNOT.
+
+    # `testCompareFiles` is a REGRESSION check: it asks whether today's numbers match a stored .sum file. That
+    # file was produced by this same code, so a systematically wrong NORMALISATION agrees with it forever. This
+    # module had exactly such a fault -- until 28-Aug-2026 one route used 4 pi^2 alpha omega |d|^2, the textbook
+    # expression for a DIPOLE matrix element, while JAC's amplitude is built on j_L(alpha omega r) and already
+    # carries a power of alpha omega, so the prefactor must go as 1/(alpha omega). A correct formula applied to
+    # the wrong object, invisible to any stored reference.
+
+    # Every check below is a statement that must hold exactly, so none needs a reference and none can drift.
+    # Checks (1) and (2) test the TOTAL cross section; (3) tests the M_f-resolved PARTIAL ones, which became
+    # testable on 03-Sep-2026 when they were rebuilt as sigma_total * p(M_f) from the statistical tensor.
+    function hydrogenicCs(Z::Float64, x::Float64)
+        # x = omega/omega_threshold, so every Z is the SAME physical point on the cross-section curve.
+        # NuclearField is asked for explicitly: a one-electron system in a field built from its own density is
+        # repelled by itself, which is what put these two gauges 24-30 % apart for weeks.
+        omega = x * Z^2/2                                                # threshold = Z^2/2 Hartree for 1s
+        # THE GRID IS A SCALED COPY, and it is NOT Basics.recommendedGrid. That function sizes the box from the
+        # BOUND orbitals alone and returns rbox = 18.09 a.u. for H 1s -- too short to hold the outgoing
+        # photoelectron, on which these same two gauges come out 1.090, 1.073 and 0.840 at x = 1.5, 2, 3 instead
+        # of 1, and the cross section is 1.4 % low. Nothing warns: Continuum.gridConsistency checks the STEP
+        # against the electron's wavelength and Bsplines.checkGridRepresentation checks BOUND orbitals, so a box
+        # too short for the continuum falls between them. Measured 01-Sep-2026; carried as its own item.
+        # Everything scales as 1/Z, so the three charges below are the same calculation in scaled units and the
+        # 1/Z^2 law is exact rather than approximate.
+        grid  = Radial.Grid(Radial.Grid(false); rnt = 2.0e-6/Z, h = 5.0e-2, hp = 1.0e-2/Z, rbox = 30.0/Z)
+        asf   = AsfSettings(AsfSettings(); scField = Basics.NuclearField())
+        piS   = PhotoIonization.Settings(PhotoIonization.Settings(); multipoles = [E1],
+                        gauges = [UseCoulomb, UseBabushkin], printBefore = false,
+                        photonEnergies = [Defaults.convertUnits("energy: from atomic to eV", omega)])
+        wc = Atomic.Computation(Atomic.Computation(), name = "H-like", grid = grid,
+                 nuclearModel   = Nuclear.Model(Z, PointNucleus()),
+                 initialConfigs = [Configuration("1s")],   initialAsfSettings = asf,
+                 finalConfigs   = [Configuration("1s^0")], finalAsfSettings   = asf, processSettings = piS)
+        wd = redirect_stdout(devnull) do;  perform(wc; output = true)[PhotoIonization.Settings]  end
+        return( wd[1].crossSection )
+    end
+
+    printTest, iostream = Defaults.getDefaults("test flag/stream")
+
+    # (1) THE TWO GAUGES AGREE ON A ONE-ELECTRON SYSTEM. For an exact hydrogenic wavefunction the length and
+    #     velocity forms of the dipole are equivalent, so Coulomb/Babushkin is 1 exactly. This ratio sat at
+    #     1.24-1.30 for weeks and was blamed on the continuum machinery; the cause was the self-interaction above.
+    for  Z  in [1.0, 2.0]
+        cs = hydrogenicCs(Z, 2.0)
+        if  abs(cs.Coulomb / cs.Babushkin - 1.0) > 1.0e-3
+            success = false
+            if printTest   info(iostream, "PhotoIonization, Z = $Z: gauges give Cou/Bab = " *
+                                          "$(cs.Coulomb/cs.Babushkin), not 1")   end
+        end
+    end
+
+    # (2) THE HYDROGENIC Z-SCALING, an absolute statement about the whole curve rather than one point. At fixed
+    #     x = omega/omega_threshold every H-like ion is a scaled copy of hydrogen and the 1s cross section goes
+    #     exactly as 1/Z^2; departures are the O((alpha Z)^2) relativistic terms. A wrong power of omega or of Z
+    #     anywhere in the prefactor cannot satisfy this.
+    csRef = hydrogenicCs(1.0, 2.0).Babushkin
+    for  Z  in [2.0, 3.0]
+        cs = hydrogenicCs(Z, 2.0).Babushkin
+        if  abs( cs * Z^2 / csRef - 1.0 ) > 2.0e-2
+            success = false
+            if printTest   info(iostream, "PhotoIonization, Z = $Z: Z^2 sigma = $(cs*Z^2) against sigma(Z=1) = " *
+                                          "$csRef, a departure of $(abs(cs*Z^2/csRef - 1.0)) from the 1/Z^2 law")  end
+        end
+    end
+
+    # (3) THE PARTIAL CROSS SECTIONS SUM TO THE TOTAL, AND DO SO NON-TRIVIALLY. sigma(M_f) is built as
+    #     sigma_total * p(M_f), with p(M_f) the normalised sublevel population taken from the statistical tensor,
+    #     so the sum rule is an identity rather than a coincidence -- see computePartialCrossSectionUnpolarized.
+    #     Three statements are checked together, and the third is what stops the first passing vacuously:
+    #       (a) SUM_{M_f} sigma(M_f) = sigma_total exactly, in BOTH gauges;
+    #       (b) sigma(M_f) = sigma(-M_f), since unpolarized light carries alignment but no orientation;
+    #       (c) a J_f = 1/2 level is exactly isotropic, a rank-2 alignment being impossible below J = 1, while a
+    #           J_f >= 3/2 level here is NOT isotropic -- so the sum rule is not being satisfied by giving every
+    #           sublevel an equal share.
+    #     This is the invariant that four earlier attempts on the partials would each have failed: the residue ran
+    #     from 3.10 to 9.00 times alpha^2 and differed between two levels of the SAME J_i and J_f.
+    isotropicSeen = false;   anisotropicSeen = false
+    for  line in piLines
+        Jf = line.finalLevel.J;   MfList = Basics.projections(Jf)
+        sC = 0.;   sB = 0.;   fractions = Float64[]
+        for  Mf in MfList
+            wa2 = PhotoIonization.computePartialCrossSectionUnpolarized(Mf, line)
+            sC  = sC + wa2.Coulomb;   sB = sB + wa2.Babushkin
+            push!(fractions, wa2.Babushkin)
+        end
+        for  (cs, sm, gauge)  in ((line.crossSection.Coulomb, sC, "Coulomb"), (line.crossSection.Babushkin, sB, "Babushkin"))
+            if  cs != 0.  &&  abs(sm/cs - 1.0) > 1.0e-8
+                success = false
+                if printTest   info(iostream, "PhotoIonization, J_f = $(string(Jf)), $gauge: the partial cross " *
+                                              "sections sum to $sm against a total of $cs, a ratio of $(sm/cs)")   end
+            end
+        end
+        # (b) M_f and -M_f must carry the same cross section; the list is ordered -J_f ... +J_f.
+        for  i = 1:length(fractions)
+            if  abs(fractions[i] - fractions[end+1-i]) > 1.0e-8 * max(abs(fractions[i]), 1.0e-30)
+                success = false
+                if printTest   info(iostream, "PhotoIonization, J_f = $(string(Jf)): sigma(M_f) and sigma(-M_f) " *
+                                              "differ, $(fractions[i]) against $(fractions[end+1-i])")   end
+            end
+        end
+        # (c) isotropic exactly at J_f = 1/2, and NOT isotropic above it.
+        spread = maximum(fractions) - minimum(fractions)
+        if      Basics.twice(Jf) == 1   &&  spread > 1.0e-8 * max(maximum(fractions), 1.0e-30)
+            success = false
+            if printTest   info(iostream, "PhotoIonization: a J_f = 1/2 level cannot be aligned, yet its " *
+                                          "partial cross sections spread by $spread")   end
+        elseif  Basics.twice(Jf) == 1   isotropicSeen   = true
+        elseif  Basics.twice(Jf) >= 3   &&  spread > 1.0e-8 * maximum(fractions)   anisotropicSeen = true
+        end
+    end
+    if  !isotropicSeen  ||  !anisotropicSeen
+        success = false
+        if printTest   info(iostream, "PhotoIonization: the partial-cross-section invariant is vacuous -- an " *
+                                      "isotropic J_f = 1/2 level and an anisotropic J_f >= 3/2 level are both " *
+                                      "needed, seen = ($isotropicSeen, $anisotropicSeen)")   end
+    end
+
+    testPrint("testModule_PhotoIonization()::", success)
+    return(success)
+end
+
+
+"""
+`TestFrames.testModule_PhotoIonizationInterference(; short::Bool=true)`  ... tests on module
+    PhotoIonizationInterference; a success::Bool is returned.
+"""
+function testModule_PhotoIonizationInterference(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-PhotoIonizationInterference-new.sum")
+    printstyled("\n\nTest the module  PhotoIonizationInterference  ... \n", color=:cyan)
+    # A SANITY test on the module's own internal consistency, needing no stored reference, the time-reversed
+    # counterpart of TestFrames.testModule_PhotoRecombinationInterference's own check. With includeResonance =
+    # false the coherent sum must collapse to plain photoionization, so the module has to reproduce
+    # PhotoIonization exactly -- not approximately, since it is then evaluating the same amplitude -- and both
+    # the resonant and the interference term must be identically zero. Be-like Fe22+ is the TIME REVERSE of
+    # example-Dx.jl branch a's own Li-like Fe23+ system: the SAME three configurations, with initial and final
+    # swapped relative to the recombination picture.
+    success  = true;   printTest, iostream = Defaults.getDefaults("test flag/stream")
+    grid     = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 4.0)
+    Defaults.setDefaults("standard grid", grid)
+    nModel   = Nuclear.Model(26.)
+    photonEnergies = [2200.0]   # ionization threshold (f-i) measured at 1944.6 eV; this clears it with margin
+    iConfigs = [Configuration("1s^2 2s^2")];   mConfigs = [Configuration("1s 2s^2 2p")]
+    fConfigs = [Configuration("1s^2 2s")]
+
+    piSet   = PhotoIonization.Settings(PhotoIonization.Settings(); multipoles=[E1], gauges=[UseCoulomb],
+                  photonEnergies=photonEnergies, calcAnisotropy=false, printBefore=false)
+    piLines = perform( Atomic.Computation(Atomic.Computation(), name="PI reference", grid=grid, nuclearModel=nModel,
+                  initialConfigs=iConfigs, finalConfigs=fConfigs, processSettings=piSet);
+                  output=true )[PhotoIonization.Settings]
+    priiSet  = PhotoIonizationInterference.Settings(PhotoIonizationInterference.Settings();
+                  multipoles=[E1], gauges=[UseCoulomb], photonEnergies=photonEnergies,
+                  includePI=true, includeResonance=false, calcAnisotropy=false, printBefore=false)
+    priiPaths = perform( Atomic.Computation(Atomic.Computation(), name="PI limit of the interference module",
+                  grid=grid, nuclearModel=nModel, initialConfigs=iConfigs, intermediateConfigs=mConfigs,
+                  finalConfigs=fConfigs, processSettings=priiSet);
+                  output=true )[PhotoIonizationInterference.Settings]
+
+    if  length(priiPaths) == 0
+        success = false
+        if printTest   info(iostream, "no interference pathways were returned")   end
+    end
+    for  p  in  priiPaths
+        # (1) the resonant and interference terms must vanish IDENTICALLY when the resonance is switched off
+        if  p.crossSectionResonant.Coulomb != 0.0   ||   p.interference.Coulomb != 0.0
+            success = false
+            if printTest   info(iostream, "with includeResonance = false, sigma_resonant = " *
+                                "$(p.crossSectionResonant.Coulomb) and interference = $(p.interference.Coulomb); " *
+                                "both must be identically zero")   end
+        end
+        # (2) what remains must BE photoionization, evaluated by the other module
+        for  l  in  piLines
+            if  abs(l.photonEnergy - p.photonEnergy) < 1.0e-10  &&  l.finalLevel.index == p.finalLevel.index
+                ratio = p.crossSectionPI.Coulomb / l.crossSection.Coulomb
+                if  abs(ratio - 1.0) > 1.0e-8
+                    success = false
+                    if printTest   info(iostream, "the PI limit gives $(p.crossSectionPI.Coulomb) against " *
+                                        "PhotoIonization's $(l.crossSection.Coulomb), ratio $ratio")   end
+                end
+            end
+        end
+    end
+
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_PhotoIonizationInterference()::", success)
+    return(success)
+end
+
+
+"""
+`TestFrames.testModule_PhotonPair(; short::Bool=true)`
+    ... tests module PhotonPair -- the joint polarization density matrix of an emitted photon pair and the
+        entanglement observables read off it -- together with the ONE thing the MultiPhotonTransition side of that
+        feature adds, namely that a pair request a scheme cannot honour is REFUSED rather than ignored.
+
+        WHY IDENTITIES AND CLOSED FORMS, AND NOT A STORED NUMBER. Every check here is satisfiable only by the right
+        formula and needs no reference file, no grid and no SCF, so the test runs in milliseconds and cannot go stale
+        against an orbital set. The Werner state `p |Bell> + (1-p) I/4` pins FOUR routines at once against closed
+        forms that disagree with each other away from p = 1, which is what makes it sharp: concurrence (3p-1)/2,
+        fidelity (1+3p)/4, CHSH 2 sqrt(2) p and purity p^2 + (1-p^2)/4. The purity-concurrence-Stokes identity
+        C = sqrt(1 - r^2) then links three INDEPENDENT code paths -- the Wootters eigenvalues of rho rho-tilde, the
+        partial trace, and the Stokes projection -- so an index slip in any one of them breaks it. Azimuthal
+        invariance tests the two Wigner D-functions: an unpolarized atom is isotropic about z, and a common
+        rotation of both detectors multiplies every amplitude of one (M_i, M_f) term by the SAME phase, which
+        cancels in the Gram matrix, so rho must be EXACTLY unchanged.
+
+        WHAT THIS TEST WOULD NOT SEE, which matters more than what it does. It is blind to the RADIAL amplitudes
+        entirely -- they are supplied throughout as arbitrary complex numbers, so nothing here says a computed
+        amplitude is right. Checks (1) to (6) are built on a single rank K, or on a matrix written down directly, and
+        so are blind to the relative weight between the ranks; check (7) is not, and the difference is worth stating
+        exactly. It asserts that the two consumers of one assembly AGREE on that weight -- measured 04-Dec-2026, a
+        (2K+1) re-weighting of the rate shows up there as an 11.4 % discrepancy against a 1e-12 tolerance. It does
+        NOT assert that the flat weight is the physically correct one; whether the angle-integrated rate owes a
+        (2K+1) is the open clause of challenge S22, a physics judgement, and this test neither settles it nor should
+        be read as settling it.
+
+        ONE CALIBRATION IS BUILT INTO CHECK (7) AND MUST NOT BE UNDONE: its synthetic amplitudes depend on the
+        channel's own omega, not on its index. An index-only fill gives the two time orderings equal amplitudes, the
+        exchange phase (-1)^(L1+L2-K) then cancels K = 1 exactly for E1E1, and the check silently degenerates to
+        K = 0 alone -- where (2K+1) = 1 and the re-weighting above becomes invisible. That is how it was first
+        written, and the blindness was found by calibrating rather than by its failing. A value::Bool is returned.
+"""
+function testModule_PhotonPair(; short::Bool=true)
+    printstyled("\n\nTest the module  PhotonPair  ... density matrix, observables, and the refusal guard \n", color=:cyan)
+    success = true
+
+    # (1) THE WERNER STATE: four closed forms at once, and they disagree with each other away from p = 1
+    bell = zeros(ComplexF64, 4, 4);    bell[1,1] = 0.5;  bell[1,4] = 0.5;  bell[4,1] = 0.5;  bell[4,4] = 0.5
+    for  p  in  (0., 0.2, 1/3, 0.5, 0.8, 1.0)
+        # the identity is written out rather than taken from LinearAlgebra, which TestFrames does not import
+        rho  = p * bell
+        for  i = 1:4    rho[i,i] = rho[i,i] + (1. - p) / 4.    end
+        obs  = PhotonPair.computeObservables( PhotonPair.DensityMatrix(PhotonPair.Geometry(), rho, rho) )
+        want = ( max(0., (3p - 1.)/2.), (1. + 3p)/4., 2sqrt(2.) * p, p^2 + (1. - p^2)/4. )
+        got  = ( obs.concurrence.Coulomb, obs.fidelity.Coulomb, obs.bellCHSH.Coulomb, obs.purity.Coulomb )
+        for  (nm, w, g)  in  zip(("concurrence", "fidelity", "CHSH", "purity"), want, got)
+            ok = abs(w - g) < 1.0e-10
+            ok || (success = false)
+            ok || @printf("   ** Werner p = %.4f:  %s = %+.12f, must be %+.12f\n", p, nm, g, w)
+        end
+    end
+    @printf("   (1) Werner closed forms at six p, four observables each      %s\n", success ? "OK" : "FAILED")
+
+    # (2) A REAL 2E1 PAIR: one K = 0 E1E1 channel, an arbitrary complex reduced amplitude, J = 1/2 -> 1/2.
+    #     Its two geometric limits ARE the claim this module exists to make.
+    Ji   = AngularJ64(1//2);    Jf = AngularJ64(1//2)
+    chs  = [ PhotonPair.Channel(AngularJ64(0), E1, E1, Basics.Coulomb,    0.37 - 0.11im),
+             PhotonPair.Channel(AngularJ64(0), E1, E1, Basics.Babushkin, -0.52 + 0.29im) ]
+    limits = [ (PhotonPair.Geometry(),      1.0, 2sqrt(2.), "back-to-back: maximally entangled"),
+               (PhotonPair.Geometry(pi/2),  0.0, 2.0,       "90 degrees:   separable, on the classical bound") ]
+    ok2 = true
+    for  (geo, wantC, wantS, label)  in  limits
+        obs = PhotonPair.computeObservables( PhotonPair.computeDensityMatrix(chs, Ji, Jf, geo) )
+        for  (gn, wc, ws)  in  (("Coulomb", obs.concurrence.Coulomb, obs.bellCHSH.Coulomb),
+                                ("Babushkin", obs.concurrence.Babushkin, obs.bellCHSH.Babushkin))
+            if  abs(wc - wantC) > 1.0e-7  ||  abs(ws - wantS) > 1.0e-7
+                ok2 = false;   success = false
+                @printf("   ** %s [%s]:  C = %+.9f (want %+.9f),  S = %+.9f (want %+.9f)\n",
+                        label, gn, wc, wantC, ws, wantS)
+            end
+        end
+    end
+    @printf("   (2) 2E1 limits: C = 1, S = 2 sqrt(2) at 180 deg;  C = 0, S = 2 at 90 deg   %s\n", ok2 ? "OK" : "FAILED")
+
+    # (3) C = sqrt(1 - r^2) FOR A PURE PAIR, r being the length of one photon's Stokes vector. Three independent
+    #     code paths must agree; the purity is asserted first, since the identity holds for a PURE state only.
+    ok3 = true
+    for  theta  in  (1.0pi, 3pi/4, 2pi/3, pi/4)   # Float64, the one-argument Geometry taking ::Float64
+        dm  = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(theta))
+        obs = PhotonPair.computeObservables(dm)
+        for  (gn, pu, cc, st)  in  (("Coulomb",   obs.purity.Coulomb,   obs.concurrence.Coulomb,   obs.stokes1),
+                                    ("Babushkin", obs.purity.Babushkin, obs.concurrence.Babushkin, obs.stokes2))
+            isC = (gn == "Coulomb")
+            r2  = sum( (isC ? [st.P1.Coulomb, st.P2.Coulomb, st.P3.Coulomb]
+                            : [st.P1.Babushkin, st.P2.Babushkin, st.P3.Babushkin]).^2 )
+            if  abs(pu - 1.0) > 1.0e-7
+                ok3 = false;   success = false
+                @printf("   ** theta = %.4f [%s]: purity %.9f, so the pure-state identity does not apply\n", theta, gn, pu)
+            elseif  abs(cc - sqrt(max(0., 1. - r2))) > 1.0e-6
+                ok3 = false;   success = false
+                @printf("   ** theta = %.4f [%s]: C = %.9f but sqrt(1 - r^2) = %.9f\n",
+                        theta, gn, cc, sqrt(max(0., 1. - r2)))
+            end
+        end
+    end
+    @printf("   (3) purity = 1 and C = sqrt(1 - r^2) at four angles, both gauges         %s\n", ok3 ? "OK" : "FAILED")
+
+    # (4) AZIMUTHAL INVARIANCE: rotating BOTH detectors about z changes nothing, exactly
+    ok4 = true
+    for  dphi  in  (0.3, 1.7, -2.4)
+        a = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(0., 0.,        2pi/3, 0.))
+        b = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(0., dphi, 2pi/3, dphi))
+        wa = maximum( abs.(a.Coulomb - b.Coulomb) );   wb = maximum( abs.(a.Babushkin - b.Babushkin) )
+        if  max(wa, wb) > 1.0e-12
+            ok4 = false;   success = false
+            @printf("   ** common rotation by %.3f moved rho by %.3e (Coulomb) / %.3e (Babushkin)\n", dphi, wa, wb)
+        end
+    end
+    @printf("   (4) rho invariant under a common azimuthal rotation of both detectors    %s\n", ok4 ? "OK" : "FAILED")
+
+    # (5) PHOTON EXCHANGE: with equal multipoles and K = 0 the pair is symmetric, so swapping the two detection
+    #     directions must permute the basis states |+-> and |-+> and leave everything else alone.
+    swap = [1, 3, 2, 4]
+    a    = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(0.4, 0.9, 2.1, 0.3))
+    b    = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(2.1, 0.3, 0.4, 0.9))
+    wa   = maximum( abs(a.Coulomb[i,j] - b.Coulomb[swap[i],swap[j]])  for i = 1:4, j = 1:4 )
+    ok5  = wa < 1.0e-12
+    ok5 || (success = false)
+    ok5 || @printf("   ** exchanging the two photons moved rho by %.3e\n", wa)
+    @printf("   (5) photon-exchange symmetry of the K = 0 E1E1 pair                      %s\n", ok5 ? "OK" : "FAILED")
+
+    # (6) THE REFUSAL GUARD of the MultiPhotonTransition side: a pair request must RAISE where it cannot be met,
+    #     never be silently dropped. Three cases that must refuse and one that must be allowed.
+    pp   = PhotonPair.Settings(PhotonPair.Settings(); geometries=[PhotonPair.Geometry()], calcConcurrence=true)
+    set  = MultiPhotonTransition.Settings(MultiPhotonTransition.Settings(); photonPair=pp)
+    noGeo = MultiPhotonTransition.Settings(MultiPhotonTransition.Settings();
+                photonPair=PhotonPair.Settings(PhotonPair.Settings(); calcConcurrence=true))
+    mustRefuse = [ (MultiPhotonTransition.TwoPhotonAbsorptionScheme(),            set,   "absorption scheme"),
+                   (MultiPhotonTransition.TwoPhotonAbsorptionBichromaticScheme(), set,   "bichromatic scheme"),
+                   (MultiPhotonTransition.ThreePhotonEmissionScheme(),            set,   "three-photon scheme"),
+                   (MultiPhotonTransition.TwoPhotonEmissionScheme(),              noGeo, "flags but no geometry") ]
+    ok6 = true
+    for  (scheme, st, label)  in  mustRefuse
+        try    MultiPhotonTransition.checkPhotonPairIsHonoured(scheme, st)
+               ok6 = false;   success = false
+               println("   ** $label was NOT refused -- a pair request would be silently ignored")
+        catch  ;   end
+    end
+    try    MultiPhotonTransition.checkPhotonPairIsHonoured(MultiPhotonTransition.TwoPhotonEmissionScheme(), set)
+    catch  e;  ok6 = false;   success = false
+               println("   ** the emission scheme REFUSED a legitimate pair request:  $e")
+    end
+    @printf("   (6) guard refuses 4 impossible requests and allows the legitimate one    %s\n", ok6 ? "OK" : "FAILED")
+
+    # (7) THE MultiPhotonTransition SIDE, on a hand-built line so that no SCF and no grid is needed: the rate and
+    #     the pair state must come from ONE assembly. This is the check that would catch a future edit changing
+    #     the K-weight in only one of the two consumers -- the thing the extraction was done to make impossible.
+    iLevel = Level(AngularJ64(1//2), AngularM64(0), Basics.plus, 1, 0.375, 0., false, Basis(), Float64[])
+    fLevel = Level(AngularJ64(1//2), AngularM64(0), Basics.plus, 1, 0.,    0., false, Basis(), Float64[])
+    mpSet  = MultiPhotonTransition.Settings(MultiPhotonTransition.Settings();
+                  scheme = MultiPhotonTransition.TwoPhotonEmissionScheme(
+                               MultiPhotonTransition.AbstractMultiPhotonProperty[MultiPhotonTransition.EnergyDiffCs()], 2),
+                  multipoles = [E1], gauges = [UseCoulomb, UseBabushkin],
+                  photonPair = PhotonPair.Settings(PhotonPair.Settings();
+                                   geometries = [PhotonPair.Geometry(), PhotonPair.Geometry(pi/3)],
+                                   calcConcurrence = true, calcBellCHSH = true, calcStokes = true, printMatrix = true) )
+    # the channel SKELETON comes from the module's own generator, so every lookup key matches by construction;
+    # the amplitudes are then arbitrary, since nothing below depends on their values
+    shs = MultiPhotonTransition.Sharing_2pEmission[]
+    for  sh  in  MultiPhotonTransition.determineSharingsAndChannels(fLevel, iLevel, 0.375, mpSet)
+        chx = MultiPhotonTransition.ReducedChannel_2pEmission[]
+        for  (n, ch)  in  enumerate(sh.channels)
+            # THE AMPLITUDE MUST DEPEND ON THE CHANNEL'S OWN omega, not on its index alone.  An index-only fill
+            # gives the two time orderings EQUAL amplitudes, and for E1E1 the exchange phase (-1)^(L1+L2-K) is
+            # then -1 at K = 1, so the K = 1 coupled amplitude cancels EXACTLY -- leaving only K = 0 and making
+            # the sum below blind to any K-dependent re-weighting.  Measured: |U(K=1)| = 0.0000 with such a fill.
+            amp = (0.11n + 0.3 + 1.7ch.omega1) - (0.07n - 0.2 + 0.9ch.omega2)im
+            push!(chx, MultiPhotonTransition.ReducedChannel_2pEmission(ch.K, ch.omega1, ch.omega2, ch.multipole1,
+                              ch.multipole2, ch.gauge, ch.Jsym, amp) )
+        end
+        push!(shs, MultiPhotonTransition.Sharing_2pEmission(sh.omega1, sh.omega2, sh.weight, EmProperty(0.), chx))
+    end
+    line = MultiPhotonTransition.Line_2pEmission(iLevel, fLevel, EmProperty(0.), shs)
+    ok7  = true
+    for  sharing  in  line.sharings,  g  in  (Basics.Coulomb, Basics.Babushkin)
+        cps = MultiPhotonTransition.computeCoupledAmplitudes_2pEmission(sharing, line, g, mpSet)
+        # J = 1/2 -> 1/2 with E1E1 gives K = {0, 1}, hence exactly two coupled amplitudes
+        if  length(cps) != 2
+            ok7 = false;  success = false
+            println("   ** the assembly gave $(length(cps)) coupled amplitudes for E1E1, J = 1/2 -> 1/2, not 2")
+        end
+        wa = 0.;   for ch in cps    wa = wa + abs(ch.amplitude)^2    end
+        wa = wa * 32pi * Defaults.getDefaults("alpha")^2 / (Basics.twice(iLevel.J) + 1) * sharing.omega1 * sharing.omega2
+        wb = MultiPhotonTransition.computeEnergyDiffCs(sharing, line, g, mpSet)
+        if  abs(wa - wb) > 1.0e-12 * max(abs(wa), 1.0e-300)
+            ok7 = false;  success = false
+            @printf("   ** the rate %.17e is not the incoherent sum %.17e over the assembly's amplitudes\n", wb, wa)
+        end
+    end
+    # and the display path itself must run;  it is reached by nothing else in the suite
+    try    MultiPhotonTransition.displayPhotonPairObservables(devnull, [line], mpSet)
+    catch  e;   ok7 = false;   success = false
+                println("   ** displayPhotonPairObservables raised:  $e")
+    end
+    @printf("   (7) one assembly feeds both the rate and the pair state;  display path runs   %s\n", ok7 ? "OK" : "FAILED")
+
+    testPrint("testModule_PhotonPair()::", success)
+
+    return( success )
+end
+
+
+"""
+`TestFrames.testModule_PhotoRecombination(; short::Bool=true)`  ... tests on module PhotoRecombination.
+"""
+function testModule_PhotoRecombination(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-PhotoRecombination-new.sum")
+    printstyled("\n\nTest the module  PhotoRecombination  ... \n", color=:cyan)
+    ### Make the tests
+    grid = Radial.Grid(Radial.Grid(true), rnt = 2.0e-5,h = 5.0e-2, hp = 1.0e-2, rbox = 6.5)
+    wa = Atomic.Computation(Atomic.Computation(), name="xx", grid=grid, nuclearModel=Nuclear.Model(12.),
+                            initialConfigs=[Configuration("1s^2")],
+                            finalConfigs  =[Configuration("1s^2 2s"), Configuration("1s^2 3s"), Configuration("1s^2 3p"), Configuration("1s^2 3d")],
+                            processSettings=PhotoRecombination.Settings([E1, M1], [UseCoulomb, UseBabushkin], [10.],
+                                                    [2.18, 21.8, 218.0], false, false, false, false, true, 2, LineSelection(), nothing ) )
+    wb = perform(wa)
+    ###
+    Defaults.setDefaults("print summary: close", "")
+    # Make the comparison with approved data
+    success = testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-PhotoRecombination-approved.sum"),
+                                joinpath(@__DIR__, "..", "test", "test-PhotoRecombination-new.sum"), "Photorecombination cross sections", 10)
+    testPrint("testModule_PhotoRecombination()::", success)
+    return(success)
+end
+
+
+"""
+`TestFrames.testModule_PhotoRecombination_anisotropyNormalization(; short::Bool=true)`
+    ... tests the NORMALIZATION of PhotoRecombination.computeAnisotropyParameter through its own nu = 0 sum rule.
+
+        WHY A SUM RULE AND NOT A STORED NUMBER.  W(theta) = (sigma/4pi) [1 + Sum_nu beta_nu P_nu(cos theta)] is
+        normalized by beta_0 = 1, and at nu = 0 every Clebsch-Gordan and 6j in the expression collapses to a
+        Kronecker delta, so the identity holds for ANY amplitudes whatever -- no physics case, no reference file,
+        no grid.  That is exactly what was missing: the routine returned precisely half of every beta_nu from the
+        day it was written until 09-Sep-2026 and the suite stayed green throughout, because
+        test-PhotoRecombination-approved.sum carries no beta column and the interference test runs with
+        calcAnisotropy = false.  A factor of two is invisible to every test that never evaluates the quantity.
+
+        The test uses ARBITRARY complex amplitudes and two unrelated (J_i, J_f) couplings, so it constrains the
+        normalization alone and cannot be satisfied by a lucky case.  A value::Bool is returned.
+"""
+function testModule_PhotoRecombination_anisotropyNormalization(; short::Bool=true)
+    printstyled("\n\nTest the module  PhotoRecombination  ... anisotropy normalization (nu = 0 sum rule) \n", color=:cyan)
+    success = true
+
+    # Two unrelated couplings, and amplitudes chosen to be irregular on purpose: the identity must not depend on them.
+    cases = [ (AngularJ64(1//2), AngularJ64(0),   [-1,  1, -2],  "J_i = 1/2 -> J_f = 0"),
+              (AngularJ64(1),    AngularJ64(3//2),[ 1, -2,  2],  "J_i = 1   -> J_f = 3/2") ]
+    for  (Ji, Jf, kappas, label)  in  cases
+        iLevel = Level(Ji, AngularM64(0), Basics.plus,  1, 0., 0., false, Basis(), Float64[])
+        fLevel = Level(Jf, AngularM64(0), Basics.minus, 1, 0., 0., false, Basis(), Float64[])
+        pws    = PhotoRecombination.PartialWave[]
+        for  (n, kappa)  in  enumerate(kappas)
+            # THE COMPOUND SYMMETRY IS  initial ion (x) free electron,  and it must then reach the FINAL level
+            # through the photon multipole: the nu = 0 sum rule contains a 6j {J Jp 0; Lp L Jf} that enforces
+            # triangle(J, L, Jf) exactly, so a channel violating it contributes nothing and a test built from
+            # such channels measures nothing.  (Built from the FINAL level first, which is wrong here and
+            # returned beta_0 = 0 for every case.)
+            j    = AngularMomentum.kappa_j(kappa)
+            syms = LevelSymmetry[]
+            for  Jt  in  AngularMomentum.allowedTotalSymmetries(LevelSymmetry(Ji, Basics.plus), kappa)
+                if  AngularMomentum.isTriangle(Jt.J, AngularJ64(1), Jf)    push!(syms, Jt)    end
+            end
+            chs = PhotoRecombination.Channel[]
+            for  (m, sym)  in  enumerate(syms)
+                amp = EmPropertyC( (0.3n + 0.7m) + (0.2n - 0.5m)im, (0.4n - 0.1m) + (0.6n + 0.3m)im )
+                push!(chs, PhotoRecombination.Channel(sym, [MultipoleAmplitude(E1, amp)]) )
+            end
+            isempty(chs)  &&  continue
+            push!(pws, PhotoRecombination.PartialWave(kappa, 1.0, 0.0, chs))
+        end
+        line  = PhotoRecombination.Line(iLevel, fLevel, 1.0, 2.0, 0., 1., EmProperty(0.), pws)
+        beta0 = PhotoRecombination.computeAnisotropyParameter(0, line)
+        for  (gauge, value)  in  (("Coulomb", beta0.Coulomb), ("Babushkin", beta0.Babushkin))
+            ok = abs(value - 1.0) < 1.0e-10
+            ok || (success = false)
+            @printf("   %-24s  %-10s  beta_0 = %+.12f   %s\n", label, gauge, value, ok ? "" : "  <-- MUST BE 1")
+        end
+    end
+    testPrint("testModule_PhotoRecombination_anisotropyNormalization()::", success)
+
+    return(success)
+end
+
+
+"""
+`TestFrames.testModule_PhotoRecombinationInterference(; short::Bool=true)`  ... tests on module
+    PhotoRecombinationInterference; a success::Bool is returned.
+"""
+function testModule_PhotoRecombinationInterference(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-PhotoRecombinationInterference-new.sum")
+    printstyled("\n\nTest the module  PhotoRecombinationInterference  ... \n", color=:cyan)
+    # A SANITY test on the module's own internal consistency, needing no stored reference.  With includeDR =
+    # false the coherent sum must collapse to plain radiative recombination, so the module has to reproduce
+    # PhotoRecombination exactly -- not approximately, since it is then evaluating the same amplitude -- and
+    # both the resonant and the interference term must be identically zero.  Li-like Fe23+ is used because it
+    # is the case of examples/example-Dx.jl, branch a, and is cheap at maxKappa = 2 and one energy.
+    success  = true;   printTest, iostream = Defaults.getDefaults("test flag/stream")
+    grid     = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 4.0)
+    Defaults.setDefaults("standard grid", grid)
+    nModel   = Nuclear.Model(26.)
+    energies = [2000.0]
+    iConfigs = [Configuration("1s^2 2s")];   mConfigs = [Configuration("1s 2s^2 2p")]
+    fConfigs = [Configuration("1s^2 2s^2")]
+
+    prSet   = PhotoRecombination.Settings(PhotoRecombination.Settings(); multipoles=[E1], gauges=[UseCoulomb],
+                  electronEnergies=energies, maxKappa=2, calcAnisotropy=false, printBefore=false)
+    rrLines = perform( Atomic.Computation(Atomic.Computation(), name="RR reference", grid=grid, nuclearModel=nModel,
+                  initialConfigs=iConfigs, finalConfigs=fConfigs, processSettings=prSet);
+                  output=true )[PhotoRecombination.Settings]
+    priSet   = PhotoRecombinationInterference.Settings(PhotoRecombinationInterference.Settings();
+                  multipoles=[E1], gauges=[UseCoulomb], electronEnergies=energies, maxKappa=2,
+                  includeRR=true, includeDR=false, calcAnisotropy=false, calcPolarization=false, printBefore=false)
+    priPaths = perform( Atomic.Computation(Atomic.Computation(), name="RR limit of the interference module",
+                  grid=grid, nuclearModel=nModel, initialConfigs=iConfigs, intermediateConfigs=mConfigs,
+                  finalConfigs=fConfigs, processSettings=priSet);
+                  output=true )[PhotoRecombinationInterference.Settings]
+
+    if  length(priPaths) == 0
+        success = false
+        if printTest   info(iostream, "no interference pathways were returned")   end
+    end
+    for  p  in  priPaths
+        # (1) the resonant and interference terms must vanish IDENTICALLY when DR is switched off
+        if  p.crossSectionDR.Coulomb != 0.0   ||   p.interference.Coulomb != 0.0
+            success = false
+            if printTest   info(iostream, "with includeDR = false, sigma_DR = $(p.crossSectionDR.Coulomb) and " *
+                                "interference = $(p.interference.Coulomb); both must be identically zero")   end
+        end
+        # (2) what remains must BE radiative recombination, evaluated by the other module
+        for  l  in  rrLines
+            if  abs(l.electronEnergy - p.electronEnergy) < 1.0e-10  &&  l.finalLevel.index == p.finalLevel.index
+                ratio = p.crossSectionRR.Coulomb / l.crossSection.Coulomb
+                if  abs(ratio - 1.0) > 1.0e-8
+                    success = false
+                    if printTest   info(iostream, "the RR limit gives $(p.crossSectionRR.Coulomb) against " *
+                                        "PhotoRecombination's $(l.crossSection.Coulomb), ratio $ratio")   end
+                end
+            end
+        end
+    end
+
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_PhotoRecombinationInterference()::", success)
+    return(success)
+end
+
+
+"""
+`TestFrames.testModule_RayleighCompton(; short::Bool=true)`  ... tests on module RayleighCompton.
+"""
+function testModule_RayleighCompton(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-RayleighCompton-new.sum")
+    printstyled("\n\nTest the module  RayleighCompton  ... \n", color=:cyan)
+    ### Make the tests
+    # REWRITTEN 08-Aug-2026; it previously asserted nothing at all. See the note in testModule_CoulombExcitation
+    # for what these scaffold checks do and do not cover.
+
+    # NOT COVERED: any Rayleigh or Compton scattering amplitude, cross section or Stokes parameter.
+    success = true
+    settings = RayleighCompton.Settings()
+    if  length(sprint(show, settings)) == 0     success = false;   println("** empty show for RayleighCompton.Settings")   end
+    newSettings = RayleighCompton.Settings(settings; multipoles=[E1, M1], calcStokes=true)
+    if  newSettings.multipoles != [E1, M1]      success = false;   println("** multipoles not carried by the copy-constructor")   end
+    if  !newSettings.calcStokes                 success = false;   println("** calcStokes not carried by the copy-constructor")   end
+    if  newSettings.calcAngular != settings.calcAngular
+                                                success = false;   println("** calcAngular altered by an unrelated keyword")      end
+    ###
+    Defaults.setDefaults("print summary: close", "")
+    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    println(iostream, "Scaffold checks only for RayleighCompton; NO physics is compared against approved data.")
+    testPrint("testModule_RayleighCompton()::", success)
+    return(success)
+end
+
+
+"""
+`TestFrames.testModule_ResonantImpactIonization(; short::Bool=true)`  ... tests on module ResonantImpactIonization;
+    a success::Bool is returned.
+"""
+function testModule_ResonantImpactIonization(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-ResonantImpactIonization-new.sum")
+    printstyled("\n\nTest the module  ResonantImpactIonization  ... \n", color=:cyan)
+    # The module's own example, example-Fl.jl, is a cascade that takes 72-88 s -- far too heavy for the suite, and
+    # its headline check (the 158 branching sums coming out at exactly 1) is one its own comment warns about: it
+    # tests the ARITHMETIC and never the completeness, so a decay route left out of the configuration lists is
+    # missing from the denominator too and the sum is 1 regardless.
+
+    # What IS checked here are the SCALING LAWS and BOUNDS of the strength formulas, which are exact, which no
+    # implementation can satisfy by accident, and which need no computation at all:
+    #     S_0 = pi^2/k^2 * A_capture * (2J_d + 1)/(2J_i + 1)
+    # is linear in the capture rate, proportional to the statistical-weight ratio, and falls as 1/k^2; while the
+    # sequential and simultaneous strengths are S_0 times branchings that cannot exceed 1, so neither may ever
+    # exceed S_0 -- more strength into one route than was captured in the first place would be a defect that no
+    # comparison against a literature total would necessarily reveal.
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    E = 1.0;    A = 1.0e13;    RII = ResonantImpactIonization
+
+    # (1) exact linearity in the capture rate
+    s1 = RII.resonanceStrength(E, A, 3, 1);    s2 = RII.resonanceStrength(E, 2A, 3, 1)
+    if  abs(s2 - 2*s1) > 1.0e-12 * abs(s2)
+        success = false
+        if printTest   info(iostream, "resonanceStrength is not linear in the capture rate: $s1 and $s2")   end
+    end
+    # (2) the statistical-weight ratio (2J_d+1)/(2J_i+1), exactly
+    for  (jd2, ji2)  in  [(1,1), (3,1), (5,3), (7,1), (0,4)]
+        wa = RII.resonanceStrength(E, A, jd2, ji2);    wb = RII.resonanceStrength(E, A, ji2, ji2)
+        if  abs(wa/wb - (jd2 + 1.)/(ji2 + 1.)) > 1.0e-12
+            success = false
+            if printTest   info(iostream, "weight ratio for 2Jd,2Ji = $jd2,$ji2 is $(wa/wb), must be " *
+                                          "$((jd2+1.)/(ji2+1.))")   end
+        end
+    end
+    # (3) the 1/k^2 fall-off. At these energies k^2 = 2E to within the relativistic correction, so the strength
+    #     ratio between E and 2E must be 2 to better than a part in 1e3.
+    r = RII.resonanceStrength(0.5, A, 3, 1) / RII.resonanceStrength(1.0, A, 3, 1)
+    if  abs(r - 2.0) > 1.0e-3
+        success = false
+        if printTest   info(iostream, "the strength ratio between E and 2E is $r, must be 2 to O(alpha^2 E)")   end
+    end
+    # (4) a non-positive resonance energy and a vanishing width both give EXACTLY zero
+    if  RII.resonanceStrength(0., A, 3, 1) != 0.  ||  RII.resonanceStrength(-1., A, 3, 1) != 0.
+        success = false
+        if printTest   info(iostream, "resonanceStrength must be exactly 0 at non-positive energy")   end
+    end
+    if  RII.sequentialStrength(E, A, 3, 1, A, 0., A, A) != 0.  ||  RII.simultaneousStrength(E, A, 3, 1, A, 0.) != 0.
+        success = false
+        if printTest   info(iostream, "a vanishing total width must give exactly 0")   end
+    end
+    # (5) NEITHER route may exceed the formation strength, and both saturate it when the branchings are 1
+    s0 = RII.resonanceStrength(E, A, 3, 1)
+    for  (aToN, gD, aN, gN)  in  [(0.3A, A, 0.5A, A), (A, A, A, A), (0.1A, A, 0.9A, A)]
+        wa = RII.sequentialStrength(E, A, 3, 1, aToN, gD, aN, gN)
+        if  wa > s0 * (1.0 + 1.0e-12)
+            success = false
+            if printTest   info(iostream, "sequentialStrength $wa exceeds the formation strength $s0")   end
+        end
+        if  aToN == gD  &&  aN == gN  &&  abs(wa - s0) > 1.0e-12 * s0
+            success = false
+            if printTest   info(iostream, "with both branchings 1, sequentialStrength $wa must equal $s0")   end
+        end
+    end
+    for  (aDouble, gD)  in  [(0.25A, A), (A, A), (0.75A, A)]
+        wa = RII.simultaneousStrength(E, A, 3, 1, aDouble, gD)
+        if  wa > s0 * (1.0 + 1.0e-12)
+            success = false
+            if printTest   info(iostream, "simultaneousStrength $wa exceeds the formation strength $s0")   end
+        end
+        if  aDouble == gD  &&  abs(wa - s0) > 1.0e-12 * s0
+            success = false
+            if printTest   info(iostream, "with a branching of 1, simultaneousStrength $wa must equal $s0")   end
+        end
+    end
+    # (6) shakeProbability is a probability, and it is EXACTLY zero when the electron's own orbital is among the
+    #     final ones -- the projection is then complete and nothing can be shaken off.
+    grid  = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 20.0)
+    orb10 = HydrogenicIon.orbital(Subshell("1s_1/2"), Nuclear.Model(10.), grid)
+    orb12 = HydrogenicIon.orbital(Subshell("1s_1/2"), Nuclear.Model(12.), grid)
+    p0    = RII.shakeProbability(orb10, Radial.Orbital[orb10], grid)
+    if  abs(p0) > 1.0e-6
+        success = false
+        if printTest   info(iostream, "shakeProbability against the electron's own orbital is $p0, must be 0")   end
+    end
+    p1 = RII.shakeProbability(orb10, Radial.Orbital[orb12], grid)
+    if  !(0. <= p1 <= 1.)
+        success = false
+        if printTest   info(iostream, "shakeProbability = $p1 is outside [0,1]")   end
+    end
+
+    println(iostream, "ResonantImpactIonization: the strength formulas by their exact scaling laws -- linearity " *
+                      "in the capture rate, the statistical-weight ratio, 1/k^2 -- and the bound that neither "   *
+                      "route may exceed the formation strength. No cascade and no literature value.")
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_ResonantImpactIonization()::", success)
+    return( success )
 end
 
 
@@ -495,964 +1843,6 @@ end
 
 
 """
-`TestFrames.testModule_ImpactExcitation(; short::Bool=true)`  ... tests on module ImpactExcitation; a
-    success::Bool is returned.
-"""
-function testModule_ImpactExcitation(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-ImpactExcitation-new.sum")
-    printstyled("\n\nTest the module  ImpactExcitation  ... \n", color=:cyan)
-    # THE SYSTEM IS H-LIKE C5+, and the choice is deliberate. The survey of 04-Aug-2026 found this module solid
-    # for compact, highly charged ions -- C5+ and C V reproduce the analytic Bethe limit to 0.5-0.7 % -- and
-    # questionable for near-neutral ones, where Mg II misses it by 45 %. A test belongs where the module is known
-    # to work; the Mg II shortfall is a separate open question and must NOT be wired into the suite, or the test
-    # would fail for a reason that is not its business.
-
-    # NOTHING BELOW IS COMPARED WITH A STORED NUMBER. Both statements are exact.
-    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
-    grid = Radial.Grid(Radial.Grid(false); rnt = 2.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 12.0)
-    nm   = Nuclear.Model(6.)
-    asf  = AsfSettings(AsfSettings(); scField = Basics.NuclearField())
-
-    function collisionStrengths(iConf::Configuration, fConf::Configuration, energy::Float64)
-        ieS = ImpactExcitation.Settings(ImpactExcitation.Settings(); electronEnergies = [energy],
-                                       calcRateCoefficient = false, maxKappa = 5, printBefore = false)
-        wa  = Atomic.Computation(Atomic.Computation(), name = "C5+", grid = grid, nuclearModel = nm,
-                  initialConfigs = [iConf], initialAsfSettings = asf,
-                  finalConfigs   = [fConf], finalAsfSettings   = asf, processSettings = ieS)
-        return( redirect_stdout(devnull) do;  perform(wa; output = true)[ImpactExcitation.Settings]  end )
-    end
-
-    # (1) Omega(i -> f) = Omega(f -> i), EXACTLY. The collision strength is symmetric under exchange of the two
-    #     states by detailed balance, while the CROSS SECTION is not -- sigma carries the statistical weight and
-    #     the incident momentum, so the two directions differ by a factor of about 4 here. That is what makes this
-    #     a real test rather than a tautology: the same amplitudes enter both runs, but the bookkeeping around
-    #     them -- weights, momenta, which electron is incident -- is different and must cancel exactly.
-    #     THE COMPARISON MUST BE AT THE SAME COLLISION, not at the same incident energy: the de-excitation starts
-    #     where the excitation ended, so E_in(reverse) = E_out(forward), channel by channel.
-    fwd = collisionStrengths(Configuration("1s"), Configuration("2p"), 500.)
-    for  l  in  fwd
-        eBack = Defaults.convertUnits("energy: from atomic to eV", l.finalElectronEnergy)
-        rev   = collisionStrengths(Configuration("2p"), Configuration("1s"), eBack)
-        # pick the reverse line whose initial J matches this forward line's final J
-        wa = filter(x -> x.initialLevel.J == l.finalLevel.J, rev)
-        if  length(wa) == 0
-            success = false
-            if printTest   info(iostream, "ImpactExcitation: no reverse line for J = $(l.finalLevel.J)")   end
-            continue
-        end
-        if  abs( wa[1].collisionStrength / l.collisionStrength - 1.0 ) > 1.0e-3
-            success = false
-            if printTest   info(iostream, "ImpactExcitation: Omega(i->f) = $(l.collisionStrength) against " *
-                                          "Omega(f->i) = $(wa[1].collisionStrength) for J = $(l.finalLevel.J)")  end
-        end
-    end
-
-    # (2) THE FINE-STRUCTURE RATIO, free from the same runs. For 1s -> 2p the two spin-orbit partners are
-    #     populated in the ratio of their statistical weights, Omega(2p_3/2)/Omega(2p_1/2) = 2, exactly in the
-    #     non-relativistic limit; the residue is the O((alpha Z)^2) correction, which at Z = 6 is small. A wrong
-    #     angular factor or a mis-assigned kappa breaks this while leaving the sum of the two unchanged, so it
-    #     sees what a check on the total cannot.
-    o12 = 0.;   o32 = 0.
-    for  l  in  fwd
-        if      Basics.twice(l.finalLevel.J) == 1    o12 = l.collisionStrength
-        elseif  Basics.twice(l.finalLevel.J) == 3    o32 = l.collisionStrength     end
-    end
-    if  o12 == 0.  ||  o32 == 0.
-        success = false
-        if printTest   info(iostream, "ImpactExcitation: the 2p_1/2 or 2p_3/2 channel is missing")   end
-    elseif  abs( o32/o12 - 2.0 ) > 2.0e-2
-        success = false
-        if printTest   info(iostream, "ImpactExcitation: Omega(2p_3/2)/Omega(2p_1/2) = $(o32/o12), not 2")   end
-    end
-
-    Defaults.setDefaults("print summary: close", "")
-    testPrint("testModule_ImpactExcitation()::", success)
-    return( success )
-end
-
-
-"""
-`TestFrames.testModule_MultiPhotonIonization(; short::Bool=true)`  ... tests on module MultiPhotonIonization;
-    a success::Bool is returned.
-"""
-function testModule_MultiPhotonIonization(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-MultiPhotonIonization-new.sum")
-    printstyled("\n\nTest the module  MultiPhotonIonization  ... \n", color=:cyan)
-    # WHAT IS **NOT** ASSERTED HERE, and the reason belongs in the file rather than in a list: GAUGE EQUALITY.
-    # For a one-photon amplitude the length and velocity forms agree at the physical photon energy and that makes
-    # a powerful test (see testModule_PhotoIonization). A SECOND-ORDER amplitude is different: every intermediate
-    # step is evaluated OFF SHELL -- the operator carries the driving frequency omega, not the level difference --
-    # and the two forms are then equivalent only through CLOSURE over a COMPLETE intermediate set. This module
-    # sums bound states, so the set is incomplete and the gauges are EXPECTED to differ, by a lot. Asserting their
-    # equality here would produce a test that fails for a correct code.
-
-    # The three statements below hold regardless of that, and none needs a stored reference.
-    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
-
-    function setup(Z::Float64)
-        # everything scales as 1/Z, so the grids are scaled copies and the Z-law below is exact, not approximate
-        grid = Radial.Grid(Radial.Grid(false); rnt = 2.0e-6/Z, h = 5.0e-2, hp = 1.0e-2/Z, rbox = 90.0/Z)
-        nm   = Nuclear.Model(Z, Nuclear.PointNucleus(), 0., 0., AngularJ64(0), 0., 0., 0.)
-        prim = Bsplines.generatePrimitives(grid)
-        shs  = Subshell[]
-        for  n = 1:8
-            push!(shs, Subshell(n,-1))
-            if n >= 2   push!(shs, Subshell(n,1));   push!(shs, Subshell(n,-2))   end
-            if n >= 3   push!(shs, Subshell(n,2));   push!(shs, Subshell(n,-3))   end
-        end
-        orbs = redirect_stdout(devnull) do;  Bsplines.generateOrbitalsHydrogenic(shs, nm, prim; printout=false)  end
-        return( (orbs, Nuclear.nuclearPotential(nm, grid)) )
-    end
-
-    # (1) THE HYDROGENIC Z^-6 LAW, which is an ABSOLUTE statement and the strongest thing available here.
-    #     sigma^(2) is not an area: it has units of cm^4 s, because a two-photon rate goes as the flux SQUARED.
-    #     In atomic units that is length^4 x time, and under Z-scaling length -> 1/Z and time -> 1/Z^2, so at a
-    #     FIXED omega/I every hydrogen-like ion must give exactly Z^-6 times the hydrogen value. No wrong power of
-    #     omega, of Z, or of the flux normalisation can satisfy that, and it needs no reference data at all.
-    ref = 0.
-    for  Z  in [1.0, 2.0]
-        orbs, pot = setup(Z)
-        iOrb  = orbs[Subshell("1s_1/2")]
-        omega = 0.30 * Z^2                      # the same fraction of the threshold for every Z
-        cs, _ = redirect_stdout(devnull) do
-            MultiPhotonIonization.crossSection2pOneElectron(:linear, iOrb, omega, omega, [E1],
-                                                            Basics.Babushkin, orbs, pot)   end
-        if  Z == 1.0    ref = cs
-        elseif  abs( cs * Z^6 / ref - 1.0 ) > 2.0e-2
-            success = false
-            if printTest   info(iostream, "MultiPhotonIonization, Z = $Z: Z^6 sigma2 = $(cs*Z^6) against " *
-                                          "$(ref) at Z = 1, a departure of $(abs(cs*Z^6/ref - 1.0)) from Z^-6")  end
-        end
-    end
-
-    # (2) THE MONOCHROMATIC AND BICHROMATIC CONVENTIONS MUST MEET as omega_1 -> omega_2. The single-beam factor is
-    #     a CONVENTION, and the module pins it by requiring exactly this; a mismatched factor of 2 between the two
-    #     is the classic error in two-photon work and would show up here as a factor of 2.
-    orbs, pot = setup(1.0)
-    iOrb = orbs[Subshell("1s_1/2")]
-    csMono, _ = redirect_stdout(devnull) do
-        MultiPhotonIonization.crossSection2pOneElectron(:linear, iOrb, 0.30, 0.30, [E1], Basics.Babushkin, orbs, pot)  end
-    csBi, _   = redirect_stdout(devnull) do
-        MultiPhotonIonization.crossSection2pOneElectron(:linear, iOrb, 0.30 - 1.0e-6, 0.30 + 1.0e-6, [E1],
-                                                        Basics.Babushkin, orbs, pot)  end
-    if  abs(csMono/csBi - 1.0) > 1.0e-3
-        success = false
-        if printTest   info(iostream, "MultiPhotonIonization: monochromatic $csMono and bichromatic $csBi do not " *
-                                      "meet as omega_1 -> omega_2; ratio $(csMono/csBi)")   end
-    end
-
-    # (3) THE RESONANCE GUARD REFUSES RATHER THAN RETURNING A NUMBER, and it is RELATIVE for a reason worth
-    #     keeping: an ABSOLUTE tolerance of 1e-6 a.u. did NOT trip on hydrogen's own 1s -> 2p resonance, whose
-    #     computed position is 0.3750046, leaving a denominator of 4.6e-6 that looked "safe" while inflating that
-    #     one term by 2e5. Dropping the term instead of refusing would remove most of the amplitude and hand back
-    #     a small number in place of no number.
-    try
-        redirect_stdout(devnull) do
-            MultiPhotonIonization.crossSection2pOneElectron(:linear, iOrb, 0.3750046, 0.3750046, [E1],
-                                                            Basics.Babushkin, orbs, pot)   end
-        success = false
-        if printTest   info(iostream, "MultiPhotonIonization: the 1s -> 2p resonance at omega = 0.3750046 was " *
-                                      "not refused")   end
-    catch                                                                                              end
-
-    Defaults.setDefaults("print summary: close", "")
-    testPrint("testModule_MultiPhotonIonization()::", success)
-    return( success )
-end
-
-
-"""
-`TestFrames.testModule_PhotoIonization(; short::Bool=true)`  ... tests on module PhotoIonization.
-"""
-function testModule_PhotoIonization(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-PhotoIonization-new.sum")
-    printstyled("\n\nTest the module  PhotoIonization  ... \n", color=:cyan)
-    ### Make the tests
-    grid = Radial.Grid(Radial.Grid(false), rnt = 2.0e-5, h = 5.0e-2, hp = 2.0e-2, rbox = 10.0)
-    wa = Atomic.Computation(Atomic.Computation(), name="xx", grid=grid, nuclearModel=Nuclear.Model(36.),
-                            initialConfigs=[Configuration("1s^2 2s^2 2p^6")],
-                            finalConfigs  =[Configuration("1s^2 2s^2 2p^5"), Configuration("1s^2 2s 2p^6") ],
-                            processSettings=PhotoIonization.Settings(PhotoIonization.Settings(), multipoles=[E1, M1], photonEnergies=[3000., 4000.],
-                                                                     calcAnisotropy=true, printBefore=true,
-                                                                     lineSelection=LineSelection(true, indexPairs=[(1,1), (1,2)])) )
-    wb = perform(wa; output=true)
-    piLines = wb[PhotoIonization.Settings]
-    ###
-    Defaults.setDefaults("print summary: close", "")
-    # Make the comparison with approved data
-    success = testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-PhotoIonization-approved.sum"),
-                                joinpath(@__DIR__, "..", "test", "test-PhotoIonization-new.sum"), "Total photoionization c", 10)
-    # Check the summed (grand-total) cross sections separately: they must stay consistent with the
-    # line-resolved table above, of which they are the sum over all final levels.
-    success = success  &&
-              testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-PhotoIonization-approved.sum"),
-                                joinpath(@__DIR__, "..", "test", "test-PhotoIonization-new.sum"),
-                                "Total photoionization cross sections, summed", 15)
-    # ----------------------------------------------------------------------------------------------------------
-    # TWO EXACT INVARIANTS, added 01-Sep-2026, and they test something the comparison above CANNOT.
-
-    # `testCompareFiles` is a REGRESSION check: it asks whether today's numbers match a stored .sum file. That
-    # file was produced by this same code, so a systematically wrong NORMALISATION agrees with it forever. This
-    # module had exactly such a fault -- until 28-Aug-2026 one route used 4 pi^2 alpha omega |d|^2, the textbook
-    # expression for a DIPOLE matrix element, while JAC's amplitude is built on j_L(alpha omega r) and already
-    # carries a power of alpha omega, so the prefactor must go as 1/(alpha omega). A correct formula applied to
-    # the wrong object, invisible to any stored reference.
-
-    # Every check below is a statement that must hold exactly, so none needs a reference and none can drift.
-    # Checks (1) and (2) test the TOTAL cross section; (3) tests the M_f-resolved PARTIAL ones, which became
-    # testable on 03-Sep-2026 when they were rebuilt as sigma_total * p(M_f) from the statistical tensor.
-    function hydrogenicCs(Z::Float64, x::Float64)
-        # x = omega/omega_threshold, so every Z is the SAME physical point on the cross-section curve.
-        # NuclearField is asked for explicitly: a one-electron system in a field built from its own density is
-        # repelled by itself, which is what put these two gauges 24-30 % apart for weeks.
-        omega = x * Z^2/2                                                # threshold = Z^2/2 Hartree for 1s
-        # THE GRID IS A SCALED COPY, and it is NOT Basics.recommendedGrid. That function sizes the box from the
-        # BOUND orbitals alone and returns rbox = 18.09 a.u. for H 1s -- too short to hold the outgoing
-        # photoelectron, on which these same two gauges come out 1.090, 1.073 and 0.840 at x = 1.5, 2, 3 instead
-        # of 1, and the cross section is 1.4 % low. Nothing warns: Continuum.gridConsistency checks the STEP
-        # against the electron's wavelength and Bsplines.checkGridRepresentation checks BOUND orbitals, so a box
-        # too short for the continuum falls between them. Measured 01-Sep-2026; carried as its own item.
-        # Everything scales as 1/Z, so the three charges below are the same calculation in scaled units and the
-        # 1/Z^2 law is exact rather than approximate.
-        grid  = Radial.Grid(Radial.Grid(false); rnt = 2.0e-6/Z, h = 5.0e-2, hp = 1.0e-2/Z, rbox = 30.0/Z)
-        asf   = AsfSettings(AsfSettings(); scField = Basics.NuclearField())
-        piS   = PhotoIonization.Settings(PhotoIonization.Settings(); multipoles = [E1],
-                        gauges = [UseCoulomb, UseBabushkin], printBefore = false,
-                        photonEnergies = [Defaults.convertUnits("energy: from atomic to eV", omega)])
-        wc = Atomic.Computation(Atomic.Computation(), name = "H-like", grid = grid,
-                 nuclearModel   = Nuclear.Model(Z, PointNucleus()),
-                 initialConfigs = [Configuration("1s")],   initialAsfSettings = asf,
-                 finalConfigs   = [Configuration("1s^0")], finalAsfSettings   = asf, processSettings = piS)
-        wd = redirect_stdout(devnull) do;  perform(wc; output = true)[PhotoIonization.Settings]  end
-        return( wd[1].crossSection )
-    end
-
-    printTest, iostream = Defaults.getDefaults("test flag/stream")
-
-    # (1) THE TWO GAUGES AGREE ON A ONE-ELECTRON SYSTEM. For an exact hydrogenic wavefunction the length and
-    #     velocity forms of the dipole are equivalent, so Coulomb/Babushkin is 1 exactly. This ratio sat at
-    #     1.24-1.30 for weeks and was blamed on the continuum machinery; the cause was the self-interaction above.
-    for  Z  in [1.0, 2.0]
-        cs = hydrogenicCs(Z, 2.0)
-        if  abs(cs.Coulomb / cs.Babushkin - 1.0) > 1.0e-3
-            success = false
-            if printTest   info(iostream, "PhotoIonization, Z = $Z: gauges give Cou/Bab = " *
-                                          "$(cs.Coulomb/cs.Babushkin), not 1")   end
-        end
-    end
-
-    # (2) THE HYDROGENIC Z-SCALING, an absolute statement about the whole curve rather than one point. At fixed
-    #     x = omega/omega_threshold every H-like ion is a scaled copy of hydrogen and the 1s cross section goes
-    #     exactly as 1/Z^2; departures are the O((alpha Z)^2) relativistic terms. A wrong power of omega or of Z
-    #     anywhere in the prefactor cannot satisfy this.
-    csRef = hydrogenicCs(1.0, 2.0).Babushkin
-    for  Z  in [2.0, 3.0]
-        cs = hydrogenicCs(Z, 2.0).Babushkin
-        if  abs( cs * Z^2 / csRef - 1.0 ) > 2.0e-2
-            success = false
-            if printTest   info(iostream, "PhotoIonization, Z = $Z: Z^2 sigma = $(cs*Z^2) against sigma(Z=1) = " *
-                                          "$csRef, a departure of $(abs(cs*Z^2/csRef - 1.0)) from the 1/Z^2 law")  end
-        end
-    end
-
-    # (3) THE PARTIAL CROSS SECTIONS SUM TO THE TOTAL, AND DO SO NON-TRIVIALLY. sigma(M_f) is built as
-    #     sigma_total * p(M_f), with p(M_f) the normalised sublevel population taken from the statistical tensor,
-    #     so the sum rule is an identity rather than a coincidence -- see computePartialCrossSectionUnpolarized.
-    #     Three statements are checked together, and the third is what stops the first passing vacuously:
-    #       (a) SUM_{M_f} sigma(M_f) = sigma_total exactly, in BOTH gauges;
-    #       (b) sigma(M_f) = sigma(-M_f), since unpolarized light carries alignment but no orientation;
-    #       (c) a J_f = 1/2 level is exactly isotropic, a rank-2 alignment being impossible below J = 1, while a
-    #           J_f >= 3/2 level here is NOT isotropic -- so the sum rule is not being satisfied by giving every
-    #           sublevel an equal share.
-    #     This is the invariant that four earlier attempts on the partials would each have failed: the residue ran
-    #     from 3.10 to 9.00 times alpha^2 and differed between two levels of the SAME J_i and J_f.
-    isotropicSeen = false;   anisotropicSeen = false
-    for  line in piLines
-        Jf = line.finalLevel.J;   MfList = Basics.projections(Jf)
-        sC = 0.;   sB = 0.;   fractions = Float64[]
-        for  Mf in MfList
-            wa2 = PhotoIonization.computePartialCrossSectionUnpolarized(Mf, line)
-            sC  = sC + wa2.Coulomb;   sB = sB + wa2.Babushkin
-            push!(fractions, wa2.Babushkin)
-        end
-        for  (cs, sm, gauge)  in ((line.crossSection.Coulomb, sC, "Coulomb"), (line.crossSection.Babushkin, sB, "Babushkin"))
-            if  cs != 0.  &&  abs(sm/cs - 1.0) > 1.0e-8
-                success = false
-                if printTest   info(iostream, "PhotoIonization, J_f = $(string(Jf)), $gauge: the partial cross " *
-                                              "sections sum to $sm against a total of $cs, a ratio of $(sm/cs)")   end
-            end
-        end
-        # (b) M_f and -M_f must carry the same cross section; the list is ordered -J_f ... +J_f.
-        for  i = 1:length(fractions)
-            if  abs(fractions[i] - fractions[end+1-i]) > 1.0e-8 * max(abs(fractions[i]), 1.0e-30)
-                success = false
-                if printTest   info(iostream, "PhotoIonization, J_f = $(string(Jf)): sigma(M_f) and sigma(-M_f) " *
-                                              "differ, $(fractions[i]) against $(fractions[end+1-i])")   end
-            end
-        end
-        # (c) isotropic exactly at J_f = 1/2, and NOT isotropic above it.
-        spread = maximum(fractions) - minimum(fractions)
-        if      Basics.twice(Jf) == 1   &&  spread > 1.0e-8 * max(maximum(fractions), 1.0e-30)
-            success = false
-            if printTest   info(iostream, "PhotoIonization: a J_f = 1/2 level cannot be aligned, yet its " *
-                                          "partial cross sections spread by $spread")   end
-        elseif  Basics.twice(Jf) == 1   isotropicSeen   = true
-        elseif  Basics.twice(Jf) >= 3   &&  spread > 1.0e-8 * maximum(fractions)   anisotropicSeen = true
-        end
-    end
-    if  !isotropicSeen  ||  !anisotropicSeen
-        success = false
-        if printTest   info(iostream, "PhotoIonization: the partial-cross-section invariant is vacuous -- an " *
-                                      "isotropic J_f = 1/2 level and an anisotropic J_f >= 3/2 level are both " *
-                                      "needed, seen = ($isotropicSeen, $anisotropicSeen)")   end
-    end
-
-    testPrint("testModule_PhotoIonization()::", success)
-    return(success)
-end
-
-
-"""
-`TestFrames.testModule_AutoIonization_partialWaveDivision(; short::Bool=true)`
-    ... tests how an Auger amplitude DIVIDES between partial waves, which nothing else in the suite constrains.
-
-        WHY IT IS NEEDED.  Every validation AutoIonization.amplitude has ever had SUMS over kappa -- the total
-        width Gamma_a = 2 pi Sum_kappa |A|^2, the DR resonance-strength calibration, and every approved Auger
-        rate.  A reweighting between partial waves that preserved the sum would pass all of them.
-
-        THE CASE, from an independent published FAC calculation: Li-like Z = 53, the doubly-excited 1s 2s^2 2p
-        J = 1- level decaying to 1s^2 2s, with the BREIT interaction in the Auger operator.  Breit is not a
-        refinement here but the whole effect: the p_3/2 capture amplitude has NO rank-0 Coulomb term at all,
-        since <eps p_3/2 || C^0 || 2p_1/2> vanishes, so what remains is a small exchange residue that the
-        magnetic interaction dominates.  Coulomb alone gives 0.67 for this ratio and Coulomb+Breit gives 0.25 --
-        a factor of 2.6, which is what makes the test sharp.
-
-        ON THE VALUE.  The independent FAC comparison gave 0.2458.  This ratio is basis-sensitive: measured over
-        radial boxes of 6, 8, 10, 12 and 16 a.u. it spans 0.2389 to 0.2569, so 0.2458 and the value asserted
-        here are the same physics on different bases rather than a discrepancy.  The grid is therefore FIXED in
-        this test and the tolerance is 5 %, which cannot be reached by anything except a genuine reweighting.
-        A value::Bool is returned.
-"""
-function testModule_AutoIonization_partialWaveDivision(; short::Bool=true)
-    printstyled("\n\nTest the module  AutoIonization  ... partial-wave division of the amplitude \n", color=:cyan)
-    # THE MESH WAS REFINED ON 06-Nov-2026:  hp = 1.0e-2 is 13.0 points per oscillation of this 7.2478e+02 Hartree
-    # Auger electron and Continuum.checkMatchingRadius refuses it.  The ratio is nearly normalization-independent,
-    # as a ratio of two amplitudes at ONE energy must be, and it converges quickly -- 0.2412 at hp = 5.0e-3, then
-    # 0.2413 at both 3.0e-3 and 2.0e-3.  hp = 3.0e-3 also clears the 40-point warning, so the test runs silently.
-    grid = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 3.0e-3, rbox = 6.0)
-    aSet = AutoIonization.Settings(AutoIonization.Settings(); calcAnisotropy=false, printBefore=false,
-                                   maxKappa=4, lineSelection=LineSelection(), operator=CoulombBreit(0.))
-    wa   = Atomic.Computation(Atomic.Computation(); name="Li-like Z=53 KLL", grid=grid,
-                              nuclearModel = Nuclear.Model(53.),
-                              initialConfigs = [Configuration("1s 2s^2 2p")],
-                              finalConfigs   = [Configuration("1s^2 2s")],
-                              initialAsfSettings = AsfSettings(AsfSettings(); eeInteractionCI=CoulombBreit(0.)),
-                              finalAsfSettings   = AsfSettings(AsfSettings(); eeInteractionCI=CoulombBreit(0.)),
-                              processSettings = aSet )
-    wb = redirect_stdout(devnull) do;  perform(wa; output=true)  end
-
-    ratio = 0.;   found = false
-    for  lines  in  values(wb)
-        isa(lines, Array)  ||  continue
-        for  ln  in  lines
-            isdefined(ln, :partialWaves)  ||  continue
-            (string(ln.initialLevel.J) == "1"  &&  string(ln.initialLevel.parity) == "-")  ||  continue
-            ln.initialLevel.index == 1  ||  continue        # the 2p_1/2 level, the lower of the two J = 1-
-            d = Dict{Int64,Float64}( pw.kappa => abs(pw.amplitude)  for pw in ln.partialWaves )
-            if  haskey(d, -2)  &&  haskey(d, 1)  &&  d[1] != 0.
-                ratio = d[-2] / d[1];    found = true
-            end
-        end
-    end
-    success = found  &&  abs(ratio - 0.2413) / 0.2413 < 0.05
-    @printf("   |A(kappa=-2)/A(kappa=+1)| = %.4f   against 0.2413 on this grid (FAC: 0.2458)   %s\n",
-            ratio, success ? "" : "  <-- OUTSIDE 5 %")
-    testPrint("testModule_AutoIonization_partialWaveDivision()::", success)
-
-    return(success)
-end
-
-
-"""
-`TestFrames.testModule_PhotoRecombination_anisotropyNormalization(; short::Bool=true)`
-    ... tests the NORMALIZATION of PhotoRecombination.computeAnisotropyParameter through its own nu = 0 sum rule.
-
-        WHY A SUM RULE AND NOT A STORED NUMBER.  W(theta) = (sigma/4pi) [1 + Sum_nu beta_nu P_nu(cos theta)] is
-        normalized by beta_0 = 1, and at nu = 0 every Clebsch-Gordan and 6j in the expression collapses to a
-        Kronecker delta, so the identity holds for ANY amplitudes whatever -- no physics case, no reference file,
-        no grid.  That is exactly what was missing: the routine returned precisely half of every beta_nu from the
-        day it was written until 09-Sep-2026 and the suite stayed green throughout, because
-        test-PhotoRecombination-approved.sum carries no beta column and the interference test runs with
-        calcAnisotropy = false.  A factor of two is invisible to every test that never evaluates the quantity.
-
-        The test uses ARBITRARY complex amplitudes and two unrelated (J_i, J_f) couplings, so it constrains the
-        normalization alone and cannot be satisfied by a lucky case.  A value::Bool is returned.
-"""
-function testModule_PhotoRecombination_anisotropyNormalization(; short::Bool=true)
-    printstyled("\n\nTest the module  PhotoRecombination  ... anisotropy normalization (nu = 0 sum rule) \n", color=:cyan)
-    success = true
-
-    # Two unrelated couplings, and amplitudes chosen to be irregular on purpose: the identity must not depend on them.
-    cases = [ (AngularJ64(1//2), AngularJ64(0),   [-1,  1, -2],  "J_i = 1/2 -> J_f = 0"),
-              (AngularJ64(1),    AngularJ64(3//2),[ 1, -2,  2],  "J_i = 1   -> J_f = 3/2") ]
-    for  (Ji, Jf, kappas, label)  in  cases
-        iLevel = Level(Ji, AngularM64(0), Basics.plus,  1, 0., 0., false, Basis(), Float64[])
-        fLevel = Level(Jf, AngularM64(0), Basics.minus, 1, 0., 0., false, Basis(), Float64[])
-        pws    = PhotoRecombination.PartialWave[]
-        for  (n, kappa)  in  enumerate(kappas)
-            # THE COMPOUND SYMMETRY IS  initial ion (x) free electron,  and it must then reach the FINAL level
-            # through the photon multipole: the nu = 0 sum rule contains a 6j {J Jp 0; Lp L Jf} that enforces
-            # triangle(J, L, Jf) exactly, so a channel violating it contributes nothing and a test built from
-            # such channels measures nothing.  (Built from the FINAL level first, which is wrong here and
-            # returned beta_0 = 0 for every case.)
-            j    = AngularMomentum.kappa_j(kappa)
-            syms = LevelSymmetry[]
-            for  Jt  in  AngularMomentum.allowedTotalSymmetries(LevelSymmetry(Ji, Basics.plus), kappa)
-                if  AngularMomentum.isTriangle(Jt.J, AngularJ64(1), Jf)    push!(syms, Jt)    end
-            end
-            chs = PhotoRecombination.Channel[]
-            for  (m, sym)  in  enumerate(syms)
-                amp = EmPropertyC( (0.3n + 0.7m) + (0.2n - 0.5m)im, (0.4n - 0.1m) + (0.6n + 0.3m)im )
-                push!(chs, PhotoRecombination.Channel(sym, [MultipoleAmplitude(E1, amp)]) )
-            end
-            isempty(chs)  &&  continue
-            push!(pws, PhotoRecombination.PartialWave(kappa, 1.0, 0.0, chs))
-        end
-        line  = PhotoRecombination.Line(iLevel, fLevel, 1.0, 2.0, 0., 1., EmProperty(0.), pws)
-        beta0 = PhotoRecombination.computeAnisotropyParameter(0, line)
-        for  (gauge, value)  in  (("Coulomb", beta0.Coulomb), ("Babushkin", beta0.Babushkin))
-            ok = abs(value - 1.0) < 1.0e-10
-            ok || (success = false)
-            @printf("   %-24s  %-10s  beta_0 = %+.12f   %s\n", label, gauge, value, ok ? "" : "  <-- MUST BE 1")
-        end
-    end
-    testPrint("testModule_PhotoRecombination_anisotropyNormalization()::", success)
-
-    return(success)
-end
-
-
-"""
-`TestFrames.testModule_PhotoRecombination(; short::Bool=true)`  ... tests on module PhotoRecombination.
-"""
-function testModule_PhotoRecombination(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-PhotoRecombination-new.sum")
-    printstyled("\n\nTest the module  PhotoRecombination  ... \n", color=:cyan)
-    ### Make the tests
-    grid = Radial.Grid(Radial.Grid(true), rnt = 2.0e-5,h = 5.0e-2, hp = 1.0e-2, rbox = 6.5)
-    wa = Atomic.Computation(Atomic.Computation(), name="xx", grid=grid, nuclearModel=Nuclear.Model(12.),
-                            initialConfigs=[Configuration("1s^2")],
-                            finalConfigs  =[Configuration("1s^2 2s"), Configuration("1s^2 3s"), Configuration("1s^2 3p"), Configuration("1s^2 3d")],
-                            processSettings=PhotoRecombination.Settings([E1, M1], [UseCoulomb, UseBabushkin], [10.],
-                                                    [2.18, 21.8, 218.0], false, false, false, false, true, 2, LineSelection(), nothing ) )
-    wb = perform(wa)
-    ###
-    Defaults.setDefaults("print summary: close", "")
-    # Make the comparison with approved data
-    success = testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-PhotoRecombination-approved.sum"),
-                                joinpath(@__DIR__, "..", "test", "test-PhotoRecombination-new.sum"), "Photorecombination cross sections", 10)
-    testPrint("testModule_PhotoRecombination()::", success)
-    return(success)
-end
-
-
-"""
-`TestFrames.testModule_RayleighCompton(; short::Bool=true)`  ... tests on module RayleighCompton.
-"""
-function testModule_RayleighCompton(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-RayleighCompton-new.sum")
-    printstyled("\n\nTest the module  RayleighCompton  ... \n", color=:cyan)
-    ### Make the tests
-    # REWRITTEN 08-Aug-2026; it previously asserted nothing at all. See the note in testModule_CoulombExcitation
-    # for what these scaffold checks do and do not cover.
-
-    # NOT COVERED: any Rayleigh or Compton scattering amplitude, cross section or Stokes parameter.
-    success = true
-    settings = RayleighCompton.Settings()
-    if  length(sprint(show, settings)) == 0     success = false;   println("** empty show for RayleighCompton.Settings")   end
-    newSettings = RayleighCompton.Settings(settings; multipoles=[E1, M1], calcStokes=true)
-    if  newSettings.multipoles != [E1, M1]      success = false;   println("** multipoles not carried by the copy-constructor")   end
-    if  !newSettings.calcStokes                 success = false;   println("** calcStokes not carried by the copy-constructor")   end
-    if  newSettings.calcAngular != settings.calcAngular
-                                                success = false;   println("** calcAngular altered by an unrelated keyword")      end
-    ###
-    Defaults.setDefaults("print summary: close", "")
-    printTest, iostream = Defaults.getDefaults("test flag/stream")
-    println(iostream, "Scaffold checks only for RayleighCompton; NO physics is compared against approved data.")
-    testPrint("testModule_RayleighCompton()::", success)
-    return(success)
-end
-
-
-"""
-`TestFrames.testModule_HyperfineInduced(; short::Bool=true)`  ... tests on module HyperfineInduced.
-"""
-function testModule_HyperfineInduced(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-HyperfineInduced-new.sum")
-    printstyled("\n\nTest the module  HyperfineInduced  ... \n", color=:cyan)
-    ### Make the tests
-    # NUCLEAR HYPERFINE MIXING in H-like 229Th89+ -- deliberately the smallest system that exercises the whole
-    # chain: two nuclear states in one hyperfine basis, the mixing that follows, both terms of the amplitude
-    # (nuclear radiation and the borrowed electronic one), and the level lifetimes. One electron, one electronic
-    # level, four hyperfine levels, five lines -- it runs in seconds.
-
-    # Basics.NuclearField() rather than the default DFS: a DFS potential self-interacts badly on a one-electron
-    # system (H 1s comes out at -0.194 instead of -0.5 a.u.) and would corrupt exactly the hyperfine matrix
-    # elements under test.
-    elemM = Nuclear.reducedTransitionAmplitude(M1, 0.008, 229, AngularJ64(3//2))
-    gsTh  = Nuclear.Isomer(Nuclear.Isomer(); spinI = AngularJ64(5//2), parity = Basics.plus, energy = 0.0,
-                           mu =  0.360, multipoleM = [M1], elementM = [elemM])
-    isTh  = Nuclear.Isomer(Nuclear.Isomer(); spinI = AngularJ64(3//2), parity = Basics.plus, energy = 8.356,
-                           mu = -0.378, multipoleM = [M1], elementM = [elemM])
-    asfTh = AsfSettings(AsfSettings(); scField = Basics.NuclearField())
-    grid  = Radial.Grid(Radial.Grid(false), rnt = 1.0e-7, h = 3.0e-2, hp = 1.0e-2, rbox = 6.0)
-    wa = Atomic.Computation(Atomic.Computation(), name="xx", grid=grid,
-                            nuclearModel   = Nuclear.Model(90.0, FermiNucleus()),
-                            initialConfigs = [Configuration("1s")],
-                            finalConfigs   = [Configuration("1s")],
-                            initialAsfSettings = asfTh, finalAsfSettings = asfTh,
-                            processSettings = HyperfineInduced.Settings(HyperfineInduced.Settings();
-                                multipoles = [M1], hfMultipoles = [M1], gauges = [UseCoulomb],
-                                isomers = Nuclear.Isomer[gsTh, isTh], calcOverview = false,
-                                lineSelection = LineSelection(), printBefore = false, calcLifetimes = true ) )
-    wb = perform(wa)
-    ###
-    Defaults.setDefaults("print summary: close", "")
-    # Make the comparison with approved data
-    success = testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-HyperfineInduced-approved.sum"),
-                                joinpath(@__DIR__, "..", "test", "test-HyperfineInduced-new.sum"),
-                                "Hyperfine-induced transition rates", 11)
-    testPrint("testModule_HyperfineInduced()::", success)
-    return(success)
-end
-
-
-"""
-`TestFrames.testModule_ParticleScattering(; short::Bool=true)`  ... tests on module ParticleScattering.
-"""
-function testModule_ParticleScattering(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-ParticleScattering-new.sum")
-    printstyled("\n\nTest the module  ParticleScattering  ... \n", color=:cyan)
-    # The module was rebuilt onto Dirac partial waves on 17-Aug-2026; before that its only coverage was a
-    # ParticleScattering.Settings() entry in testStructConstructors, i.e. a test that could not fail. The checks below
-    # are cheap and each of them was verified to FAIL under a matching perturbation of the source.
-    success = true
-    oldEnergyUnit = Defaults.getDefaults("unit: energy")
-    Defaults.setDefaults("unit: energy", "eV")
-
-    # Test 1: kappa is the only quantum number stored in a PartialWave, and l and j must follow from it.
-    for  kappa in [-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5]
-        sh = Subshell(101, kappa)
-        l  = (kappa < 0) ? -kappa - 1 : kappa
-        success = success && Basics.subshell_l(sh) == l
-        success = success && Basics.subshell_j(sh) == AngularJ64( (2*abs(kappa) - 1)//2 )
-    end
-
-    # Test 2: e-He elastic scattering at 300 eV, plane wave, static field with local exchange.
-    grid   = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.5e-2, rbox = 10.0)
-    thetas = [0.3, 1.0, 2.0, 3.0]
-    # 100 eV rather than 300: the assertions below are identities and bounds, none of which needs a high energy, and
-    # the partial-wave series is much shorter there. Keeping this test cheap matters -- it is one of ~50 in the suite.
-    psSet  = ParticleScattering.Settings(ParticleScattering.Settings(), impactEnergies=[100.0], polarThetas=thetas,
-                                         polarPhis=[0.0], printBefore=false, epsPartialWave=1.0e-6, maxL=60)
-    wc     = Atomic.Computation(Atomic.Computation(), name="e-He elastic", grid=grid, nuclearModel=Nuclear.Model(2.0),
-                                initialConfigs = [Configuration("1s^2")], finalConfigs = [Configuration("1s^2")],
-                                processSettings = psSet )
-    wd     = redirect_stdout(devnull) do
-        perform(wc, output=true)
-    end
-    event  = wd[ParticleScattering.Settings][1]
-    pws    = event.partialWaves
-
-    # Test 3: the series must have converged well inside maxL, i.e. the epsPartialWave criterion ended it, not the
-    #   backstop. This is the check the earlier hard-coded l = 0:30 loop made impossible.
-    lMax    = maximum( Basics.subshell_l(Subshell(101, pw.kappa)) for pw in pws )
-    success = success && 0 < lMax < 60
-    # ... and BOTH spin-orbit partners must be present for every l >= 1; a single-kappa treatment carries no spin.
-    success = success && length(pws) == 2*lMax + 1
-
-    # Test 4: the total elastic cross section computed two independent ways -- by Gauss-Legendre quadrature of
-    #   |f|^2 + |g|^2 over the scattering angle, and from the partial-wave sum of sin^2(delta) -- must agree.
-    sigmaQuad  = event.integrated.sigmaElastic
-    sigmaPhase = ParticleScattering.elasticCrossSectionFromPhases(pws, event.impactEnergy)
-    success = success && sigmaQuad > 0.  &&  abs(sigmaQuad/sigmaPhase - 1.0) < 1.0e-8
-
-    # Test 5: the transport cross sections are positive and ordered sigma_1 < sigma_el for forward-peaked scattering.
-    success = success && event.integrated.sigmaMomentumTransfer > 0.
-    success = success && event.integrated.sigmaViscosity        > 0.
-    success = success && event.integrated.sigmaMomentumTransfer < event.integrated.sigmaElastic
-
-    # Test 6: the Sherman function is bounded by unity at every angle, and it is NOT identically zero -- a non-zero S
-    #   is only possible because the two kappa branches carry different phase shifts.
-    success = success && all( abs(obs.sherman) <= 1.0 + 1.0e-10  for obs in event.angular )
-    success = success && any( abs(obs.sherman) >  1.0e-12        for obs in event.angular )
-    # ... and it vanishes in the forward direction, where the spin-flip amplitude has no P_l^1 to build on.
-    success = success && abs( ParticleScattering.angularObservables(pws, event.impactEnergy, 0., 0.).sherman ) < 1.0e-10
-
-    # Test 7: the f/g projection must REFUSE a target that it does not describe. It rests on a spinless target, so an
-    #   initial level with J /= 0 has to raise rather than return a plausible-looking number.
-    psErr = 0
-    badEvent = ParticleScattering.Event(ParticleScattering.Electron(), ParticleScattering.ElasticScattering(),
-                                        ParticleScattering.StaticFieldFurnessMcCarthy(), Beam.PlaneWave(),
-                                        Level(AngularJ64(1), AngularM64(0), Basics.plus, 0, 0., 0., false, Basis(), Float64[]),
-                                        Level(), 1.0, pws, ParticleScattering.ScatteringChannel[],
-                                        ParticleScattering.AngularObservables[], ParticleScattering.IntegratedObservables())
-    try     ParticleScattering.assertSpinlessTarget(badEvent)
-    catch;  psErr = psErr + 1
-    end
-    # ... and a twisted beam must raise too, rather than fall back on the plane-wave superposition.
-    try     ParticleScattering.beamObservables(Beam.BesselBeam(), pws, event.impactEnergy, 1.0, 0.)
-    catch;  psErr = psErr + 1
-    end
-    success = success && psErr == 2
-
-    # Test 8: an ABSOLUTE check against PUBLISHED values, and the only assertion here that is not internal.
-    #   Jablonski, Salvat & Powell, J. Phys. Chem. Ref. Data 33, 409 (2004), Table 3 give the transport cross section
-    #   of helium at 100 eV as 0.928 a0^2 from their Dirac-Hartree-Fock potential and 0.834 from Thomas-Fermi-Dirac,
-    #   against 0.754 derived from measurement. Their sigma_tr is our sigma_1 and is the same integral (their Eq. (15)
-    #   of NSRDS-64), so this is like-for-like. With the Furness-McCarthy exchange that ELSEPA also uses -- the default
-    #   model, hence the main run above -- we get 0.9432, i.e. 1.6 % from DHF. The window below is about 4 % wide and
-    #   pins the absolute normalisation of the amplitudes, the phase-shift convention, the transport integral and the
-    #   exchange term together; no internal identity can do that. It costs NOTHING, reusing the run already made.
-    #   (The high-energy Rutherford limit is the other absolute check and lives in examples/example-Ob.jl, where it
-    #   can afford the energies it needs.)
-    success = success && 0.90 < event.integrated.sigmaMomentumTransfer < 1.00
-    # Test 9: the POSITRON path, which shares every piece of machinery with the electron one and differs only in the
-    #   potential -- the electrostatic interaction changes sign and no exchange term applies. Two consequences are
-    #   checked, and both are textbook rather than conventional: the s-wave phase shift must change SIGN, an attractive
-    #   potential advancing the phase and a repulsive core retarding it; and the positron, kept away from the nucleus,
-    #   must scatter LESS than an electron in the same static field, most of all backwards. Cheap: at 100 eV the
-    #   positron series is as short as the electron one.
-    posSet = ParticleScattering.Settings(ParticleScattering.Settings(), projectile=ParticleScattering.Positron(),
-                                         interaction=ParticleScattering.StaticField(), impactEnergies=[100.0],
-                                         polarThetas=[Float64(pi)], polarPhis=[0.0], printBefore=false,
-                                         epsPartialWave=1.0e-4, maxL=40)   # signs and orderings only: precision not needed
-    eSet   = ParticleScattering.Settings(posSet, projectile=ParticleScattering.Electron())
-    posEv, eEv = map( (posSet, eSet) ) do  st
-        wcx = Atomic.Computation(Atomic.Computation(), name="positron/electron", grid=grid,
-                                 nuclearModel=Nuclear.Model(2.0), initialConfigs=[Configuration("1s^2")],
-                                 finalConfigs=[Configuration("1s^2")], processSettings=st )
-        (redirect_stdout(devnull) do;  perform(wcx, output=true);  end)[ParticleScattering.Settings][1]
-    end
-    dPos = ParticleScattering.phaseShift(posEv.partialWaves, -1)
-    dEle = ParticleScattering.phaseShift(eEv.partialWaves,   -1)
-    success = success && dPos < 0.  &&  dEle > 0.
-    success = success && posEv.integrated.sigmaElastic < eEv.integrated.sigmaElastic
-    success = success && posEv.angular[1].dcs          < eEv.angular[1].dcs
-
-    # Test 10: the exchange model must MATTER and must be energy-dependent. The Furness-McCarthy term used by ELSEPA
-    #   deepens the well relative to the pure static field, so it must raise the elastic cross section; and it is not
-    #   the Slater term of JAC's DFS field, which is built for a bound electron and (measured against Jablonski,
-    #   Salvat & Powell 2004, Table 3) overshoots -- see examples/example-Od.jl.
-    #   No extra computation is needed: the main run above already uses the default Furness-McCarthy model, at the same
-    #   energy and on the same grid as eSet, so `event` IS the FM case and eEv the static one.
-    success = success && event.integrated.sigmaElastic > eEv.integrated.sigmaElastic
-    success = success && ParticleScattering.phaseShift(event.partialWaves, -1) > dEle
-
-    Defaults.setDefaults("unit: energy", oldEnergyUnit)
-    Defaults.setDefaults("print summary: close", "")
-    _, iostream = Defaults.getDefaults("test flag/stream")
-    println(iostream, "ParticleScattering: kappa bookkeeping, partial-wave convergence, the two routes to sigma_el, " *
-                      "the transport cross sections, the Sherman function, and the two guards.")
-    testPrint("testModule_ParticleScattering()::", success)
-    return(success)
-end
-
-
-"""
-`TestFrames.testModule_GeneralizedOscillatorStrength(; short::Bool=true)`  ... tests on module
-    GeneralizedOscillatorStrength; a success::Bool is returned.
-"""
-function testModule_GeneralizedOscillatorStrength(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-GeneralizedOscillatorStrength-new.sum")
-    printstyled("\n\nTest the module  GeneralizedOscillatorStrength  ... \n", color=:cyan)
-    # A SANITY test, deliberately not a comparison against a stored .sum.  Both checks below are absolute --
-    # one against a closed-form result and one against a statistical weight -- so neither can pass on a stale
-    # reference, which is the failure mode a file comparison cannot rule out.  Atomic hydrogen is used because
-    # Inokuti (1971) gives its GOS in closed form, Eq. (4.2):  f_2p(q) = 2^13 3^-9 [1 + (4/9) q]^-6.
-    # Basics.NuclearField() is essential rather than a detail: with the default DFS field a ONE-electron system
-    # acquires a spurious self-interaction, and the initial and final orbitals then solve different one-body
-    # operators.  See examples/example-Dw.jl, branch a, for the full acceptance test this is cut down from.
-    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
-    f2pExact(q) = 2.0^13 * 3.0^-9 * (1 + (4/9)*q)^-6
-    grid   = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 1.2e-1, hp = 3.0e-2, rbox = 30.0)
-    Defaults.setDefaults("standard grid", grid)
-    nModel = Nuclear.Model(1., UniformNucleus(), 1., 0.8783, AngularJ64(1//2), 2.7928473, 0.0, 0.0)
-    asfH   = AsfSettings(AsfSettings(); scField = Basics.NuclearField())
-    Ks     = [1.0]
-    gosSettings = GeneralizedOscillatorStrength.Settings(GeneralizedOscillatorStrength.Settings();
-                      qValues = Ks, calcOpticalLimit = false, printBefore = false)
-    wa = Atomic.Computation(Atomic.Computation(), name="GOS sanity: H 1s -> 2p", grid=grid, nuclearModel=nModel,
-             initialConfigs = [Configuration("1s")],   initialAsfSettings = asfH,
-             finalConfigs   = [Configuration("2p")],   finalAsfSettings   = asfH,
-             processSettings = gosSettings)
-    lines = perform(wa; output=true)[GeneralizedOscillatorStrength.Settings]
-
-    f2p = zeros(length(Ks));    fsSplit = Dict{String,Vector{Float64}}()
-    for  line in lines
-        f2p .+= line.gosValues
-        fsSplit[string(LevelSymmetry(line.finalLevel.J, line.finalLevel.parity))] = line.gosValues
-    end
-    # (1) the summed GOS against the closed form; 2e-5 is reached, and 1e-3 leaves room for the grid
-    ratio = f2p[1] / f2pExact(Ks[1]^2)
-    if  abs(ratio - 1.0) > 1.0e-3
-        success = false
-        if printTest   info(iostream, "f_2p(q=1) = $(f2p[1]) against the exact $(f2pExact(Ks[1]^2)), ratio $ratio")   end
-    end
-    # (2) the two spin-orbit partners carry the GOS in the ratio of their statistical weights.  That ratio is
-    #     2 only in the NON-RELATIVISTIC limit -- 2p_1/2 and 2p_3/2 are different radial functions -- so the
-    #     measured 1.999967 is not an error but the O((alpha Z)^2) = 5e-5 correction at Z = 1.  The tolerance is
-    #     set at 1e-3, which still catches what this check is for: a module that mishandled the fine-structure
-    #     sum would be wrong by a FACTOR, not by two parts in 1e5, and would look perfectly healthy otherwise.
-    if  haskey(fsSplit, "3/2 -")  &&  haskey(fsSplit, "1/2 -")
-        wRatio = fsSplit["3/2 -"][1] / fsSplit["1/2 -"][1]
-        if  abs(wRatio - 2.0) > 1.0e-3
-            success = false
-            if printTest   info(iostream, "f(2p_3/2)/f(2p_1/2) = $wRatio, must be 2 by statistical weight")   end
-        end
-    else
-        success = false
-        if printTest   info(iostream, "the two 2p levels were not both returned: $(keys(fsSplit))")   end
-    end
-
-    Defaults.setDefaults("print summary: close", "")
-    testPrint("testModule_GeneralizedOscillatorStrength()::", success)
-    return(success)
-end
-
-
-"""
-`TestFrames.testModule_PhotoIonizationInterference(; short::Bool=true)`  ... tests on module
-    PhotoIonizationInterference; a success::Bool is returned.
-"""
-function testModule_PhotoIonizationInterference(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-PhotoIonizationInterference-new.sum")
-    printstyled("\n\nTest the module  PhotoIonizationInterference  ... \n", color=:cyan)
-    # A SANITY test on the module's own internal consistency, needing no stored reference, the time-reversed
-    # counterpart of TestFrames.testModule_PhotoRecombinationInterference's own check. With includeResonance =
-    # false the coherent sum must collapse to plain photoionization, so the module has to reproduce
-    # PhotoIonization exactly -- not approximately, since it is then evaluating the same amplitude -- and both
-    # the resonant and the interference term must be identically zero. Be-like Fe22+ is the TIME REVERSE of
-    # example-Dx.jl branch a's own Li-like Fe23+ system: the SAME three configurations, with initial and final
-    # swapped relative to the recombination picture.
-    success  = true;   printTest, iostream = Defaults.getDefaults("test flag/stream")
-    grid     = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 4.0)
-    Defaults.setDefaults("standard grid", grid)
-    nModel   = Nuclear.Model(26.)
-    photonEnergies = [2200.0]   # ionization threshold (f-i) measured at 1944.6 eV; this clears it with margin
-    iConfigs = [Configuration("1s^2 2s^2")];   mConfigs = [Configuration("1s 2s^2 2p")]
-    fConfigs = [Configuration("1s^2 2s")]
-
-    piSet   = PhotoIonization.Settings(PhotoIonization.Settings(); multipoles=[E1], gauges=[UseCoulomb],
-                  photonEnergies=photonEnergies, calcAnisotropy=false, printBefore=false)
-    piLines = perform( Atomic.Computation(Atomic.Computation(), name="PI reference", grid=grid, nuclearModel=nModel,
-                  initialConfigs=iConfigs, finalConfigs=fConfigs, processSettings=piSet);
-                  output=true )[PhotoIonization.Settings]
-    priiSet  = PhotoIonizationInterference.Settings(PhotoIonizationInterference.Settings();
-                  multipoles=[E1], gauges=[UseCoulomb], photonEnergies=photonEnergies,
-                  includePI=true, includeResonance=false, calcAnisotropy=false, printBefore=false)
-    priiPaths = perform( Atomic.Computation(Atomic.Computation(), name="PI limit of the interference module",
-                  grid=grid, nuclearModel=nModel, initialConfigs=iConfigs, intermediateConfigs=mConfigs,
-                  finalConfigs=fConfigs, processSettings=priiSet);
-                  output=true )[PhotoIonizationInterference.Settings]
-
-    if  length(priiPaths) == 0
-        success = false
-        if printTest   info(iostream, "no interference pathways were returned")   end
-    end
-    for  p  in  priiPaths
-        # (1) the resonant and interference terms must vanish IDENTICALLY when the resonance is switched off
-        if  p.crossSectionResonant.Coulomb != 0.0   ||   p.interference.Coulomb != 0.0
-            success = false
-            if printTest   info(iostream, "with includeResonance = false, sigma_resonant = " *
-                                "$(p.crossSectionResonant.Coulomb) and interference = $(p.interference.Coulomb); " *
-                                "both must be identically zero")   end
-        end
-        # (2) what remains must BE photoionization, evaluated by the other module
-        for  l  in  piLines
-            if  abs(l.photonEnergy - p.photonEnergy) < 1.0e-10  &&  l.finalLevel.index == p.finalLevel.index
-                ratio = p.crossSectionPI.Coulomb / l.crossSection.Coulomb
-                if  abs(ratio - 1.0) > 1.0e-8
-                    success = false
-                    if printTest   info(iostream, "the PI limit gives $(p.crossSectionPI.Coulomb) against " *
-                                        "PhotoIonization's $(l.crossSection.Coulomb), ratio $ratio")   end
-                end
-            end
-        end
-    end
-
-    Defaults.setDefaults("print summary: close", "")
-    testPrint("testModule_PhotoIonizationInterference()::", success)
-    return(success)
-end
-
-
-"""
-`TestFrames.testModule_PhotoRecombinationInterference(; short::Bool=true)`  ... tests on module
-    PhotoRecombinationInterference; a success::Bool is returned.
-"""
-function testModule_PhotoRecombinationInterference(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-PhotoRecombinationInterference-new.sum")
-    printstyled("\n\nTest the module  PhotoRecombinationInterference  ... \n", color=:cyan)
-    # A SANITY test on the module's own internal consistency, needing no stored reference.  With includeDR =
-    # false the coherent sum must collapse to plain radiative recombination, so the module has to reproduce
-    # PhotoRecombination exactly -- not approximately, since it is then evaluating the same amplitude -- and
-    # both the resonant and the interference term must be identically zero.  Li-like Fe23+ is used because it
-    # is the case of examples/example-Dx.jl, branch a, and is cheap at maxKappa = 2 and one energy.
-    success  = true;   printTest, iostream = Defaults.getDefaults("test flag/stream")
-    grid     = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 4.0)
-    Defaults.setDefaults("standard grid", grid)
-    nModel   = Nuclear.Model(26.)
-    energies = [2000.0]
-    iConfigs = [Configuration("1s^2 2s")];   mConfigs = [Configuration("1s 2s^2 2p")]
-    fConfigs = [Configuration("1s^2 2s^2")]
-
-    prSet   = PhotoRecombination.Settings(PhotoRecombination.Settings(); multipoles=[E1], gauges=[UseCoulomb],
-                  electronEnergies=energies, maxKappa=2, calcAnisotropy=false, printBefore=false)
-    rrLines = perform( Atomic.Computation(Atomic.Computation(), name="RR reference", grid=grid, nuclearModel=nModel,
-                  initialConfigs=iConfigs, finalConfigs=fConfigs, processSettings=prSet);
-                  output=true )[PhotoRecombination.Settings]
-    priSet   = PhotoRecombinationInterference.Settings(PhotoRecombinationInterference.Settings();
-                  multipoles=[E1], gauges=[UseCoulomb], electronEnergies=energies, maxKappa=2,
-                  includeRR=true, includeDR=false, calcAnisotropy=false, calcPolarization=false, printBefore=false)
-    priPaths = perform( Atomic.Computation(Atomic.Computation(), name="RR limit of the interference module",
-                  grid=grid, nuclearModel=nModel, initialConfigs=iConfigs, intermediateConfigs=mConfigs,
-                  finalConfigs=fConfigs, processSettings=priSet);
-                  output=true )[PhotoRecombinationInterference.Settings]
-
-    if  length(priPaths) == 0
-        success = false
-        if printTest   info(iostream, "no interference pathways were returned")   end
-    end
-    for  p  in  priPaths
-        # (1) the resonant and interference terms must vanish IDENTICALLY when DR is switched off
-        if  p.crossSectionDR.Coulomb != 0.0   ||   p.interference.Coulomb != 0.0
-            success = false
-            if printTest   info(iostream, "with includeDR = false, sigma_DR = $(p.crossSectionDR.Coulomb) and " *
-                                "interference = $(p.interference.Coulomb); both must be identically zero")   end
-        end
-        # (2) what remains must BE radiative recombination, evaluated by the other module
-        for  l  in  rrLines
-            if  abs(l.electronEnergy - p.electronEnergy) < 1.0e-10  &&  l.finalLevel.index == p.finalLevel.index
-                ratio = p.crossSectionRR.Coulomb / l.crossSection.Coulomb
-                if  abs(ratio - 1.0) > 1.0e-8
-                    success = false
-                    if printTest   info(iostream, "the RR limit gives $(p.crossSectionRR.Coulomb) against " *
-                                        "PhotoRecombination's $(l.crossSection.Coulomb), ratio $ratio")   end
-                end
-            end
-        end
-    end
-
-    Defaults.setDefaults("print summary: close", "")
-    testPrint("testModule_PhotoRecombinationInterference()::", success)
-    return(success)
-end
-
-
-"""
-`TestFrames.testModule_ResonantImpactIonization(; short::Bool=true)`  ... tests on module ResonantImpactIonization;
-    a success::Bool is returned.
-"""
-function testModule_ResonantImpactIonization(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-ResonantImpactIonization-new.sum")
-    printstyled("\n\nTest the module  ResonantImpactIonization  ... \n", color=:cyan)
-    # The module's own example, example-Fl.jl, is a cascade that takes 72-88 s -- far too heavy for the suite, and
-    # its headline check (the 158 branching sums coming out at exactly 1) is one its own comment warns about: it
-    # tests the ARITHMETIC and never the completeness, so a decay route left out of the configuration lists is
-    # missing from the denominator too and the sum is 1 regardless.
-
-    # What IS checked here are the SCALING LAWS and BOUNDS of the strength formulas, which are exact, which no
-    # implementation can satisfy by accident, and which need no computation at all:
-    #     S_0 = pi^2/k^2 * A_capture * (2J_d + 1)/(2J_i + 1)
-    # is linear in the capture rate, proportional to the statistical-weight ratio, and falls as 1/k^2; while the
-    # sequential and simultaneous strengths are S_0 times branchings that cannot exceed 1, so neither may ever
-    # exceed S_0 -- more strength into one route than was captured in the first place would be a defect that no
-    # comparison against a literature total would necessarily reveal.
-    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
-    E = 1.0;    A = 1.0e13;    RII = ResonantImpactIonization
-
-    # (1) exact linearity in the capture rate
-    s1 = RII.resonanceStrength(E, A, 3, 1);    s2 = RII.resonanceStrength(E, 2A, 3, 1)
-    if  abs(s2 - 2*s1) > 1.0e-12 * abs(s2)
-        success = false
-        if printTest   info(iostream, "resonanceStrength is not linear in the capture rate: $s1 and $s2")   end
-    end
-    # (2) the statistical-weight ratio (2J_d+1)/(2J_i+1), exactly
-    for  (jd2, ji2)  in  [(1,1), (3,1), (5,3), (7,1), (0,4)]
-        wa = RII.resonanceStrength(E, A, jd2, ji2);    wb = RII.resonanceStrength(E, A, ji2, ji2)
-        if  abs(wa/wb - (jd2 + 1.)/(ji2 + 1.)) > 1.0e-12
-            success = false
-            if printTest   info(iostream, "weight ratio for 2Jd,2Ji = $jd2,$ji2 is $(wa/wb), must be " *
-                                          "$((jd2+1.)/(ji2+1.))")   end
-        end
-    end
-    # (3) the 1/k^2 fall-off. At these energies k^2 = 2E to within the relativistic correction, so the strength
-    #     ratio between E and 2E must be 2 to better than a part in 1e3.
-    r = RII.resonanceStrength(0.5, A, 3, 1) / RII.resonanceStrength(1.0, A, 3, 1)
-    if  abs(r - 2.0) > 1.0e-3
-        success = false
-        if printTest   info(iostream, "the strength ratio between E and 2E is $r, must be 2 to O(alpha^2 E)")   end
-    end
-    # (4) a non-positive resonance energy and a vanishing width both give EXACTLY zero
-    if  RII.resonanceStrength(0., A, 3, 1) != 0.  ||  RII.resonanceStrength(-1., A, 3, 1) != 0.
-        success = false
-        if printTest   info(iostream, "resonanceStrength must be exactly 0 at non-positive energy")   end
-    end
-    if  RII.sequentialStrength(E, A, 3, 1, A, 0., A, A) != 0.  ||  RII.simultaneousStrength(E, A, 3, 1, A, 0.) != 0.
-        success = false
-        if printTest   info(iostream, "a vanishing total width must give exactly 0")   end
-    end
-    # (5) NEITHER route may exceed the formation strength, and both saturate it when the branchings are 1
-    s0 = RII.resonanceStrength(E, A, 3, 1)
-    for  (aToN, gD, aN, gN)  in  [(0.3A, A, 0.5A, A), (A, A, A, A), (0.1A, A, 0.9A, A)]
-        wa = RII.sequentialStrength(E, A, 3, 1, aToN, gD, aN, gN)
-        if  wa > s0 * (1.0 + 1.0e-12)
-            success = false
-            if printTest   info(iostream, "sequentialStrength $wa exceeds the formation strength $s0")   end
-        end
-        if  aToN == gD  &&  aN == gN  &&  abs(wa - s0) > 1.0e-12 * s0
-            success = false
-            if printTest   info(iostream, "with both branchings 1, sequentialStrength $wa must equal $s0")   end
-        end
-    end
-    for  (aDouble, gD)  in  [(0.25A, A), (A, A), (0.75A, A)]
-        wa = RII.simultaneousStrength(E, A, 3, 1, aDouble, gD)
-        if  wa > s0 * (1.0 + 1.0e-12)
-            success = false
-            if printTest   info(iostream, "simultaneousStrength $wa exceeds the formation strength $s0")   end
-        end
-        if  aDouble == gD  &&  abs(wa - s0) > 1.0e-12 * s0
-            success = false
-            if printTest   info(iostream, "with a branching of 1, simultaneousStrength $wa must equal $s0")   end
-        end
-    end
-    # (6) shakeProbability is a probability, and it is EXACTLY zero when the electron's own orbital is among the
-    #     final ones -- the projection is then complete and nothing can be shaken off.
-    grid  = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 20.0)
-    orb10 = HydrogenicIon.orbital(Subshell("1s_1/2"), Nuclear.Model(10.), grid)
-    orb12 = HydrogenicIon.orbital(Subshell("1s_1/2"), Nuclear.Model(12.), grid)
-    p0    = RII.shakeProbability(orb10, Radial.Orbital[orb10], grid)
-    if  abs(p0) > 1.0e-6
-        success = false
-        if printTest   info(iostream, "shakeProbability against the electron's own orbital is $p0, must be 0")   end
-    end
-    p1 = RII.shakeProbability(orb10, Radial.Orbital[orb12], grid)
-    if  !(0. <= p1 <= 1.)
-        success = false
-        if printTest   info(iostream, "shakeProbability = $p1 is outside [0,1]")   end
-    end
-
-    println(iostream, "ResonantImpactIonization: the strength formulas by their exact scaling laws -- linearity " *
-                      "in the capture rate, the statistical-weight ratio, 1/k^2 -- and the bound that neither "   *
-                      "route may exceed the formation strength. No cascade and no literature value.")
-    Defaults.setDefaults("print summary: close", "")
-    testPrint("testModule_ResonantImpactIonization()::", success)
-    return( success )
-end
-
-
-"""
 `TestFrames.testModule_TwoElectronOnePhoton(; short::Bool=true)`  ... tests on module TwoElectronOnePhoton;
     a success::Bool is returned.
 """
@@ -1605,395 +1995,5 @@ function testModule_TwoElectronOnePhoton(; short::Bool=true)
                       "data is used.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_TwoElectronOnePhoton()::", success)
-    return( success )
-end
-
-
-"""
-`TestFrames.testModule_ElectronCapture(; short::Bool=true)`  ... tests on module ElectronCapture; a success::Bool is returned.
-"""
-function testModule_ElectronCapture(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-ElectronCapture-new.sum")
-    printstyled("\n\nTest the module  ElectronCapture  ... \n", color=:cyan)
-    # Two EXACT statements, so neither needs a stored reference and neither can drift.
-
-    # (1) DETAILED BALANCE.  The capture is the time reverse of an Auger transition, so the rate this module
-    #     computes and the rate AutoIonization computes for the REVERSED pair must satisfy
-    #         P_cap(0 -> d) = (2J_d + 1) / (2 (2J_0 + 1)) * P_A(d -> 0)
-    #     level by level (Fritzsche, Kabachnik & Surzhykov, PRA 78, 032703 (2008), Eq. 3).  This is the strongest
-    #     check available here because it ties TWO modules together: it fails if either normalization is wrong,
-    #     and it is what caught a missing (2J_d+1) on 02-Sep-2026.
-
-    # (2) THE ALIGNMENT SELECTION RULES.  A_k0 exists only for EVEN k with k <= 2J_d, and not at all for J_d < 1.
-    #     An unpolarized electron on an unpolarized ion can ALIGN the resonance but never ORIENT it.
-    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
-    grid     = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 12.0)
-    ionConf  = [Configuration("1s")]
-    resConfs = [Configuration("2s^2"), Configuration("2s 2p")]
-    wcap = redirect_stdout(devnull) do
-        perform( Atomic.Computation(Atomic.Computation(); name = "capture", grid = grid, nuclearModel = Nuclear.Model(6.),
-                 initialConfigs = ionConf, finalConfigs = resConfs,
-                 processSettings = ElectronCapture.Settings(ElectronCapture.Settings(); maxKappa = 4,
-                                                            calcAlignment = true) ); output = true )
-    end
-    waug = redirect_stdout(devnull) do
-        perform( Atomic.Computation(Atomic.Computation(); name = "Auger", grid = grid, nuclearModel = Nuclear.Model(6.),
-                 initialConfigs = resConfs, finalConfigs = ionConf,
-                 processSettings = AutoIonization.Settings(AutoIonization.Settings(); maxKappa = 4) ); output = true )
-    end
-    capLines = wcap[ElectronCapture.Settings];    augLines = waug[AutoIonization.Settings]
-    if  length(capLines) == 0
-        success = false
-        if printTest   info(iostream, "no electron-capture line was built at all")   end
-    end
-
-    # (1) detailed balance, on every pair that both computations share
-    nChecked = 0
-    for  cl in capLines,  al in augLines
-        if  cl.initialLevel.index != al.finalLevel.index  ||  cl.finalLevel.index != al.initialLevel.index   continue   end
-        if  al.totalRate <= 0.                                                                               continue   end
-        expected = (Basics.twice(cl.finalLevel.J) + 1) / (2 * (Basics.twice(cl.initialLevel.J) + 1))
-        ratio    = (cl.totalRate / al.totalRate) / expected
-        nChecked = nChecked + 1
-        if  abs(ratio - 1.0) > 1.0e-8
-            success = false
-            if printTest   info(iostream, "detailed balance fails for d = $(cl.finalLevel.index): P_cap/P_A = " *
-                                          "$(cl.totalRate/al.totalRate) against an expected $expected")   end
-        end
-    end
-    if  nChecked == 0
-        success = false
-        if printTest   info(iostream, "no capture/Auger pair could be matched, so detailed balance was never tested")   end
-    end
-
-    # (2) the alignment selection rules, and that an aligned case actually occurs
-    sawAligned = false
-    for  cl in capLines
-        Jd = Basics.twice(cl.finalLevel.J) / 2.0
-        if      Jd < 1.0  &&  length(cl.alignment) != 0
-            success = false
-            if printTest   info(iostream, "the J_d = $Jd resonance carries $(length(cl.alignment)) alignment " *
-                                          "parameters, but a level with J_d < 1 cannot be aligned")   end
-        elseif  Jd >= 1.0
-            if  length(cl.alignment) != Int(floor(Jd))
-                success = false
-                if printTest   info(iostream, "the J_d = $Jd resonance carries $(length(cl.alignment)) alignment " *
-                                              "parameters; the even ranks k <= 2J_d give $(Int(floor(Jd)))")   end
-            end
-            if  any(a -> !isfinite(a), cl.alignment)
-                success = false
-                if printTest   info(iostream, "a non-finite alignment parameter for d = $(cl.finalLevel.index)")   end
-            end
-            if  length(cl.alignment) > 0  &&  cl.alignment[1] != 0.    sawAligned = true    end
-        end
-    end
-    if  !sawAligned
-        success = false
-        if printTest   info(iostream, "no resonance came out aligned, so the selection-rule checks above are vacuous")   end
-    end
-
-    println(iostream, "ElectronCapture: detailed balance against AutoIonization for the reversed pair, " *
-                      "P_cap/P_A = (2J_d+1)/(2(2J_0+1)), on $nChecked pairs; and the alignment parameters exist " *
-                      "only for even k <= 2J_d. No approved data is used.")
-    Defaults.setDefaults("print summary: close", "")
-    testPrint("testModule_ElectronCapture()::", success)
-    return( success )
-end
-
-
-"""
-`TestFrames.testModule_PhotoDoubleIonization(; short::Bool=true)`  ... tests on module PhotoDoubleIonization;
-    a success::Bool is returned.
-"""
-function testModule_PhotoDoubleIonization(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-PhotoDoubleIonization-new.sum")
-    printstyled("\n\nTest the module  PhotoDoubleIonization  ... \n", color=:cyan)
-    # THIS MODULE IS PARKED UNDER RULE 13 AND ITS ABSOLUTE SCALE IS NOT TRUSTED, so this test asserts nothing
-    # about the VALUE of a cross section.  What it does assert are three invariants that hold whatever the scale
-    # turns out to be, and each of them has already been broken once:
-
-    #   (1) THE OUTPUT PATH RUNS.  displayResults was CALLED by computeLines and never written, and displayLines'
-    #       second table read a `channels` field that the 15-Aug rebuild had moved onto the PartialWavePair.  Both
-    #       were repaired on 15-Sep-2026; a module whose display routines raise cannot be used at all, and nothing
-    #       else in the suite would notice.
-    #   (2) MIRROR SYMMETRY OF THE SHARING DISTRIBUTION.  Exchanging the two electrons' energies must give the same
-    #       differential cross section, because the pair set is exchange-closed by construction.  This tests the
-    #       pair bookkeeping and the continuum orbitals, and it is independent of any prefactor.
-    #   (3) THE QUADRATURE ADDS UP.  The total must equal 1/2 SUM_k weight_k * (dsigma/d eps_1)_k, which is how
-    #       computeAmplitudesProperties forms it; a mismatch means the weights and the integrand have parted company.  The
-    #       1/2 is the identical-particle factor, supplied there since 03-Nov-2026 because the sharing integral runs over
-    #       the FULL range and so counts every final state twice; `Basics.determineEnergySharings` deliberately omits it.
-
-    # WHAT IS DELIBERATELY **NOT** ASSERTED: gauge equality.  As for MultiPhotonIonization above, a second-order
-    # amplitude is evaluated off shell at every intermediate step and the two gauge forms agree only through
-    # closure over a COMPLETE intermediate set.  This module sums a handful of states, so the gauges are EXPECTED
-    # to differ, by a lot; asserting their equality would produce a test that fails for a correct code.
-    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
-
-    # Helium, the cheapest case that has two electrons to remove; maxKappa = 2 and three sharings keep it seconds.
-    grid = Radial.generateGrid(Basics.recommendedGrid(Dict(Shell("1s") => 2), 2.0);
-                               maximumFreeElectronEnergy = 42.0)
-    nm   = Nuclear.Model(2.0)
-    asf  = AsfSettings(AsfSettings(); scField = Basics.DFSField())
-    mult(c, n) = redirect_stdout(devnull) do
-        perform(Atomic.Computation(Atomic.Computation(); name=n, grid=grid, nuclearModel=nm,
-                configs=c, asfSettings=asf); output=true)[ResultKeys.Multiplet]
-    end
-    mi = mult([Configuration("1s^2")], "He");    mf = mult([Configuration("1s^0")], "He2+")
-    gm = mult([Configuration("1s")],   "He+")
-    set = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
-              multipoles=[Basics.E1], photonEnergies=[200.0], NoEnergySharings=3,
-              maxKappa=2, gMultiplet=gm, printBefore=false)
-
-    newLine = nothing
-    try
-        lines = PhotoDoubleIonization.determineLines(mf, mi, set)
-        ln    = lines[1]
-        mE    = maximum(max(sh.epsilon1, sh.epsilon2) for sh in ln.sharings)
-        newLine = redirect_stdout(devnull) do
-            PhotoDoubleIonization.computeAmplitudesProperties(ln, nm, grid,
-                Continuum.gridConsistency(mE, grid), set;
-                nuclearPot=Nuclear.nuclearPotential(nm, grid), primitives=Bsplines.generatePrimitives(grid))
-        end
-        # (1) both display routines must run to completion on a real line
-        redirect_stdout(devnull) do
-            PhotoDoubleIonization.displayLines(stdout, lines)
-            PhotoDoubleIonization.displayResults(stdout, [newLine], set)
-        end
-    catch  err
-        success = false
-        if printTest   info(iostream, "PhotoDoubleIonization raised: $(first(sprint(showerror, err), 200))")   end
-    end
-
-    if  success  &&  newLine !== nothing
-        shs = newLine.sharings
-        # (2) mirror symmetry: sharing k and sharing (end+1-k) exchange the two electrons
-        for  k = 1:div(length(shs), 2)
-            a = shs[k].differentialCs.Coulomb;    b = shs[end+1-k].differentialCs.Coulomb
-            if  abs(a) < 1.0e-30  ||  abs(a-b)/abs(a) > 1.0e-2
-                success = false
-                if printTest   info(iostream, "mirror symmetry of the sharing distribution is broken: " *
-                                              "$a against $b at sharing $k")   end
-            end
-        end
-        # (3) the total is the weighted sum of the integrand, halved for the two identical electrons
-        tot = 0.5 * sum(sh.weight * sh.differentialCs.Coulomb for sh in shs)
-        if  abs(newLine.crossSection.Coulomb) < 1.0e-30  ||
-            abs(tot - newLine.crossSection.Coulomb)/abs(newLine.crossSection.Coulomb) > 1.0e-8
-            success = false
-            if printTest   info(iostream, "the quadrature does not add up: SUM w*dsigma = $tot against " *
-                                          "crossSection = $(newLine.crossSection.Coulomb)")   end
-        end
-    end
-
-    if printTest   info(iostream, "PhotoDoubleIonization: the output path runs, the sharing distribution is " *
-                                  "mirror-symmetric and the quadrature adds up. NOTHING is asserted about the " *
-                                  "absolute scale, which is not trusted, nor about gauge equality, which an " *
-                                  "incomplete intermediate set does not provide. No approved data is used.")   end
-    Defaults.setDefaults("print summary: close", "")
-    testPrint("testModule_PhotoDoubleIonization()::", success)
-    return( success )
-end
-
-
-"""
-`TestFrames.testModule_PhotonPair(; short::Bool=true)`
-    ... tests module PhotonPair -- the joint polarization density matrix of an emitted photon pair and the
-        entanglement observables read off it -- together with the ONE thing the MultiPhotonTransition side of that
-        feature adds, namely that a pair request a scheme cannot honour is REFUSED rather than ignored.
-
-        WHY IDENTITIES AND CLOSED FORMS, AND NOT A STORED NUMBER. Every check here is satisfiable only by the right
-        formula and needs no reference file, no grid and no SCF, so the test runs in milliseconds and cannot go stale
-        against an orbital set. The Werner state `p |Bell> + (1-p) I/4` pins FOUR routines at once against closed
-        forms that disagree with each other away from p = 1, which is what makes it sharp: concurrence (3p-1)/2,
-        fidelity (1+3p)/4, CHSH 2 sqrt(2) p and purity p^2 + (1-p^2)/4. The purity-concurrence-Stokes identity
-        C = sqrt(1 - r^2) then links three INDEPENDENT code paths -- the Wootters eigenvalues of rho rho-tilde, the
-        partial trace, and the Stokes projection -- so an index slip in any one of them breaks it. Azimuthal
-        invariance tests the two Wigner D-functions: an unpolarized atom is isotropic about z, and a common
-        rotation of both detectors multiplies every amplitude of one (M_i, M_f) term by the SAME phase, which
-        cancels in the Gram matrix, so rho must be EXACTLY unchanged.
-
-        WHAT THIS TEST WOULD NOT SEE, which matters more than what it does. It is blind to the RADIAL amplitudes
-        entirely -- they are supplied throughout as arbitrary complex numbers, so nothing here says a computed
-        amplitude is right. Checks (1) to (6) are built on a single rank K, or on a matrix written down directly, and
-        so are blind to the relative weight between the ranks; check (7) is not, and the difference is worth stating
-        exactly. It asserts that the two consumers of one assembly AGREE on that weight -- measured 04-Dec-2026, a
-        (2K+1) re-weighting of the rate shows up there as an 11.4 % discrepancy against a 1e-12 tolerance. It does
-        NOT assert that the flat weight is the physically correct one; whether the angle-integrated rate owes a
-        (2K+1) is the open clause of challenge S22, a physics judgement, and this test neither settles it nor should
-        be read as settling it.
-
-        ONE CALIBRATION IS BUILT INTO CHECK (7) AND MUST NOT BE UNDONE: its synthetic amplitudes depend on the
-        channel's own omega, not on its index. An index-only fill gives the two time orderings equal amplitudes, the
-        exchange phase (-1)^(L1+L2-K) then cancels K = 1 exactly for E1E1, and the check silently degenerates to
-        K = 0 alone -- where (2K+1) = 1 and the re-weighting above becomes invisible. That is how it was first
-        written, and the blindness was found by calibrating rather than by its failing. A value::Bool is returned.
-"""
-function testModule_PhotonPair(; short::Bool=true)
-    printstyled("\n\nTest the module  PhotonPair  ... density matrix, observables, and the refusal guard \n", color=:cyan)
-    success = true
-
-    # (1) THE WERNER STATE: four closed forms at once, and they disagree with each other away from p = 1
-    bell = zeros(ComplexF64, 4, 4);    bell[1,1] = 0.5;  bell[1,4] = 0.5;  bell[4,1] = 0.5;  bell[4,4] = 0.5
-    for  p  in  (0., 0.2, 1/3, 0.5, 0.8, 1.0)
-        # the identity is written out rather than taken from LinearAlgebra, which TestFrames does not import
-        rho  = p * bell
-        for  i = 1:4    rho[i,i] = rho[i,i] + (1. - p) / 4.    end
-        obs  = PhotonPair.computeObservables( PhotonPair.DensityMatrix(PhotonPair.Geometry(), rho, rho) )
-        want = ( max(0., (3p - 1.)/2.), (1. + 3p)/4., 2sqrt(2.) * p, p^2 + (1. - p^2)/4. )
-        got  = ( obs.concurrence.Coulomb, obs.fidelity.Coulomb, obs.bellCHSH.Coulomb, obs.purity.Coulomb )
-        for  (nm, w, g)  in  zip(("concurrence", "fidelity", "CHSH", "purity"), want, got)
-            ok = abs(w - g) < 1.0e-10
-            ok || (success = false)
-            ok || @printf("   ** Werner p = %.4f:  %s = %+.12f, must be %+.12f\n", p, nm, g, w)
-        end
-    end
-    @printf("   (1) Werner closed forms at six p, four observables each      %s\n", success ? "OK" : "FAILED")
-
-    # (2) A REAL 2E1 PAIR: one K = 0 E1E1 channel, an arbitrary complex reduced amplitude, J = 1/2 -> 1/2.
-    #     Its two geometric limits ARE the claim this module exists to make.
-    Ji   = AngularJ64(1//2);    Jf = AngularJ64(1//2)
-    chs  = [ PhotonPair.Channel(AngularJ64(0), E1, E1, Basics.Coulomb,    0.37 - 0.11im),
-             PhotonPair.Channel(AngularJ64(0), E1, E1, Basics.Babushkin, -0.52 + 0.29im) ]
-    limits = [ (PhotonPair.Geometry(),      1.0, 2sqrt(2.), "back-to-back: maximally entangled"),
-               (PhotonPair.Geometry(pi/2),  0.0, 2.0,       "90 degrees:   separable, on the classical bound") ]
-    ok2 = true
-    for  (geo, wantC, wantS, label)  in  limits
-        obs = PhotonPair.computeObservables( PhotonPair.computeDensityMatrix(chs, Ji, Jf, geo) )
-        for  (gn, wc, ws)  in  (("Coulomb", obs.concurrence.Coulomb, obs.bellCHSH.Coulomb),
-                                ("Babushkin", obs.concurrence.Babushkin, obs.bellCHSH.Babushkin))
-            if  abs(wc - wantC) > 1.0e-7  ||  abs(ws - wantS) > 1.0e-7
-                ok2 = false;   success = false
-                @printf("   ** %s [%s]:  C = %+.9f (want %+.9f),  S = %+.9f (want %+.9f)\n",
-                        label, gn, wc, wantC, ws, wantS)
-            end
-        end
-    end
-    @printf("   (2) 2E1 limits: C = 1, S = 2 sqrt(2) at 180 deg;  C = 0, S = 2 at 90 deg   %s\n", ok2 ? "OK" : "FAILED")
-
-    # (3) C = sqrt(1 - r^2) FOR A PURE PAIR, r being the length of one photon's Stokes vector. Three independent
-    #     code paths must agree; the purity is asserted first, since the identity holds for a PURE state only.
-    ok3 = true
-    for  theta  in  (1.0pi, 3pi/4, 2pi/3, pi/4)   # Float64, the one-argument Geometry taking ::Float64
-        dm  = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(theta))
-        obs = PhotonPair.computeObservables(dm)
-        for  (gn, pu, cc, st)  in  (("Coulomb",   obs.purity.Coulomb,   obs.concurrence.Coulomb,   obs.stokes1),
-                                    ("Babushkin", obs.purity.Babushkin, obs.concurrence.Babushkin, obs.stokes2))
-            isC = (gn == "Coulomb")
-            r2  = sum( (isC ? [st.P1.Coulomb, st.P2.Coulomb, st.P3.Coulomb]
-                            : [st.P1.Babushkin, st.P2.Babushkin, st.P3.Babushkin]).^2 )
-            if  abs(pu - 1.0) > 1.0e-7
-                ok3 = false;   success = false
-                @printf("   ** theta = %.4f [%s]: purity %.9f, so the pure-state identity does not apply\n", theta, gn, pu)
-            elseif  abs(cc - sqrt(max(0., 1. - r2))) > 1.0e-6
-                ok3 = false;   success = false
-                @printf("   ** theta = %.4f [%s]: C = %.9f but sqrt(1 - r^2) = %.9f\n",
-                        theta, gn, cc, sqrt(max(0., 1. - r2)))
-            end
-        end
-    end
-    @printf("   (3) purity = 1 and C = sqrt(1 - r^2) at four angles, both gauges         %s\n", ok3 ? "OK" : "FAILED")
-
-    # (4) AZIMUTHAL INVARIANCE: rotating BOTH detectors about z changes nothing, exactly
-    ok4 = true
-    for  dphi  in  (0.3, 1.7, -2.4)
-        a = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(0., 0.,        2pi/3, 0.))
-        b = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(0., dphi, 2pi/3, dphi))
-        wa = maximum( abs.(a.Coulomb - b.Coulomb) );   wb = maximum( abs.(a.Babushkin - b.Babushkin) )
-        if  max(wa, wb) > 1.0e-12
-            ok4 = false;   success = false
-            @printf("   ** common rotation by %.3f moved rho by %.3e (Coulomb) / %.3e (Babushkin)\n", dphi, wa, wb)
-        end
-    end
-    @printf("   (4) rho invariant under a common azimuthal rotation of both detectors    %s\n", ok4 ? "OK" : "FAILED")
-
-    # (5) PHOTON EXCHANGE: with equal multipoles and K = 0 the pair is symmetric, so swapping the two detection
-    #     directions must permute the basis states |+-> and |-+> and leave everything else alone.
-    swap = [1, 3, 2, 4]
-    a    = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(0.4, 0.9, 2.1, 0.3))
-    b    = PhotonPair.computeDensityMatrix(chs, Ji, Jf, PhotonPair.Geometry(2.1, 0.3, 0.4, 0.9))
-    wa   = maximum( abs(a.Coulomb[i,j] - b.Coulomb[swap[i],swap[j]])  for i = 1:4, j = 1:4 )
-    ok5  = wa < 1.0e-12
-    ok5 || (success = false)
-    ok5 || @printf("   ** exchanging the two photons moved rho by %.3e\n", wa)
-    @printf("   (5) photon-exchange symmetry of the K = 0 E1E1 pair                      %s\n", ok5 ? "OK" : "FAILED")
-
-    # (6) THE REFUSAL GUARD of the MultiPhotonTransition side: a pair request must RAISE where it cannot be met,
-    #     never be silently dropped. Three cases that must refuse and one that must be allowed.
-    pp   = PhotonPair.Settings(PhotonPair.Settings(); geometries=[PhotonPair.Geometry()], calcConcurrence=true)
-    set  = MultiPhotonTransition.Settings(MultiPhotonTransition.Settings(); photonPair=pp)
-    noGeo = MultiPhotonTransition.Settings(MultiPhotonTransition.Settings();
-                photonPair=PhotonPair.Settings(PhotonPair.Settings(); calcConcurrence=true))
-    mustRefuse = [ (MultiPhotonTransition.TwoPhotonAbsorptionScheme(),            set,   "absorption scheme"),
-                   (MultiPhotonTransition.TwoPhotonAbsorptionBichromaticScheme(), set,   "bichromatic scheme"),
-                   (MultiPhotonTransition.ThreePhotonEmissionScheme(),            set,   "three-photon scheme"),
-                   (MultiPhotonTransition.TwoPhotonEmissionScheme(),              noGeo, "flags but no geometry") ]
-    ok6 = true
-    for  (scheme, st, label)  in  mustRefuse
-        try    MultiPhotonTransition.checkPhotonPairIsHonoured(scheme, st)
-               ok6 = false;   success = false
-               println("   ** $label was NOT refused -- a pair request would be silently ignored")
-        catch  ;   end
-    end
-    try    MultiPhotonTransition.checkPhotonPairIsHonoured(MultiPhotonTransition.TwoPhotonEmissionScheme(), set)
-    catch  e;  ok6 = false;   success = false
-               println("   ** the emission scheme REFUSED a legitimate pair request:  $e")
-    end
-    @printf("   (6) guard refuses 4 impossible requests and allows the legitimate one    %s\n", ok6 ? "OK" : "FAILED")
-
-    # (7) THE MultiPhotonTransition SIDE, on a hand-built line so that no SCF and no grid is needed: the rate and
-    #     the pair state must come from ONE assembly. This is the check that would catch a future edit changing
-    #     the K-weight in only one of the two consumers -- the thing the extraction was done to make impossible.
-    iLevel = Level(AngularJ64(1//2), AngularM64(0), Basics.plus, 1, 0.375, 0., false, Basis(), Float64[])
-    fLevel = Level(AngularJ64(1//2), AngularM64(0), Basics.plus, 1, 0.,    0., false, Basis(), Float64[])
-    mpSet  = MultiPhotonTransition.Settings(MultiPhotonTransition.Settings();
-                  scheme = MultiPhotonTransition.TwoPhotonEmissionScheme(
-                               MultiPhotonTransition.AbstractMultiPhotonProperty[MultiPhotonTransition.EnergyDiffCs()], 2),
-                  multipoles = [E1], gauges = [UseCoulomb, UseBabushkin],
-                  photonPair = PhotonPair.Settings(PhotonPair.Settings();
-                                   geometries = [PhotonPair.Geometry(), PhotonPair.Geometry(pi/3)],
-                                   calcConcurrence = true, calcBellCHSH = true, calcStokes = true, printMatrix = true) )
-    # the channel SKELETON comes from the module's own generator, so every lookup key matches by construction;
-    # the amplitudes are then arbitrary, since nothing below depends on their values
-    shs = MultiPhotonTransition.Sharing_2pEmission[]
-    for  sh  in  MultiPhotonTransition.determineSharingsAndChannels(fLevel, iLevel, 0.375, mpSet)
-        chx = MultiPhotonTransition.ReducedChannel_2pEmission[]
-        for  (n, ch)  in  enumerate(sh.channels)
-            # THE AMPLITUDE MUST DEPEND ON THE CHANNEL'S OWN omega, not on its index alone.  An index-only fill
-            # gives the two time orderings EQUAL amplitudes, and for E1E1 the exchange phase (-1)^(L1+L2-K) is
-            # then -1 at K = 1, so the K = 1 coupled amplitude cancels EXACTLY -- leaving only K = 0 and making
-            # the sum below blind to any K-dependent re-weighting.  Measured: |U(K=1)| = 0.0000 with such a fill.
-            amp = (0.11n + 0.3 + 1.7ch.omega1) - (0.07n - 0.2 + 0.9ch.omega2)im
-            push!(chx, MultiPhotonTransition.ReducedChannel_2pEmission(ch.K, ch.omega1, ch.omega2, ch.multipole1,
-                              ch.multipole2, ch.gauge, ch.Jsym, amp) )
-        end
-        push!(shs, MultiPhotonTransition.Sharing_2pEmission(sh.omega1, sh.omega2, sh.weight, EmProperty(0.), chx))
-    end
-    line = MultiPhotonTransition.Line_2pEmission(iLevel, fLevel, EmProperty(0.), shs)
-    ok7  = true
-    for  sharing  in  line.sharings,  g  in  (Basics.Coulomb, Basics.Babushkin)
-        cps = MultiPhotonTransition.computeCoupledAmplitudes_2pEmission(sharing, line, g, mpSet)
-        # J = 1/2 -> 1/2 with E1E1 gives K = {0, 1}, hence exactly two coupled amplitudes
-        if  length(cps) != 2
-            ok7 = false;  success = false
-            println("   ** the assembly gave $(length(cps)) coupled amplitudes for E1E1, J = 1/2 -> 1/2, not 2")
-        end
-        wa = 0.;   for ch in cps    wa = wa + abs(ch.amplitude)^2    end
-        wa = wa * 32pi * Defaults.getDefaults("alpha")^2 / (Basics.twice(iLevel.J) + 1) * sharing.omega1 * sharing.omega2
-        wb = MultiPhotonTransition.computeEnergyDiffCs(sharing, line, g, mpSet)
-        if  abs(wa - wb) > 1.0e-12 * max(abs(wa), 1.0e-300)
-            ok7 = false;  success = false
-            @printf("   ** the rate %.17e is not the incoherent sum %.17e over the assembly's amplitudes\n", wb, wa)
-        end
-    end
-    # and the display path itself must run;  it is reached by nothing else in the suite
-    try    MultiPhotonTransition.displayPhotonPairObservables(devnull, [line], mpSet)
-    catch  e;   ok7 = false;   success = false
-                println("   ** displayPhotonPairObservables raised:  $e")
-    end
-    @printf("   (7) one assembly feeds both the rate and the pair state;  display path runs   %s\n", ok7 ? "OK" : "FAILED")
-
-    testPrint("testModule_PhotonPair()::", success)
-
     return( success )
 end

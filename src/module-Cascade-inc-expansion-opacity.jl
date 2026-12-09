@@ -49,6 +49,33 @@ end
 
 
 """
+`Cascade.determineSteps(scheme::Cascade.ExpansionOpacityScheme, comp::Cascade.Computation, blockList::Array{Cascade.Block,1})`  
+    ... determines all step::Cascade.Step's that need to be computed for this expansion opacity cascade. 
+        It considers the pairwise photoexcitation between all blocks and checks that at least one transition is allowed for these blocks.
+        A stepList::Array{Cascade.Step,1} is returned, and for which subsequently all required transition amplitudes and oscillator
+        strengths
+        are computed.
+"""
+function determineSteps(scheme::Cascade.ExpansionOpacityScheme, comp::Cascade.Computation, blockList::Array{Cascade.Block,1})
+    stepList = Cascade.Step[]
+    if  comp.approach  in  [Cascade.AverageSCA(), Cascade.SCA()]
+        for  blocka  in  blockList
+            for  blockb  in  blockList
+                if  blocka.NoElectrons  !=  blockb.NoElectrons   error("stop a")     end
+                # Check that at least one energy supports photoexcitation/photoabsortion
+                settings = PhotoExcitation.Settings(PhotoExcitation.Settings(), multipoles=scheme.multipoles, gauges=[UseCoulomb, UseBabushkin],
+                                                    mimimumPhotonEnergy=scheme.minPhotonEnergy, maximumPhotonEnergy=scheme.maxPhotonEnergy)
+                push!( stepList, Cascade.Step(Basics.PhotoExc(), settings, blocka.confs, blockb.confs, blocka.multiplet, blockb.multiplet) )
+            end
+        end
+
+    else  error("Unsupported cascade approach.")
+    end
+    return( stepList )
+end
+
+
+"""
 `Cascade.displayExpansionOpacityTransitions(stream::IO, lines::Array{PhotoExcitation.Line,1})`  
     ... displays the bound-bound transitions from which the expansion opacity is built, sorted by wavelength.
         For each line, the wavelength, the transition energy, the absorption oscillator strength in both gauges
@@ -94,33 +121,6 @@ function displayExpansionOpacityTransitions(stream::IO, lines::Array{PhotoExcita
     println(stream, "  ", TableStrings.hLine(nx))
 
     return( nothing )
-end
-
-
-"""
-`Cascade.determineSteps(scheme::Cascade.ExpansionOpacityScheme, comp::Cascade.Computation, blockList::Array{Cascade.Block,1})`  
-    ... determines all step::Cascade.Step's that need to be computed for this expansion opacity cascade. 
-        It considers the pairwise photoexcitation between all blocks and checks that at least one transition is allowed for these blocks.
-        A stepList::Array{Cascade.Step,1} is returned, and for which subsequently all required transition amplitudes and oscillator
-        strengths
-        are computed.
-"""
-function determineSteps(scheme::Cascade.ExpansionOpacityScheme, comp::Cascade.Computation, blockList::Array{Cascade.Block,1})
-    stepList = Cascade.Step[]
-    if  comp.approach  in  [Cascade.AverageSCA(), Cascade.SCA()]
-        for  blocka  in  blockList
-            for  blockb  in  blockList
-                if  blocka.NoElectrons  !=  blockb.NoElectrons   error("stop a")     end
-                # Check that at least one energy supports photoexcitation/photoabsortion
-                settings = PhotoExcitation.Settings(PhotoExcitation.Settings(), multipoles=scheme.multipoles, gauges=[UseCoulomb, UseBabushkin],
-                                                    mimimumPhotonEnergy=scheme.minPhotonEnergy, maximumPhotonEnergy=scheme.maxPhotonEnergy)
-                push!( stepList, Cascade.Step(Basics.PhotoExc(), settings, blocka.confs, blockb.confs, blocka.multiplet, blockb.multiplet) )
-            end
-        end
-
-    else  error("Unsupported cascade approach.")
-    end
-    return( stepList )
 end
 
 

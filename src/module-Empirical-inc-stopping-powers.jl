@@ -34,56 +34,6 @@ end
 
 
 """
-`Empirical.stoppingProjectileData(projectile::Empirical.AbstractStoppingProjectile)`
-    ... to provide the parameters of a projectile as needed in the stopping-power formulas: its squared charge z^2,
-        its mass M [m_e] and whether it is a lepton (electron/positron), for which the maximum energy transfer to a
-        target electron is limited and the relativistic (Axelrod-type) loss applies.
-        A tuple (z2::Float64, M::Float64, lepton::Bool) is returned.
-"""
-function stoppingProjectileData(projectile::Empirical.AbstractStoppingProjectile)
-    if      typeof(projectile) == Empirical.ElectronProjectile   return( (1.0, 1.0, true) )
-    elseif  typeof(projectile) == Empirical.PositronProjectile   return( (1.0, 1.0, true) )
-    elseif  typeof(projectile) == Empirical.IonProjectile        return( (projectile.z^2, projectile.M, false) )
-    else    error("Unsupported projectile $projectile for a stopping-power estimate.")
-    end
-end
-
-
-"""
-`Empirical.stoppingTargets(material::Empirical.AbstractStoppingMaterial)`
-    ... to decompose a material into its electron populations as needed in the stopping-power formulas; each
-        population is characterized by its electron density and one characteristic energy: the plasma energy
-        hbar omega_p = sqrt(4 pi n_e) [a.u.] for free electrons, and the mean excitation energy Ibar for bound
-        electrons. A targets::Array{Tuple{Float64,Float64,String},1} of (density, energy, label) is returned.
-"""
-function stoppingTargets(material::Empirical.AbstractStoppingMaterial)
-    unEnergy = Defaults.getDefaults("unit: energy")
-    if      typeof(material) == Empirical.FreeElectronGas
-        omegaP = sqrt(4pi * material.ne)
-        oPx    = Defaults.convertUnits("energy: from atomic to " * unEnergy, omegaP)
-        return( [ (material.ne, omegaP, "free electrons (n_e = $(material.ne) a.u., hbar omega_p = $oPx $unEnergy)") ] )
-    elseif  typeof(material) == Empirical.NeutralAtomGas
-        nB     = material.Z * material.natom
-        iBar   = Empirical.meanExcitationEnergy(material.Z)
-        iBx    = Defaults.convertUnits("energy: from atomic to " * unEnergy, iBar)
-        return( [ (nB, iBar, "bound electrons (Z n_atom = $nB a.u., mean excitation energy Ibar = $iBx $unEnergy)") ] )
-    elseif  typeof(material) == Empirical.PartiallyIonizedGas
-        if  material.chie < 0.  ||  material.chie > material.Z
-            error("The ionization fraction chie = $(material.chie) must lie between 0 and Z = $(material.Z).")   end
-        nB     = (material.Z - material.chie) * material.natom
-        nF     = material.chie * material.natom
-        iBar   = Empirical.meanExcitationEnergy(material.Z)
-        omegaP = sqrt(4pi * nF)
-        iBx    = Defaults.convertUnits("energy: from atomic to " * unEnergy, iBar)
-        oPx    = Defaults.convertUnits("energy: from atomic to " * unEnergy, omegaP)
-        return( [ (nB, iBar,   "bound electrons ((Z - chi_e) n_atom = $nB a.u., Ibar = $iBx $unEnergy)"),
-                  (nF, omegaP, "free electrons (chi_e n_atom = $nF a.u., hbar omega_p = $oPx $unEnergy)") ] )
-    else    error("Unsupported material $material for a stopping-power estimate.")
-    end
-end
-
-
-"""
 `Empirical.stoppingPower(energies::Array{Float64,1}, projectile::Empirical.AbstractStoppingProjectile,
                          material::Empirical.AbstractStoppingMaterial, approx::Empirical.Bohr1913;
                          printout::Bool=false)`
@@ -328,4 +278,54 @@ function stoppingPowerPrintout(projectile::Empirical.AbstractStoppingProjectile,
     println(sb)
 
     return( nothing )
+end
+
+
+"""
+`Empirical.stoppingProjectileData(projectile::Empirical.AbstractStoppingProjectile)`
+    ... to provide the parameters of a projectile as needed in the stopping-power formulas: its squared charge z^2,
+        its mass M [m_e] and whether it is a lepton (electron/positron), for which the maximum energy transfer to a
+        target electron is limited and the relativistic (Axelrod-type) loss applies.
+        A tuple (z2::Float64, M::Float64, lepton::Bool) is returned.
+"""
+function stoppingProjectileData(projectile::Empirical.AbstractStoppingProjectile)
+    if      typeof(projectile) == Empirical.ElectronProjectile   return( (1.0, 1.0, true) )
+    elseif  typeof(projectile) == Empirical.PositronProjectile   return( (1.0, 1.0, true) )
+    elseif  typeof(projectile) == Empirical.IonProjectile        return( (projectile.z^2, projectile.M, false) )
+    else    error("Unsupported projectile $projectile for a stopping-power estimate.")
+    end
+end
+
+
+"""
+`Empirical.stoppingTargets(material::Empirical.AbstractStoppingMaterial)`
+    ... to decompose a material into its electron populations as needed in the stopping-power formulas; each
+        population is characterized by its electron density and one characteristic energy: the plasma energy
+        hbar omega_p = sqrt(4 pi n_e) [a.u.] for free electrons, and the mean excitation energy Ibar for bound
+        electrons. A targets::Array{Tuple{Float64,Float64,String},1} of (density, energy, label) is returned.
+"""
+function stoppingTargets(material::Empirical.AbstractStoppingMaterial)
+    unEnergy = Defaults.getDefaults("unit: energy")
+    if      typeof(material) == Empirical.FreeElectronGas
+        omegaP = sqrt(4pi * material.ne)
+        oPx    = Defaults.convertUnits("energy: from atomic to " * unEnergy, omegaP)
+        return( [ (material.ne, omegaP, "free electrons (n_e = $(material.ne) a.u., hbar omega_p = $oPx $unEnergy)") ] )
+    elseif  typeof(material) == Empirical.NeutralAtomGas
+        nB     = material.Z * material.natom
+        iBar   = Empirical.meanExcitationEnergy(material.Z)
+        iBx    = Defaults.convertUnits("energy: from atomic to " * unEnergy, iBar)
+        return( [ (nB, iBar, "bound electrons (Z n_atom = $nB a.u., mean excitation energy Ibar = $iBx $unEnergy)") ] )
+    elseif  typeof(material) == Empirical.PartiallyIonizedGas
+        if  material.chie < 0.  ||  material.chie > material.Z
+            error("The ionization fraction chie = $(material.chie) must lie between 0 and Z = $(material.Z).")   end
+        nB     = (material.Z - material.chie) * material.natom
+        nF     = material.chie * material.natom
+        iBar   = Empirical.meanExcitationEnergy(material.Z)
+        omegaP = sqrt(4pi * nF)
+        iBx    = Defaults.convertUnits("energy: from atomic to " * unEnergy, iBar)
+        oPx    = Defaults.convertUnits("energy: from atomic to " * unEnergy, omegaP)
+        return( [ (nB, iBar,   "bound electrons ((Z - chi_e) n_atom = $nB a.u., Ibar = $iBx $unEnergy)"),
+                  (nF, omegaP, "free electrons (chi_e n_atom = $nF a.u., hbar omega_p = $oPx $unEnergy)") ] )
+    else    error("Unsupported material $material for a stopping-power estimate.")
+    end
 end

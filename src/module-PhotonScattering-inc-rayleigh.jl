@@ -1,4 +1,37 @@
 
+"""
+`PhotonScattering.checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, settings::PhotonScattering.Settings)`
+    ... to check, BEFORE any amplitude is evaluated, that settings.gMultiplet spans every intermediate symmetry the channels of the
+        given lines will ask for, and to warn once per missing symmetry if it does not. Nothing is returned.
+
+        This exists because of how the old module failed: RayleighCompton raised `error("stop a: Green channel not found for
+        symmetry ...")` from inside computeChannelAmplitude, after all the setup and the entire channel table had been printed, so
+        the user learned of an incomplete intermediate basis at the latest possible moment and in the least informative place. A
+        missing symmetry is a property of the INPUT and is knowable before a single radial integral is done.
+"""
+function checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, settings::PhotonScattering.Settings)
+    wanted = LevelSymmetry[]
+    for  line in lines
+        for  channel in PhotonScattering.determineSecondOrderChannels(line.finalLevel, line.initialLevel, settings)
+            if  !(channel.totalSymmetry in wanted)    push!(wanted, channel.totalSymmetry)    end
+        end
+    end
+    missingSyms = LevelSymmetry[]
+    for  symt in wanted
+        if  length( PhotonScattering.intermediateLevels(settings.gMultiplet, symt) ) == 0    push!(missingSyms, symt)    end
+    end
+    if  length(missingSyms) > 0
+        @warn "PhotonScattering: settings.gMultiplet spans no level of the intermediate symmetries $missingSyms, which the " *
+              "channels of this computation require. Those channels contribute exactly zero, which is an artefact of the " *
+              "intermediate basis and NOT a selection rule. Extend gMultiplet, or read the result as a partial sum."
+    else
+        println(">> PhotonScattering: the intermediate basis spans all $(length(wanted)) required symmetries.")
+    end
+
+    return( nothing )
+end
+
+
 # Rayleigh and Raman scattering:   gamma(omega_in) + |i>  -->  |f> + gamma(omega_out) ,   omega_out fixed by energy conservation.
 
 # A FRESH IMPLEMENTATION, not the older JAC.RayleighCompton moved here. That module was found on 21-Aug-2026 not to compute: its
@@ -88,35 +121,29 @@ end
 
 
 """
-`PhotonScattering.checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, settings::PhotonScattering.Settings)`
-    ... to check, BEFORE any amplitude is evaluated, that settings.gMultiplet spans every intermediate symmetry the channels of the
-        given lines will ask for, and to warn once per missing symmetry if it does not. Nothing is returned.
-
-        This exists because of how the old module failed: RayleighCompton raised `error("stop a: Green channel not found for
-        symmetry ...")` from inside computeChannelAmplitude, after all the setup and the entire channel table had been printed, so
-        the user learned of an incomplete intermediate basis at the latest possible moment and in the least informative place. A
-        missing symmetry is a property of the INPUT and is knowable before a single radial integral is done.
+`PhotonScattering.determineRayleighLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet,
+                                         settings::PhotonScattering.Settings)`
+    ... to determine the list of Rayleigh/Raman lines to be computed, i.e. one line per selected pair of levels and per incoming
+        photon energy of settings.photonEnergies. The OUTGOING energy is not free: it follows from energy conservation as
+        omega_out = omega_in - (E_f - E_i), and a line whose outgoing energy comes out non-positive is dropped, that channel being
+        closed. An Array{PhotonScattering.Line,1} is returned with the amplitudes not yet evaluated.
 """
-function checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, settings::PhotonScattering.Settings)
-    wanted = LevelSymmetry[]
-    for  line in lines
-        for  channel in PhotonScattering.determineSecondOrderChannels(line.finalLevel, line.initialLevel, settings)
-            if  !(channel.totalSymmetry in wanted)    push!(wanted, channel.totalSymmetry)    end
+function determineRayleighLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, settings::PhotonScattering.Settings)
+    lines = PhotonScattering.Line[]
+    for  iLevel in initialMultiplet.levels
+        for  fLevel in finalMultiplet.levels
+            if  !Basics.selectLevelPair(iLevel, fLevel, settings.lineSelection)    continue    end
+            for  omega in settings.photonEnergies
+                inOmega  = Defaults.convertUnits("energy: to atomic", omega)
+                outOmega = inOmega - (fLevel.energy - iLevel.energy)
+                if  outOmega <= 0.    continue    end
+                push!( lines, PhotonScattering.Line(iLevel, fLevel, inOmega, outOmega, 0., EmProperty(0., 0.),
+                                                     PhotonScattering.Channel[], PhotonScattering.Observables[]) )
+            end
         end
     end
-    missingSyms = LevelSymmetry[]
-    for  symt in wanted
-        if  length( PhotonScattering.intermediateLevels(settings.gMultiplet, symt) ) == 0    push!(missingSyms, symt)    end
-    end
-    if  length(missingSyms) > 0
-        @warn "PhotonScattering: settings.gMultiplet spans no level of the intermediate symmetries $missingSyms, which the " *
-              "channels of this computation require. Those channels contribute exactly zero, which is an artefact of the " *
-              "intermediate basis and NOT a selection rule. Extend gMultiplet, or read the result as a partial sum."
-    else
-        println(">> PhotonScattering: the intermediate basis spans all $(length(wanted)) required symmetries.")
-    end
 
-    return( nothing )
+    return( lines )
 end
 
 
@@ -151,33 +178,6 @@ function determineSecondOrderChannels(finalLevel::Level, initialLevel::Level, se
     end
 
     return( channels )
-end
-
-
-"""
-`PhotonScattering.determineRayleighLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet,
-                                         settings::PhotonScattering.Settings)`
-    ... to determine the list of Rayleigh/Raman lines to be computed, i.e. one line per selected pair of levels and per incoming
-        photon energy of settings.photonEnergies. The OUTGOING energy is not free: it follows from energy conservation as
-        omega_out = omega_in - (E_f - E_i), and a line whose outgoing energy comes out non-positive is dropped, that channel being
-        closed. An Array{PhotonScattering.Line,1} is returned with the amplitudes not yet evaluated.
-"""
-function determineRayleighLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, settings::PhotonScattering.Settings)
-    lines = PhotonScattering.Line[]
-    for  iLevel in initialMultiplet.levels
-        for  fLevel in finalMultiplet.levels
-            if  !Basics.selectLevelPair(iLevel, fLevel, settings.lineSelection)    continue    end
-            for  omega in settings.photonEnergies
-                inOmega  = Defaults.convertUnits("energy: to atomic", omega)
-                outOmega = inOmega - (fLevel.energy - iLevel.energy)
-                if  outOmega <= 0.    continue    end
-                push!( lines, PhotonScattering.Line(iLevel, fLevel, inOmega, outOmega, 0., EmProperty(0., 0.),
-                                                     PhotonScattering.Channel[], PhotonScattering.Observables[]) )
-            end
-        end
-    end
-
-    return( lines )
 end
 
 
@@ -242,6 +242,45 @@ end
 
 
 """
+`PhotonScattering.offShellFactor(gauge::EmGauge, omega::Float64, levelA::Level, levelB::Level)`
+    ... to correct a photon vertex that is evaluated OFF SHELL, i.e. at a photon energy other than the transition energy of the two
+        levels it connects. A factor::Float64 is returned, to multiply the amplitude by; it is exactly 1 for the Coulomb and
+        Magnetic gauges and for an on-shell vertex.
+
+        WHY THIS IS NEEDED AT ALL. Length-velocity equivalence is an ON-SHELL identity: the forms are related through
+        [H, r] = -i p / m, and turning <f|p|i> into omega <f|r|i> uses (E_f - E_i) = omega. In a second-order sum the photon energy
+        is a FREE parameter and the intermediate level is virtual, so both vertices are evaluated off shell, where that step is
+        false. Measurement makes the consequence exact: over omega = 0.5 ... 4 eV the Coulomb amplitude is flat to four digits
+        while the BABUSHKIN one is strictly proportional to omega, the ratio falling by 0.5000 per doubling. The structural source
+        is InteractionStrength.multipoleTransition, whose length branch carries j_L(qr) against the velocity branch's j_L(qr)/(qr)
+        and j'_L(qr): for small argument j_1(x) ~ x/3 against j_1(x)/x ~ 1/3.
+
+        WHAT IS DONE. The length vertex is proportional to the photon energy, so evaluating it at omega rather than at its own
+        transition energy dE scales it by omega/dE. Multiplying by dE/omega therefore returns it to the point where the identity
+        holds, while the energy DENOMINATOR of the sum keeps the true photon energy, which is where the physics of the virtual
+        intermediate state lives.
+
+        THE APPROXIMATION IS THE LONG-WAVELENGTH LIMIT: it assumes retardation across the orbital is negligible, so that the vertex
+        depends on omega only through that overall factor and not through the shape of j_L(qr). For E1 at a few eV that is amply
+        true; it would NOT be for the ~1 MeV photons of the pair-creation and annihilation modules, where q a_0 ~ 274 and the
+        Bessel functions oscillate across the orbital. This correction is therefore local to Rayleigh/Raman and must not be copied
+        to those files without rederivation.
+
+        A CONSEQUENCE WORTH KNOWING: after this correction the two gauges no longer differ by a power of omega, so the
+        Coulomb/Babushkin comparison becomes what a gauge check is supposed to be -- a measure of WAVE-FUNCTION QUALITY. For the
+        test system it should reproduce the on-shell disagreement, which was measured as 0.191 and 0.738 and is correlation-limited
+        rather than a defect.
+"""
+function offShellFactor(gauge::EmGauge, omega::Float64, levelA::Level, levelB::Level)
+    if  gauge != Basics.Babushkin    return( 1.0 )    end
+    dE = abs(levelA.energy - levelB.energy)
+    if  omega < 1.0e-12  ||  dE < 1.0e-12    return( 1.0 )    end
+
+    return( dE / omega )
+end
+
+
+"""
 `PhotonScattering.rayleighAmplitude(channel::PhotonScattering.Channel, finalLevel::Level, initialLevel::Level,
                                     inOmega::Float64, outOmega::Float64, grid::Radial.Grid,
                                     settings::PhotonScattering.Settings; printout::Bool=true)`
@@ -287,45 +326,6 @@ function rayleighAmplitude(channel::PhotonScattering.Channel, finalLevel::Level,
     end
 
     return( U )
-end
-
-
-"""
-`PhotonScattering.offShellFactor(gauge::EmGauge, omega::Float64, levelA::Level, levelB::Level)`
-    ... to correct a photon vertex that is evaluated OFF SHELL, i.e. at a photon energy other than the transition energy of the two
-        levels it connects. A factor::Float64 is returned, to multiply the amplitude by; it is exactly 1 for the Coulomb and
-        Magnetic gauges and for an on-shell vertex.
-
-        WHY THIS IS NEEDED AT ALL. Length-velocity equivalence is an ON-SHELL identity: the forms are related through
-        [H, r] = -i p / m, and turning <f|p|i> into omega <f|r|i> uses (E_f - E_i) = omega. In a second-order sum the photon energy
-        is a FREE parameter and the intermediate level is virtual, so both vertices are evaluated off shell, where that step is
-        false. Measurement makes the consequence exact: over omega = 0.5 ... 4 eV the Coulomb amplitude is flat to four digits
-        while the BABUSHKIN one is strictly proportional to omega, the ratio falling by 0.5000 per doubling. The structural source
-        is InteractionStrength.multipoleTransition, whose length branch carries j_L(qr) against the velocity branch's j_L(qr)/(qr)
-        and j'_L(qr): for small argument j_1(x) ~ x/3 against j_1(x)/x ~ 1/3.
-
-        WHAT IS DONE. The length vertex is proportional to the photon energy, so evaluating it at omega rather than at its own
-        transition energy dE scales it by omega/dE. Multiplying by dE/omega therefore returns it to the point where the identity
-        holds, while the energy DENOMINATOR of the sum keeps the true photon energy, which is where the physics of the virtual
-        intermediate state lives.
-
-        THE APPROXIMATION IS THE LONG-WAVELENGTH LIMIT: it assumes retardation across the orbital is negligible, so that the vertex
-        depends on omega only through that overall factor and not through the shape of j_L(qr). For E1 at a few eV that is amply
-        true; it would NOT be for the ~1 MeV photons of the pair-creation and annihilation modules, where q a_0 ~ 274 and the
-        Bessel functions oscillate across the orbital. This correction is therefore local to Rayleigh/Raman and must not be copied
-        to those files without rederivation.
-
-        A CONSEQUENCE WORTH KNOWING: after this correction the two gauges no longer differ by a power of omega, so the
-        Coulomb/Babushkin comparison becomes what a gauge check is supposed to be -- a measure of WAVE-FUNCTION QUALITY. For the
-        test system it should reproduce the on-shell disagreement, which was measured as 0.191 and 0.738 and is correlation-limited
-        rather than a defect.
-"""
-function offShellFactor(gauge::EmGauge, omega::Float64, levelA::Level, levelB::Level)
-    if  gauge != Basics.Babushkin    return( 1.0 )    end
-    dE = abs(levelA.energy - levelB.energy)
-    if  omega < 1.0e-12  ||  dE < 1.0e-12    return( 1.0 )    end
-
-    return( dE / omega )
 end
 
 

@@ -1,29 +1,27 @@
 
-# Functions and methods for scheme::Plasma.SatelliteDiagnosticScheme computations
-
-
 """
-`Plasma.reconcileTemperatures(drTemps::Array{Float64,1}, ieTemps::Array{Float64,1})`
-    ... reconciles the two independent temperature grids of scheme.drSettings and scheme.ieSettings into
-        a single, shared grid [K] for the R(Te) ratio. If one is empty, the other is used. If both are
-        non-empty and differ, the longer one is used and a warning is printed to the summary/log stream.
-        If both are empty, an error is raised. An Array{Float64,1} is returned.
+`Plasma.displaySatelliteDiagnosticResults(stream::IO, temperatures::Array{Float64,1}, satelliteAlpha::Dict{Float64,EmProperty},
+                                          parentAlpha::Dict{Float64,Float64}, branchingFraction::EmProperty,
+                                          ratios::Dict{Float64,EmProperty})`
+    ... prints a table of the satellite/parent rate coefficients and the combined R(Te) ratio.
+        A neat table is printed but nothing is returned otherwise.
 """
-function reconcileTemperatures(drTemps::Array{Float64,1}, ieTemps::Array{Float64,1})
-    printSummary, iostream = Defaults.getDefaults("summary flag/stream")
-    if      isempty(drTemps)  &&  isempty(ieTemps)
-        error("Plasma.SatelliteDiagnosticScheme: both drSettings.temperatures and ieSettings.temperatures " *
-              "are empty; a shared temperature grid [K] must be given in at least one of them.")
-    elseif  isempty(drTemps)                        return( ieTemps )
-    elseif  isempty(ieTemps)                        return( drTemps )
-    elseif  drTemps == ieTemps                      return( drTemps )
-    else
-        sa = "Plasma.SatelliteDiagnosticScheme: drSettings.temperatures and ieSettings.temperatures differ; " *
-             "using the longer of the two ($(length(drTemps) >= length(ieTemps) ? "drSettings" : "ieSettings"))."
-        @warn(sa);    println(sa)
-        if  printSummary   println(iostream, sa)   end
-        return( length(drTemps) >= length(ieTemps) ? drTemps : ieTemps )
+function  displaySatelliteDiagnosticResults(stream::IO, temperatures::Array{Float64,1},
+                                            satelliteAlpha::Dict{Float64,EmProperty}, parentAlpha::Dict{Float64,Float64},
+                                            branchingFraction::EmProperty, ratios::Dict{Float64,EmProperty})
+    println(stream, "\n  Satellite-to-parent-line intensity-ratio Te diagnostic:")
+    println(stream, "  parent radiative branching fraction (Cou/Bab) = $(branchingFraction)")
+    println(stream, "  ", TableStrings.hLine(90))
+    println(stream, "    Te [K]        alpha_DR (satellites)         alpha_exc (parent)            R(Te) = ratio")
+    println(stream, "  ", TableStrings.hLine(90))
+    for  t in temperatures
+        aDR  = get(satelliteAlpha, t, EmProperty(0., 0.))
+        aExc = get(parentAlpha, t, 0.)
+        r    = get(ratios, t, EmProperty(0., 0.))
+        println(stream, "    $t        $aDR        $aExc        $r")
     end
+    println(stream, "  ", TableStrings.hLine(90))
+    return( nothing )
 end
 
 
@@ -166,27 +164,29 @@ function  perform(scheme::Plasma.SatelliteDiagnosticScheme, computation::Plasma.
 end
 
 
+# Functions and methods for scheme::Plasma.SatelliteDiagnosticScheme computations
+
+
 """
-`Plasma.displaySatelliteDiagnosticResults(stream::IO, temperatures::Array{Float64,1}, satelliteAlpha::Dict{Float64,EmProperty},
-                                          parentAlpha::Dict{Float64,Float64}, branchingFraction::EmProperty,
-                                          ratios::Dict{Float64,EmProperty})`
-    ... prints a table of the satellite/parent rate coefficients and the combined R(Te) ratio.
-        A neat table is printed but nothing is returned otherwise.
+`Plasma.reconcileTemperatures(drTemps::Array{Float64,1}, ieTemps::Array{Float64,1})`
+    ... reconciles the two independent temperature grids of scheme.drSettings and scheme.ieSettings into
+        a single, shared grid [K] for the R(Te) ratio. If one is empty, the other is used. If both are
+        non-empty and differ, the longer one is used and a warning is printed to the summary/log stream.
+        If both are empty, an error is raised. An Array{Float64,1} is returned.
 """
-function  displaySatelliteDiagnosticResults(stream::IO, temperatures::Array{Float64,1},
-                                            satelliteAlpha::Dict{Float64,EmProperty}, parentAlpha::Dict{Float64,Float64},
-                                            branchingFraction::EmProperty, ratios::Dict{Float64,EmProperty})
-    println(stream, "\n  Satellite-to-parent-line intensity-ratio Te diagnostic:")
-    println(stream, "  parent radiative branching fraction (Cou/Bab) = $(branchingFraction)")
-    println(stream, "  ", TableStrings.hLine(90))
-    println(stream, "    Te [K]        alpha_DR (satellites)         alpha_exc (parent)            R(Te) = ratio")
-    println(stream, "  ", TableStrings.hLine(90))
-    for  t in temperatures
-        aDR  = get(satelliteAlpha, t, EmProperty(0., 0.))
-        aExc = get(parentAlpha, t, 0.)
-        r    = get(ratios, t, EmProperty(0., 0.))
-        println(stream, "    $t        $aDR        $aExc        $r")
+function reconcileTemperatures(drTemps::Array{Float64,1}, ieTemps::Array{Float64,1})
+    printSummary, iostream = Defaults.getDefaults("summary flag/stream")
+    if      isempty(drTemps)  &&  isempty(ieTemps)
+        error("Plasma.SatelliteDiagnosticScheme: both drSettings.temperatures and ieSettings.temperatures " *
+              "are empty; a shared temperature grid [K] must be given in at least one of them.")
+    elseif  isempty(drTemps)                        return( ieTemps )
+    elseif  isempty(ieTemps)                        return( drTemps )
+    elseif  drTemps == ieTemps                      return( drTemps )
+    else
+        sa = "Plasma.SatelliteDiagnosticScheme: drSettings.temperatures and ieSettings.temperatures differ; " *
+             "using the longer of the two ($(length(drTemps) >= length(ieTemps) ? "drSettings" : "ieSettings"))."
+        @warn(sa);    println(sa)
+        if  printSummary   println(iostream, sa)   end
+        return( length(drTemps) >= length(ieTemps) ? drTemps : ieTemps )
     end
-    println(stream, "  ", TableStrings.hLine(90))
-    return( nothing )
 end

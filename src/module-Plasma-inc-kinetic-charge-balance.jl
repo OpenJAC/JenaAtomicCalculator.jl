@@ -1,250 +1,4 @@
 
-# Functions and methods for scheme::Plasma.KineticChargeBalanceScheme computations
-
-
-"""
-`Plasma.generateChargeStageMultiplet(stage::Plasma.ChargeStage, nm::Nuclear.Model, grid::Radial.Grid, asfSettings::AsfSettings)`
-    ... generates the reference Multiplet of one charge stage: one shared mean-field orbital basis for stage.configs,
-        followed by Hamiltonian.performCIwithFrozenOrbitals for each configuration separately, retaining its own
-        stage.nLevels[i] lowest CI levels (clipped if that configuration has fewer), and a single energy sort across
-        the combined set -- the same generation policy as Plasma.generateCollisionalRadiativeLevels, applied once per
-        configuration. A named tuple (multiplet::Multiplet=, configIndex::Array{Int64,1}=) is returned, where
-        configIndex[j] gives the index into stage.configs that multiplet.levels[j] was generated from (levels sorted
-        by energy, lowest first, so for a CLASSIC stage multiplet.levels[1] is always the ground level).
-"""
-function generateChargeStageMultiplet(stage::Plasma.ChargeStage, nm::Nuclear.Model, grid::Radial.Grid, asfSettings::AsfSettings)
-    allConfigs = stage.configs
-    name       = "KineticChargeBalanceScheme stage multiplet"
-    mfSettings = AtomicState.MeanFieldSettings()
-    repBasis   = Representation(name, nm, grid, allConfigs, MeanFieldBasis(mfSettings))
-    repOutput  = generate(repBasis, output=true)
-    orbitals   = repOutput[ResultKeys.MeanFieldBasis].orbitals
-
-    levels      = Level[]
-    configIndex = Int64[]
-    for  (ci, conf)  in  enumerate(allConfigs)
-        mp = Hamiltonian.performCIwithFrozenOrbitals([conf], orbitals, nm, grid, asfSettings; printout=false)
-        mp = Basics.sortByEnergy(mp)
-        for  lv = 1:min(stage.nLevels[ci], length(mp.levels))
-            push!(levels, mp.levels[lv]);   push!(configIndex, ci)
-        end
-    end
-
-    order = sortperm([lv.energy for lv in levels])
-
-    return( (multiplet = Multiplet(name, levels[order]), configIndex = configIndex[order]) )
-end
-
-
-"""
-`Plasma.validateKineticChargeBalanceSupport(scheme::Plasma.KineticChargeBalanceScheme)`
-    ... checks every leg of scheme against the chargeStages it touches and raises -- listing every violation found,
-        each naming the leg, the stage(s) involved, and the nearest supported alternative -- if an unsupported
-        (treatment tier, stage shape) combination is requested. Called BEFORE any Multiplet is generated (cf.
-        Plasma.KineticChargeBalanceScheme), so an unsupported request fails fast and cheaply rather than part-way
-        through real computation. Nothing is returned if every leg/stage combination is supported; an error is
-        raised otherwise.
-"""
-function validateKineticChargeBalanceSupport(scheme::Plasma.KineticChargeBalanceScheme)
-    problems = String[]
-    nStages  = length(scheme.chargeStages)
-
-    # --- within-stage legs: PhotoEmission, ImpactExcitation. Empirical/SemiEmpirical need a CLASSIC stage. --------
-    for  (k, stage)  in  enumerate(scheme.chargeStages)
-        Plasma.isClassicChargeStage(stage)   &&   continue
-        for  (legName, treatment)  in  (("peTreatment", scheme.peTreatment), ("ieTreatment", scheme.ieTreatment))
-            if  !(treatment isa Plasma.StructureBasedTreatment)
-                push!(problems, "chargeStages[$k] is a GENERAL (non-classic) stage, but $legName = $treatment resolves " *
-                                 "rates at configuration level; either make chargeStages[$k] classic (2 configs, 1 " *
-                                 "level each), or set $legName = Plasma.StructureBasedTreatment().")
-            end
-        end
-    end
-
-    # --- cross-stage legs: ImpactIonization, PhotoRecombination, ThreeBodyRecombination. ---------------------------
-    for  k = 1:nStages-1
-        bothClassic = Plasma.isClassicChargeStage(scheme.chargeStages[k])  &&  Plasma.isClassicChargeStage(scheme.chargeStages[k+1])
-        bothClassic   &&   continue
-        for  (legName, treatment)  in  (("eiiTreatment", scheme.eiiTreatment), ("rrTreatment", scheme.rrTreatment), ("tbrTreatment", scheme.tbrTreatment))
-            if  !(treatment isa Plasma.StructureBasedTreatment)
-                push!(problems, "chargeStages[$k]/[$(k+1)] are not both classic stages, but $legName = $treatment resolves " *
-                                 "rates at configuration level; either keep both stages classic, or set $legName = " *
-                                 "Plasma.StructureBasedTreatment().")
-            end
-        end
-    end
-
-    # --- SemiEmpiricalTreatment's own approx requirement, one check per leg. ---------------------------------------
-    if  scheme.peTreatment isa Plasma.SemiEmpiricalTreatment  &&  !(scheme.peTreatment.approx isa Empirical.UsingJAC)
-        push!(problems, "peTreatment = Plasma.SemiEmpiricalTreatment requires approx = Empirical.UsingJAC(), got " *
-                         "$(typeof(scheme.peTreatment.approx)).")
-    end
-    if  scheme.ieTreatment isa Plasma.SemiEmpiricalTreatment  &&  !(scheme.ieTreatment.approx isa Empirical.VanRegemorter1962)
-        push!(problems, "ieTreatment = Plasma.SemiEmpiricalTreatment requires approx = Empirical.VanRegemorter1962(), got " *
-                         "$(typeof(scheme.ieTreatment.approx)).")
-    end
-    if  scheme.rrTreatment isa Plasma.SemiEmpiricalTreatment  &&  !(scheme.rrTreatment.approx isa Empirical.UsingJAC)
-        push!(problems, "rrTreatment = Plasma.SemiEmpiricalTreatment requires approx = Empirical.UsingJAC(), got " *
-                         "$(typeof(scheme.rrTreatment.approx)).")
-    end
-    if  scheme.eiiTreatment isa Plasma.SemiEmpiricalTreatment  &&  !(scheme.eiiTreatment.approx isa Empirical.Lotz1967)
-        push!(problems, "eiiTreatment = Plasma.SemiEmpiricalTreatment requires approx = Empirical.Lotz1967(), got " *
-                         "$(typeof(scheme.eiiTreatment.approx)) -- SemiEmpirical feeds a mean-field binding energy into " *
-                         "the SAME Lotz formula, cf. Empirical.impactIonizationBindingEnergy.")
-    end
-    if  scheme.tbrTreatment isa Plasma.SemiEmpiricalTreatment  &&  !(scheme.tbrTreatment.approx isa Empirical.Lotz1967)
-        push!(problems, "tbrTreatment = Plasma.SemiEmpiricalTreatment requires approx = Empirical.Lotz1967(), got " *
-                         "$(typeof(scheme.tbrTreatment.approx)) -- SemiEmpirical feeds a mean-field binding energy into " *
-                         "the SAME Saha/Lotz formula, cf. Empirical.impactIonizationBindingEnergy.")
-    end
-
-    if  length(problems) > 0
-        error("Plasma.KineticChargeBalanceScheme: $(length(problems)) unsupported treatment/stage combination(s) requested:\n  - " *
-              join(problems, "\n  - "))
-    end
-
-    return( nothing )
-end
-
-
-"""
-`Plasma.structureBasedRrRateCoefficient(groundLevel::Level, higherLevel::Level, nm::Nuclear.Model, grid::Radial.Grid,
-                                        Te::Float64)`
-    ... computes the structure-based photorecombination plasma rate coefficient alpha^(RR)(T_e; higherLevel -> groundLevel)
-        by a Gauss-Legendre Maxwellian average of JAC's own PhotoRecombination.computeLines cross section, mirroring
-        Cascade.simulateRrRateCoefficients but as a plain-argument local helper (that function is coupled to
-        Cascade.Simulation's own types and is not reused here, to keep this task to one module). Te is given in Kelvin.
-        A named tuple (Coulomb::Float64, Babushkin::Float64) [cm^3/s] is returned.
-"""
-function structureBasedRrRateCoefficient(groundLevel::Level, higherLevel::Level, nm::Nuclear.Model, grid::Radial.Grid, Te::Float64)
-    Te_au     = Defaults.convertUnits("temperature: from Kelvin to (Hartree) units", Te)
-    finalMp   = Multiplet("RR final",   [groundLevel])
-    initialMp = Multiplet("RR initial", [higherLevel])
-
-    gridGL     = Radial.GridGL(Radial.GridGaussLegendreFinite(), 0., 30*Te_au, 16; printout=false)
-    # PhotoRecombination.Settings() leaves maxKappa = 0, which admits NO partial wave and would raise outright
-    # (cf. PhotoRecombination.checkPartialWavesAreAdmitted); 4 matches what the PhotoRecombination example branches use.
-    prSettings = PhotoRecombination.Settings(PhotoRecombination.Settings(); multipoles=[Basics.E1], gauges=[UseCoulomb, UseBabushkin],
-                     electronEnergies=gridGL.t, maxKappa=4, printBefore=false)
-    lines = PhotoRecombination.computeLines(finalMp, initialMp, nm, grid, prSettings; output=true)
-
-    # Energies are matched by NEAREST VALUE, not exact equality: PhotoRecombination.computeLines does not return
-    # settings.electronEnergies unchanged (it passes through its own internal unit handling first), so an exact
-    # Dict lookup on the returned line.electronEnergy misses -- found by actually running this function for the
-    # first time (it was committed but never exercised until a general multi-level stage called it).
-    factor = Defaults.convertUnits("length: from atomic to cm", 1.0)^3 / Defaults.convertUnits("time: from atomic to sec", 1.0)
-    alphaC = 0.;   alphaB = 0.
-    for  line  in  lines
-        n      = argmin(abs.(gridGL.t .- line.electronEnergy))
-        wt     = gridGL.wt[n]
-        fe     = Distribution.electronEnergyDistribution(Distribution.ElectronMaxwell(Te_au), line.electronEnergy)
-        alphaC = alphaC + line.crossSection.Coulomb   * sqrt(2*line.electronEnergy) * fe * wt
-        alphaB = alphaB + line.crossSection.Babushkin * sqrt(2*line.electronEnergy) * fe * wt
-    end
-
-    return( (Coulomb = factor*alphaC, Babushkin = factor*alphaB) )
-end
-
-
-"""
-`Plasma.displayKineticChargeBalanceTreatments(stream::IO, scheme::Plasma.KineticChargeBalanceScheme)`
-    ... prints, once per leg, which Plasma.AbstractRateTreatment was used -- the user-facing provenance table that
-        lets a reader recognize, at a glance, at which (empirical, semi-empirical or structure-based) tier each
-        process was treated, without having to read the scheme's fields back out of the code that built it.
-"""
-function displayKineticChargeBalanceTreatments(stream::IO, scheme::Plasma.KineticChargeBalanceScheme)
-    println(stream, "\n  Plasma.KineticChargeBalanceScheme -- rate treatment per leg:")
-    println(stream, "  ", TableStrings.hLine(80))
-    sa = "    " * TableStrings.flushleft(28, "Leg") * TableStrings.flushleft(13, "Within/") * TableStrings.flushleft(40, "Treatment")
-    sb = "    " * TableStrings.flushleft(28, "")    * TableStrings.flushleft(13, "cross-stage")
-    println(stream, sa);   println(stream, sb)
-    println(stream, "  ", TableStrings.hLine(80))
-    rows = [ ("PhotoEmission",          "within",      scheme.peTreatment),
-             ("ImpactExcitation",       "within",      scheme.ieTreatment),
-             ("ImpactIonization (up)",  "cross-stage", scheme.eiiTreatment),
-             ("PhotoRecombination (dn)","cross-stage", scheme.rrTreatment),
-             ("ThreeBodyRecomb. (dn)",  "cross-stage", scheme.tbrTreatment) ]
-    for  (name, kind, treatment)  in  rows
-        println(stream, "    " * TableStrings.flushleft(28, name) * TableStrings.flushleft(13, kind) * TableStrings.flushleft(40, string(treatment)))
-    end
-    println(stream, "  ", TableStrings.hLine(80))
-    println(stream, "    chargeStages: " * join( ["$(length(s.configs)) config(s)/" * string(sum(s.nLevels)) * " level(s)"
-                                                    for s in scheme.chargeStages], ", " ))
-
-    return( nothing )
-end
-
-
-"""
-`Plasma.displayKineticChargeBalanceResults(stream::IO, scheme::Plasma.KineticChargeBalanceScheme, Ne::Float64,
-                                           popVectors::Dict, levelCounts::Array{Int64,1})`
-    ... prints a table of the relative populations (Coulomb/Babushkin) of every (stage, local level) slot, one row
-        per (slot, temperature) pair, following JAC's usual table style.
-        A neat table is printed but nothing is returned otherwise.
-"""
-function displayKineticChargeBalanceResults(stream::IO, scheme::Plasma.KineticChargeBalanceScheme, Ne::Float64, popVectors::Dict,
-                                            levelCounts::Array{Int64,1})
-    nx = 100
-    println(stream, "\n  Kinetic charge-balance relative populations (Ne = $Ne cm^-3):")
-    println(stream, "  ", TableStrings.hLine(nx))
-    sa = "    " * TableStrings.flushleft(20, "Stage") * TableStrings.flushleft(10, "Level") *
-                  TableStrings.flushright(14, "Temperature") * TableStrings.flushright(22, "Population") * TableStrings.flushright(22, "Population")
-    sb = "    " * TableStrings.flushleft(20, "") * TableStrings.flushleft(10, "") *
-                  TableStrings.flushright(14, "[K]") * TableStrings.flushright(22, "(Coulomb)") * TableStrings.flushright(22, "(Babushkin)")
-    println(stream, sa);   println(stream, sb)
-    println(stream, "  ", TableStrings.hLine(nx))
-    offset = cumsum([0; levelCounts[1:end-1]])
-    for  (k, stage)  in  enumerate(scheme.chargeStages)
-        stageLabel = string(stage.configs[1])
-        for  loc = 1:levelCounts[k]
-            idx = offset[k] + loc
-            for  temp  in  sort(collect(keys(popVectors)))
-                pv = popVectors[temp]
-                sc = "    " * TableStrings.flushleft(20, stageLabel) * TableStrings.flushleft(10, "#$loc") *
-                              TableStrings.flushright(14, @sprintf("%.4e", temp)) *
-                              TableStrings.flushright(22, @sprintf("%.4e", pv.Coulomb[idx])) *
-                              TableStrings.flushright(22, @sprintf("%.4e", pv.Babushkin[idx]))
-                println(stream, sc)
-            end
-        end
-    end
-    println(stream, "  ", TableStrings.hLine(nx))
-
-    return( nothing )
-end
-
-
-"""
-`Plasma.perform(scheme::Plasma.KineticChargeBalanceScheme, computation::Plasma.Computation; output::Bool=true)`
-    ... to compute the kinetic (rate-based, non-LTE) population balance across scheme.chargeStages. For output=true,
-        a dictionary is returned from which the relevant results can be accessed by proper keys.
-"""
-function  perform(scheme::Plasma.KineticChargeBalanceScheme, computation::Plasma.Computation; output::Bool=true)
-    nm  = computation.nuclearModel;   grid = computation.grid;   asf = computation.asfSettings
-    nStages = length(scheme.chargeStages)
-    if  nStages < 2
-        error("Plasma.KineticChargeBalanceScheme needs at least 2 chargeStages to have anything to balance.")
-    end
-    if  !computation.settings.useNumberDensity
-        error("Plasma.KineticChargeBalanceScheme: computation.settings.useNumberDensity must be true, with " *
-              "settings.density interpreted as the ELECTRON density Ne [cm^-3], exactly as for Plasma.CollisionalRadiativeScheme.")
-    end
-    Ne = computation.settings.density
-
-    # Empirical's plasma-rate functions read the nuclear charge from the global defaults rather than taking it as
-    # an argument (cf. Cascade.simulateEiiRateCoefficients); it is set here and reliably restored afterwards, even on
-    # an error, so that a KineticChargeBalanceScheme run never leaves a wrong "nuclear: charge" default behind for
-    # whatever the caller does next in the same session.
-    oldZ = Defaults.getDefaults("nuclear: charge")
-    Defaults.setDefaults("nuclear: charge", nm.Z)
-    try
-        return  Plasma.computeKineticChargeBalance(scheme, nm, grid, asf, Ne, output)
-    finally
-        Defaults.setDefaults("nuclear: charge", oldZ)
-    end
-end
-
-
 """
 `Plasma.computeKineticChargeBalance(scheme::Plasma.KineticChargeBalanceScheme, nm::Nuclear.Model, grid::Radial.Grid,
                                     asf::AsfSettings, Ne::Float64, output::Bool)`
@@ -481,4 +235,250 @@ function computeKineticChargeBalance(scheme::Plasma.KineticChargeBalanceScheme, 
     Defaults.warn(PrintWarnings())
     Defaults.warn(ResetWarnings())
     return( results isa Dict{String,Any} ? Basics.PerformResults(results) : results )
+end
+
+
+"""
+`Plasma.displayKineticChargeBalanceResults(stream::IO, scheme::Plasma.KineticChargeBalanceScheme, Ne::Float64,
+                                           popVectors::Dict, levelCounts::Array{Int64,1})`
+    ... prints a table of the relative populations (Coulomb/Babushkin) of every (stage, local level) slot, one row
+        per (slot, temperature) pair, following JAC's usual table style.
+        A neat table is printed but nothing is returned otherwise.
+"""
+function displayKineticChargeBalanceResults(stream::IO, scheme::Plasma.KineticChargeBalanceScheme, Ne::Float64, popVectors::Dict,
+                                            levelCounts::Array{Int64,1})
+    nx = 100
+    println(stream, "\n  Kinetic charge-balance relative populations (Ne = $Ne cm^-3):")
+    println(stream, "  ", TableStrings.hLine(nx))
+    sa = "    " * TableStrings.flushleft(20, "Stage") * TableStrings.flushleft(10, "Level") *
+                  TableStrings.flushright(14, "Temperature") * TableStrings.flushright(22, "Population") * TableStrings.flushright(22, "Population")
+    sb = "    " * TableStrings.flushleft(20, "") * TableStrings.flushleft(10, "") *
+                  TableStrings.flushright(14, "[K]") * TableStrings.flushright(22, "(Coulomb)") * TableStrings.flushright(22, "(Babushkin)")
+    println(stream, sa);   println(stream, sb)
+    println(stream, "  ", TableStrings.hLine(nx))
+    offset = cumsum([0; levelCounts[1:end-1]])
+    for  (k, stage)  in  enumerate(scheme.chargeStages)
+        stageLabel = string(stage.configs[1])
+        for  loc = 1:levelCounts[k]
+            idx = offset[k] + loc
+            for  temp  in  sort(collect(keys(popVectors)))
+                pv = popVectors[temp]
+                sc = "    " * TableStrings.flushleft(20, stageLabel) * TableStrings.flushleft(10, "#$loc") *
+                              TableStrings.flushright(14, @sprintf("%.4e", temp)) *
+                              TableStrings.flushright(22, @sprintf("%.4e", pv.Coulomb[idx])) *
+                              TableStrings.flushright(22, @sprintf("%.4e", pv.Babushkin[idx]))
+                println(stream, sc)
+            end
+        end
+    end
+    println(stream, "  ", TableStrings.hLine(nx))
+
+    return( nothing )
+end
+
+
+"""
+`Plasma.displayKineticChargeBalanceTreatments(stream::IO, scheme::Plasma.KineticChargeBalanceScheme)`
+    ... prints, once per leg, which Plasma.AbstractRateTreatment was used -- the user-facing provenance table that
+        lets a reader recognize, at a glance, at which (empirical, semi-empirical or structure-based) tier each
+        process was treated, without having to read the scheme's fields back out of the code that built it.
+"""
+function displayKineticChargeBalanceTreatments(stream::IO, scheme::Plasma.KineticChargeBalanceScheme)
+    println(stream, "\n  Plasma.KineticChargeBalanceScheme -- rate treatment per leg:")
+    println(stream, "  ", TableStrings.hLine(80))
+    sa = "    " * TableStrings.flushleft(28, "Leg") * TableStrings.flushleft(13, "Within/") * TableStrings.flushleft(40, "Treatment")
+    sb = "    " * TableStrings.flushleft(28, "")    * TableStrings.flushleft(13, "cross-stage")
+    println(stream, sa);   println(stream, sb)
+    println(stream, "  ", TableStrings.hLine(80))
+    rows = [ ("PhotoEmission",          "within",      scheme.peTreatment),
+             ("ImpactExcitation",       "within",      scheme.ieTreatment),
+             ("ImpactIonization (up)",  "cross-stage", scheme.eiiTreatment),
+             ("PhotoRecombination (dn)","cross-stage", scheme.rrTreatment),
+             ("ThreeBodyRecomb. (dn)",  "cross-stage", scheme.tbrTreatment) ]
+    for  (name, kind, treatment)  in  rows
+        println(stream, "    " * TableStrings.flushleft(28, name) * TableStrings.flushleft(13, kind) * TableStrings.flushleft(40, string(treatment)))
+    end
+    println(stream, "  ", TableStrings.hLine(80))
+    println(stream, "    chargeStages: " * join( ["$(length(s.configs)) config(s)/" * string(sum(s.nLevels)) * " level(s)"
+                                                    for s in scheme.chargeStages], ", " ))
+
+    return( nothing )
+end
+
+
+# Functions and methods for scheme::Plasma.KineticChargeBalanceScheme computations
+
+
+"""
+`Plasma.generateChargeStageMultiplet(stage::Plasma.ChargeStage, nm::Nuclear.Model, grid::Radial.Grid, asfSettings::AsfSettings)`
+    ... generates the reference Multiplet of one charge stage: one shared mean-field orbital basis for stage.configs,
+        followed by Hamiltonian.performCIwithFrozenOrbitals for each configuration separately, retaining its own
+        stage.nLevels[i] lowest CI levels (clipped if that configuration has fewer), and a single energy sort across
+        the combined set -- the same generation policy as Plasma.generateCollisionalRadiativeLevels, applied once per
+        configuration. A named tuple (multiplet::Multiplet=, configIndex::Array{Int64,1}=) is returned, where
+        configIndex[j] gives the index into stage.configs that multiplet.levels[j] was generated from (levels sorted
+        by energy, lowest first, so for a CLASSIC stage multiplet.levels[1] is always the ground level).
+"""
+function generateChargeStageMultiplet(stage::Plasma.ChargeStage, nm::Nuclear.Model, grid::Radial.Grid, asfSettings::AsfSettings)
+    allConfigs = stage.configs
+    name       = "KineticChargeBalanceScheme stage multiplet"
+    mfSettings = AtomicState.MeanFieldSettings()
+    repBasis   = Representation(name, nm, grid, allConfigs, MeanFieldBasis(mfSettings))
+    repOutput  = generate(repBasis, output=true)
+    orbitals   = repOutput[ResultKeys.MeanFieldBasis].orbitals
+
+    levels      = Level[]
+    configIndex = Int64[]
+    for  (ci, conf)  in  enumerate(allConfigs)
+        mp = Hamiltonian.performCIwithFrozenOrbitals([conf], orbitals, nm, grid, asfSettings; printout=false)
+        mp = Basics.sortByEnergy(mp)
+        for  lv = 1:min(stage.nLevels[ci], length(mp.levels))
+            push!(levels, mp.levels[lv]);   push!(configIndex, ci)
+        end
+    end
+
+    order = sortperm([lv.energy for lv in levels])
+
+    return( (multiplet = Multiplet(name, levels[order]), configIndex = configIndex[order]) )
+end
+
+
+"""
+`Plasma.perform(scheme::Plasma.KineticChargeBalanceScheme, computation::Plasma.Computation; output::Bool=true)`
+    ... to compute the kinetic (rate-based, non-LTE) population balance across scheme.chargeStages. For output=true,
+        a dictionary is returned from which the relevant results can be accessed by proper keys.
+"""
+function  perform(scheme::Plasma.KineticChargeBalanceScheme, computation::Plasma.Computation; output::Bool=true)
+    nm  = computation.nuclearModel;   grid = computation.grid;   asf = computation.asfSettings
+    nStages = length(scheme.chargeStages)
+    if  nStages < 2
+        error("Plasma.KineticChargeBalanceScheme needs at least 2 chargeStages to have anything to balance.")
+    end
+    if  !computation.settings.useNumberDensity
+        error("Plasma.KineticChargeBalanceScheme: computation.settings.useNumberDensity must be true, with " *
+              "settings.density interpreted as the ELECTRON density Ne [cm^-3], exactly as for Plasma.CollisionalRadiativeScheme.")
+    end
+    Ne = computation.settings.density
+
+    # Empirical's plasma-rate functions read the nuclear charge from the global defaults rather than taking it as
+    # an argument (cf. Cascade.simulateEiiRateCoefficients); it is set here and reliably restored afterwards, even on
+    # an error, so that a KineticChargeBalanceScheme run never leaves a wrong "nuclear: charge" default behind for
+    # whatever the caller does next in the same session.
+    oldZ = Defaults.getDefaults("nuclear: charge")
+    Defaults.setDefaults("nuclear: charge", nm.Z)
+    try
+        return  Plasma.computeKineticChargeBalance(scheme, nm, grid, asf, Ne, output)
+    finally
+        Defaults.setDefaults("nuclear: charge", oldZ)
+    end
+end
+
+
+"""
+`Plasma.structureBasedRrRateCoefficient(groundLevel::Level, higherLevel::Level, nm::Nuclear.Model, grid::Radial.Grid,
+                                        Te::Float64)`
+    ... computes the structure-based photorecombination plasma rate coefficient alpha^(RR)(T_e; higherLevel -> groundLevel)
+        by a Gauss-Legendre Maxwellian average of JAC's own PhotoRecombination.computeLines cross section, mirroring
+        Cascade.simulateRrRateCoefficients but as a plain-argument local helper (that function is coupled to
+        Cascade.Simulation's own types and is not reused here, to keep this task to one module). Te is given in Kelvin.
+        A named tuple (Coulomb::Float64, Babushkin::Float64) [cm^3/s] is returned.
+"""
+function structureBasedRrRateCoefficient(groundLevel::Level, higherLevel::Level, nm::Nuclear.Model, grid::Radial.Grid, Te::Float64)
+    Te_au     = Defaults.convertUnits("temperature: from Kelvin to (Hartree) units", Te)
+    finalMp   = Multiplet("RR final",   [groundLevel])
+    initialMp = Multiplet("RR initial", [higherLevel])
+
+    gridGL     = Radial.GridGL(Radial.GridGaussLegendreFinite(), 0., 30*Te_au, 16; printout=false)
+    # PhotoRecombination.Settings() leaves maxKappa = 0, which admits NO partial wave and would raise outright
+    # (cf. PhotoRecombination.checkPartialWavesAreAdmitted); 4 matches what the PhotoRecombination example branches use.
+    prSettings = PhotoRecombination.Settings(PhotoRecombination.Settings(); multipoles=[Basics.E1], gauges=[UseCoulomb, UseBabushkin],
+                     electronEnergies=gridGL.t, maxKappa=4, printBefore=false)
+    lines = PhotoRecombination.computeLines(finalMp, initialMp, nm, grid, prSettings; output=true)
+
+    # Energies are matched by NEAREST VALUE, not exact equality: PhotoRecombination.computeLines does not return
+    # settings.electronEnergies unchanged (it passes through its own internal unit handling first), so an exact
+    # Dict lookup on the returned line.electronEnergy misses -- found by actually running this function for the
+    # first time (it was committed but never exercised until a general multi-level stage called it).
+    factor = Defaults.convertUnits("length: from atomic to cm", 1.0)^3 / Defaults.convertUnits("time: from atomic to sec", 1.0)
+    alphaC = 0.;   alphaB = 0.
+    for  line  in  lines
+        n      = argmin(abs.(gridGL.t .- line.electronEnergy))
+        wt     = gridGL.wt[n]
+        fe     = Distribution.electronEnergyDistribution(Distribution.ElectronMaxwell(Te_au), line.electronEnergy)
+        alphaC = alphaC + line.crossSection.Coulomb   * sqrt(2*line.electronEnergy) * fe * wt
+        alphaB = alphaB + line.crossSection.Babushkin * sqrt(2*line.electronEnergy) * fe * wt
+    end
+
+    return( (Coulomb = factor*alphaC, Babushkin = factor*alphaB) )
+end
+
+
+"""
+`Plasma.validateKineticChargeBalanceSupport(scheme::Plasma.KineticChargeBalanceScheme)`
+    ... checks every leg of scheme against the chargeStages it touches and raises -- listing every violation found,
+        each naming the leg, the stage(s) involved, and the nearest supported alternative -- if an unsupported
+        (treatment tier, stage shape) combination is requested. Called BEFORE any Multiplet is generated (cf.
+        Plasma.KineticChargeBalanceScheme), so an unsupported request fails fast and cheaply rather than part-way
+        through real computation. Nothing is returned if every leg/stage combination is supported; an error is
+        raised otherwise.
+"""
+function validateKineticChargeBalanceSupport(scheme::Plasma.KineticChargeBalanceScheme)
+    problems = String[]
+    nStages  = length(scheme.chargeStages)
+
+    # --- within-stage legs: PhotoEmission, ImpactExcitation. Empirical/SemiEmpirical need a CLASSIC stage. --------
+    for  (k, stage)  in  enumerate(scheme.chargeStages)
+        Plasma.isClassicChargeStage(stage)   &&   continue
+        for  (legName, treatment)  in  (("peTreatment", scheme.peTreatment), ("ieTreatment", scheme.ieTreatment))
+            if  !(treatment isa Plasma.StructureBasedTreatment)
+                push!(problems, "chargeStages[$k] is a GENERAL (non-classic) stage, but $legName = $treatment resolves " *
+                                 "rates at configuration level; either make chargeStages[$k] classic (2 configs, 1 " *
+                                 "level each), or set $legName = Plasma.StructureBasedTreatment().")
+            end
+        end
+    end
+
+    # --- cross-stage legs: ImpactIonization, PhotoRecombination, ThreeBodyRecombination. ---------------------------
+    for  k = 1:nStages-1
+        bothClassic = Plasma.isClassicChargeStage(scheme.chargeStages[k])  &&  Plasma.isClassicChargeStage(scheme.chargeStages[k+1])
+        bothClassic   &&   continue
+        for  (legName, treatment)  in  (("eiiTreatment", scheme.eiiTreatment), ("rrTreatment", scheme.rrTreatment), ("tbrTreatment", scheme.tbrTreatment))
+            if  !(treatment isa Plasma.StructureBasedTreatment)
+                push!(problems, "chargeStages[$k]/[$(k+1)] are not both classic stages, but $legName = $treatment resolves " *
+                                 "rates at configuration level; either keep both stages classic, or set $legName = " *
+                                 "Plasma.StructureBasedTreatment().")
+            end
+        end
+    end
+
+    # --- SemiEmpiricalTreatment's own approx requirement, one check per leg. ---------------------------------------
+    if  scheme.peTreatment isa Plasma.SemiEmpiricalTreatment  &&  !(scheme.peTreatment.approx isa Empirical.UsingJAC)
+        push!(problems, "peTreatment = Plasma.SemiEmpiricalTreatment requires approx = Empirical.UsingJAC(), got " *
+                         "$(typeof(scheme.peTreatment.approx)).")
+    end
+    if  scheme.ieTreatment isa Plasma.SemiEmpiricalTreatment  &&  !(scheme.ieTreatment.approx isa Empirical.VanRegemorter1962)
+        push!(problems, "ieTreatment = Plasma.SemiEmpiricalTreatment requires approx = Empirical.VanRegemorter1962(), got " *
+                         "$(typeof(scheme.ieTreatment.approx)).")
+    end
+    if  scheme.rrTreatment isa Plasma.SemiEmpiricalTreatment  &&  !(scheme.rrTreatment.approx isa Empirical.UsingJAC)
+        push!(problems, "rrTreatment = Plasma.SemiEmpiricalTreatment requires approx = Empirical.UsingJAC(), got " *
+                         "$(typeof(scheme.rrTreatment.approx)).")
+    end
+    if  scheme.eiiTreatment isa Plasma.SemiEmpiricalTreatment  &&  !(scheme.eiiTreatment.approx isa Empirical.Lotz1967)
+        push!(problems, "eiiTreatment = Plasma.SemiEmpiricalTreatment requires approx = Empirical.Lotz1967(), got " *
+                         "$(typeof(scheme.eiiTreatment.approx)) -- SemiEmpirical feeds a mean-field binding energy into " *
+                         "the SAME Lotz formula, cf. Empirical.impactIonizationBindingEnergy.")
+    end
+    if  scheme.tbrTreatment isa Plasma.SemiEmpiricalTreatment  &&  !(scheme.tbrTreatment.approx isa Empirical.Lotz1967)
+        push!(problems, "tbrTreatment = Plasma.SemiEmpiricalTreatment requires approx = Empirical.Lotz1967(), got " *
+                         "$(typeof(scheme.tbrTreatment.approx)) -- SemiEmpirical feeds a mean-field binding energy into " *
+                         "the SAME Saha/Lotz formula, cf. Empirical.impactIonizationBindingEnergy.")
+    end
+
+    if  length(problems) > 0
+        error("Plasma.KineticChargeBalanceScheme: $(length(problems)) unsupported treatment/stage combination(s) requested:\n  - " *
+              join(problems, "\n  - "))
+    end
+
+    return( nothing )
 end

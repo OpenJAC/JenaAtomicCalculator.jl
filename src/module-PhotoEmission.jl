@@ -169,6 +169,58 @@ end
 #################################################################################################################################
 
 """
+`PhotoEmission.amplitude(kind::Emission, Mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level,
+                         initialLevel::Level, grid::Radial.Grid; display::Bool=false, printout::Bool=false)`
+    ... to compute the photon emission amplitude alone, discarding the cancellation factor that
+        PhotoEmission.amplitudeAndCancellation returns beside it. Kept so that every caller which wants only the
+        amplitude reads as it always did. A value::ComplexF64 is returned.
+
+        **WHAT THE SIGN OF THIS VALUE MEANS, measured rather than argued (priority item 63, 13-Oct-2026).** A
+        level's own eigenvector carries an arbitrary overall sign -- a diagonalization convention, not physics --
+        fixed within one run but not guaranteed across a different CSF/configuration-list order, a different
+        basis size, or an independent re-diagonalization of the same CI matrix. So in principle the sign of a
+        SINGLE call to this function, or the sign of a RATIO of two calls sharing only one level, is not something
+        a caller may assume is invariant -- only a CLOSED LOOP (a product of amplitudes around a cycle, where each
+        level's arbitrary sign appears exactly twice and cancels, e.g. `<P1/2||E1||S> * <P3/2||M1||P1/2> *
+        <S||E1||P3/2>` for an S-P1/2-P3/2 triangle) is convention-free BY CONSTRUCTION, independently of anything
+        measured below.
+
+        **MEASURED, on a representative Li-like S/P1/2/P3/2 case with genuine 2-3 CSF mixing in each symmetry
+        block:** the sign of a single amplitude, the sign of a ratio of two amplitudes sharing one level, AND the
+        closed-loop product all stayed stable under four different perturbations -- reordering a 2- and a 3-
+        configuration list, enlarging the basis, and an independent `Hamiltonian.performCI` re-diagonalization of
+        the identical matrix. This is NOT a proof that a single sign or ratio is safe in general -- the
+        convention argument above still stands, and a more strongly mixed or near-degenerate case could behave
+        differently -- but no instability was found in this realistic, genuinely-mixing test. A caller who needs
+        a GUARANTEE, not an empirical observation, should use a closed-loop product; a caller who only needs what
+        was actually tested here can trust a single sign or ratio with that caveat attached.
+"""
+function amplitude(kind::Emission, Mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level,
+                   initialLevel::Level, grid::Radial.Grid; display::Bool=false, printout::Bool=false)
+    return( PhotoEmission.amplitudeAndCancellation(kind, Mp, gauge, omega, finalLevel, initialLevel, grid;
+                                                   display=display, printout=printout)[1] )
+end
+
+
+"""
+`PhotoEmission.amplitude(::Absorption, Mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level, initialLevel::Level,
+                grid::Radial.Grid; display::Bool=false, printout::Bool=false)`
+    ... to compute the photon absorption amplitude as the conjugate of the emission amplitude with swapped levels, i.e. conj( <initialLevel
+        || O^(Mp) || finalLevel> ).  A value::ComplexF64 is returned.
+"""
+function amplitude(::Absorption, Mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level, initialLevel::Level,
+                    grid::Radial.Grid; display::Bool=false, printout::Bool=false)
+    amplitude = conj( PhotoEmission.amplitude(Emission(), Mp, gauge, omega, initialLevel, finalLevel, grid; printout=printout) )
+    if  display
+        println("    < level=$(finalLevel.index) [J=$(finalLevel.J)$(string(finalLevel.parity))] ||" *
+                " O^($Mp, absorption) ($omega a.u., $gauge) ||" *
+                " $(initialLevel.index) [$(initialLevel.J)$(string(initialLevel.parity))] >  = $amplitude  ")
+    end
+    return( amplitude )
+end
+
+
+"""
 `PhotoEmission.amplitudeAndCancellation(::Emission, Mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level,
                                         initialLevel::Level, grid::Radial.Grid; display::Bool=false, printout::Bool=false)`
     ... to compute the photon emission amplitude  <alpha_f J_f || O^(Mp) || alpha_i J_i> for the interaction with a photon of multipolarity
@@ -229,58 +281,6 @@ function amplitudeAndCancellation(::Emission, Mp::EmMultipole, gauge::EmGauge, o
     end
 
     return( (amplitude, cancellation) )
-end
-
-
-"""
-`PhotoEmission.amplitude(kind::Emission, Mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level,
-                         initialLevel::Level, grid::Radial.Grid; display::Bool=false, printout::Bool=false)`
-    ... to compute the photon emission amplitude alone, discarding the cancellation factor that
-        PhotoEmission.amplitudeAndCancellation returns beside it. Kept so that every caller which wants only the
-        amplitude reads as it always did. A value::ComplexF64 is returned.
-
-        **WHAT THE SIGN OF THIS VALUE MEANS, measured rather than argued (priority item 63, 13-Oct-2026).** A
-        level's own eigenvector carries an arbitrary overall sign -- a diagonalization convention, not physics --
-        fixed within one run but not guaranteed across a different CSF/configuration-list order, a different
-        basis size, or an independent re-diagonalization of the same CI matrix. So in principle the sign of a
-        SINGLE call to this function, or the sign of a RATIO of two calls sharing only one level, is not something
-        a caller may assume is invariant -- only a CLOSED LOOP (a product of amplitudes around a cycle, where each
-        level's arbitrary sign appears exactly twice and cancels, e.g. `<P1/2||E1||S> * <P3/2||M1||P1/2> *
-        <S||E1||P3/2>` for an S-P1/2-P3/2 triangle) is convention-free BY CONSTRUCTION, independently of anything
-        measured below.
-
-        **MEASURED, on a representative Li-like S/P1/2/P3/2 case with genuine 2-3 CSF mixing in each symmetry
-        block:** the sign of a single amplitude, the sign of a ratio of two amplitudes sharing one level, AND the
-        closed-loop product all stayed stable under four different perturbations -- reordering a 2- and a 3-
-        configuration list, enlarging the basis, and an independent `Hamiltonian.performCI` re-diagonalization of
-        the identical matrix. This is NOT a proof that a single sign or ratio is safe in general -- the
-        convention argument above still stands, and a more strongly mixed or near-degenerate case could behave
-        differently -- but no instability was found in this realistic, genuinely-mixing test. A caller who needs
-        a GUARANTEE, not an empirical observation, should use a closed-loop product; a caller who only needs what
-        was actually tested here can trust a single sign or ratio with that caveat attached.
-"""
-function amplitude(kind::Emission, Mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level,
-                   initialLevel::Level, grid::Radial.Grid; display::Bool=false, printout::Bool=false)
-    return( PhotoEmission.amplitudeAndCancellation(kind, Mp, gauge, omega, finalLevel, initialLevel, grid;
-                                                   display=display, printout=printout)[1] )
-end
-
-
-"""
-`PhotoEmission.amplitude(::Absorption, Mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level, initialLevel::Level,
-                grid::Radial.Grid; display::Bool=false, printout::Bool=false)`
-    ... to compute the photon absorption amplitude as the conjugate of the emission amplitude with swapped levels, i.e. conj( <initialLevel
-        || O^(Mp) || finalLevel> ).  A value::ComplexF64 is returned.
-"""
-function amplitude(::Absorption, Mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level, initialLevel::Level,
-                    grid::Radial.Grid; display::Bool=false, printout::Bool=false)
-    amplitude = conj( PhotoEmission.amplitude(Emission(), Mp, gauge, omega, initialLevel, finalLevel, grid; printout=printout) )
-    if  display
-        println("    < level=$(finalLevel.index) [J=$(finalLevel.J)$(string(finalLevel.parity))] ||" *
-                " O^($Mp, absorption) ($omega a.u., $gauge) ||" *
-                " $(initialLevel.index) [$(initialLevel.J)$(string(initialLevel.parity))] >  = $amplitude  ")
-    end
-    return( amplitude )
 end
 
 
@@ -667,6 +667,65 @@ end
 
 
 """
+`PhotoEmission.lineQualitySummary(line::PhotoEmission.Line, qualities::Array{PhotoEmission.LineQuality,1})`
+    ... condenses one line's quality indicators into the measured quantities a caller can assert on; a NamedTuple
+        `(initialLevel, finalLevel, omega, worstCancellation, worstMultipole, gaugeRatio, gaugeDeviation, verdict,
+        cancellations, gaugeRatios, totalRateRatio)` is returned.  `cancellations` keeps the per-multipole detail as (multipole, Coulomb,
+        Babushkin) triples, and `worstCancellation` is the smallest of them over both gauges.
+
+        **THE FIELD TO ASSERT ON IS `worstCancellation`, AND `gaugeDeviation` MUST NOT BE USED ALONE.**  Below 0.10
+        a transition is unreliable and below 0.05 it carries no information -- Cowan's own thresholds -- and that
+        test is local to the amplitude, so it works wherever the amplitude does.  **The gauge ratio does not:
+        measured, it exposed a 6.7 % grid error on neutral hydrogen and was BLIND to a SEVEN-ORDER error on H-like
+        Bi, where the two gauges agreed to 2 % throughout.**  So gauge agreement is evidence on a near-neutral
+        system and no evidence at all on a highly charged one, and the two indicators fail INDEPENDENTLY: a line
+        can be sound in one and not the other, and CF = 1 is not an endorsement.
+
+        **`gaugeRatio` IS PER ELECTRIC MULTIPOLE SINCE 09-Nov-2026, AND IT IS THE WORST ONE THAT EXISTS.**  It used to
+        be the ratio of the line's TOTAL rates, which on a mixed multipole list is not a gauge ratio at all;
+        `gaugeRatios` now carries one entry per multipole, `NaN` where the question does not apply, and
+        `PhotoEmission.multipoleGaugeRatio` holds the measurement that made this necessary.  A line all of whose
+        multipoles are magnetic, or whose electric ones have a structurally zero velocity form, therefore reports
+        `gaugeRatio = NaN` and the verdict `gauge n/a` -- which is the honest reading and was previously a loud
+        alarm pointing at a defect that does not exist.
+
+        **AND THE TOTAL-RATE RATIO IS KEPT BESIDE IT AS `totalRateRatio`, BECAUSE THE TWO ANSWER DIFFERENT QUESTIONS
+        AND NEITHER REPLACES THE OTHER.**  The total says how far apart the two gauges put THIS LINE'S RATE, which is
+        what a user quoting the rate needs;  the per-multipole number says WHICH multipole is responsible, which the
+        total cannot.  Measured on the suite's own Kr case, `15 -> 1`: the total ratio is 1.82 and the E2 ratio is
+        **3.76e+04**, and that is not a subdominant multipole being ignored -- E2 carries 7.21e+03 /s of the
+        Babushkin rate against M1's 8.76e+03 /s and essentially nothing of the Coulomb rate (1.92e-01 /s).  The old
+        single number was therefore not merely mis-attributed but BLIND: on that one test case 28 electric rows read
+        `ok` on a total pinned near 1 by a dominant partner, while their own multipole stood at 2x, 8x, 15x, 30x and
+        once 3.8e+04.  **That is the reverse of this project's usual detector failure, and the more dangerous
+        direction.**
+"""
+function  lineQualitySummary(line::PhotoEmission.Line, qualities::Array{PhotoEmission.LineQuality,1})
+    worst = Inf;   worstMp = nothing;   ratio = NaN;   worstDev = -1.0
+    totalRatio = line.photonRate.Coulomb != 0. ? line.photonRate.Babushkin / line.photonRate.Coulomb : NaN
+    cancellations = Tuple{EmMultipole,Float64,Float64}[]
+    gaugeRatios   = Tuple{EmMultipole,Float64}[]
+    for  lq  in  qualities
+        push!(cancellations, (lq.multipole, lq.cancellation.Coulomb, lq.cancellation.Babushkin))
+        cf = min(lq.cancellation.Coulomb, lq.cancellation.Babushkin)
+        if  cf < worst    worst = cf;    worstMp = lq.multipole    end
+        # The line's gauge ratio is the worst of those its multipoles individually define; a magnetic multipole and
+        # a structurally zero velocity form each define none, and must not be allowed to stand in for one.
+        mpRatio = PhotoEmission.multipoleGaugeRatio(line, lq.multipole)
+        push!(gaugeRatios, (lq.multipole, mpRatio))
+        if  !isnan(mpRatio)  &&  abs(mpRatio - 1.0) > worstDev    worstDev = abs(mpRatio - 1.0);   ratio = mpRatio    end
+    end
+    isempty(qualities)  &&  (worst = NaN)
+
+    return( (initialLevel = line.initialLevel.index, finalLevel = line.finalLevel.index, omega = line.omega,
+             worstCancellation = worst, worstMultipole = worstMp, gaugeRatio = ratio,
+             gaugeDeviation = isnan(ratio) ? NaN : abs(ratio - 1.0),
+             verdict = PhotoEmission.qualityVerdict(worst, ratio), cancellations = cancellations,
+             gaugeRatios = gaugeRatios, totalRateRatio = totalRatio) )
+end
+
+
+"""
 `PhotoEmission.multipoleGaugeRatio(line::PhotoEmission.Line, mp::EmMultipole)`
     ... the Babushkin/Coulomb RATE ratio carried by the single multipole `mp` of `line`, i.e. |A_Bab|^2 / |A_Cou|^2 formed from that
         multipole's OWN amplitude rather than from the line's total rate.  A `ratio::Float64` is returned, and it is `NaN` wherever no
@@ -731,86 +790,11 @@ function  qualityVerdict(cf::Float64, ratio::Float64)
 end
 
 
-"""
-`PhotoEmission.lineQualitySummary(line::PhotoEmission.Line, qualities::Array{PhotoEmission.LineQuality,1})`
-    ... condenses one line's quality indicators into the measured quantities a caller can assert on; a NamedTuple
-        `(initialLevel, finalLevel, omega, worstCancellation, worstMultipole, gaugeRatio, gaugeDeviation, verdict,
-        cancellations, gaugeRatios, totalRateRatio)` is returned.  `cancellations` keeps the per-multipole detail as (multipole, Coulomb,
-        Babushkin) triples, and `worstCancellation` is the smallest of them over both gauges.
-
-        **THE FIELD TO ASSERT ON IS `worstCancellation`, AND `gaugeDeviation` MUST NOT BE USED ALONE.**  Below 0.10
-        a transition is unreliable and below 0.05 it carries no information -- Cowan's own thresholds -- and that
-        test is local to the amplitude, so it works wherever the amplitude does.  **The gauge ratio does not:
-        measured, it exposed a 6.7 % grid error on neutral hydrogen and was BLIND to a SEVEN-ORDER error on H-like
-        Bi, where the two gauges agreed to 2 % throughout.**  So gauge agreement is evidence on a near-neutral
-        system and no evidence at all on a highly charged one, and the two indicators fail INDEPENDENTLY: a line
-        can be sound in one and not the other, and CF = 1 is not an endorsement.
-
-        **`gaugeRatio` IS PER ELECTRIC MULTIPOLE SINCE 09-Nov-2026, AND IT IS THE WORST ONE THAT EXISTS.**  It used to
-        be the ratio of the line's TOTAL rates, which on a mixed multipole list is not a gauge ratio at all;
-        `gaugeRatios` now carries one entry per multipole, `NaN` where the question does not apply, and
-        `PhotoEmission.multipoleGaugeRatio` holds the measurement that made this necessary.  A line all of whose
-        multipoles are magnetic, or whose electric ones have a structurally zero velocity form, therefore reports
-        `gaugeRatio = NaN` and the verdict `gauge n/a` -- which is the honest reading and was previously a loud
-        alarm pointing at a defect that does not exist.
-
-        **AND THE TOTAL-RATE RATIO IS KEPT BESIDE IT AS `totalRateRatio`, BECAUSE THE TWO ANSWER DIFFERENT QUESTIONS
-        AND NEITHER REPLACES THE OTHER.**  The total says how far apart the two gauges put THIS LINE'S RATE, which is
-        what a user quoting the rate needs;  the per-multipole number says WHICH multipole is responsible, which the
-        total cannot.  Measured on the suite's own Kr case, `15 -> 1`: the total ratio is 1.82 and the E2 ratio is
-        **3.76e+04**, and that is not a subdominant multipole being ignored -- E2 carries 7.21e+03 /s of the
-        Babushkin rate against M1's 8.76e+03 /s and essentially nothing of the Coulomb rate (1.92e-01 /s).  The old
-        single number was therefore not merely mis-attributed but BLIND: on that one test case 28 electric rows read
-        `ok` on a total pinned near 1 by a dominant partner, while their own multipole stood at 2x, 8x, 15x, 30x and
-        once 3.8e+04.  **That is the reverse of this project's usual detector failure, and the more dangerous
-        direction.**
-"""
-function  lineQualitySummary(line::PhotoEmission.Line, qualities::Array{PhotoEmission.LineQuality,1})
-    worst = Inf;   worstMp = nothing;   ratio = NaN;   worstDev = -1.0
-    totalRatio = line.photonRate.Coulomb != 0. ? line.photonRate.Babushkin / line.photonRate.Coulomb : NaN
-    cancellations = Tuple{EmMultipole,Float64,Float64}[]
-    gaugeRatios   = Tuple{EmMultipole,Float64}[]
-    for  lq  in  qualities
-        push!(cancellations, (lq.multipole, lq.cancellation.Coulomb, lq.cancellation.Babushkin))
-        cf = min(lq.cancellation.Coulomb, lq.cancellation.Babushkin)
-        if  cf < worst    worst = cf;    worstMp = lq.multipole    end
-        # The line's gauge ratio is the worst of those its multipoles individually define; a magnetic multipole and
-        # a structurally zero velocity form each define none, and must not be allowed to stand in for one.
-        mpRatio = PhotoEmission.multipoleGaugeRatio(line, lq.multipole)
-        push!(gaugeRatios, (lq.multipole, mpRatio))
-        if  !isnan(mpRatio)  &&  abs(mpRatio - 1.0) > worstDev    worstDev = abs(mpRatio - 1.0);   ratio = mpRatio    end
-    end
-    isempty(qualities)  &&  (worst = NaN)
-
-    return( (initialLevel = line.initialLevel.index, finalLevel = line.finalLevel.index, omega = line.omega,
-             worstCancellation = worst, worstMultipole = worstMp, gaugeRatio = ratio,
-             gaugeDeviation = isnan(ratio) ? NaN : abs(ratio - 1.0),
-             verdict = PhotoEmission.qualityVerdict(worst, ratio), cancellations = cancellations,
-             gaugeRatios = gaugeRatios, totalRateRatio = totalRatio) )
-end
-
-
 # The quality summaries of the most recent PhotoEmission.computeLines, in the order of the lines it returned.
 # A module-level record keeps computeLines' own return value unchanged -- it still gives back the lines, and all
 # five of its call sites are untouched -- which is what priority item 40 asks for: the diagnostic becomes
 # ASSERTABLE without the public interface moving.  See PhotoEmission.lastQualityFlags().
 const GBL_PHOTOEMISSION_QUALITY = Ref{Union{Nothing, Vector{Any}}}(nothing)
-
-
-"""
-`PhotoEmission.lastQualityFlags()`
-    ... returns the quality summaries of the most recent `PhotoEmission.computeLines`, in the order of the lines it
-        returned, so that a script can ASK how far a rate may be trusted instead of reading a printed table.  A
-        `Vector` of the NamedTuples described under `PhotoEmission.lineQualitySummary` is returned, or `nothing`
-        if that routine has not run in this session.
-
-        ADVISORY, NEVER GATING: nothing in JAC reads this and no computation is blocked by it.  Read
-        `worstCancellation` rather than `verdict` wherever a number will do, and read `lineQualitySummary`'s own
-        documentation for where the gauge indicator is evidence and where it is blind.
-"""
-function  lastQualityFlags()
-    return( GBL_PHOTOEMISSION_QUALITY[] )
-end
 
 
 """
@@ -959,6 +943,22 @@ function  displayRates(stream::IO, lines::Array{PhotoEmission.Line,1}, settings:
     println(stream, "  ", TableStrings.hLine(nx))
 
     return( nothing )
+end
+
+
+"""
+`PhotoEmission.lastQualityFlags()`
+    ... returns the quality summaries of the most recent `PhotoEmission.computeLines`, in the order of the lines it
+        returned, so that a script can ASK how far a rate may be trusted instead of reading a printed table.  A
+        `Vector` of the NamedTuples described under `PhotoEmission.lineQualitySummary` is returned, or `nothing`
+        if that routine has not run in this session.
+
+        ADVISORY, NEVER GATING: nothing in JAC reads this and no computation is blocked by it.  Read
+        `worstCancellation` rather than `verdict` wherever a number will do, and read `lineQualitySummary`'s own
+        documentation for where the gauge indicator is evidence and where it is blind.
+"""
+function  lastQualityFlags()
+    return( GBL_PHOTOEMISSION_QUALITY[] )
 end
 
 end # module

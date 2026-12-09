@@ -53,6 +53,28 @@ end
 
     
 """
+`Basics.isStandardSubshellList(basis::Basis)`  
+    ... returns true if the subshell list basis.subshells is in standard order, and false otherwise.
+        It requests especially that both subshells of the same shell (n,l) occur in the sequence j = l-1/2, j = l+1/2
+        and that l increases before n increases.
+"""
+function Basics.isStandardSubshellList(basis::Basis)
+    function  decimal(n,l,jnum)
+        return( 10000n + 100l + jnum)
+    end
+    subshells = basis.subshells
+    na = subshells[1].n;    la = Basics.subshell_l(subshells[1]);    ja = Basics.subshell_j(subshells[1])
+    
+    for  i = 2:length(subshells)
+        nb = subshells[i].n;    lb = Basics.subshell_l(subshells[i]);    jb = Basics.subshell_j(subshells[1])
+        if  decimal(nb,lb,jb.num) <= decimal(na,la,ja.num)    return( false )   end
+    end
+    
+    return( true )
+end
+
+    
+"""
 `Basics.isSymmetric(matrix::Array{Float64,2})`  
     ... returns true if the matrix is symmetric and false otherwise; if not symmetric, the function prints the 
         first 10 pairs  M_ij, M_ji  which violate the symmetry condition.
@@ -71,30 +93,6 @@ function Basics.isSymmetric(matrix::Array{Float64,2})
     end
     
     return( symmetric )
-end
-
-    
-"""
-`Basics.isZero(matrix::Array{Float64,2})`  
-    ... returns true if the matrix is zero and false otherwise; it sums up the |M[i,j]^2 and prints the results. 
-        If not zero, the function prints the first 10 matrix elements  M_ij  which violate this condition.
-"""
-function Basics.isZero(matrix::Array{Float64,2})
-    isz = true;    na = 0;   wa = 0.
-
-    for j = 1:size(matrix,2)
-        for i = 1:size(matrix,1)
-            wa = wa + abs( matrix[i,j])^2
-
-            if abs( matrix[i,j]) > 1.0e-10   
-                na = na + 1;   isz = false;   println("*** $i  $j  $(matrix[i,j]) ")
-                if  na >= 10   return( isz )    end
-            end
-        end
-    end
-    println(">> isZero():   sum^2 = $(wa)")
-    
-    return( isz )
 end
 
     
@@ -153,24 +151,26 @@ end
 
     
 """
-`Basics.isStandardSubshellList(basis::Basis)`  
-    ... returns true if the subshell list basis.subshells is in standard order, and false otherwise.
-        It requests especially that both subshells of the same shell (n,l) occur in the sequence j = l-1/2, j = l+1/2
-        and that l increases before n increases.
+`Basics.isZero(matrix::Array{Float64,2})`  
+    ... returns true if the matrix is zero and false otherwise; it sums up the |M[i,j]^2 and prints the results. 
+        If not zero, the function prints the first 10 matrix elements  M_ij  which violate this condition.
 """
-function Basics.isStandardSubshellList(basis::Basis)
-    function  decimal(n,l,jnum)
-        return( 10000n + 100l + jnum)
+function Basics.isZero(matrix::Array{Float64,2})
+    isz = true;    na = 0;   wa = 0.
+
+    for j = 1:size(matrix,2)
+        for i = 1:size(matrix,1)
+            wa = wa + abs( matrix[i,j])^2
+
+            if abs( matrix[i,j]) > 1.0e-10   
+                na = na + 1;   isz = false;   println("*** $i  $j  $(matrix[i,j]) ")
+                if  na >= 10   return( isz )    end
+            end
+        end
     end
-    subshells = basis.subshells
-    na = subshells[1].n;    la = Basics.subshell_l(subshells[1]);    ja = Basics.subshell_j(subshells[1])
+    println(">> isZero():   sum^2 = $(wa)")
     
-    for  i = 2:length(subshells)
-        nb = subshells[i].n;    lb = Basics.subshell_l(subshells[i]);    jb = Basics.subshell_j(subshells[1])
-        if  decimal(nb,lb,jb.num) <= decimal(na,la,ja.num)    return( false )   end
-    end
-    
-    return( true )
+    return( isz )
 end
 
     

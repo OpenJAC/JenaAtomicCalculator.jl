@@ -1,144 +1,3 @@
-# Functions and methods for scheme::Plasma.SuperConfigurationMixtureOpacityScheme computations.
-
-# EXTENDED 18-Oct-2026 to cover a species' own STAGE axis, not just the species axis: every (species,stage)
-# pair gets its own Group (via SuperConfigurations.buildGroup, for the coupled Saha-Boltzmann balance) AND
-# is run through Plasma.perform(::SuperConfigurationOpacityScheme, ...) UNCHANGED (for its own Stage-2/3
-# kappa). The NEW physics is the coupled multi-species charge-neutrality solve; the mixing and mean-opacity
-# machinery below is otherwise the SAME as the original (17-Oct-2026) version. See
-# Plasma.SuperConfigurationMixtureOpacityScheme's own docstring for the coupled-balance equation, the
-# two-stage mixing rule, and the weight functions.
-
-
-"""
-`Plasma.planckWeight(x::Float64)`
-    ... the normalized Planck mean-opacity weight function at x = omega/kT: `(15/pi^4) * x^3/(e^x-1)`,
-        INTEGRAL over x in (0,infinity) of this function is exactly 1 (verified numerically to 1e-10 over
-        x in [0,60] before this formula was written into the code, not assumed from memory -- see this
-        module's own docstring for why that check matters here). A value::Float64 is returned.
-"""
-function  planckWeight(x::Float64)
-    x <= 0.0   &&   return( 0.0 )
-    ex = exp(-x)
-
-    return( (15/pi^4) * x^3 * ex / (1-ex) )
-end
-
-
-"""
-`Plasma.rosselandWeight(x::Float64)`
-    ... the normalized Rosseland mean-opacity weight function at x = omega/kT: `(15/(4*pi^4)) * x^4*e^x/(e^x-1)^2`,
-        INTEGRAL over x in (0,infinity) of this function is exactly 1 (verified the same way as
-        `Plasma.planckWeight`). A value::Float64 is returned.
-"""
-function  rosselandWeight(x::Float64)
-    x <= 0.0   &&   return( 0.0 )
-    ex = exp(x)
-
-    return( (15/(4*pi^4)) * x^4 * ex / (ex-1)^2 )
-end
-
-
-"""
-`Plasma.planckMeanOpacity(xGrid::Array{Float64,1}, kappa::Array{Float64,1})`
-    ... the Planck mean of `kappa` over `xGrid` (x = omega/kT), `INTEGRAL kappa(x)*planckWeight(x) dx`,
-        evaluated by the trapezoidal rule over the GIVEN grid -- the caller's own `opacityOmegas` choice,
-        not a refined quadrature, so the grid must already resolve both `planckWeight`'s own peak (x ~ 3-4)
-        and every line in `kappa`. A value::Float64 is returned.
-"""
-function  planckMeanOpacity(xGrid::Array{Float64,1}, kappa::Array{Float64,1})
-    n = length(xGrid)
-    n < 2   &&   error("Plasma.planckMeanOpacity(): xGrid needs at least two points.")
-
-    integral = 0.0
-    for  k = 1:n-1
-        dx       = xGrid[k+1] - xGrid[k]
-        fk       = kappa[k]   * planckWeight(xGrid[k])
-        fk1      = kappa[k+1] * planckWeight(xGrid[k+1])
-        integral = integral + 0.5*(fk+fk1)*dx
-    end
-
-    return( integral )
-end
-
-
-"""
-`Plasma.rosselandMeanOpacity(xGrid::Array{Float64,1}, kappa::Array{Float64,1})`
-    ... the Rosseland mean of `kappa` over `xGrid` (x = omega/kT), the HARMONIC mean
-        `1 / INTEGRAL( rosselandWeight(x)/kappa(x) dx )`, evaluated by the trapezoidal rule over the GIVEN
-        grid.
-
-        **NOT CALLED BY `Plasma.perform(::SuperConfigurationMixtureOpacityScheme, ...)`, AND NAMED HERE
-        RATHER THAN SILENTLY SHIPPED, because it was MEASURED, not assumed, to have no stable value for a
-        LINE-ONLY spectrum.** A Rosseland mean is a harmonic average, dominated by whichever frequencies
-        are LEAST opaque -- and a `kappa(omega)` built only from Gaussian E1 lines (no bound-free, no
-        free-free continuum) never reaches a true zero between lines, only an exponentially small one, so
-        the function needs a FLOOR below which `kappa` is treated as the model's own zero rather than
-        divided into. Tried on a real two-configuration case, 17-Oct-2026: the returned value moved by
-        **more than eleven orders of magnitude** as the floor was swept from `1e-3` to `1e-15` of the peak
-        (0.049 down to 7.7e-13) -- proof that the number this function returns is set by an ARBITRARY
-        internal threshold, not by the physics of the lines. A quantity that moves eleven orders of
-        magnitude with an implementation detail has no content worth reporting. Kept here, floored at
-        `max(kappa)*1e-12` purely so the function itself does not divide by zero or overflow, as a
-        BUILDING BLOCK for the day a continuum opacity exists to fill the gaps a line-only model cannot --
-        at that point the harmonic mean becomes well-posed again, because the continuum (not an arbitrary
-        floor) sets what "least opaque" means. Until then, `Plasma.planckMeanOpacity` -- an ARITHMETIC,
-        kappa-weighted average with no reciprocal and therefore no gap-sensitivity -- is the only mean
-        opacity this scheme reports. A value::Float64 is returned.
-"""
-function  rosselandMeanOpacity(xGrid::Array{Float64,1}, kappa::Array{Float64,1})
-    n = length(xGrid)
-    n < 2   &&   error("Plasma.rosselandMeanOpacity(): xGrid needs at least two points.")
-    kappaMax = maximum(kappa)
-    kappaMax <= 0.0   &&
-        error("Plasma.rosselandMeanOpacity(): kappa is zero everywhere -- no opacity to average.")
-    floorVal = kappaMax * 1.0e-12
-
-    integral = 0.0
-    for  k = 1:n-1
-        dx  = xGrid[k+1] - xGrid[k]
-        fk  = kappa[k]   < floorVal   ?   0.0   :   rosselandWeight(xGrid[k])   / kappa[k]
-        fk1 = kappa[k+1] < floorVal   ?   0.0   :   rosselandWeight(xGrid[k+1]) / kappa[k+1]
-        integral = integral + 0.5*(fk+fk1)*dx
-    end
-
-    integral <= 0.0   &&
-        error("Plasma.rosselandMeanOpacity(): the Rosseland integral is zero -- kappa never reaches the " *
-              "floor anywhere the weight function has support; widen opacityOmegas or check the species' arrays.")
-
-    return( 1.0 / integral )
-end
-
-
-"""
-`Plasma.displayMixtureSpectrum(stream::IO, omegas::Array{Float64,1}, kappaMix::Array{Float64,1}, kappaP::Float64)`
-    ... prints the mixture's own summed BOUND-BOUND per-absorber cross section kappaMix(omega) at every
-        `omegas` entry, followed by its Planck mean opacity `kappaP`. Used UNCHANGED whenever
-        `scheme.boundFreeApprox === nothing` (the default); see `Plasma.displayMixtureSpectrumBreakdown` for
-        the richer, three-column table used once bound-free is turned on. The Rosseland mean is DELIBERATELY
-        not printed here -- see `Plasma.rosselandMeanOpacity`'s own docstring for why it is not yet a
-        trustworthy number for a line-only spectrum. Nothing is returned.
-"""
-function  displayMixtureSpectrum(stream::IO, omegas::Array{Float64,1}, kappaMix::Array{Float64,1}, kappaP::Float64)
-    println(stream, "\n  Superconfiguration MIXTURE opacity spectrum (per-absorber cross section):\n")
-    println(stream, "  ", TableStrings.hLine(46))
-    sa = "    " * TableStrings.center(18, "omega [a.u.]"; na=2)
-    sa = sa     * TableStrings.center(20, "kappa_mix(omega) [a0^2]"; na=2)
-    println(stream, sa)
-    println(stream, "  ", TableStrings.hLine(46))
-    for  (om, kp) in zip(omegas, kappaMix)
-        sa = "    " * @sprintf("%18.6f", om)
-        sa = sa     * @sprintf("%20.6e", kp)
-        println(stream, sa)
-    end
-    println(stream, "  ", TableStrings.hLine(46))
-    println(stream, "\n  Planck mean opacity:     $(@sprintf("%.6e", kappaP)) [a0^2]")
-    println(stream, "  (Rosseland mean not reported -- not yet well-defined for a line-only spectrum; " *
-                     "see Plasma.rosselandMeanOpacity's own docstring)")
-
-    return( nothing )
-end
-
-
 """
 `Plasma.boundFreeOpacityContribution(stages::Array{Array{Configuration,1},1}, popsPerStage::Array{Array{Float64,1},1},
                                         stagePopulations::Array{Float64,1}, omegas::Array{Float64,1},
@@ -183,40 +42,6 @@ end
 
 
 """
-`Plasma.displayMixtureBoundFreeChannels(stream::IO, channels::Array{Tuple{Configuration,Configuration,Float64,Array{Float64,1}},1})`
-    ... prints, for every bound-free channel `Plasma.boundFreeOpacityContribution` found, its initial and
-        final configuration, the initial group's own absolute population, and the PEAK cross section (the
-        maximum of `crossSection(omegas)` over the grid it was evaluated on -- not the full spectrum, which is
-        in the opacity table that follows). Nothing is returned.
-"""
-function  displayMixtureBoundFreeChannels(stream::IO,
-                                             channels::Array{Tuple{Configuration,Configuration,Float64,Array{Float64,1}},1})
-    println(stream, "\n  Bound-free (photoionization) channels contributing to the mixture opacity:\n")
-    println(stream, "  ", TableStrings.hLine(92))
-    sa = "    " * TableStrings.center(22, "Initial"; na=2)
-    sa = sa     * TableStrings.center(22, "Final"; na=2)
-    sa = sa     * TableStrings.center(16, "Population"; na=2)
-    sa = sa     * TableStrings.center(20, "Peak cross sec. [a0^2]"; na=2)
-    println(stream, sa)
-    println(stream, "  ", TableStrings.hLine(92))
-    if  isempty(channels)
-        println(stream, "    (none -- no pair of configurations in adjacent stages differs by exactly one " *
-                         "electron in exactly one shell)")
-    end
-    for  (iConf, fConf, pop, css)  in  channels
-        sa = "    " * TableStrings.center(22, string(iConf); na=2)
-        sa = sa     * TableStrings.center(22, string(fConf); na=2)
-        sa = sa     * @sprintf("%16.6f", pop)
-        sa = sa     * @sprintf("%20.6e", maximum(css))
-        println(stream, sa)
-    end
-    println(stream, "  ", TableStrings.hLine(92))
-
-    return( nothing )
-end
-
-
-"""
 `Plasma.classifyResonantGroups(groupsPerStage::Array)`
     ... classifies every `SuperConfigurations.Group` (typed loosely here for the SAME include-order reason
         `superConfigurationsModule()` exists for, see `module-Plasma-inc-superconfiguration-opacity.jl`) in
@@ -255,303 +80,99 @@ end
 
 
 """
-`Plasma.displayResonantClassification(stream::IO, groupsPerStage::Array, flags::Array{Array{Bool,1},1})`
-    ... prints, for every stage but the last, each of its groups' configuration and mean energy, the
-        adjacent higher stage's own threshold energy, and whether `Plasma.classifyResonantGroups` flagged
-        it bound or resonant. Nothing is returned.
+`Plasma.displayMixtureBalance(stream::IO, charges::Array{Array{Int64,1},1},
+                                 stagePopulations::Array{Array{Float64,1},1}, numberFractions::Array{Float64,1},
+                                 electronDensity::Float64)`
+    ... prints, for every species, its own stages' charges and population fractions (summing to 1 WITHIN
+        that species), then the ONE electron density shared by the whole mixture. Nothing is returned.
 """
-function  displayResonantClassification(stream::IO, groupsPerStage::Array, flags::Array{Array{Bool,1},1})
-    println(stream, "\n  Bound/resonant classification of each stage's excited configurations:\n")
-    println(stream, "  ", TableStrings.hLine(100))
-    sa = "    " * TableStrings.center(10, "Stage"; na=2)
-    sa = sa     * TableStrings.center(22, "Configuration"; na=2)
-    sa = sa     * TableStrings.center(18, "Mean energy [a.u.]"; na=2)
-    sa = sa     * TableStrings.center(18, "Threshold [a.u.]"; na=2)
-    sa = sa     * TableStrings.center(14, "Classification"; na=2)
-    println(stream, sa)
-    println(stream, "  ", TableStrings.hLine(100))
-    nStages = length(groupsPerStage)
-    for  i = 1:nStages-1
-        threshold = minimum( g.meanEnergy   for g in groupsPerStage[i+1] )
-        for  (k, g)  in  enumerate(groupsPerStage[i])
-            sa = "    " * @sprintf("%10i", i)
-            sa = sa     * TableStrings.center(22, string(g.conf); na=2)
-            sa = sa     * @sprintf("%18.6f", g.meanEnergy)
-            sa = sa     * @sprintf("%18.6f", threshold)
-            sa = sa     * TableStrings.center(14, flags[i][k] ? "RESONANT" : "bound"; na=2)
+function  displayMixtureBalance(stream::IO, charges::Array{Array{Int64,1},1},
+                                   stagePopulations::Array{Array{Float64,1},1}, numberFractions::Array{Float64,1},
+                                   electronDensity::Float64)
+    println(stream, "\n  Mixture ionization balance, species by species:\n")
+    for  s = 1:length(charges)
+        println(stream, "    species $s, number fraction $(numberFractions[s]):")
+        println(stream, "    ", TableStrings.hLine(30))
+        sa = "      " * TableStrings.center(10, "Charge q"; na=2)
+        sa = sa       * TableStrings.center(14, "Population"; na=2)
+        println(stream, sa)
+        println(stream, "    ", TableStrings.hLine(30))
+        for  (q, pop) in zip(charges[s], stagePopulations[s])
+            sa = "      " * TableStrings.center(10, string(q); na=2)
+            sa = sa       * @sprintf("%14.6f", pop)
             println(stream, sa)
         end
+        println(stream, "    ", TableStrings.hLine(30))
     end
-    println(stream, "  ", TableStrings.hLine(100))
+    println(stream, "\n    shared converged electron number density = ", @sprintf("%.6e", electronDensity), " [a.u.]")
 
     return( nothing )
 end
 
 
 """
-`Plasma.resonanceTransitionArrays(groupsPerStage::Array, flags::Array{Array{Bool,1},1}, orbitalsPerStage::Array,
-                                    nm::Nuclear.Model, gridPerStage::Array, settings::AsfSettings)`
-    ... for every stage but the last, builds a `SuperConfigurations.TransitionArray` (typed loosely here for
-        the SAME include-order reason `superConfigurationsModule()` exists for, see
-        `module-Plasma-inc-superconfiguration-opacity.jl`) from that stage's OWN ground group -- the group of
-        LOWEST `meanEnergy`, the configuration a plasma actually populates -- to every OTHER group
-        `Plasma.classifyResonantGroups` flagged RESONANT. Ground and resonance are the SAME electron count,
-        built from the SAME stage SCF, so no cross-stage energy-scale assumption enters here the way it does
-        in `classifyResonantGroups` itself.
-
-        **THIS IS A BOUND-BOUND E1 ARRAY, EXACTLY `SuperConfigurationOpacityScheme`'s OWN STAGE 2** -- a
-        photoionization resonance is REACHED by ordinary photoabsorption from the ground configuration into a
-        doubly-excited state embedded in the continuum, and only DECAYS via a separate channel (autoionization
-        into the adjacent, more-ionized stage) that this function does not touch. So what is built here is the
-        resonance's own absorption strength (its `gf`, exactly as Stage 2 already defines it), not yet its
-        width or line shape -- see `Plasma.classifyResonantGroups`'s own docstring for what step is still
-        missing before either exists. A ground-to-resonance pair of the SAME parity is not a genuine E1 array
-        and is SKIPPED, not an error, the same convention `SuperConfigurationOpacityScheme.perform`'s own
-        Stage 2 already uses; so is a stage whose own GROUND group was itself flagged resonant, since an array
-        from a group to itself is not meaningful.
-
-        Returns `(arrays::Array, groupIndices::Array{Tuple{Int64,Int64},1})`: `arrays[k]` is the
-        TransitionArray built for the resonant group at stage `groupIndices[k][1]`, index `groupIndices[k][2]`
-        within that stage's own `groupsPerStage` entry -- a flagged group skipped for either reason above has
-        NO entry in either array.
+`Plasma.displayMixtureBoundFreeChannels(stream::IO, channels::Array{Tuple{Configuration,Configuration,Float64,Array{Float64,1}},1})`
+    ... prints, for every bound-free channel `Plasma.boundFreeOpacityContribution` found, its initial and
+        final configuration, the initial group's own absolute population, and the PEAK cross section (the
+        maximum of `crossSection(omegas)` over the grid it was evaluated on -- not the full spectrum, which is
+        in the opacity table that follows). Nothing is returned.
 """
-function  resonanceTransitionArrays(groupsPerStage::Array, flags::Array{Array{Bool,1},1}, orbitalsPerStage::Array,
-                                       nm::Nuclear.Model, gridPerStage::Array, settings::AsfSettings)
-    nStages = length(groupsPerStage)
-    ( length(flags) == nStages  &&  length(orbitalsPerStage) == nStages  &&  length(gridPerStage) == nStages )   ||
-        error("Plasma.resonanceTransitionArrays(): groupsPerStage, flags, orbitalsPerStage and gridPerStage " *
-              "must all have the same length.")
-    SC = superConfigurationsModule()
-
-    arrays       = Any[]
-    groupIndices = Tuple{Int64,Int64}[]
-    for  i = 1:nStages-1
-        groups = groupsPerStage[i]
-        isempty(groups)   &&   continue
-        groundIdx    = argmin( [ g.meanEnergy   for g in groups ] )
-        groundGroup  = groups[groundIdx]
-        groundParity = Basics.extractFromConfiguration(Basics.GetParity(), groundGroup.conf)
-
-        for  (k, g)  in  enumerate(groups)
-            ( flags[i][k]  &&  k != groundIdx )   ||   continue
-            resParity = Basics.extractFromConfiguration(Basics.GetParity(), g.conf)
-            resParity == groundParity   &&   continue
-
-            ta = SC.buildTransitionArray(g.conf, groundGroup.conf, orbitalsPerStage[i], nm, gridPerStage[i], settings)
-            push!(arrays, ta);   push!(groupIndices, (i, k))
-        end
-    end
-
-    return( (arrays, groupIndices) )
-end
-
-
-"""
-`Plasma.displayResonanceTransitionArrays(stream::IO, arrays::Array, groupIndices::Array{Tuple{Int64,Int64},1},
-                                            gfValues::Array{Float64,1})`
-    ... prints, for every `SuperConfigurations.TransitionArray` `Plasma.resonanceTransitionArrays` built, the
-        stage and group index it belongs to, the initial (ground) and final (resonant) configuration, the
-        mean transition energy, its width (sqrt variance), and the array's own total oscillator-strength sum
-        `gf` -- the SAME `gf = (2/3) * meanEnergy * totalStrength` `SuperConfigurationOpacityScheme`'s own
-        Stage 2 uses. Nothing is returned.
-"""
-function  displayResonanceTransitionArrays(stream::IO, arrays::Array, groupIndices::Array{Tuple{Int64,Int64},1},
-                                              gfValues::Array{Float64,1})
-    println(stream, "\n  Resonant (autoionizing) bound-bound E1 arrays, ground configuration to resonance:\n")
-    println(stream, "  ", TableStrings.hLine(120))
-    sa = "    " * TableStrings.center(14, "Stage, group"; na=2)
-    sa = sa     * TableStrings.center(20, "Initial (ground)"; na=2)
-    sa = sa     * TableStrings.center(20, "Final (resonance)"; na=2)
-    sa = sa     * TableStrings.center(18, "Mean energy [a.u.]"; na=2)
-    sa = sa     * TableStrings.center(16, "Width [a.u.]"; na=2)
-    sa = sa     * TableStrings.center(14, "gf (array)"; na=2)
+function  displayMixtureBoundFreeChannels(stream::IO,
+                                             channels::Array{Tuple{Configuration,Configuration,Float64,Array{Float64,1}},1})
+    println(stream, "\n  Bound-free (photoionization) channels contributing to the mixture opacity:\n")
+    println(stream, "  ", TableStrings.hLine(92))
+    sa = "    " * TableStrings.center(22, "Initial"; na=2)
+    sa = sa     * TableStrings.center(22, "Final"; na=2)
+    sa = sa     * TableStrings.center(16, "Population"; na=2)
+    sa = sa     * TableStrings.center(20, "Peak cross sec. [a0^2]"; na=2)
     println(stream, sa)
-    println(stream, "  ", TableStrings.hLine(120))
-    for  (ta, (i, k), gf)  in  zip(arrays, groupIndices, gfValues)
-        sa = "    " * TableStrings.center(14, "$i, $k"; na=2)
-        sa = sa     * TableStrings.center(20, string(ta.confInitial); na=2)
-        sa = sa     * TableStrings.center(20, string(ta.confFinal); na=2)
-        sa = sa     * @sprintf("%18.6f", ta.meanEnergy)
-        sa = sa     * @sprintf("%16.6f", sqrt(max(ta.variance, 0.0)))
-        sa = sa     * @sprintf("%14.6f", gf)
+    println(stream, "  ", TableStrings.hLine(92))
+    if  isempty(channels)
+        println(stream, "    (none -- no pair of configurations in adjacent stages differs by exactly one " *
+                         "electron in exactly one shell)")
+    end
+    for  (iConf, fConf, pop, css)  in  channels
+        sa = "    " * TableStrings.center(22, string(iConf); na=2)
+        sa = sa     * TableStrings.center(22, string(fConf); na=2)
+        sa = sa     * @sprintf("%16.6f", pop)
+        sa = sa     * @sprintf("%20.6e", maximum(css))
         println(stream, sa)
     end
-    println(stream, "  ", TableStrings.hLine(120))
+    println(stream, "  ", TableStrings.hLine(92))
 
     return( nothing )
 end
 
 
 """
-`Plasma.resonanceAutoionizationWidth(confResonant::Configuration, finalConfigs::Array{Configuration,1},
-                                       nm::Nuclear.Model, grid::Radial.Grid, settings::AsfSettings,
-                                       augerSettings::AutoIonization.Settings)`
-    ... the REPRESENTATIVE-LEVEL autoionization width of one resonant group's configuration, reusing JAC's own,
-        already-validated `AutoIonization` process UNCHANGED, through the SAME top-level call every other JAC
-        process uses -- `Atomic.Computation(initialConfigs=[confResonant], finalConfigs=finalConfigs,
-        processSettings=augerSettings)` followed by `Basics.perform` -- the same pattern
-        `Plasma.SatelliteDiagnosticScheme` already uses for its own DR/impact-excitation steps, and the SAME
-        electron-count direction that module's own comment warns about: `confResonant` must carry ONE electron
-        MORE than every configuration in `finalConfigs`, or every channel comes back empty (NOT an error --
-        see below).
-
-        **"REPRESENTATIVE" MEANS ONE LEVEL, NOT A GROUP AVERAGE** -- the choice made explicitly over two more
-        elaborate alternatives (a degeneracy-scaled estimate, or a true trace-based group average with no
-        existing building block and no reference checked), because it needs NO new formula. `confResonant` is
-        fully diagonalized here (ordinary CI -- exactly what `SuperConfigurations.Group` itself avoids doing,
-        affordable here only because this function runs on ONE flagged group, not a whole stage), its LOWEST
-        level is taken as the representative, and `AutoIonization.Line.totalRate` is summed over every channel
-        that level has into `finalConfigs` -- the SAME aggregation `AutoIonization.displayLifetimes` itself
-        uses for a level's own total width, already in Hartree (rate and energy share units since hbar=1, so
-        no conversion is needed before combining it with a `TransitionArray`'s own Hartree-valued variance in
-        a later Voigt profile).
-
-        **THE GRID IS THE CALLER'S RESPONSIBILITY, AND THIS MATTERS (Rule 12).** `AutoIonization.computeLines`
-        needs a CONTINUUM orbital for the ejected electron, and `Basics.recommendedGrid` -- the grid every
-        OTHER function in this file uses -- is explicitly documented as sized for BOUND orbitals only and
-        gives NO warning when it is too small for a continuum one. `grid` here is therefore NOT auto-derived;
-        pass one already checked adequate for the ejected electron's kinetic energy (halve `hp` until the
-        width stops moving, per Rule 12), not simply a stage's own bound-orbital grid. Likewise, the ambient
-        continuum-method defaults (`"method: continuum, ..."`, `"method: normalization, ..."`) are left
-        UNTOUCHED here -- set by the caller beforehand, exactly as any other direct `AutoIonization` call
-        already requires.
-
-        A `(width::Float64, line::Union{Nothing,AutoIonization.Line})` tuple is returned: `width` in Hartree,
-        zero when no channel is open (a parity- or angular-momentum-forbidden case, or `confResonant`'s own
-        lowest level sitting below every open threshold -- NOT an error, the same convention every
-        pair-connectivity check elsewhere in this file already uses), and `line` one representative
-        `AutoIonization.Line` for display, or `nothing` when width is zero.
+`Plasma.displayMixtureFreeFreeStages(stream::IO, stages::Array{Tuple{Int64,Int64,Float64,Array{Float64,1}},1})`
+    ... prints, for every (species,stage) `Plasma.freeFreeOpacityContribution` actually used (charge > 0),
+        its species index, ion charge, absolute population, and PEAK free-free absorption coefficient (the
+        maximum of `kappaFF(omegas)` over the grid it was evaluated on -- not the full spectrum, which is in
+        the opacity table that follows). Nothing is returned.
 """
-function  resonanceAutoionizationWidth(confResonant::Configuration, finalConfigs::Array{Configuration,1},
-                                          nm::Nuclear.Model, grid::Radial.Grid, settings::AsfSettings,
-                                          augerSettings::AutoIonization.Settings)
-    comp = Atomic.Computation(Atomic.Computation(), name="Plasma.resonanceAutoionizationWidth", grid=grid, nuclearModel=nm,
-                                initialConfigs=[confResonant], finalConfigs=finalConfigs,
-                                initialAsfSettings=settings, finalAsfSettings=settings,
-                                processSettings=augerSettings)
-    results = Basics.perform(comp; output=true)
-    lines   = results[AutoIonization.Settings]
-    isempty(lines)   &&   return( (0.0, nothing) )
-
-    initialMultiplet = results[ResultKeys.InitialMultiplet]
-    repLevel          = initialMultiplet.levels[ argmin( [ lv.energy   for lv in initialMultiplet.levels ] ) ]
-    repLines          = filter( ln -> ln.initialLevel.index == repLevel.index, lines )
-    isempty(repLines)   &&   return( (0.0, nothing) )
-
-    width = sum( ln.totalRate   for ln in repLines )
-
-    return( (width, repLines[1]) )
-end
-
-
-"""
-`Plasma.resonanceAutoionizationWidths(groupsPerStage::Array, flags::Array{Array{Bool,1},1},
-                                         stagesConfigs::Array{Array{Configuration,1},1}, nm::Nuclear.Model,
-                                         continuumGrid::Radial.Grid, settings::AsfSettings,
-                                         augerSettings::AutoIonization.Settings)`
-    ... calls `Plasma.resonanceAutoionizationWidth` for every group `Plasma.classifyResonantGroups` flagged
-        RESONANT in every stage but the last, decaying into the adjacent, one-electron-more-ionized stage's
-        own reference configurations (`stagesConfigs[i+1]`) -- the SAME stage-to-stage pairing used
-        throughout this file. A stage's own GROUND group is never passed here even if flagged (see
-        `Plasma.resonanceTransitionArrays`'s own docstring for why an array from a group to itself is not
-        meaningful; the same reasoning rules out a self-width here). `continuumGrid` is the ONE grid used for
-        EVERY call -- see `resonanceAutoionizationWidth`'s own docstring for why this is not auto-derived and
-        must already be checked adequate for the channel energies actually involved.
-
-        Returns `(widths::Array{Float64,1}, lines::Array, groupIndices::Array{Tuple{Int64,Int64},1})`,
-        aligned entry-by-entry: `widths[k]`/`lines[k]` belong to the resonant group at stage
-        `groupIndices[k][1]`, index `groupIndices[k][2]` -- the SAME `groupIndices` convention
-        `Plasma.resonanceTransitionArrays` returns, so the two can be zipped together by a later Voigt-profile
-        step.
-"""
-function  resonanceAutoionizationWidths(groupsPerStage::Array, flags::Array{Array{Bool,1},1},
-                                           stagesConfigs::Array{Array{Configuration,1},1}, nm::Nuclear.Model,
-                                           continuumGrid::Radial.Grid, settings::AsfSettings,
-                                           augerSettings::AutoIonization.Settings)
-    nStages = length(groupsPerStage)
-    ( length(flags) == nStages  &&  length(stagesConfigs) == nStages )   ||
-        error("Plasma.resonanceAutoionizationWidths(): groupsPerStage, flags and stagesConfigs must all have " *
-              "the same length.")
-
-    widths       = Float64[]
-    lines        = Any[]
-    groupIndices = Tuple{Int64,Int64}[]
-    for  i = 1:nStages-1
-        groups = groupsPerStage[i]
-        isempty(groups)   &&   continue
-        groundIdx = argmin( [ g.meanEnergy   for g in groups ] )
-        for  (k, g)  in  enumerate(groups)
-            ( flags[i][k]  &&  k != groundIdx )   ||   continue
-            width, line = resonanceAutoionizationWidth(g.conf, stagesConfigs[i+1], nm, continuumGrid, settings, augerSettings)
-            push!(widths, width);   push!(lines, line);   push!(groupIndices, (i, k))
-        end
-    end
-
-    return( (widths, lines, groupIndices) )
-end
-
-
-"""
-`Plasma.displayResonanceWidths(stream::IO, groupIndices::Array{Tuple{Int64,Int64},1}, widths::Array{Float64,1})`
-    ... prints, for every resonant group `Plasma.resonanceAutoionizationWidths` computed a width for, its stage
-        and group index, the autoionization width (Hartree and eV), and -- where the width is zero -- a note
-        that no channel was open rather than leaving a silent zero to be misread as a vanishingly narrow
-        resonance. Nothing is returned.
-"""
-function  displayResonanceWidths(stream::IO, groupIndices::Array{Tuple{Int64,Int64},1}, widths::Array{Float64,1})
-    println(stream, "\n  Representative-level autoionization widths of the resonant groups:\n")
-    println(stream, "  ", TableStrings.hLine(60))
-    sa = "    " * TableStrings.center(14, "Stage, group"; na=2)
-    sa = sa     * TableStrings.center(18, "Width [Hartree]"; na=2)
-    sa = sa     * TableStrings.center(14, "Width [eV]"; na=2)
+function  displayMixtureFreeFreeStages(stream::IO, stages::Array{Tuple{Int64,Int64,Float64,Array{Float64,1}},1})
+    println(stream, "\n  Free-free (inverse-bremsstrahlung) stages contributing to the mixture opacity:\n")
+    println(stream, "  ", TableStrings.hLine(70))
+    sa = "    " * TableStrings.center(10, "Species"; na=2)
+    sa = sa     * TableStrings.center(10, "Charge q"; na=2)
+    sa = sa     * TableStrings.center(16, "Population"; na=2)
+    sa = sa     * TableStrings.center(20, "Peak kappa_ff [a0^2]"; na=2)
     println(stream, sa)
-    println(stream, "  ", TableStrings.hLine(60))
-    for  ((i, k), w)  in  zip(groupIndices, widths)
-        sa = "    " * TableStrings.center(14, "$i, $k"; na=2)
-        if  w <= 0.0
-              sa = sa * TableStrings.center(18, "(no channel open)"; na=2)
-        else  sa = sa * @sprintf("%18.6e", w) * "    " * @sprintf("%14.6e", Defaults.convertUnits("energy: from atomic to eV", w))
-        end
+    println(stream, "  ", TableStrings.hLine(70))
+    if  isempty(stages)
+        println(stream, "    (none -- every stage of every species has charge 0)")
+    end
+    for  (s, q, pop, kff)  in  stages
+        sa = "    " * TableStrings.center(10, string(s); na=2)
+        sa = sa     * TableStrings.center(10, string(q); na=2)
+        sa = sa     * @sprintf("%16.6f", pop)
+        sa = sa     * @sprintf("%20.6e", maximum(kff))
         println(stream, sa)
     end
-    println(stream, "  ", TableStrings.hLine(60))
+    println(stream, "  ", TableStrings.hLine(70))
 
     return( nothing )
-end
-
-
-"""
-`Plasma.voigtLineProfile(omega::Float64, mean::Float64, sigma::Float64, gammaFWHM::Float64)`
-    ... the NORMALIZED Voigt line-shape value at `omega` for a line centered at `mean`, with GAUSSIAN
-        standard deviation `sigma` (the statistical spread `Plasma.gaussianLineProfile` already uses) and a
-        LORENTZIAN component of FULL WIDTH AT HALF MAXIMUM `gammaFWHM` -- the natural-linewidth convention,
-        i.e. `gammaFWHM` is the quantity `Plasma.resonanceAutoionizationWidth` already returns (a total decay
-        rate, in Hartree, which under hbar=1 IS the FWHM of the line it produces). `integral d(omega) of this
-        function over all omega is exactly 1`, like `Plasma.gaussianLineProfile`'s own normalization.
-
-        Evaluated through the Faddeeva function, `w(z) = erfcx(-i*z)` with `z = (omega-mean + i*gammaFWHM/2) /
-        (sigma*sqrt(2))`, so that `Plasma.voigtLineProfile(omega,mean,sigma,gammaFWHM) = Re[w(z)] /
-        (sigma*sqrt(2*pi))` -- the standard closed form, **VERIFIED, NOT ASSUMED, before being written into
-        this scheme**: against a direct numerical convolution of a normalized Gaussian and a normalized
-        Lorentzian (QuadGK, `rtol=1e-12`) over six widely spread `(omega-mean, sigma, gammaFWHM)` cases,
-        relative agreement at or below `1e-6` in every case (most at `1e-15`-`1e-16`); against its own
-        normalization integral over `(-Inf,Inf)`, to `1e-8`; and against both single-component limits --
-        `gammaFWHM -> 0` reduces to `Plasma.gaussianLineProfile` (`rtol=1e-5`) and `sigma -> 0` reduces to the
-        plain Lorentzian `(gammaFWHM/(2*pi)) / ((omega-mean)^2+(gammaFWHM/2)^2)` (`rtol=1e-3`, limited by how
-        close to zero a finite test value can be pushed, not by the formula). The two DEGENERATE limits
-        (`gammaFWHM <= 0` or `sigma <= 0`) are handled EXACTLY, not through the Faddeeva function, so that
-        `Plasma.resonanceAutoionizationWidth` returning zero (no channel open) gives a correction of
-        EXACTLY zero against `Plasma.gaussianLineProfile`, never a tiny numerical residual. A value::Float64
-        is returned.
-"""
-function  voigtLineProfile(omega::Float64, mean::Float64, sigma::Float64, gammaFWHM::Float64)
-    gammaFWHM <= 0.0   &&   return( Plasma.gaussianLineProfile(omega, mean, sigma) )
-    sigma     <= 0.0   &&   return( (gammaFWHM/(2*pi)) / ((omega-mean)^2 + (gammaFWHM/2)^2) )
-
-    z = (omega - mean + im*(gammaFWHM/2)) / (sigma*sqrt(2))
-    w = SpecialFunctions.erfcx(-im*z)
-
-    return( real(w) / (sigma*sqrt(2*pi)) )
 end
 
 
@@ -592,56 +213,30 @@ end
 
 
 """
-`Plasma.freeFreeOpacityContribution(chargesPerStage::Array{Int64,1}, stagePopulations::Array{Float64,1},
-                                       omegas::Array{Float64,1}, ne::Float64, kT::Float64)`
-    ... sums the free-free (inverse-bremsstrahlung) contribution to kappa(omega), for ONE species, over
-        every one of its OWN stages. Unlike `Plasma.boundFreeOpacityContribution` this needs no PAIR of
-        adjacent stages: a stage's own ion charge alone sets the Coulomb field a passing free electron
-        feels, so each stage contributes independently through
-        `Empirical.freeFreeAbsorptionCoefficient(omegas, chargesPerStage[i], ne, kT)`, weighted by that
-        stage's own ABSOLUTE population within the species, `stagePopulations[i]`. A neutral stage
-        (charge 0) contributes exactly zero, through that function's own Z^2 factor, not as a special case
-        here. A kappaFF::Array{Float64,1} is returned, matching `omegas` in length.
+`Plasma.displayMixtureSpectrum(stream::IO, omegas::Array{Float64,1}, kappaMix::Array{Float64,1}, kappaP::Float64)`
+    ... prints the mixture's own summed BOUND-BOUND per-absorber cross section kappaMix(omega) at every
+        `omegas` entry, followed by its Planck mean opacity `kappaP`. Used UNCHANGED whenever
+        `scheme.boundFreeApprox === nothing` (the default); see `Plasma.displayMixtureSpectrumBreakdown` for
+        the richer, three-column table used once bound-free is turned on. The Rosseland mean is DELIBERATELY
+        not printed here -- see `Plasma.rosselandMeanOpacity`'s own docstring for why it is not yet a
+        trustworthy number for a line-only spectrum. Nothing is returned.
 """
-function  freeFreeOpacityContribution(chargesPerStage::Array{Int64,1}, stagePopulations::Array{Float64,1},
-                                         omegas::Array{Float64,1}, ne::Float64, kT::Float64)
-    kappaFF = zeros(Float64, length(omegas))
-    for  i = 1:length(chargesPerStage)
-        stagePopulations[i] <= 0.0   &&   continue
-        kappaFF .+= stagePopulations[i] .* Empirical.freeFreeAbsorptionCoefficient(omegas, chargesPerStage[i], ne, kT)
-    end
-
-    return( kappaFF )
-end
-
-
-"""
-`Plasma.displayMixtureFreeFreeStages(stream::IO, stages::Array{Tuple{Int64,Int64,Float64,Array{Float64,1}},1})`
-    ... prints, for every (species,stage) `Plasma.freeFreeOpacityContribution` actually used (charge > 0),
-        its species index, ion charge, absolute population, and PEAK free-free absorption coefficient (the
-        maximum of `kappaFF(omegas)` over the grid it was evaluated on -- not the full spectrum, which is in
-        the opacity table that follows). Nothing is returned.
-"""
-function  displayMixtureFreeFreeStages(stream::IO, stages::Array{Tuple{Int64,Int64,Float64,Array{Float64,1}},1})
-    println(stream, "\n  Free-free (inverse-bremsstrahlung) stages contributing to the mixture opacity:\n")
-    println(stream, "  ", TableStrings.hLine(70))
-    sa = "    " * TableStrings.center(10, "Species"; na=2)
-    sa = sa     * TableStrings.center(10, "Charge q"; na=2)
-    sa = sa     * TableStrings.center(16, "Population"; na=2)
-    sa = sa     * TableStrings.center(20, "Peak kappa_ff [a0^2]"; na=2)
+function  displayMixtureSpectrum(stream::IO, omegas::Array{Float64,1}, kappaMix::Array{Float64,1}, kappaP::Float64)
+    println(stream, "\n  Superconfiguration MIXTURE opacity spectrum (per-absorber cross section):\n")
+    println(stream, "  ", TableStrings.hLine(46))
+    sa = "    " * TableStrings.center(18, "omega [a.u.]"; na=2)
+    sa = sa     * TableStrings.center(20, "kappa_mix(omega) [a0^2]"; na=2)
     println(stream, sa)
-    println(stream, "  ", TableStrings.hLine(70))
-    if  isempty(stages)
-        println(stream, "    (none -- every stage of every species has charge 0)")
-    end
-    for  (s, q, pop, kff)  in  stages
-        sa = "    " * TableStrings.center(10, string(s); na=2)
-        sa = sa     * TableStrings.center(10, string(q); na=2)
-        sa = sa     * @sprintf("%16.6f", pop)
-        sa = sa     * @sprintf("%20.6e", maximum(kff))
+    println(stream, "  ", TableStrings.hLine(46))
+    for  (om, kp) in zip(omegas, kappaMix)
+        sa = "    " * @sprintf("%18.6f", om)
+        sa = sa     * @sprintf("%20.6e", kp)
         println(stream, sa)
     end
-    println(stream, "  ", TableStrings.hLine(70))
+    println(stream, "  ", TableStrings.hLine(46))
+    println(stream, "\n  Planck mean opacity:     $(@sprintf("%.6e", kappaP)) [a0^2]")
+    println(stream, "  (Rosseland mean not reported -- not yet well-defined for a line-only spectrum; " *
+                     "see Plasma.rosselandMeanOpacity's own docstring)")
 
     return( nothing )
 end
@@ -710,33 +305,125 @@ end
 
 
 """
-`Plasma.displayMixtureBalance(stream::IO, charges::Array{Array{Int64,1},1},
-                                 stagePopulations::Array{Array{Float64,1},1}, numberFractions::Array{Float64,1},
-                                 electronDensity::Float64)`
-    ... prints, for every species, its own stages' charges and population fractions (summing to 1 WITHIN
-        that species), then the ONE electron density shared by the whole mixture. Nothing is returned.
+`Plasma.displayResonanceTransitionArrays(stream::IO, arrays::Array, groupIndices::Array{Tuple{Int64,Int64},1},
+                                            gfValues::Array{Float64,1})`
+    ... prints, for every `SuperConfigurations.TransitionArray` `Plasma.resonanceTransitionArrays` built, the
+        stage and group index it belongs to, the initial (ground) and final (resonant) configuration, the
+        mean transition energy, its width (sqrt variance), and the array's own total oscillator-strength sum
+        `gf` -- the SAME `gf = (2/3) * meanEnergy * totalStrength` `SuperConfigurationOpacityScheme`'s own
+        Stage 2 uses. Nothing is returned.
 """
-function  displayMixtureBalance(stream::IO, charges::Array{Array{Int64,1},1},
-                                   stagePopulations::Array{Array{Float64,1},1}, numberFractions::Array{Float64,1},
-                                   electronDensity::Float64)
-    println(stream, "\n  Mixture ionization balance, species by species:\n")
-    for  s = 1:length(charges)
-        println(stream, "    species $s, number fraction $(numberFractions[s]):")
-        println(stream, "    ", TableStrings.hLine(30))
-        sa = "      " * TableStrings.center(10, "Charge q"; na=2)
-        sa = sa       * TableStrings.center(14, "Population"; na=2)
+function  displayResonanceTransitionArrays(stream::IO, arrays::Array, groupIndices::Array{Tuple{Int64,Int64},1},
+                                              gfValues::Array{Float64,1})
+    println(stream, "\n  Resonant (autoionizing) bound-bound E1 arrays, ground configuration to resonance:\n")
+    println(stream, "  ", TableStrings.hLine(120))
+    sa = "    " * TableStrings.center(14, "Stage, group"; na=2)
+    sa = sa     * TableStrings.center(20, "Initial (ground)"; na=2)
+    sa = sa     * TableStrings.center(20, "Final (resonance)"; na=2)
+    sa = sa     * TableStrings.center(18, "Mean energy [a.u.]"; na=2)
+    sa = sa     * TableStrings.center(16, "Width [a.u.]"; na=2)
+    sa = sa     * TableStrings.center(14, "gf (array)"; na=2)
+    println(stream, sa)
+    println(stream, "  ", TableStrings.hLine(120))
+    for  (ta, (i, k), gf)  in  zip(arrays, groupIndices, gfValues)
+        sa = "    " * TableStrings.center(14, "$i, $k"; na=2)
+        sa = sa     * TableStrings.center(20, string(ta.confInitial); na=2)
+        sa = sa     * TableStrings.center(20, string(ta.confFinal); na=2)
+        sa = sa     * @sprintf("%18.6f", ta.meanEnergy)
+        sa = sa     * @sprintf("%16.6f", sqrt(max(ta.variance, 0.0)))
+        sa = sa     * @sprintf("%14.6f", gf)
         println(stream, sa)
-        println(stream, "    ", TableStrings.hLine(30))
-        for  (q, pop) in zip(charges[s], stagePopulations[s])
-            sa = "      " * TableStrings.center(10, string(q); na=2)
-            sa = sa       * @sprintf("%14.6f", pop)
-            println(stream, sa)
-        end
-        println(stream, "    ", TableStrings.hLine(30))
     end
-    println(stream, "\n    shared converged electron number density = ", @sprintf("%.6e", electronDensity), " [a.u.]")
+    println(stream, "  ", TableStrings.hLine(120))
 
     return( nothing )
+end
+
+
+"""
+`Plasma.displayResonanceWidths(stream::IO, groupIndices::Array{Tuple{Int64,Int64},1}, widths::Array{Float64,1})`
+    ... prints, for every resonant group `Plasma.resonanceAutoionizationWidths` computed a width for, its stage
+        and group index, the autoionization width (Hartree and eV), and -- where the width is zero -- a note
+        that no channel was open rather than leaving a silent zero to be misread as a vanishingly narrow
+        resonance. Nothing is returned.
+"""
+function  displayResonanceWidths(stream::IO, groupIndices::Array{Tuple{Int64,Int64},1}, widths::Array{Float64,1})
+    println(stream, "\n  Representative-level autoionization widths of the resonant groups:\n")
+    println(stream, "  ", TableStrings.hLine(60))
+    sa = "    " * TableStrings.center(14, "Stage, group"; na=2)
+    sa = sa     * TableStrings.center(18, "Width [Hartree]"; na=2)
+    sa = sa     * TableStrings.center(14, "Width [eV]"; na=2)
+    println(stream, sa)
+    println(stream, "  ", TableStrings.hLine(60))
+    for  ((i, k), w)  in  zip(groupIndices, widths)
+        sa = "    " * TableStrings.center(14, "$i, $k"; na=2)
+        if  w <= 0.0
+              sa = sa * TableStrings.center(18, "(no channel open)"; na=2)
+        else  sa = sa * @sprintf("%18.6e", w) * "    " * @sprintf("%14.6e", Defaults.convertUnits("energy: from atomic to eV", w))
+        end
+        println(stream, sa)
+    end
+    println(stream, "  ", TableStrings.hLine(60))
+
+    return( nothing )
+end
+
+
+"""
+`Plasma.displayResonantClassification(stream::IO, groupsPerStage::Array, flags::Array{Array{Bool,1},1})`
+    ... prints, for every stage but the last, each of its groups' configuration and mean energy, the
+        adjacent higher stage's own threshold energy, and whether `Plasma.classifyResonantGroups` flagged
+        it bound or resonant. Nothing is returned.
+"""
+function  displayResonantClassification(stream::IO, groupsPerStage::Array, flags::Array{Array{Bool,1},1})
+    println(stream, "\n  Bound/resonant classification of each stage's excited configurations:\n")
+    println(stream, "  ", TableStrings.hLine(100))
+    sa = "    " * TableStrings.center(10, "Stage"; na=2)
+    sa = sa     * TableStrings.center(22, "Configuration"; na=2)
+    sa = sa     * TableStrings.center(18, "Mean energy [a.u.]"; na=2)
+    sa = sa     * TableStrings.center(18, "Threshold [a.u.]"; na=2)
+    sa = sa     * TableStrings.center(14, "Classification"; na=2)
+    println(stream, sa)
+    println(stream, "  ", TableStrings.hLine(100))
+    nStages = length(groupsPerStage)
+    for  i = 1:nStages-1
+        threshold = minimum( g.meanEnergy   for g in groupsPerStage[i+1] )
+        for  (k, g)  in  enumerate(groupsPerStage[i])
+            sa = "    " * @sprintf("%10i", i)
+            sa = sa     * TableStrings.center(22, string(g.conf); na=2)
+            sa = sa     * @sprintf("%18.6f", g.meanEnergy)
+            sa = sa     * @sprintf("%18.6f", threshold)
+            sa = sa     * TableStrings.center(14, flags[i][k] ? "RESONANT" : "bound"; na=2)
+            println(stream, sa)
+        end
+    end
+    println(stream, "  ", TableStrings.hLine(100))
+
+    return( nothing )
+end
+
+
+"""
+`Plasma.freeFreeOpacityContribution(chargesPerStage::Array{Int64,1}, stagePopulations::Array{Float64,1},
+                                       omegas::Array{Float64,1}, ne::Float64, kT::Float64)`
+    ... sums the free-free (inverse-bremsstrahlung) contribution to kappa(omega), for ONE species, over
+        every one of its OWN stages. Unlike `Plasma.boundFreeOpacityContribution` this needs no PAIR of
+        adjacent stages: a stage's own ion charge alone sets the Coulomb field a passing free electron
+        feels, so each stage contributes independently through
+        `Empirical.freeFreeAbsorptionCoefficient(omegas, chargesPerStage[i], ne, kT)`, weighted by that
+        stage's own ABSOLUTE population within the species, `stagePopulations[i]`. A neutral stage
+        (charge 0) contributes exactly zero, through that function's own Z^2 factor, not as a special case
+        here. A kappaFF::Array{Float64,1} is returned, matching `omegas` in length.
+"""
+function  freeFreeOpacityContribution(chargesPerStage::Array{Int64,1}, stagePopulations::Array{Float64,1},
+                                         omegas::Array{Float64,1}, ne::Float64, kT::Float64)
+    kappaFF = zeros(Float64, length(omegas))
+    for  i = 1:length(chargesPerStage)
+        stagePopulations[i] <= 0.0   &&   continue
+        kappaFF .+= stagePopulations[i] .* Empirical.freeFreeAbsorptionCoefficient(omegas, chargesPerStage[i], ne, kT)
+    end
+
+    return( kappaFF )
 end
 
 
@@ -1122,4 +809,317 @@ function  perform(scheme::Plasma.SuperConfigurationMixtureOpacityScheme, computa
     Defaults.warn(PrintWarnings())
     Defaults.warn(ResetWarnings())
     return( results isa Dict{String,Any} ? Basics.PerformResults(results) : results )
+end
+
+
+"""
+`Plasma.planckMeanOpacity(xGrid::Array{Float64,1}, kappa::Array{Float64,1})`
+    ... the Planck mean of `kappa` over `xGrid` (x = omega/kT), `INTEGRAL kappa(x)*planckWeight(x) dx`,
+        evaluated by the trapezoidal rule over the GIVEN grid -- the caller's own `opacityOmegas` choice,
+        not a refined quadrature, so the grid must already resolve both `planckWeight`'s own peak (x ~ 3-4)
+        and every line in `kappa`. A value::Float64 is returned.
+"""
+function  planckMeanOpacity(xGrid::Array{Float64,1}, kappa::Array{Float64,1})
+    n = length(xGrid)
+    n < 2   &&   error("Plasma.planckMeanOpacity(): xGrid needs at least two points.")
+
+    integral = 0.0
+    for  k = 1:n-1
+        dx       = xGrid[k+1] - xGrid[k]
+        fk       = kappa[k]   * planckWeight(xGrid[k])
+        fk1      = kappa[k+1] * planckWeight(xGrid[k+1])
+        integral = integral + 0.5*(fk+fk1)*dx
+    end
+
+    return( integral )
+end
+
+
+# Functions and methods for scheme::Plasma.SuperConfigurationMixtureOpacityScheme computations.
+
+# EXTENDED 18-Oct-2026 to cover a species' own STAGE axis, not just the species axis: every (species,stage)
+# pair gets its own Group (via SuperConfigurations.buildGroup, for the coupled Saha-Boltzmann balance) AND
+# is run through Plasma.perform(::SuperConfigurationOpacityScheme, ...) UNCHANGED (for its own Stage-2/3
+# kappa). The NEW physics is the coupled multi-species charge-neutrality solve; the mixing and mean-opacity
+# machinery below is otherwise the SAME as the original (17-Oct-2026) version. See
+# Plasma.SuperConfigurationMixtureOpacityScheme's own docstring for the coupled-balance equation, the
+# two-stage mixing rule, and the weight functions.
+
+
+"""
+`Plasma.planckWeight(x::Float64)`
+    ... the normalized Planck mean-opacity weight function at x = omega/kT: `(15/pi^4) * x^3/(e^x-1)`,
+        INTEGRAL over x in (0,infinity) of this function is exactly 1 (verified numerically to 1e-10 over
+        x in [0,60] before this formula was written into the code, not assumed from memory -- see this
+        module's own docstring for why that check matters here). A value::Float64 is returned.
+"""
+function  planckWeight(x::Float64)
+    x <= 0.0   &&   return( 0.0 )
+    ex = exp(-x)
+
+    return( (15/pi^4) * x^3 * ex / (1-ex) )
+end
+
+
+"""
+`Plasma.resonanceAutoionizationWidth(confResonant::Configuration, finalConfigs::Array{Configuration,1},
+                                       nm::Nuclear.Model, grid::Radial.Grid, settings::AsfSettings,
+                                       augerSettings::AutoIonization.Settings)`
+    ... the REPRESENTATIVE-LEVEL autoionization width of one resonant group's configuration, reusing JAC's own,
+        already-validated `AutoIonization` process UNCHANGED, through the SAME top-level call every other JAC
+        process uses -- `Atomic.Computation(initialConfigs=[confResonant], finalConfigs=finalConfigs,
+        processSettings=augerSettings)` followed by `Basics.perform` -- the same pattern
+        `Plasma.SatelliteDiagnosticScheme` already uses for its own DR/impact-excitation steps, and the SAME
+        electron-count direction that module's own comment warns about: `confResonant` must carry ONE electron
+        MORE than every configuration in `finalConfigs`, or every channel comes back empty (NOT an error --
+        see below).
+
+        **"REPRESENTATIVE" MEANS ONE LEVEL, NOT A GROUP AVERAGE** -- the choice made explicitly over two more
+        elaborate alternatives (a degeneracy-scaled estimate, or a true trace-based group average with no
+        existing building block and no reference checked), because it needs NO new formula. `confResonant` is
+        fully diagonalized here (ordinary CI -- exactly what `SuperConfigurations.Group` itself avoids doing,
+        affordable here only because this function runs on ONE flagged group, not a whole stage), its LOWEST
+        level is taken as the representative, and `AutoIonization.Line.totalRate` is summed over every channel
+        that level has into `finalConfigs` -- the SAME aggregation `AutoIonization.displayLifetimes` itself
+        uses for a level's own total width, already in Hartree (rate and energy share units since hbar=1, so
+        no conversion is needed before combining it with a `TransitionArray`'s own Hartree-valued variance in
+        a later Voigt profile).
+
+        **THE GRID IS THE CALLER'S RESPONSIBILITY, AND THIS MATTERS (Rule 12).** `AutoIonization.computeLines`
+        needs a CONTINUUM orbital for the ejected electron, and `Basics.recommendedGrid` -- the grid every
+        OTHER function in this file uses -- is explicitly documented as sized for BOUND orbitals only and
+        gives NO warning when it is too small for a continuum one. `grid` here is therefore NOT auto-derived;
+        pass one already checked adequate for the ejected electron's kinetic energy (halve `hp` until the
+        width stops moving, per Rule 12), not simply a stage's own bound-orbital grid. Likewise, the ambient
+        continuum-method defaults (`"method: continuum, ..."`, `"method: normalization, ..."`) are left
+        UNTOUCHED here -- set by the caller beforehand, exactly as any other direct `AutoIonization` call
+        already requires.
+
+        A `(width::Float64, line::Union{Nothing,AutoIonization.Line})` tuple is returned: `width` in Hartree,
+        zero when no channel is open (a parity- or angular-momentum-forbidden case, or `confResonant`'s own
+        lowest level sitting below every open threshold -- NOT an error, the same convention every
+        pair-connectivity check elsewhere in this file already uses), and `line` one representative
+        `AutoIonization.Line` for display, or `nothing` when width is zero.
+"""
+function  resonanceAutoionizationWidth(confResonant::Configuration, finalConfigs::Array{Configuration,1},
+                                          nm::Nuclear.Model, grid::Radial.Grid, settings::AsfSettings,
+                                          augerSettings::AutoIonization.Settings)
+    comp = Atomic.Computation(Atomic.Computation(), name="Plasma.resonanceAutoionizationWidth", grid=grid, nuclearModel=nm,
+                                initialConfigs=[confResonant], finalConfigs=finalConfigs,
+                                initialAsfSettings=settings, finalAsfSettings=settings,
+                                processSettings=augerSettings)
+    results = Basics.perform(comp; output=true)
+    lines   = results[AutoIonization.Settings]
+    isempty(lines)   &&   return( (0.0, nothing) )
+
+    initialMultiplet = results[ResultKeys.InitialMultiplet]
+    repLevel          = initialMultiplet.levels[ argmin( [ lv.energy   for lv in initialMultiplet.levels ] ) ]
+    repLines          = filter( ln -> ln.initialLevel.index == repLevel.index, lines )
+    isempty(repLines)   &&   return( (0.0, nothing) )
+
+    width = sum( ln.totalRate   for ln in repLines )
+
+    return( (width, repLines[1]) )
+end
+
+
+"""
+`Plasma.resonanceAutoionizationWidths(groupsPerStage::Array, flags::Array{Array{Bool,1},1},
+                                         stagesConfigs::Array{Array{Configuration,1},1}, nm::Nuclear.Model,
+                                         continuumGrid::Radial.Grid, settings::AsfSettings,
+                                         augerSettings::AutoIonization.Settings)`
+    ... calls `Plasma.resonanceAutoionizationWidth` for every group `Plasma.classifyResonantGroups` flagged
+        RESONANT in every stage but the last, decaying into the adjacent, one-electron-more-ionized stage's
+        own reference configurations (`stagesConfigs[i+1]`) -- the SAME stage-to-stage pairing used
+        throughout this file. A stage's own GROUND group is never passed here even if flagged (see
+        `Plasma.resonanceTransitionArrays`'s own docstring for why an array from a group to itself is not
+        meaningful; the same reasoning rules out a self-width here). `continuumGrid` is the ONE grid used for
+        EVERY call -- see `resonanceAutoionizationWidth`'s own docstring for why this is not auto-derived and
+        must already be checked adequate for the channel energies actually involved.
+
+        Returns `(widths::Array{Float64,1}, lines::Array, groupIndices::Array{Tuple{Int64,Int64},1})`,
+        aligned entry-by-entry: `widths[k]`/`lines[k]` belong to the resonant group at stage
+        `groupIndices[k][1]`, index `groupIndices[k][2]` -- the SAME `groupIndices` convention
+        `Plasma.resonanceTransitionArrays` returns, so the two can be zipped together by a later Voigt-profile
+        step.
+"""
+function  resonanceAutoionizationWidths(groupsPerStage::Array, flags::Array{Array{Bool,1},1},
+                                           stagesConfigs::Array{Array{Configuration,1},1}, nm::Nuclear.Model,
+                                           continuumGrid::Radial.Grid, settings::AsfSettings,
+                                           augerSettings::AutoIonization.Settings)
+    nStages = length(groupsPerStage)
+    ( length(flags) == nStages  &&  length(stagesConfigs) == nStages )   ||
+        error("Plasma.resonanceAutoionizationWidths(): groupsPerStage, flags and stagesConfigs must all have " *
+              "the same length.")
+
+    widths       = Float64[]
+    lines        = Any[]
+    groupIndices = Tuple{Int64,Int64}[]
+    for  i = 1:nStages-1
+        groups = groupsPerStage[i]
+        isempty(groups)   &&   continue
+        groundIdx = argmin( [ g.meanEnergy   for g in groups ] )
+        for  (k, g)  in  enumerate(groups)
+            ( flags[i][k]  &&  k != groundIdx )   ||   continue
+            width, line = resonanceAutoionizationWidth(g.conf, stagesConfigs[i+1], nm, continuumGrid, settings, augerSettings)
+            push!(widths, width);   push!(lines, line);   push!(groupIndices, (i, k))
+        end
+    end
+
+    return( (widths, lines, groupIndices) )
+end
+
+
+"""
+`Plasma.resonanceTransitionArrays(groupsPerStage::Array, flags::Array{Array{Bool,1},1}, orbitalsPerStage::Array,
+                                    nm::Nuclear.Model, gridPerStage::Array, settings::AsfSettings)`
+    ... for every stage but the last, builds a `SuperConfigurations.TransitionArray` (typed loosely here for
+        the SAME include-order reason `superConfigurationsModule()` exists for, see
+        `module-Plasma-inc-superconfiguration-opacity.jl`) from that stage's OWN ground group -- the group of
+        LOWEST `meanEnergy`, the configuration a plasma actually populates -- to every OTHER group
+        `Plasma.classifyResonantGroups` flagged RESONANT. Ground and resonance are the SAME electron count,
+        built from the SAME stage SCF, so no cross-stage energy-scale assumption enters here the way it does
+        in `classifyResonantGroups` itself.
+
+        **THIS IS A BOUND-BOUND E1 ARRAY, EXACTLY `SuperConfigurationOpacityScheme`'s OWN STAGE 2** -- a
+        photoionization resonance is REACHED by ordinary photoabsorption from the ground configuration into a
+        doubly-excited state embedded in the continuum, and only DECAYS via a separate channel (autoionization
+        into the adjacent, more-ionized stage) that this function does not touch. So what is built here is the
+        resonance's own absorption strength (its `gf`, exactly as Stage 2 already defines it), not yet its
+        width or line shape -- see `Plasma.classifyResonantGroups`'s own docstring for what step is still
+        missing before either exists. A ground-to-resonance pair of the SAME parity is not a genuine E1 array
+        and is SKIPPED, not an error, the same convention `SuperConfigurationOpacityScheme.perform`'s own
+        Stage 2 already uses; so is a stage whose own GROUND group was itself flagged resonant, since an array
+        from a group to itself is not meaningful.
+
+        Returns `(arrays::Array, groupIndices::Array{Tuple{Int64,Int64},1})`: `arrays[k]` is the
+        TransitionArray built for the resonant group at stage `groupIndices[k][1]`, index `groupIndices[k][2]`
+        within that stage's own `groupsPerStage` entry -- a flagged group skipped for either reason above has
+        NO entry in either array.
+"""
+function  resonanceTransitionArrays(groupsPerStage::Array, flags::Array{Array{Bool,1},1}, orbitalsPerStage::Array,
+                                       nm::Nuclear.Model, gridPerStage::Array, settings::AsfSettings)
+    nStages = length(groupsPerStage)
+    ( length(flags) == nStages  &&  length(orbitalsPerStage) == nStages  &&  length(gridPerStage) == nStages )   ||
+        error("Plasma.resonanceTransitionArrays(): groupsPerStage, flags, orbitalsPerStage and gridPerStage " *
+              "must all have the same length.")
+    SC = superConfigurationsModule()
+
+    arrays       = Any[]
+    groupIndices = Tuple{Int64,Int64}[]
+    for  i = 1:nStages-1
+        groups = groupsPerStage[i]
+        isempty(groups)   &&   continue
+        groundIdx    = argmin( [ g.meanEnergy   for g in groups ] )
+        groundGroup  = groups[groundIdx]
+        groundParity = Basics.extractFromConfiguration(Basics.GetParity(), groundGroup.conf)
+
+        for  (k, g)  in  enumerate(groups)
+            ( flags[i][k]  &&  k != groundIdx )   ||   continue
+            resParity = Basics.extractFromConfiguration(Basics.GetParity(), g.conf)
+            resParity == groundParity   &&   continue
+
+            ta = SC.buildTransitionArray(g.conf, groundGroup.conf, orbitalsPerStage[i], nm, gridPerStage[i], settings)
+            push!(arrays, ta);   push!(groupIndices, (i, k))
+        end
+    end
+
+    return( (arrays, groupIndices) )
+end
+
+
+"""
+`Plasma.rosselandMeanOpacity(xGrid::Array{Float64,1}, kappa::Array{Float64,1})`
+    ... the Rosseland mean of `kappa` over `xGrid` (x = omega/kT), the HARMONIC mean
+        `1 / INTEGRAL( rosselandWeight(x)/kappa(x) dx )`, evaluated by the trapezoidal rule over the GIVEN
+        grid.
+
+        **NOT CALLED BY `Plasma.perform(::SuperConfigurationMixtureOpacityScheme, ...)`, AND NAMED HERE
+        RATHER THAN SILENTLY SHIPPED, because it was MEASURED, not assumed, to have no stable value for a
+        LINE-ONLY spectrum.** A Rosseland mean is a harmonic average, dominated by whichever frequencies
+        are LEAST opaque -- and a `kappa(omega)` built only from Gaussian E1 lines (no bound-free, no
+        free-free continuum) never reaches a true zero between lines, only an exponentially small one, so
+        the function needs a FLOOR below which `kappa` is treated as the model's own zero rather than
+        divided into. Tried on a real two-configuration case, 17-Oct-2026: the returned value moved by
+        **more than eleven orders of magnitude** as the floor was swept from `1e-3` to `1e-15` of the peak
+        (0.049 down to 7.7e-13) -- proof that the number this function returns is set by an ARBITRARY
+        internal threshold, not by the physics of the lines. A quantity that moves eleven orders of
+        magnitude with an implementation detail has no content worth reporting. Kept here, floored at
+        `max(kappa)*1e-12` purely so the function itself does not divide by zero or overflow, as a
+        BUILDING BLOCK for the day a continuum opacity exists to fill the gaps a line-only model cannot --
+        at that point the harmonic mean becomes well-posed again, because the continuum (not an arbitrary
+        floor) sets what "least opaque" means. Until then, `Plasma.planckMeanOpacity` -- an ARITHMETIC,
+        kappa-weighted average with no reciprocal and therefore no gap-sensitivity -- is the only mean
+        opacity this scheme reports. A value::Float64 is returned.
+"""
+function  rosselandMeanOpacity(xGrid::Array{Float64,1}, kappa::Array{Float64,1})
+    n = length(xGrid)
+    n < 2   &&   error("Plasma.rosselandMeanOpacity(): xGrid needs at least two points.")
+    kappaMax = maximum(kappa)
+    kappaMax <= 0.0   &&
+        error("Plasma.rosselandMeanOpacity(): kappa is zero everywhere -- no opacity to average.")
+    floorVal = kappaMax * 1.0e-12
+
+    integral = 0.0
+    for  k = 1:n-1
+        dx  = xGrid[k+1] - xGrid[k]
+        fk  = kappa[k]   < floorVal   ?   0.0   :   rosselandWeight(xGrid[k])   / kappa[k]
+        fk1 = kappa[k+1] < floorVal   ?   0.0   :   rosselandWeight(xGrid[k+1]) / kappa[k+1]
+        integral = integral + 0.5*(fk+fk1)*dx
+    end
+
+    integral <= 0.0   &&
+        error("Plasma.rosselandMeanOpacity(): the Rosseland integral is zero -- kappa never reaches the " *
+              "floor anywhere the weight function has support; widen opacityOmegas or check the species' arrays.")
+
+    return( 1.0 / integral )
+end
+
+
+"""
+`Plasma.rosselandWeight(x::Float64)`
+    ... the normalized Rosseland mean-opacity weight function at x = omega/kT: `(15/(4*pi^4)) * x^4*e^x/(e^x-1)^2`,
+        INTEGRAL over x in (0,infinity) of this function is exactly 1 (verified the same way as
+        `Plasma.planckWeight`). A value::Float64 is returned.
+"""
+function  rosselandWeight(x::Float64)
+    x <= 0.0   &&   return( 0.0 )
+    ex = exp(x)
+
+    return( (15/(4*pi^4)) * x^4 * ex / (ex-1)^2 )
+end
+
+
+"""
+`Plasma.voigtLineProfile(omega::Float64, mean::Float64, sigma::Float64, gammaFWHM::Float64)`
+    ... the NORMALIZED Voigt line-shape value at `omega` for a line centered at `mean`, with GAUSSIAN
+        standard deviation `sigma` (the statistical spread `Plasma.gaussianLineProfile` already uses) and a
+        LORENTZIAN component of FULL WIDTH AT HALF MAXIMUM `gammaFWHM` -- the natural-linewidth convention,
+        i.e. `gammaFWHM` is the quantity `Plasma.resonanceAutoionizationWidth` already returns (a total decay
+        rate, in Hartree, which under hbar=1 IS the FWHM of the line it produces). `integral d(omega) of this
+        function over all omega is exactly 1`, like `Plasma.gaussianLineProfile`'s own normalization.
+
+        Evaluated through the Faddeeva function, `w(z) = erfcx(-i*z)` with `z = (omega-mean + i*gammaFWHM/2) /
+        (sigma*sqrt(2))`, so that `Plasma.voigtLineProfile(omega,mean,sigma,gammaFWHM) = Re[w(z)] /
+        (sigma*sqrt(2*pi))` -- the standard closed form, **VERIFIED, NOT ASSUMED, before being written into
+        this scheme**: against a direct numerical convolution of a normalized Gaussian and a normalized
+        Lorentzian (QuadGK, `rtol=1e-12`) over six widely spread `(omega-mean, sigma, gammaFWHM)` cases,
+        relative agreement at or below `1e-6` in every case (most at `1e-15`-`1e-16`); against its own
+        normalization integral over `(-Inf,Inf)`, to `1e-8`; and against both single-component limits --
+        `gammaFWHM -> 0` reduces to `Plasma.gaussianLineProfile` (`rtol=1e-5`) and `sigma -> 0` reduces to the
+        plain Lorentzian `(gammaFWHM/(2*pi)) / ((omega-mean)^2+(gammaFWHM/2)^2)` (`rtol=1e-3`, limited by how
+        close to zero a finite test value can be pushed, not by the formula). The two DEGENERATE limits
+        (`gammaFWHM <= 0` or `sigma <= 0`) are handled EXACTLY, not through the Faddeeva function, so that
+        `Plasma.resonanceAutoionizationWidth` returning zero (no channel open) gives a correction of
+        EXACTLY zero against `Plasma.gaussianLineProfile`, never a tiny numerical residual. A value::Float64
+        is returned.
+"""
+function  voigtLineProfile(omega::Float64, mean::Float64, sigma::Float64, gammaFWHM::Float64)
+    gammaFWHM <= 0.0   &&   return( Plasma.gaussianLineProfile(omega, mean, sigma) )
+    sigma     <= 0.0   &&   return( (gammaFWHM/(2*pi)) / ((omega-mean)^2 + (gammaFWHM/2)^2) )
+
+    z = (omega - mean + im*(gammaFWHM/2)) / (sigma*sqrt(2))
+    w = SpecialFunctions.erfcx(-im*z)
+
+    return( real(w) / (sigma*sqrt(2*pi)) )
 end

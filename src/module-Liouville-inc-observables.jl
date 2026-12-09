@@ -1,59 +1,5 @@
 
 """
-`Liouville.trapezoid(x::Array{Float64,1}, y::Array{Float64,1})`
-    ... integrates the tabulated function y(x) by the trapezoidal rule. A `value::Float64` is returned.
-
-        IT IS THE TRAPEZOIDAL RULE AND NOT SOMETHING BETTER ON PURPOSE. Every integrand in this file is a density-matrix
-        element that the propagator produced at ITS own step and that `storeEvery` then thinned, so the sampling is set by
-        the evolution rather than by the quadrature. A higher-order rule would claim an accuracy the samples do not carry,
-        and the honest check is not a better rule but `Liouville.checkChannelBalance`, which compares one of these
-        integrals against a quantity the evolution tracked independently.
-"""
-function trapezoid(x::Array{Float64,1}, y::Array{Float64,1})
-    length(x) == length(y)  ||  error("Liouville.trapezoid(): x has $(length(x)) points and y has $(length(y)).")
-    length(x) < 2  &&  return( 0. )
-    wa = 0.
-    for  i = 1:length(x)-1   wa = wa + 0.5 * (y[i+1] + y[i]) * (x[i+1] - x[i])   end
-
-    return( wa )
-end
-
-
-"""
-`Liouville.meanAtomicEnergy(space::Liouville.LevelSpace, rho::Array{ComplexF64,2})`
-    ... gives the mean atomic energy Tr(rho H_atom) of the ensemble in Hartree, measured from the lowest atomic state of
-        the space as `Liouville.relativeEnergies` measures it. An `energy::Float64` is returned.
-
-        THE LOSS STATE ENTERS AT ZERO ENERGY, which is a bookkeeping choice and not a physical statement. Population that
-        has reached the loss state has left the described system -- by autoionization, by photoionization, or by decay to a
-        level outside the selection -- and the energy it carried with it is not tracked here. So this quantity is the
-        energy of what REMAINS, and the energy that went out through the loss channel appears in the incoherent power of
-        `Liouville.absorbedPower` lumped together with the energy radiated spontaneously. Where the two must be separated,
-        the loss channel has to be resolved into states that carry their own levels.
-"""
-function meanAtomicEnergy(space::Liouville.LevelSpace, rho::Array{ComplexF64,2})
-    energies = Liouville.relativeEnergies(space)
-
-    return( sum( energies[i] * real(rho[i,i])  for i = 1:length(energies) ) )
-end
-
-
-"""
-`Liouville.coherentRhs(rho::Array{ComplexF64,2}, hm::Array{ComplexF64,2})`
-    ... gives the coherent part -i[H, rho] of the right-hand side alone, without the incoherent terms that
-        `Liouville.lindbladRhs` adds to it. A `drho::Array{ComplexF64,2}` is returned.
-
-        IT EXISTS SO THAT THE TWO HALVES OF THE POWER CAN BE SEPARATED WITHOUT RESTATING THE LINDBLAD ALGEBRA. The
-        incoherent part is then obtained as the difference of `lindbladRhs` and this method rather than written out a
-        second time, so there is exactly one place where relaxation is implemented and no chance of the two drifting apart.
-"""
-function coherentRhs(rho::Array{ComplexF64,2}, hm::Array{ComplexF64,2})
-
-    return( -im * (hm * rho - rho * hm) )
-end
-
-
-"""
 `Liouville.absorbedPower(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, relax::Liouville.Relaxation,
                          rho::Array{ComplexF64,2}, fieldAmplitude::Float64)`
     ... gives the rate at which the mean atomic energy changes at one instant, split into the part driven by the light
@@ -117,22 +63,6 @@ end
 
 
 """
-`Liouville.hamiltonianHistory(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
-                              cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
-                              pulses::Vector{Pulse.AbstractPulse})`
-    ... gives the rotating-frame Hamiltonian at every stored time of the evolution, rebuilt from the same frame and
-        pulses the propagation used. An `hms::Array{Array{ComplexF64,2},1}` is returned, aligned with `result.times`.
-"""
-function hamiltonianHistory(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
-                            cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
-                            pulses::Vector{Pulse.AbstractPulse})
-
-    return( [ Liouville.hamiltonian(space, cm, frame, Liouville.pairEnvelopes(space, frame, pulses, t))
-              for t in result.times ] )
-end
-
-
-"""
 `Liouville.absorbedPowerHistory(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
                                 relax::Liouville.Relaxation, hms::Array{Array{ComplexF64,2},1})`
     ... evaluates `Liouville.absorbedPower` at every stored time, pairing each density matrix with the Hamiltonian that
@@ -150,110 +80,6 @@ function absorbedPowerHistory(result::Liouville.EvolutionResult, space::Liouvill
     end
 
     return( (pCoh, pInc) )
-end
-
-
-"""
-`Liouville.checkEnergyBalance(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
-                              relax::Liouville.Relaxation, hms::Array{Array{ComplexF64,2},1})`
-    ... as the field-series method of the same name, pairing each density matrix with the Hamiltonian that drove it, so
-        that the exact identity is tested in whichever frame the evolution ran. A `deviation::Float64` is returned.
-"""
-function checkEnergyBalance(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
-                            relax::Liouville.Relaxation, hms::Array{Array{ComplexF64,2},1})
-    length(result.times) < 2  &&  return( 0. )
-    pCoh, pInc = Liouville.absorbedPowerHistory(result, space, relax, hms)
-    integrated = Liouville.trapezoid(result.times, pCoh .+ pInc)
-    direct     = Liouville.meanAtomicEnergy(space, result.matrices[end]) -
-                 Liouville.meanAtomicEnergy(space, result.matrices[1])
-    sloshed = Liouville.trapezoid(result.times, abs.(pCoh .+ pInc))
-    scale   = max(abs(integrated), abs(direct), sloshed)
-    scale == 0.  &&  return( 0. )
-
-    return( abs(integrated - direct) / scale )
-end
-
-
-"""
-`Liouville.photonFlux(space::Liouville.LevelSpace, frame::Liouville.RotatingFrame, hm::Array{ComplexF64,2},
-                      rho::Array{ComplexF64,2}, nPulses::Int64)`
-    ... gives the rate at which photons are taken OUT of each pulse at one instant, one entry per pulse, by summing the
-        net upward population current over the pairs that pulse drives. A `flux::Array{Float64,1}` of length `nPulses`
-        is returned, in photons per atom per atomic unit of time; a negative entry means net stimulated EMISSION into
-        that pulse.
-
-        IN A ROTATING FRAME THE PHOTON COUNT IS THE RIGHT OBSERVABLE AND THE ENERGY IS NOT, which is why this sits beside
-        `Liouville.absorbedPower` rather than inside it. One upward transition on a driven pair removes exactly one
-        photon of the DRIVING frequency from that pulse, whatever the pair's own transition energy is -- so off resonance
-        the atom's energy changes by E_u - E_l while the field loses omega, and the two are simply different quantities.
-        With several pulses they are not even the same count: a two-colour scheme gains photons in one colour and loses
-        them in the other, which a single energy figure averages into one number and destroys.
-
-        THE CURRENT IS 2 Im(H_ul rho_lu) AND IT IS THE COHERENCE THAT CARRIES IT. That expression is the diagonal of
-        -i[H, rho] restricted to one pair, i.e. exactly the population current the coherent evolution drives, so this
-        method and the evolution cannot disagree about where population goes. It also inherits its sign from the phase of
-        the coherence, which is what makes emission and absorption two directions of one coupling rather than two
-        processes.
-"""
-function photonFlux(space::Liouville.LevelSpace, frame::Liouville.RotatingFrame, hm::Array{ComplexF64,2},
-                    rho::Array{ComplexF64,2}, nPulses::Int64)
-    nPulses >= 1  ||  error("Liouville.photonFlux(): nPulses = $nPulses; at least one pulse is needed.")
-    dim      = Liouville.dimension(space);    flux = zeros(nPulses)
-    energies = Liouville.relativeEnergies(space)
-    for  i = 1:dim,  j = 1:dim
-        i < j  &&  frame.drivenBy[i,j] != 0  ||  continue
-        up, lo = energies[i] > energies[j] ? (i, j) : (j, i)
-        p      = frame.drivenBy[i,j]
-        p <= nPulses  ||  error("Liouville.photonFlux(): the frame names pulse $p but only $nPulses were given.")
-        flux[p] = flux[p] + 2 * imag( hm[up,lo] * rho[lo,up] )
-    end
-
-    return( flux )
-end
-
-
-"""
-`Liouville.photonYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix,
-                       frame::Liouville.RotatingFrame, pulses::Vector{Pulse.AbstractPulse})`
-    ... gives the net number of photons each pulse has GAINED over the whole stored evolution, one entry per pulse, as
-        minus the time integral of `Liouville.photonFlux`. A `yields::Array{Float64,1}` is returned, per atom.
-
-        POSITIVE IS NET STIMULATED EMISSION INTO THAT PULSE -- GAIN -- AND NEGATIVE IS NET ABSORPTION FROM IT. For a
-        two-colour scheme the two entries are the observable: a stimulated Raman process takes a photon from the pump and
-        puts one into the probe, so the yields come out with opposite signs and comparable magnitude, and their SUM is
-        close to zero while neither of them is. That is a fact about the process that no single energy figure carries.
-
-        THE INTEGRAL RUNS OVER THE STORED TIMES ONLY, so a run thinned by a large `storeEvery` integrates a coarsely
-        sampled oscillation; keep it at 1 when this quantity is wanted. In the rotating frame the thing being sampled is
-        the Rabi oscillation rather than the optical carrier, which is what makes the record affordable at all.
-"""
-function photonYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix,
-                     frame::Liouville.RotatingFrame, pulses::Vector{Pulse.AbstractPulse})
-    hms  = Liouville.hamiltonianHistory(result, space, cm, frame, pulses)
-    np   = length(pulses)
-    flux = zeros(length(result.times), np)
-    for  k = 1:length(result.times)
-        flux[k, :] = Liouville.photonFlux(space, frame, hms[k], result.matrices[k], np)
-    end
-
-    return( [ -Liouville.trapezoid(result.times, flux[:, p])  for p = 1:np ] )
-end
-
-
-"""
-`Liouville.fieldHistory(result::Liouville.EvolutionResult, pulses::Vector{Pulse.AbstractPulse})`
-    ... gives the field amplitude at every stored time of the evolution, as `Liouville.determineLightField` forms it from
-        the given pulses. A `fields::Array{Float64,1}` is returned, aligned with `result.times`.
-
-        THE FIELD IS RECOMPUTED RATHER THAN STORED, through the same call the propagator used, so the two cannot disagree
-        and `Liouville.EvolutionResult` stays what it is: the density matrix and its invariants, with nothing in it that
-        depends on how the field was described. It is a method of its own so that every observable below can take a FIELD
-        SERIES and none of them has to know what a pulse is -- which is what lets a constant field, the only case with
-        closed-form solutions to test against, be handed in directly.
-"""
-function fieldHistory(result::Liouville.EvolutionResult, pulses::Vector{Pulse.AbstractPulse})
-
-    return( [ Liouville.determineLightField(pulses, t)  for t in result.times ] )
 end
 
 
@@ -295,90 +121,6 @@ function absorbedPowerHistory(result::Liouville.EvolutionResult, space::Liouvill
                               pulses::Vector{Pulse.AbstractPulse})
 
     return( Liouville.absorbedPowerHistory(result, space, cm, relax, Liouville.fieldHistory(result, pulses)) )
-end
-
-
-"""
-`Liouville.stimulatedPhotonYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
-                                 cm::Liouville.CouplingMatrix, relax::Liouville.Relaxation,
-                                 fields::Array{Float64,1}, omega::Float64)`
-    ... gives the net number of photons that the atom has added to the driving mode over the whole stored evolution, i.e.
-        minus the time integral of the coherent power divided by the photon energy. A `yield::Float64` is returned, per
-        atom.
-
-        POSITIVE IS NET STIMULATED EMISSION -- GAIN -- AND NEGATIVE IS NET ABSORPTION. The sign is inherited from
-        `Liouville.absorbedPower` and inverted once here, because the quantity a stimulated-emission problem asks for is
-        what the FIELD gained rather than what the atom gained.
-
-        `omega` IS AN ARGUMENT AND NOT TAKEN FROM THE PULSE, DELIBERATELY. Dividing an energy by a photon energy is only a
-        photon count if every quantum exchanged had that energy. With one near-resonant pulse and one coupled pair that is
-        true to the detuning; with two pulses, or with several pairs driven at once, the division is an approximation whose
-        quality the caller is in a position to judge and this method is not. Passing the frequency explicitly is what makes
-        that assumption visible at the call site.
-
-        THE INTEGRAL RUNS OVER THE STORED TIMES ONLY. A run thinned by a large `storeEvery` integrates a coarsely sampled
-        oscillation, and in the strong-field regime the coherent power oscillates at the Rabi frequency -- so a yield
-        computed from a sparse record can be wrong by more than its own magnitude without anything looking amiss. Keep
-        `storeEvery` at 1 when this quantity is wanted.
-"""
-function stimulatedPhotonYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
-                               cm::Liouville.CouplingMatrix, relax::Liouville.Relaxation,
-                               fields::Array{Float64,1}, omega::Float64)
-    omega > 0.  ||  error("Liouville.stimulatedPhotonYield(): a positive photon energy is required, got omega = $omega.")
-    pCoh, pInc = Liouville.absorbedPowerHistory(result, space, cm, relax, fields)
-
-    return( -Liouville.trapezoid(result.times, pCoh) / omega )
-end
-
-
-"""
-`Liouville.stimulatedPhotonYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
-                                 cm::Liouville.CouplingMatrix, relax::Liouville.Relaxation,
-                                 pulses::Vector{Pulse.AbstractPulse}, omega::Float64)`
-    ... as the field-series method of the same name, for a run driven by a pulse sequence rather than by a field series
-        supplied directly. A `yield::Float64` is returned, positive for net stimulated emission.
-"""
-function stimulatedPhotonYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
-                               cm::Liouville.CouplingMatrix, relax::Liouville.Relaxation,
-                               pulses::Vector{Pulse.AbstractPulse}, omega::Float64)
-
-    return( Liouville.stimulatedPhotonYield(result, space, cm, relax,
-                                            Liouville.fieldHistory(result, pulses), omega) )
-end
-
-
-"""
-`Liouville.fluorescenceYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
-                             relax::Liouville.Relaxation, upper::Int64, lower::Int64)`
-    ... gives the number of photons per atom emitted SPONTANEOUSLY on the given channel over the stored evolution, i.e. the
-        time integral of A(upper -> lower) times the population of the upper state. A `yield::Float64` is returned.
-
-        THIS ONE REALLY IS A RATE TIMES A POPULATION, AND THE CONTRAST WITH `Liouville.stimulatedPhotonYield` IS THE
-        PHYSICS. Spontaneous emission is driven by the vacuum field, which is weak by construction and cannot be saturated,
-        so the coherence it would build is negligible and the population alone determines the yield. The stimulated channel
-        is the opposite case: there the field is strong, the coherence is the observable, and no rate exists. The two
-        methods therefore look nothing alike on purpose, and a reader who finds that surprising has found the point.
-"""
-function fluorescenceYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
-                           relax::Liouville.Relaxation, upper::Int64, lower::Int64)
-    a = relax.spontaneous[upper, lower]
-    a == 0.  &&  return( 0. )
-    pops = [ real(m[upper,upper])  for m in result.matrices ]
-
-    return( a * Liouville.trapezoid(result.times, pops) )
-end
-
-
-"""
-`Liouville.lossYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace)`
-    ... gives the fraction of the ensemble that has left the working level space by the last stored time, i.e. the
-        population of the loss state. A `yield::Float64` is returned, and 0 if the space carries no loss state.
-"""
-function lossYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace)
-    space.lossIndex > 0  ||  return( 0. )
-    isempty(result.matrices)  &&  return( 0. )
-
-    return( real(result.matrices[end][space.lossIndex, space.lossIndex]) )
 end
 
 
@@ -456,6 +198,27 @@ end
 
 """
 `Liouville.checkEnergyBalance(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
+                              relax::Liouville.Relaxation, hms::Array{Array{ComplexF64,2},1})`
+    ... as the field-series method of the same name, pairing each density matrix with the Hamiltonian that drove it, so
+        that the exact identity is tested in whichever frame the evolution ran. A `deviation::Float64` is returned.
+"""
+function checkEnergyBalance(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
+                            relax::Liouville.Relaxation, hms::Array{Array{ComplexF64,2},1})
+    length(result.times) < 2  &&  return( 0. )
+    pCoh, pInc = Liouville.absorbedPowerHistory(result, space, relax, hms)
+    integrated = Liouville.trapezoid(result.times, pCoh .+ pInc)
+    direct     = Liouville.meanAtomicEnergy(space, result.matrices[end]) -
+                 Liouville.meanAtomicEnergy(space, result.matrices[1])
+    sloshed = Liouville.trapezoid(result.times, abs.(pCoh .+ pInc))
+    scale   = max(abs(integrated), abs(direct), sloshed)
+    scale == 0.  &&  return( 0. )
+
+    return( abs(integrated - direct) / scale )
+end
+
+
+"""
+`Liouville.checkEnergyBalance(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
                               cm::Liouville.CouplingMatrix, relax::Liouville.Relaxation,
                               fields::Array{Float64,1})`
     ... compares the change of the mean atomic energy between the first and the last stored time with the time integral of
@@ -512,27 +275,17 @@ end
 
 
 """
-`Liouville.inducedDipole(result::Liouville.EvolutionResult, cm::Liouville.CouplingMatrix)`
-    ... gives the expectation value of the dipole operator, Tr(rho d), at every stored time. A
-        `dipole::Array{Float64,1}` is returned, in atomic units and aligned with `result.times`.
+`Liouville.coherentRhs(rho::Array{ComplexF64,2}, hm::Array{ComplexF64,2})`
+    ... gives the coherent part -i[H, rho] of the right-hand side alone, without the incoherent terms that
+        `Liouville.lindbladRhs` adds to it. A `drho::Array{ComplexF64,2}` is returned.
 
-        IT IS REAL BY CONSTRUCTION AND NOT BY ROUNDING. The effective dipole matrix is real and symmetric and rho is
-        hermitian, so Tr(rho d) is real exactly; the imaginary part is discarded here without a tolerance because it is
-        identically zero for any admissible rho. Should it ever not be, `Liouville.checkDensityMatrix`'s hermiticity figure
-        is where that shows, and it is measured at every step of the evolution rather than here.
-
-        THIS IS THE RADIATING QUANTITY, and it is the off-diagonal part of rho that produces it: a population by itself has
-        no dipole, so a stationary ensemble does not radiate however excited it is. The time series returned here is
-        therefore the source term of any emission or absorption spectrum, which `Liouville.dipoleSpectrum` forms from it.
+        IT EXISTS SO THAT THE TWO HALVES OF THE POWER CAN BE SEPARATED WITHOUT RESTATING THE LINDBLAD ALGEBRA. The
+        incoherent part is then obtained as the difference of `lindbladRhs` and this method rather than written out a
+        second time, so there is exactly one place where relaxation is implemented and no chance of the two drifting apart.
 """
-function inducedDipole(result::Liouville.EvolutionResult, cm::Liouville.CouplingMatrix)
-    nt = length(result.times);    dip = zeros(nt)
-    for  k = 1:nt
-        dip[k] = real( sum( cm.dipoles[i,j] * result.matrices[k][j,i]  for i = 1:size(cm.dipoles,1),
-                                                                           j = 1:size(cm.dipoles,2) ) )
-    end
+function coherentRhs(rho::Array{ComplexF64,2}, hm::Array{ComplexF64,2})
 
-    return( dip )
+    return( -im * (hm * rho - rho * hm) )
 end
 
 
@@ -605,27 +358,180 @@ end
 
 
 """
-`Liouville.requireMResolution(space::Liouville.LevelSpace, observable::String)`
-    ... refuses the named observable when the level space is only J-resolved, and otherwise returns nothing. Every angular
-        or polarization observable must call it before computing anything.
+`Liouville.fieldHistory(result::Liouville.EvolutionResult, pulses::Vector{Pulse.AbstractPulse})`
+    ... gives the field amplitude at every stored time of the evolution, as `Liouville.determineLightField` forms it from
+        the given pulses. A `fields::Array{Float64,1}` is returned, aligned with `result.times`.
 
-        IT IS A GUARD AND NOT A FORMALITY, BECAUSE THE WRONG ANSWER HERE LOOKS ENTIRELY HEALTHY. In a J-resolved space one
-        state is one level and the magnetic sublevels are summed over from the start, so an alignment parameter, an angular
-        distribution, a Stokes parameter or the interference between Raman pathways of different M are not approximated
-        badly -- the information they are made of is absent. A method that averaged over M and returned a number would
-        return an isotropic distribution and a vanishing alignment for every case, which is a plausible-looking result and
-        indistinguishable from a physical one. So those observables raise here until the space is m-resolved, and
-        `Liouville.LevelSpace.isJResolved` is the flag they test.
+        THE FIELD IS RECOMPUTED RATHER THAN STORED, through the same call the propagator used, so the two cannot disagree
+        and `Liouville.EvolutionResult` stays what it is: the density matrix and its invariants, with nothing in it that
+        depends on how the field was described. It is a method of its own so that every observable below can take a FIELD
+        SERIES and none of them has to know what a pulse is -- which is what lets a constant field, the only case with
+        closed-form solutions to test against, be handed in directly.
 """
-function requireMResolution(space::Liouville.LevelSpace, observable::String)
-    space.isJResolved  &&
-        error("Liouville.requireMResolution(): '$observable' cannot be formed from a J-RESOLVED level space. One state "   *
-              "here is one atomic level, with the magnetic sublevels summed over, so the angular information this "        *
-              "observable is made of is not present -- an M-average would return an isotropic distribution and a zero "    *
-              "alignment for every case, which is why this raises instead of returning a number. An m-resolved level "     *
-              "space is needed; see Liouville.buildLevelSpace.")
+function fieldHistory(result::Liouville.EvolutionResult, pulses::Vector{Pulse.AbstractPulse})
 
-    return( nothing )
+    return( [ Liouville.determineLightField(pulses, t)  for t in result.times ] )
+end
+
+
+"""
+`Liouville.fluorescenceYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
+                             relax::Liouville.Relaxation, upper::Int64, lower::Int64)`
+    ... gives the number of photons per atom emitted SPONTANEOUSLY on the given channel over the stored evolution, i.e. the
+        time integral of A(upper -> lower) times the population of the upper state. A `yield::Float64` is returned.
+
+        THIS ONE REALLY IS A RATE TIMES A POPULATION, AND THE CONTRAST WITH `Liouville.stimulatedPhotonYield` IS THE
+        PHYSICS. Spontaneous emission is driven by the vacuum field, which is weak by construction and cannot be saturated,
+        so the coherence it would build is negligible and the population alone determines the yield. The stimulated channel
+        is the opposite case: there the field is strong, the coherence is the observable, and no rate exists. The two
+        methods therefore look nothing alike on purpose, and a reader who finds that surprising has found the point.
+"""
+function fluorescenceYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
+                           relax::Liouville.Relaxation, upper::Int64, lower::Int64)
+    a = relax.spontaneous[upper, lower]
+    a == 0.  &&  return( 0. )
+    pops = [ real(m[upper,upper])  for m in result.matrices ]
+
+    return( a * Liouville.trapezoid(result.times, pops) )
+end
+
+
+"""
+`Liouville.hamiltonianHistory(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
+                              cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
+                              pulses::Vector{Pulse.AbstractPulse})`
+    ... gives the rotating-frame Hamiltonian at every stored time of the evolution, rebuilt from the same frame and
+        pulses the propagation used. An `hms::Array{Array{ComplexF64,2},1}` is returned, aligned with `result.times`.
+"""
+function hamiltonianHistory(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
+                            cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
+                            pulses::Vector{Pulse.AbstractPulse})
+
+    return( [ Liouville.hamiltonian(space, cm, frame, Liouville.pairEnvelopes(space, frame, pulses, t))
+              for t in result.times ] )
+end
+
+
+"""
+`Liouville.inducedDipole(result::Liouville.EvolutionResult, cm::Liouville.CouplingMatrix)`
+    ... gives the expectation value of the dipole operator, Tr(rho d), at every stored time. A
+        `dipole::Array{Float64,1}` is returned, in atomic units and aligned with `result.times`.
+
+        IT IS REAL BY CONSTRUCTION AND NOT BY ROUNDING. The effective dipole matrix is real and symmetric and rho is
+        hermitian, so Tr(rho d) is real exactly; the imaginary part is discarded here without a tolerance because it is
+        identically zero for any admissible rho. Should it ever not be, `Liouville.checkDensityMatrix`'s hermiticity figure
+        is where that shows, and it is measured at every step of the evolution rather than here.
+
+        THIS IS THE RADIATING QUANTITY, and it is the off-diagonal part of rho that produces it: a population by itself has
+        no dipole, so a stationary ensemble does not radiate however excited it is. The time series returned here is
+        therefore the source term of any emission or absorption spectrum, which `Liouville.dipoleSpectrum` forms from it.
+"""
+function inducedDipole(result::Liouville.EvolutionResult, cm::Liouville.CouplingMatrix)
+    nt = length(result.times);    dip = zeros(nt)
+    for  k = 1:nt
+        dip[k] = real( sum( cm.dipoles[i,j] * result.matrices[k][j,i]  for i = 1:size(cm.dipoles,1),
+                                                                           j = 1:size(cm.dipoles,2) ) )
+    end
+
+    return( dip )
+end
+
+
+"""
+`Liouville.lossYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace)`
+    ... gives the fraction of the ensemble that has left the working level space by the last stored time, i.e. the
+        population of the loss state. A `yield::Float64` is returned, and 0 if the space carries no loss state.
+"""
+function lossYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace)
+    space.lossIndex > 0  ||  return( 0. )
+    isempty(result.matrices)  &&  return( 0. )
+
+    return( real(result.matrices[end][space.lossIndex, space.lossIndex]) )
+end
+
+
+"""
+`Liouville.meanAtomicEnergy(space::Liouville.LevelSpace, rho::Array{ComplexF64,2})`
+    ... gives the mean atomic energy Tr(rho H_atom) of the ensemble in Hartree, measured from the lowest atomic state of
+        the space as `Liouville.relativeEnergies` measures it. An `energy::Float64` is returned.
+
+        THE LOSS STATE ENTERS AT ZERO ENERGY, which is a bookkeeping choice and not a physical statement. Population that
+        has reached the loss state has left the described system -- by autoionization, by photoionization, or by decay to a
+        level outside the selection -- and the energy it carried with it is not tracked here. So this quantity is the
+        energy of what REMAINS, and the energy that went out through the loss channel appears in the incoherent power of
+        `Liouville.absorbedPower` lumped together with the energy radiated spontaneously. Where the two must be separated,
+        the loss channel has to be resolved into states that carry their own levels.
+"""
+function meanAtomicEnergy(space::Liouville.LevelSpace, rho::Array{ComplexF64,2})
+    energies = Liouville.relativeEnergies(space)
+
+    return( sum( energies[i] * real(rho[i,i])  for i = 1:length(energies) ) )
+end
+
+
+"""
+`Liouville.photonFlux(space::Liouville.LevelSpace, frame::Liouville.RotatingFrame, hm::Array{ComplexF64,2},
+                      rho::Array{ComplexF64,2}, nPulses::Int64)`
+    ... gives the rate at which photons are taken OUT of each pulse at one instant, one entry per pulse, by summing the
+        net upward population current over the pairs that pulse drives. A `flux::Array{Float64,1}` of length `nPulses`
+        is returned, in photons per atom per atomic unit of time; a negative entry means net stimulated EMISSION into
+        that pulse.
+
+        IN A ROTATING FRAME THE PHOTON COUNT IS THE RIGHT OBSERVABLE AND THE ENERGY IS NOT, which is why this sits beside
+        `Liouville.absorbedPower` rather than inside it. One upward transition on a driven pair removes exactly one
+        photon of the DRIVING frequency from that pulse, whatever the pair's own transition energy is -- so off resonance
+        the atom's energy changes by E_u - E_l while the field loses omega, and the two are simply different quantities.
+        With several pulses they are not even the same count: a two-colour scheme gains photons in one colour and loses
+        them in the other, which a single energy figure averages into one number and destroys.
+
+        THE CURRENT IS 2 Im(H_ul rho_lu) AND IT IS THE COHERENCE THAT CARRIES IT. That expression is the diagonal of
+        -i[H, rho] restricted to one pair, i.e. exactly the population current the coherent evolution drives, so this
+        method and the evolution cannot disagree about where population goes. It also inherits its sign from the phase of
+        the coherence, which is what makes emission and absorption two directions of one coupling rather than two
+        processes.
+"""
+function photonFlux(space::Liouville.LevelSpace, frame::Liouville.RotatingFrame, hm::Array{ComplexF64,2},
+                    rho::Array{ComplexF64,2}, nPulses::Int64)
+    nPulses >= 1  ||  error("Liouville.photonFlux(): nPulses = $nPulses; at least one pulse is needed.")
+    dim      = Liouville.dimension(space);    flux = zeros(nPulses)
+    energies = Liouville.relativeEnergies(space)
+    for  i = 1:dim,  j = 1:dim
+        i < j  &&  frame.drivenBy[i,j] != 0  ||  continue
+        up, lo = energies[i] > energies[j] ? (i, j) : (j, i)
+        p      = frame.drivenBy[i,j]
+        p <= nPulses  ||  error("Liouville.photonFlux(): the frame names pulse $p but only $nPulses were given.")
+        flux[p] = flux[p] + 2 * imag( hm[up,lo] * rho[lo,up] )
+    end
+
+    return( flux )
+end
+
+
+"""
+`Liouville.photonYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix,
+                       frame::Liouville.RotatingFrame, pulses::Vector{Pulse.AbstractPulse})`
+    ... gives the net number of photons each pulse has GAINED over the whole stored evolution, one entry per pulse, as
+        minus the time integral of `Liouville.photonFlux`. A `yields::Array{Float64,1}` is returned, per atom.
+
+        POSITIVE IS NET STIMULATED EMISSION INTO THAT PULSE -- GAIN -- AND NEGATIVE IS NET ABSORPTION FROM IT. For a
+        two-colour scheme the two entries are the observable: a stimulated Raman process takes a photon from the pump and
+        puts one into the probe, so the yields come out with opposite signs and comparable magnitude, and their SUM is
+        close to zero while neither of them is. That is a fact about the process that no single energy figure carries.
+
+        THE INTEGRAL RUNS OVER THE STORED TIMES ONLY, so a run thinned by a large `storeEvery` integrates a coarsely
+        sampled oscillation; keep it at 1 when this quantity is wanted. In the rotating frame the thing being sampled is
+        the Rabi oscillation rather than the optical carrier, which is what makes the record affordable at all.
+"""
+function photonYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix,
+                     frame::Liouville.RotatingFrame, pulses::Vector{Pulse.AbstractPulse})
+    hms  = Liouville.hamiltonianHistory(result, space, cm, frame, pulses)
+    np   = length(pulses)
+    flux = zeros(length(result.times), np)
+    for  k = 1:length(result.times)
+        flux[k, :] = Liouville.photonFlux(space, frame, hms[k], result.matrices[k], np)
+    end
+
+    return( [ -Liouville.trapezoid(result.times, flux[:, p])  for p = 1:np ] )
 end
 
 
@@ -689,4 +595,98 @@ function reportObservables(stream::IO, result::Liouville.EvolutionResult, space:
     println(stream, "  two are different numbers and only the photon count is conserved per pulse.")
 
     return( nothing )
+end
+
+
+"""
+`Liouville.requireMResolution(space::Liouville.LevelSpace, observable::String)`
+    ... refuses the named observable when the level space is only J-resolved, and otherwise returns nothing. Every angular
+        or polarization observable must call it before computing anything.
+
+        IT IS A GUARD AND NOT A FORMALITY, BECAUSE THE WRONG ANSWER HERE LOOKS ENTIRELY HEALTHY. In a J-resolved space one
+        state is one level and the magnetic sublevels are summed over from the start, so an alignment parameter, an angular
+        distribution, a Stokes parameter or the interference between Raman pathways of different M are not approximated
+        badly -- the information they are made of is absent. A method that averaged over M and returned a number would
+        return an isotropic distribution and a vanishing alignment for every case, which is a plausible-looking result and
+        indistinguishable from a physical one. So those observables raise here until the space is m-resolved, and
+        `Liouville.LevelSpace.isJResolved` is the flag they test.
+"""
+function requireMResolution(space::Liouville.LevelSpace, observable::String)
+    space.isJResolved  &&
+        error("Liouville.requireMResolution(): '$observable' cannot be formed from a J-RESOLVED level space. One state "   *
+              "here is one atomic level, with the magnetic sublevels summed over, so the angular information this "        *
+              "observable is made of is not present -- an M-average would return an isotropic distribution and a zero "    *
+              "alignment for every case, which is why this raises instead of returning a number. An m-resolved level "     *
+              "space is needed; see Liouville.buildLevelSpace.")
+
+    return( nothing )
+end
+
+
+"""
+`Liouville.stimulatedPhotonYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
+                                 cm::Liouville.CouplingMatrix, relax::Liouville.Relaxation,
+                                 fields::Array{Float64,1}, omega::Float64)`
+    ... gives the net number of photons that the atom has added to the driving mode over the whole stored evolution, i.e.
+        minus the time integral of the coherent power divided by the photon energy. A `yield::Float64` is returned, per
+        atom.
+
+        POSITIVE IS NET STIMULATED EMISSION -- GAIN -- AND NEGATIVE IS NET ABSORPTION. The sign is inherited from
+        `Liouville.absorbedPower` and inverted once here, because the quantity a stimulated-emission problem asks for is
+        what the FIELD gained rather than what the atom gained.
+
+        `omega` IS AN ARGUMENT AND NOT TAKEN FROM THE PULSE, DELIBERATELY. Dividing an energy by a photon energy is only a
+        photon count if every quantum exchanged had that energy. With one near-resonant pulse and one coupled pair that is
+        true to the detuning; with two pulses, or with several pairs driven at once, the division is an approximation whose
+        quality the caller is in a position to judge and this method is not. Passing the frequency explicitly is what makes
+        that assumption visible at the call site.
+
+        THE INTEGRAL RUNS OVER THE STORED TIMES ONLY. A run thinned by a large `storeEvery` integrates a coarsely sampled
+        oscillation, and in the strong-field regime the coherent power oscillates at the Rabi frequency -- so a yield
+        computed from a sparse record can be wrong by more than its own magnitude without anything looking amiss. Keep
+        `storeEvery` at 1 when this quantity is wanted.
+"""
+function stimulatedPhotonYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
+                               cm::Liouville.CouplingMatrix, relax::Liouville.Relaxation,
+                               fields::Array{Float64,1}, omega::Float64)
+    omega > 0.  ||  error("Liouville.stimulatedPhotonYield(): a positive photon energy is required, got omega = $omega.")
+    pCoh, pInc = Liouville.absorbedPowerHistory(result, space, cm, relax, fields)
+
+    return( -Liouville.trapezoid(result.times, pCoh) / omega )
+end
+
+
+"""
+`Liouville.stimulatedPhotonYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
+                                 cm::Liouville.CouplingMatrix, relax::Liouville.Relaxation,
+                                 pulses::Vector{Pulse.AbstractPulse}, omega::Float64)`
+    ... as the field-series method of the same name, for a run driven by a pulse sequence rather than by a field series
+        supplied directly. A `yield::Float64` is returned, positive for net stimulated emission.
+"""
+function stimulatedPhotonYield(result::Liouville.EvolutionResult, space::Liouville.LevelSpace,
+                               cm::Liouville.CouplingMatrix, relax::Liouville.Relaxation,
+                               pulses::Vector{Pulse.AbstractPulse}, omega::Float64)
+
+    return( Liouville.stimulatedPhotonYield(result, space, cm, relax,
+                                            Liouville.fieldHistory(result, pulses), omega) )
+end
+
+
+"""
+`Liouville.trapezoid(x::Array{Float64,1}, y::Array{Float64,1})`
+    ... integrates the tabulated function y(x) by the trapezoidal rule. A `value::Float64` is returned.
+
+        IT IS THE TRAPEZOIDAL RULE AND NOT SOMETHING BETTER ON PURPOSE. Every integrand in this file is a density-matrix
+        element that the propagator produced at ITS own step and that `storeEvery` then thinned, so the sampling is set by
+        the evolution rather than by the quadrature. A higher-order rule would claim an accuracy the samples do not carry,
+        and the honest check is not a better rule but `Liouville.checkChannelBalance`, which compares one of these
+        integrals against a quantity the evolution tracked independently.
+"""
+function trapezoid(x::Array{Float64,1}, y::Array{Float64,1})
+    length(x) == length(y)  ||  error("Liouville.trapezoid(): x has $(length(x)) points and y has $(length(y)).")
+    length(x) < 2  &&  return( 0. )
+    wa = 0.
+    for  i = 1:length(x)-1   wa = wa + 0.5 * (y[i+1] + y[i]) * (x[i+1] - x[i])   end
+
+    return( wa )
 end

@@ -482,70 +482,6 @@ end
 `Nuclear.fermiA`  ... provides a value::Float64 for the fermi_a parameter.
 """
 const fermiA = 2.3/(4 * log(3))     # made const 12-Aug-2026: it is read inside the r_rho/rr_rho
-                                    # integrands, where a non-const global is boxed at every call.
-
-
-"""
-`Nuclear.rrmsRadius(A::Float64)`  
-    ... provides a value::Float64 for the root-mean-squared radius R [fm] of a uniformly-distributed charge
-        density of a nucleus with mass number A.  Renamed from Nuclear.Rrms on 12-Aug-2026 to follow JAC's
-        camelCase rule for function names.
-        A value::Float64 is returned.
-"""
-function rrmsRadius(A::Float64)
-    return( 0.836 * A^(1/3) + 0.57 )
-end
-
-
-"""
-`Nuclear.fermiRrms(b::Float64)`  
-    ... provides a value::Float64 for the root-mean-squared radius of a fermi-distributed charge 
-        density for given fermi_a and fermi_b parameters.
-        A value::Float64 is returned.
-"""
-function fermiRrms(b::Float64)
-
-    return( sqrt(12 * fermiA^2 * Math.polylogExp(b/fermiA, 5) / Math.polylogExp(b/fermiA, 3)) )
-end
-
-
-"""
-`Nuclear.threeParameterFermiRrms(c::Float64, a::Float64, w::Float64)`
-    ... provides a value::Float64 for the root-mean-square radius [fm] of the three-parameter Fermi charge
-        density rho(r) = rho_0 (1 + w r^2/c^2) / (1 + exp((r-c)/a)), in closed form.
-
-        The moments of the Fermi factor are analytic,
-
-            M_n = Int_0^Inf r^n / (1 + exp((r-c)/a)) dr = - n! a^(n+1) Li_(n+1)(-exp(c/a)),
-
-        and Math.polylogExp(x, s) is exactly Li_s(-exp(x)) (it wraps GSL's complete Fermi-Dirac integral).
-        With the weight 1 + w r^2/c^2 folded in,
-
-            <r^2> = [M_4 + (w/c^2) M_6] / [M_2 + (w/c^2) M_4],
-
-        which is the expression below.  For w = 0 it collapses identically to 12 a^2 L_5 / L_3, i.e. to
-        Nuclear.fermiRrms, and that is used as a regression test of this whole model.
-        A value::Float64 is returned.
-"""
-function threeParameterFermiRrms(c::Float64, a::Float64, w::Float64)
-    L3 = Math.polylogExp(c/a, 3);   L5 = Math.polylogExp(c/a, 5);   L7 = Math.polylogExp(c/a, 7)
-    # u collects the dimensionless combination in which w always enters; M_(n+2)/M_n carries a^2 (n+1)(n+2)
-    u   = w * a^2 / c^2
-    num = 24 * L5 + 720 * u * L7
-    den =  2 * L3 +  24 * u * L5
-    # The L_k are negative, so num and den are both negative for w = 0 and the ratio is positive.  Once
-    # |u| = |w| a^2/c^2 grows to O(1) -- i.e. once c falls towards a -- the w-term can outweigh the leading
-    # one and den crosses zero; the "distribution" is then no longer a sensible charge density and <r^2> is
-    # meaningless rather than merely inaccurate.  Say so instead of returning a NaN.
-    if  den == 0.  ||  num/den <= 0.
-        error("Nuclear.threeParameterFermiRrms(): the three-parameter Fermi form is not meaningful for " *
-              "c = $c fm, a = $a fm, w = $w -- the weight (1 + w r^2/c^2) outweighs the Fermi factor " *
-              "(|w| a^2/c^2 = $(abs(u)) is not small) and the second moment ceases to be positive.")
-    end
-    return( sqrt( a^2 * num / den ) )
-end
-
-
 """
 `Nuclear.axisRatio(beta2::Float64)`
     ... returns the ratio c_parallel/c_perpendicular of the two semi-axes of an axially-deformed nucleus
@@ -592,49 +528,73 @@ function deformedShape(x::Float64, model::Nuclear.DeformedFermiNucleus)
     return( Nuclear.deformedVolumeFactor(model) * Nuclear.deformedShapeBare(x, model) )
 end
 
+
+"""
+`Nuclear.fermiRrms(b::Float64)`  
+    ... provides a value::Float64 for the root-mean-squared radius of a fermi-distributed charge 
+        density for given fermi_a and fermi_b parameters.
+        A value::Float64 is returned.
+"""
+function fermiRrms(b::Float64)
+
+    return( sqrt(12 * fermiA^2 * Math.polylogExp(b/fermiA, 5) / Math.polylogExp(b/fermiA, 3)) )
+end
+
+
+                                    # integrands, where a non-const global is boxed at every call.
+
+
+"""
+`Nuclear.rrmsRadius(A::Float64)`  
+    ... provides a value::Float64 for the root-mean-squared radius R [fm] of a uniformly-distributed charge
+        density of a nucleus with mass number A.  Renamed from Nuclear.Rrms on 12-Aug-2026 to follow JAC's
+        camelCase rule for function names.
+        A value::Float64 is returned.
+"""
+function rrmsRadius(A::Float64)
+    return( 0.836 * A^(1/3) + 0.57 )
+end
+
+
+"""
+`Nuclear.threeParameterFermiRrms(c::Float64, a::Float64, w::Float64)`
+    ... provides a value::Float64 for the root-mean-square radius [fm] of the three-parameter Fermi charge
+        density rho(r) = rho_0 (1 + w r^2/c^2) / (1 + exp((r-c)/a)), in closed form.
+
+        The moments of the Fermi factor are analytic,
+
+            M_n = Int_0^Inf r^n / (1 + exp((r-c)/a)) dr = - n! a^(n+1) Li_(n+1)(-exp(c/a)),
+
+        and Math.polylogExp(x, s) is exactly Li_s(-exp(x)) (it wraps GSL's complete Fermi-Dirac integral).
+        With the weight 1 + w r^2/c^2 folded in,
+
+            <r^2> = [M_4 + (w/c^2) M_6] / [M_2 + (w/c^2) M_4],
+
+        which is the expression below.  For w = 0 it collapses identically to 12 a^2 L_5 / L_3, i.e. to
+        Nuclear.fermiRrms, and that is used as a regression test of this whole model.
+        A value::Float64 is returned.
+"""
+function threeParameterFermiRrms(c::Float64, a::Float64, w::Float64)
+    L3 = Math.polylogExp(c/a, 3);   L5 = Math.polylogExp(c/a, 5);   L7 = Math.polylogExp(c/a, 7)
+    # u collects the dimensionless combination in which w always enters; M_(n+2)/M_n carries a^2 (n+1)(n+2)
+    u   = w * a^2 / c^2
+    num = 24 * L5 + 720 * u * L7
+    den =  2 * L3 +  24 * u * L5
+    # The L_k are negative, so num and den are both negative for w = 0 and the ratio is positive.  Once
+    # |u| = |w| a^2/c^2 grows to O(1) -- i.e. once c falls towards a -- the w-term can outweigh the leading
+    # one and den crosses zero; the "distribution" is then no longer a sensible charge density and <r^2> is
+    # meaningless rather than merely inaccurate.  Say so instead of returning a NaN.
+    if  den == 0.  ||  num/den <= 0.
+        error("Nuclear.threeParameterFermiRrms(): the three-parameter Fermi form is not meaningful for " *
+              "c = $c fm, a = $a fm, w = $w -- the weight (1 + w r^2/c^2) outweighs the Fermi factor " *
+              "(|w| a^2/c^2 = $(abs(u)) is not small) and the second moment ceases to be positive.")
+    end
+    return( sqrt( a^2 * num / den ) )
+end
+
 deformedShapeBare(x::Float64, model::Nuclear.DeformedFermiNucleus) =
     1.0 + model.beta2 * 0.25 * sqrt(5/pi) * (3x^2 - 1.0) +
           model.beta4 * (3/16) / sqrt(pi) * (35x^4 - 30x^2 + 3.0)
-
-
-"""
-`Nuclear.deformedVolumeFactor(model::Nuclear.DeformedFermiNucleus)`
-    ... returns N = <(1 + beta2 Y_20 + beta4 Y_40)^3>^(-1/3), the factor that keeps the volume enclosed by
-        the half-density surface independent of the deformation; a value::Float64 is returned.
-"""
-function deformedVolumeFactor(model::Nuclear.DeformedFermiNucleus)
-    model.beta2 == 0.  &&  model.beta4 == 0.  &&  return( 1.0 )
-    wa = QuadGK.quadgk(x -> Nuclear.deformedShapeBare(x, model)^3, -1., 1., rtol=1.0e-12)[1] / 2
-    return( wa^(-1/3) )
-end
-
-
-"""
-`Nuclear.deformedFermiRrms(c::Float64, a::Float64, model::Nuclear.DeformedFermiNucleus; noTheta::Int64=24)`
-    ... returns the root-mean-square radius [fm] of the deformed Fermi distribution with half-density radius
-        parameter c, skin thickness a and the deformation of the given model.
-
-        There is no closed form here -- the angular dependence sits inside the exponential -- so the two
-        radial moments are taken by quadrature and averaged over cos(theta) on a Gauss-Legendre grid, reusing
-        Radial.GridGL rather than a private rule.  For beta2 = beta4 = 0 this reduces to
-        Nuclear.threeParameterFermiRrms, which is used as a regression test.
-"""
-function deformedFermiRrms(c::Float64, a::Float64, model::Nuclear.DeformedFermiNucleus; noTheta::Int64=24)
-    if  model.beta2 == 0.  &&  model.beta4 == 0.
-        return( Nuclear.threeParameterFermiRrms(c, a, model.w) )
-    end
-    tGrid = Radial.GridGL(Radial.GridGaussLegendreFinite(), -1., 1., noTheta; printout=false)
-    m2 = 0.;   m4 = 0.
-    for  j = 1:tGrid.nt
-        cx  = c * Nuclear.deformedShape(tGrid.t[j], model)
-        rho = r -> (1.0 + model.w * (r/c)^2) / (1.0 + exp((r - cx)/a))
-        m2  = m2 + tGrid.wt[j] * QuadGK.quadgk(r -> r^2 * rho(r), 0., 40c, rtol=1.0e-11)[1]
-        m4  = m4 + tGrid.wt[j] * QuadGK.quadgk(r -> r^4 * rho(r), 0., 40c, rtol=1.0e-11)[1]
-    end
-    m4/m2 <= 0.  &&  error("Nuclear.deformedFermiRrms(): the second moment is not positive for c = $c fm, " *
-                           "a = $a fm, beta2 = $(model.beta2), w = $(model.w).")
-    return( sqrt(m4/m2) )
-end
 
 
 """
@@ -668,58 +628,6 @@ function computeDeformedFermiC(R::Float64, a::Float64, model::Nuclear.DeformedFe
         cMid = 0.5 * (cLow + cUpp)
         if      cUpp - cLow < tolAccept                                 return( cMid )
         elseif  Nuclear.deformedFermiRrms(cMid, a, model) > R           cUpp = cMid
-        else                                                            cLow = cMid
-        end
-    end
-    return( 0.5 * (cLow + cUpp) )
-end
-
-
-"""
-`Nuclear.computeThreeParameterFermiC(R::Float64, a::Float64, w::Float64)`
-    ... computes a value::Float64 for the half-density radius c [fm] of a three-parameter Fermi nucleus with
-        root-mean-square radius R, skin thickness a and shape parameter w.
-
-        This BISECTS rather than iterating the fixed-point step used by Nuclear.computeFermiBParameter.  That
-        step, b <- b - (fermiRrms(b) - R) with unit damping, converges at a rate set by d(fermiRrms)/db, and
-        that derivative vanishes as R approaches the smallest radius the form can represent -- which is why
-        it stalls on helium (see the comment in computeFermiBParameter).  Bisection cannot stall: it either
-        converges or reports an unreachable R, which is the distinction that matters to the caller.
-
-        The bracket is grown outwards from c0 = sqrt(5/3) R -- the sharp-sphere relation R = sqrt(3/5) c --
-        rather than being fixed in advance, because threeParameterFermiRrms is monotone in c ONLY while
-        c stays comfortably above a.  That was measured, not assumed: for a = 0.523 fm the closed form is
-        smooth and increasing for c >~ 2.5 fm, and for smaller c it is non-monotone and eventually singular,
-        since |w| a^2/c^2 then reaches O(1).  cFloor below marks that boundary.  Every physically meaningful
-        nucleus has c ~ 1.2 R with R >~ 2 fm and so sits far above it.
-        A value::Float64 is returned.
-"""
-function computeThreeParameterFermiC(R::Float64, a::Float64, w::Float64)
-    R <= 0.  &&  error("Nuclear.computeThreeParameterFermiC(): R_rms = $R fm must be positive.")
-    cFloor = 4.0 * a          # below this the w-weight competes with the Fermi factor; see the docstring
-    c0     = sqrt(5/3) * R    # sharp-sphere estimate, always slightly above the true c
-
-    # Grow the bracket outwards from c0 until it straddles R.
-    cUpp = max(c0, cFloor);   nUpp = 0
-    while  threeParameterFermiRrms(cUpp, a, w) < R   &&   nUpp < 60
-        cUpp = 1.5 * cUpp;    nUpp = nUpp + 1
-    end
-    cLow = cUpp
-    while  threeParameterFermiRrms(cLow, a, w) > R
-        cLow = cLow / 1.5
-        if  cLow < cFloor
-            error("Nuclear.computeThreeParameterFermiC(): R_rms = $R fm is not representable by a three-" *
-                  "parameter Fermi distribution with a = $a fm and w = $w.  The half-density radius would " *
-                  "have to fall below $cFloor fm, where the weight (1 + w r^2/c^2) competes with the Fermi " *
-                  "factor itself; use UniformNucleus() for such a small radius.")
-        end
-    end
-
-    tolAccept = 1.0e-12
-    for  i = 1:200
-        cMid = 0.5 * (cLow + cUpp)
-        if      cUpp - cLow < tolAccept                                 return( cMid )
-        elseif  threeParameterFermiRrms(cMid, a, w) > R                 cUpp = cMid
         else                                                            cLow = cMid
         end
     end
@@ -778,125 +686,54 @@ end
 
 
 """
-`Nuclear.innerBreakPoints(r::Float64)`
-    ... returns the integration limits and break points for the INNER part of the nuclear Coulomb integral, which runs from the origin out
-        to r; a tuple::Tuple{Vararg{Float64}} is returned, always in increasing order.
+`Nuclear.computeThreeParameterFermiC(R::Float64, a::Float64, w::Float64)`
+    ... computes a value::Float64 for the half-density radius c [fm] of a three-parameter Fermi nucleus with
+        root-mean-square radius R, skin thickness a and shape parameter w.
 
-        The break point at 1.0e-3 a.u. is there to resolve the nuclear surface, and it is CLAMPED into the interval rather than being
-        dropped, so that the tuple always has the same length and the quadrature is not recompiled for each of several tuple types. A
-        clamped break point yields a zero-width segment, which contributes exactly nothing.
-        Passing it unconditionally makes the segment list non-monotonic for every grid point with r < 1.0e-3, so that quadgk integrates
-        out to 1.0e-3 -- straight across the surface -- and back again. That is right in exact arithmetic but ruinous in floating point:
-        for a heavy nucleus the intermediate segment is about 1.6e9 times the integral being asked for, so the result is formed by
-        cancelling two numbers nine orders of magnitude apart. Measured at the innermost grid point, that cost up to 1.7 s for a SINGLE
-        point and returned a relative error of 1.2e-5 where the call asks for 1.0e-8.
+        This BISECTS rather than iterating the fixed-point step used by Nuclear.computeFermiBParameter.  That
+        step, b <- b - (fermiRrms(b) - R) with unit damping, converges at a rate set by d(fermiRrms)/db, and
+        that derivative vanishes as R approaches the smallest radius the form can represent -- which is why
+        it stalls on helium (see the comment in computeFermiBParameter).  Bisection cannot stall: it either
+        converges or reports an unreachable R, which is the distinction that matters to the caller.
+
+        The bracket is grown outwards from c0 = sqrt(5/3) R -- the sharp-sphere relation R = sqrt(3/5) c --
+        rather than being fixed in advance, because threeParameterFermiRrms is monotone in c ONLY while
+        c stays comfortably above a.  That was measured, not assumed: for a = 0.523 fm the closed form is
+        smooth and increasing for c >~ 2.5 fm, and for smaller c it is non-monotone and eventually singular,
+        since |w| a^2/c^2 then reaches O(1).  cFloor below marks that boundary.  Every physically meaningful
+        nucleus has c ~ 1.2 R with R >~ 2 fm and so sits far above it.
+        A value::Float64 is returned.
 """
-function innerBreakPoints(r::Float64)
+function computeThreeParameterFermiC(R::Float64, a::Float64, w::Float64)
+    R <= 0.  &&  error("Nuclear.computeThreeParameterFermiC(): R_rms = $R fm must be positive.")
+    cFloor = 4.0 * a          # below this the w-weight competes with the Fermi factor; see the docstring
+    c0     = sqrt(5/3) * R    # sharp-sphere estimate, always slightly above the true c
 
-    return( (0.0, min(1.0e-3, r), r) )
-end
-
-
-"""
-`Nuclear.outerBreakPoints(r::Float64)`
-    ... returns the integration limits and break points for the OUTER part of the nuclear Coulomb integral, which runs from r out to the
-        practical infinity of 1.0e+3 a.u.; a tuple::Tuple{Vararg{Float64}} is returned, always in increasing order.
-
-        As for Nuclear.innerBreakPoints, the break points at 1.0 and 1.0e+1 a.u. are CLAMPED into the interval, so that the segment list
-        never runs backwards and the tuple keeps a fixed length; a clamped break point gives a zero-width segment. A grid point beyond the
-        outer limit yields an empty interval rather than a negatively oriented one.
-"""
-function outerBreakPoints(r::Float64)
-    rUpp = max(r, 1.0e+3)
-
-    return( (r, max(r, 1.0), max(r, 1.0e+1), rUpp) )
-end
-
-
-"""
-`Nuclear.fermiDistributedNucleus(Rrms::Float64, Z::Float64, grid::Radial.Grid)`  
-    ... computes the effective, radial-dependent charge Z(r) for a Fermi-distributed nucleus with rms 
-        radius R and nuclear charge Z. The full nuclear potential is then given by V_nuc = - Z(r)/r; 
-        a potential::Radial.Potential is returned.
-"""
-function fermiDistributedNucleus(Rrms::Float64, Z::Float64, grid::Radial.Grid)
-
-    zznew = zeros(Float64, grid.NoPoints)
-
-    if  Z < 1.2
-        # With JAC's fixed Fermi skin-thickness parameter fermiA, the 2-parameter Fermi charge distribution
-        # cannot represent an rms radius below about 1.86 fm (computeFermiBParameter diverges to negative b
-        # for smaller targets) -- far above the physical charge radius of hydrogen (~0.88 fm). An earlier
-        # version of this code silently substituted b = computeFermiBParameter(1.89) here, ignoring whatever
-        # Rrms was actually requested; that silent substitution has been removed (25-Jul-2026) in favor of
-        # this explicit error, since it was giving quietly wrong isotope-shift/HFS results for Z=1.
-        error("The Fermi nuclear model cannot represent Z = $Z (only reachable in practice for hydrogen, " *
-              "Z=1): with JAC's fixed Fermi skin-thickness parameter (fermiA = $(round(fermiA, digits=4)) fm), " *
-              "the 2-parameter Fermi charge distribution has a minimum representable rms radius of about " *
-              "1.86 fm, far above hydrogen's physical charge radius (~0.88 fm). Use " *
-              "Nuclear.Model(Z, UniformNucleus(), mass, Rrms, ...) instead for Z=1.")
-    else
-        b = computeFermiBParameter(Rrms);    b < 0  &&  error("Inappropriate R_rms radius.")
+    # Grow the bracket outwards from c0 until it straddles R.
+    cUpp = max(c0, cFloor);   nUpp = 0
+    while  threeParameterFermiRrms(cUpp, a, w) < R   &&   nUpp < 60
+        cUpp = 1.5 * cUpp;    nUpp = nUpp + 1
     end
-    
-    # The two integrands are defined AFTER fermiA_au/fermiC_au (moved here 12-Aug-2026).  They used to be
-    # written above, closing over variables that were only assigned thirty lines further down: legal Julia,
-    # since a closure captures the variable rather than its value, but it boxes both captures and reads as
-    # an error.  Same values, same order of evaluation.
-    fermiA_au = Defaults.convertUnits("length: from fm to atomic", fermiA)
-    fermiC_au = Defaults.convertUnits("length: from fm to atomic", b)
-    function  r_rho(r::Float64)   r   / (1.0 + exp( (r-fermiC_au)/fermiA_au ) )   end
-    function  rr_rho(r::Float64)  r^2 / (1.0 + exp( (r-fermiC_au)/fermiA_au ) )   end
-    N = 1. / QuadGK.quadgk(rr_rho, 0., 1.3, rtol=1.0e-10)[1]
-
-
-    for  i = 2:length(zznew)   
-        zznew[i] = 1 / grid.r[i] * quadgk(rr_rho, Nuclear.innerBreakPoints(grid.r[i])..., rtol=1.0e-8)[1] 
-        zznew[i] = zznew[i] + quadgk(r_rho, Nuclear.outerBreakPoints(grid.r[i])..., rtol=1.0e-8)[1]
-        zznew[i] = Z * N * zznew[i] * grid.r[i]
-    end 
-
-    potential = Radial.Potential("nuclear-potential: Fermi-distributed", zznew, deepcopy(grid))
-    return( potential )
-end
-
-
-"""
-`Nuclear.threeParameterFermiNucleus(Rrms::Float64, Z::Float64, model::Nuclear.ThreeParameterFermiNucleus, grid::Radial.Grid)`
-    ... computes the effective, radial-dependent charge Z(r) for a nucleus whose charge density follows the
-        three-parameter Fermi form rho(r) = rho_0 (1 + w r^2/c^2) / (1 + exp((r-c)/a)) with rms radius Rrms
-        and nuclear charge Z.  The full nuclear potential is then given by V_nuc = - Z(r)/r;
-        a potential::Radial.Potential is returned.
-
-        The structure follows Nuclear.fermiDistributedNucleus exactly -- the same split of the Coulomb
-        integral into an inner and an outer part, the same quadrature tolerances -- with both integrands and
-        the normalisation carrying the extra weight (1 + w r^2/c^2).  For w = 0 the two therefore agree to
-        the quadrature tolerance, which is checked as a regression test.
-"""
-function threeParameterFermiNucleus(Rrms::Float64, Z::Float64, model::Nuclear.ThreeParameterFermiNucleus, grid::Radial.Grid)
-
-    zznew = zeros(Float64, grid.NoPoints)
-    c     = computeThreeParameterFermiC(Rrms, model.a, model.w)
-
-    fermiA_au = Defaults.convertUnits("length: from fm to atomic", model.a)
-    fermiC_au = Defaults.convertUnits("length: from fm to atomic", c)
-    w         = model.w
-    # The shape weight; for w < 0 it turns negative beyond r = c/sqrt(|w|), which for the tabulated
-    # magnitudes lies beyond 3c where the Fermi factor has already fallen to ~exp(-2c/a).  See the docstring
-    # of Nuclear.ThreeParameterFermiNucleus: this belongs to the parametrisation, and is not clamped here.
-    function  shape(r::Float64)   1.0 + w * (r/fermiC_au)^2                                    end
-    function  r_rho(r::Float64)   r   * shape(r) / (1.0 + exp( (r-fermiC_au)/fermiA_au ) )     end
-    function  rr_rho(r::Float64)  r^2 * shape(r) / (1.0 + exp( (r-fermiC_au)/fermiA_au ) )     end
-    N = 1. / QuadGK.quadgk(rr_rho, 0., 1.3, rtol=1.0e-10)[1]
-
-    for  i = 2:length(zznew)
-        zznew[i] = 1 / grid.r[i] * quadgk(rr_rho, Nuclear.innerBreakPoints(grid.r[i])..., rtol=1.0e-8)[1]
-        zznew[i] = zznew[i] + quadgk(r_rho, Nuclear.outerBreakPoints(grid.r[i])..., rtol=1.0e-8)[1]
-        zznew[i] = Z * N * zznew[i] * grid.r[i]
+    cLow = cUpp
+    while  threeParameterFermiRrms(cLow, a, w) > R
+        cLow = cLow / 1.5
+        if  cLow < cFloor
+            error("Nuclear.computeThreeParameterFermiC(): R_rms = $R fm is not representable by a three-" *
+                  "parameter Fermi distribution with a = $a fm and w = $w.  The half-density radius would " *
+                  "have to fall below $cFloor fm, where the weight (1 + w r^2/c^2) competes with the Fermi " *
+                  "factor itself; use UniformNucleus() for such a small radius.")
+        end
     end
 
-    potential = Radial.Potential("nuclear-potential: three-parameter Fermi", zznew, deepcopy(grid))
-    return( potential )
+    tolAccept = 1.0e-12
+    for  i = 1:200
+        cMid = 0.5 * (cLow + cUpp)
+        if      cUpp - cLow < tolAccept                                 return( cMid )
+        elseif  threeParameterFermiRrms(cMid, a, w) > R                 cUpp = cMid
+        else                                                            cLow = cMid
+        end
+    end
+    return( 0.5 * (cLow + cUpp) )
 end
 
 
@@ -953,6 +790,141 @@ end
 
 
 """
+`Nuclear.deformedFermiRrms(c::Float64, a::Float64, model::Nuclear.DeformedFermiNucleus; noTheta::Int64=24)`
+    ... returns the root-mean-square radius [fm] of the deformed Fermi distribution with half-density radius
+        parameter c, skin thickness a and the deformation of the given model.
+
+        There is no closed form here -- the angular dependence sits inside the exponential -- so the two
+        radial moments are taken by quadrature and averaged over cos(theta) on a Gauss-Legendre grid, reusing
+        Radial.GridGL rather than a private rule.  For beta2 = beta4 = 0 this reduces to
+        Nuclear.threeParameterFermiRrms, which is used as a regression test.
+"""
+function deformedFermiRrms(c::Float64, a::Float64, model::Nuclear.DeformedFermiNucleus; noTheta::Int64=24)
+    if  model.beta2 == 0.  &&  model.beta4 == 0.
+        return( Nuclear.threeParameterFermiRrms(c, a, model.w) )
+    end
+    tGrid = Radial.GridGL(Radial.GridGaussLegendreFinite(), -1., 1., noTheta; printout=false)
+    m2 = 0.;   m4 = 0.
+    for  j = 1:tGrid.nt
+        cx  = c * Nuclear.deformedShape(tGrid.t[j], model)
+        rho = r -> (1.0 + model.w * (r/c)^2) / (1.0 + exp((r - cx)/a))
+        m2  = m2 + tGrid.wt[j] * QuadGK.quadgk(r -> r^2 * rho(r), 0., 40c, rtol=1.0e-11)[1]
+        m4  = m4 + tGrid.wt[j] * QuadGK.quadgk(r -> r^4 * rho(r), 0., 40c, rtol=1.0e-11)[1]
+    end
+    m4/m2 <= 0.  &&  error("Nuclear.deformedFermiRrms(): the second moment is not positive for c = $c fm, " *
+                           "a = $a fm, beta2 = $(model.beta2), w = $(model.w).")
+    return( sqrt(m4/m2) )
+end
+
+
+"""
+`Nuclear.deformedVolumeFactor(model::Nuclear.DeformedFermiNucleus)`
+    ... returns N = <(1 + beta2 Y_20 + beta4 Y_40)^3>^(-1/3), the factor that keeps the volume enclosed by
+        the half-density surface independent of the deformation; a value::Float64 is returned.
+"""
+function deformedVolumeFactor(model::Nuclear.DeformedFermiNucleus)
+    model.beta2 == 0.  &&  model.beta4 == 0.  &&  return( 1.0 )
+    wa = QuadGK.quadgk(x -> Nuclear.deformedShapeBare(x, model)^3, -1., 1., rtol=1.0e-12)[1] / 2
+    return( wa^(-1/3) )
+end
+
+
+"""
+`Nuclear.fermiDistributedNucleus(Rrms::Float64, Z::Float64, grid::Radial.Grid)`  
+    ... computes the effective, radial-dependent charge Z(r) for a Fermi-distributed nucleus with rms 
+        radius R and nuclear charge Z. The full nuclear potential is then given by V_nuc = - Z(r)/r; 
+        a potential::Radial.Potential is returned.
+"""
+function fermiDistributedNucleus(Rrms::Float64, Z::Float64, grid::Radial.Grid)
+
+    zznew = zeros(Float64, grid.NoPoints)
+
+    if  Z < 1.2
+        # With JAC's fixed Fermi skin-thickness parameter fermiA, the 2-parameter Fermi charge distribution
+        # cannot represent an rms radius below about 1.86 fm (computeFermiBParameter diverges to negative b
+        # for smaller targets) -- far above the physical charge radius of hydrogen (~0.88 fm). An earlier
+        # version of this code silently substituted b = computeFermiBParameter(1.89) here, ignoring whatever
+        # Rrms was actually requested; that silent substitution has been removed (25-Jul-2026) in favor of
+        # this explicit error, since it was giving quietly wrong isotope-shift/HFS results for Z=1.
+        error("The Fermi nuclear model cannot represent Z = $Z (only reachable in practice for hydrogen, " *
+              "Z=1): with JAC's fixed Fermi skin-thickness parameter (fermiA = $(round(fermiA, digits=4)) fm), " *
+              "the 2-parameter Fermi charge distribution has a minimum representable rms radius of about " *
+              "1.86 fm, far above hydrogen's physical charge radius (~0.88 fm). Use " *
+              "Nuclear.Model(Z, UniformNucleus(), mass, Rrms, ...) instead for Z=1.")
+    else
+        b = computeFermiBParameter(Rrms);    b < 0  &&  error("Inappropriate R_rms radius.")
+    end
+    
+    # The two integrands are defined AFTER fermiA_au/fermiC_au (moved here 12-Aug-2026).  They used to be
+    # written above, closing over variables that were only assigned thirty lines further down: legal Julia,
+    # since a closure captures the variable rather than its value, but it boxes both captures and reads as
+    # an error.  Same values, same order of evaluation.
+    fermiA_au = Defaults.convertUnits("length: from fm to atomic", fermiA)
+    fermiC_au = Defaults.convertUnits("length: from fm to atomic", b)
+    function  r_rho(r::Float64)   r   / (1.0 + exp( (r-fermiC_au)/fermiA_au ) )   end
+    function  rr_rho(r::Float64)  r^2 / (1.0 + exp( (r-fermiC_au)/fermiA_au ) )   end
+    N = 1. / QuadGK.quadgk(rr_rho, 0., 1.3, rtol=1.0e-10)[1]
+
+
+    for  i = 2:length(zznew)   
+        zznew[i] = 1 / grid.r[i] * quadgk(rr_rho, Nuclear.innerBreakPoints(grid.r[i])..., rtol=1.0e-8)[1] 
+        zznew[i] = zznew[i] + quadgk(r_rho, Nuclear.outerBreakPoints(grid.r[i])..., rtol=1.0e-8)[1]
+        zznew[i] = Z * N * zznew[i] * grid.r[i]
+    end 
+
+    potential = Radial.Potential("nuclear-potential: Fermi-distributed", zznew, deepcopy(grid))
+    return( potential )
+end
+
+
+"""
+`Nuclear.innerBreakPoints(r::Float64)`
+    ... returns the integration limits and break points for the INNER part of the nuclear Coulomb integral, which runs from the origin out
+        to r; a tuple::Tuple{Vararg{Float64}} is returned, always in increasing order.
+
+        The break point at 1.0e-3 a.u. is there to resolve the nuclear surface, and it is CLAMPED into the interval rather than being
+        dropped, so that the tuple always has the same length and the quadrature is not recompiled for each of several tuple types. A
+        clamped break point yields a zero-width segment, which contributes exactly nothing.
+        Passing it unconditionally makes the segment list non-monotonic for every grid point with r < 1.0e-3, so that quadgk integrates
+        out to 1.0e-3 -- straight across the surface -- and back again. That is right in exact arithmetic but ruinous in floating point:
+        for a heavy nucleus the intermediate segment is about 1.6e9 times the integral being asked for, so the result is formed by
+        cancelling two numbers nine orders of magnitude apart. Measured at the innermost grid point, that cost up to 1.7 s for a SINGLE
+        point and returned a relative error of 1.2e-5 where the call asks for 1.0e-8.
+"""
+function innerBreakPoints(r::Float64)
+
+    return( (0.0, min(1.0e-3, r), r) )
+end
+
+
+"""
+`Nuclear.nuclearPotential(nm::Nuclear.Model, grid::Radial.Grid)`  
+    ... computes the effective, radial-dependent charge Z(r) for a nucleus with radius R and nuclear charge Z. 
+        The full nuclear potential is then given by V_nuc = - Z(r)/r; a potential::Radial.Potential 
+        is returned.
+"""
+function nuclearPotential(nm::Nuclear.Model, grid::Radial.Grid)
+    return( Nuclear.nuclearPotential(nm.model, nm, grid) )
+end
+
+
+"""
+`Nuclear.outerBreakPoints(r::Float64)`
+    ... returns the integration limits and break points for the OUTER part of the nuclear Coulomb integral, which runs from r out to the
+        practical infinity of 1.0e+3 a.u.; a tuple::Tuple{Vararg{Float64}} is returned, always in increasing order.
+
+        As for Nuclear.innerBreakPoints, the break points at 1.0 and 1.0e+1 a.u. are CLAMPED into the interval, so that the segment list
+        never runs backwards and the tuple keeps a fixed length; a clamped break point gives a zero-width segment. A grid point beyond the
+        outer limit yields an empty interval rather than a negatively oriented one.
+"""
+function outerBreakPoints(r::Float64)
+    rUpp = max(r, 1.0e+3)
+
+    return( (r, max(r, 1.0), max(r, 1.0e+1), rUpp) )
+end
+
+
+"""
 `Nuclear.pointNucleus(Z::Float64, grid::Radial.Grid)`
     ... computes the effective, radial-dependent charge Z(r) for a point-like nucleus with nuclear charge Z. 
         The full nuclear potential is then given by V_nuc = - Z(r)/r; a potential::Radial.Potential is returned.
@@ -962,6 +934,45 @@ function pointNucleus(Z::Float64, grid::Radial.Grid)
     zz = Z * ones(Float64, grid.NoPoints)
 
     potential = Radial.Potential("nuclear-potential: point-like", zz, deepcopy(grid))
+    return( potential )
+end
+
+
+"""
+`Nuclear.threeParameterFermiNucleus(Rrms::Float64, Z::Float64, model::Nuclear.ThreeParameterFermiNucleus, grid::Radial.Grid)`
+    ... computes the effective, radial-dependent charge Z(r) for a nucleus whose charge density follows the
+        three-parameter Fermi form rho(r) = rho_0 (1 + w r^2/c^2) / (1 + exp((r-c)/a)) with rms radius Rrms
+        and nuclear charge Z.  The full nuclear potential is then given by V_nuc = - Z(r)/r;
+        a potential::Radial.Potential is returned.
+
+        The structure follows Nuclear.fermiDistributedNucleus exactly -- the same split of the Coulomb
+        integral into an inner and an outer part, the same quadrature tolerances -- with both integrands and
+        the normalisation carrying the extra weight (1 + w r^2/c^2).  For w = 0 the two therefore agree to
+        the quadrature tolerance, which is checked as a regression test.
+"""
+function threeParameterFermiNucleus(Rrms::Float64, Z::Float64, model::Nuclear.ThreeParameterFermiNucleus, grid::Radial.Grid)
+
+    zznew = zeros(Float64, grid.NoPoints)
+    c     = computeThreeParameterFermiC(Rrms, model.a, model.w)
+
+    fermiA_au = Defaults.convertUnits("length: from fm to atomic", model.a)
+    fermiC_au = Defaults.convertUnits("length: from fm to atomic", c)
+    w         = model.w
+    # The shape weight; for w < 0 it turns negative beyond r = c/sqrt(|w|), which for the tabulated
+    # magnitudes lies beyond 3c where the Fermi factor has already fallen to ~exp(-2c/a).  See the docstring
+    # of Nuclear.ThreeParameterFermiNucleus: this belongs to the parametrisation, and is not clamped here.
+    function  shape(r::Float64)   1.0 + w * (r/fermiC_au)^2                                    end
+    function  r_rho(r::Float64)   r   * shape(r) / (1.0 + exp( (r-fermiC_au)/fermiA_au ) )     end
+    function  rr_rho(r::Float64)  r^2 * shape(r) / (1.0 + exp( (r-fermiC_au)/fermiA_au ) )     end
+    N = 1. / QuadGK.quadgk(rr_rho, 0., 1.3, rtol=1.0e-10)[1]
+
+    for  i = 2:length(zznew)
+        zznew[i] = 1 / grid.r[i] * quadgk(rr_rho, Nuclear.innerBreakPoints(grid.r[i])..., rtol=1.0e-8)[1]
+        zznew[i] = zznew[i] + quadgk(r_rho, Nuclear.outerBreakPoints(grid.r[i])..., rtol=1.0e-8)[1]
+        zznew[i] = Z * N * zznew[i] * grid.r[i]
+    end
+
+    potential = Radial.Potential("nuclear-potential: three-parameter Fermi", zznew, deepcopy(grid))
     return( potential )
 end
 
@@ -985,17 +996,6 @@ function uniformNucleus(R::Float64, Z::Float64, grid::Radial.Grid)
 
     potential = Radial.Potential("nuclear-potential: uniformly-distributed", zz, deepcopy(grid))
     return( potential )
-end
-
-
-"""
-`Nuclear.nuclearPotential(nm::Nuclear.Model, grid::Radial.Grid)`  
-    ... computes the effective, radial-dependent charge Z(r) for a nucleus with radius R and nuclear charge Z. 
-        The full nuclear potential is then given by V_nuc = - Z(r)/r; a potential::Radial.Potential 
-        is returned.
-"""
-function nuclearPotential(nm::Nuclear.Model, grid::Radial.Grid)
-    return( Nuclear.nuclearPotential(nm.model, nm, grid) )
 end
 
 nuclearPotential(::Nuclear.PointNucleus,   nm::Nuclear.Model, grid::Radial.Grid) =

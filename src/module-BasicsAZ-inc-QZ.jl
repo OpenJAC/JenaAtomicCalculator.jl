@@ -83,59 +83,65 @@ end
 
 
 """
-`Basics.readOrbitalFileGrasp92(filename::String, grid::Radial.Grid)`  
-    ... reads in the orbitals list from a Grasp92 .w file; a dictionary 
-        orbitals::Dict{Subshell,Radial.Orbital} is returned.
+`Basics.readFilesGrasp18(grid::Radial.Grid, fileCSF::String, fileWavefunction::String, fileMixing::String)`
+ 
+    ... reads in the GRASP18 output files `*.c`, `*.w`and `*.m`; a multiplet::Multiplet is returned.
 """
-function Basics.readOrbitalFileGrasp92(filename::String, grid::Radial.Grid)
-    # using FortranFiles
-    f = FortranFile(filename)
-    
-    orbitals = Dict{Subshell,Radial.Orbital}();    first = true
+function Basics.readFilesGrasp18(grid::Radial.Grid, fileCSF::String, fileWavefunction::String, fileMixing::String)
 
-    if (String(Base.read(f, FString{6})) != "G92RWF")
-    close(f)
-    error("File \"", filename, "\" is not a proper Grasp92 RWF file")
+    basis = Basics.readCslFileGrasp92(fileCSF)
+    orbitals = Basics.readOrbitalFileGrasp92(fileWavefunction, grid)
+    isDefined = true
+    basis = Basis( isDefined, basis.NoElectrons, basis.subshells, basis.csfs, basis.coreSubshells, orbitals)
+    multiplet = Basics.readMixingFileGrasp18(fileMixing, basis)
+
+    return multiplet
+end
+
+
+"""
+`Basics.readMixFileRelci(filename::String, basis::Basis)`  
+    ... reads in the mixing coefficients from a RELCI .mix file; a multiplet::Multiplet is returned.
+"""
+function Basics.readMixFileRelci(filename::String, basis::Basis)
+    levels = Level[];    name =  "from Relci"
+
+    f  = open(filename)
+    sa = readline(f);   sa[1:14] != "G92MIX (format"   &&   error("Not a formatted relci.mix file.")
+    sa = readline(f);   NoElectrons = Base.parse(Int64, strip(sa[1:6]) );    NoCsf = Base.parse(Int64, strip(sa[7:12]) ) 
+                        NoSubshells = Base.parse(Int64, strip(sa[13:18]) ) 
+    sa = readline(f);   NoLevels    = Base.parse(Int64, strip(sa[1:6]) )
+
+    sa = readline(f)
+    sa = readline(f);   list2J = AngularJ64[AngularJ64(0)  for  i = 1:NoLevels];    listp = Basics.Parity[Basics.plus  for  i = 1:NoLevels]
+    for  i = 1:NoLevels
+        jj = Base.parse(Int64, strip(sa[(i-1)*6+1:(i-1)*6+5]) );   list2J[i] = AngularJ64(jj//2)
+        pp = string( sa[(i-1)*6+6] );                              listp[i]  = Basics.Parity( pp )
     end
 
-    Defaults.setDefaults("standard grid", grid);   
+    sa   = readline(f);   listEnergy = Float64[0.  for  i = 1:NoLevels]
+    enav = Base.parse(Float64, strip(sa[1:26]) )
+    for  i = 1:NoLevels
+        en = Base.parse(Float64, strip(sa[26i+1:26i+26]) );   listEnergy[i] = en
+    end
 
-    while true
-    try
-        n, kappa, energy, mtp = Base.read(f, Int32, Int32, Float64, Int32)
-        pz, P, Q = Base.read(f, Float64, (Float64, mtp), (Float64, mtp))
-        ra = Base.read(f, (Float64, mtp))
-            # Now place the data into the right fields of Orbital
-            subshell = Subshell( Int64(n), Int64(kappa) )   
-            if  energy < 0   isBound = true    else    isBound = false   end 
-            useStandardGrid = true
-
-            itp = Dierckx.Spline1D(ra,P)
-            itq = Dierckx.Spline1D(ra,Q)
-
-            Px = zeros(length(grid.r))
-            Qx = zeros(length(grid.r))
-
-            for i in 1:length(grid.r)
-                if minimum(ra) <= grid.r[i] <= maximum(ra)
-                    Px[i] = itp(grid.r[i])
-                    Qx[i] = itq(grid.r[i])
-                else
-                    break
-                end
-            end
-
-
-            orbitals = Base.merge( orbitals, Dict( subshell => Orbital(subshell, isBound, useStandardGrid, energy, Px, Qx, Px, Qx, grid ) ))
-    catch ex
-        if     ex isa EOFError  break
-        else   throw(ex)
+    eigenvectors = zeros(NoCsf,NoLevels)
+    for  j = 1:NoCsf
+        sa   = readline(f)
+        for  i = 1:NoLevels
+        cm = Base.parse(Float64, strip(sa[16*(i-1)+1:16(i-1)+16]) );   eigenvectors[j,i] = cm
         end
     end
-    end
-    close(f)
 
-    return( orbitals )
+    for  j = 1:NoLevels
+        mc = Float64[0.  for  i = 1:NoCsf]
+        for  i = 1:NoCsf    mc[i] = eigenvectors[i,j]    end
+        Jx = list2J[j];   Mx = AngularM64( Jx.num//Jx.den )
+        push!( levels, Level(Jx, Mx, listp[j], j, enav+listEnergy[j], 0., true, basis, mc) )
+    end
+
+    multiplet = Multiplet(name, levels)
+    return( multiplet )
 end
 
 
@@ -205,65 +211,59 @@ end
 
 
 """
-`Basics.readMixFileRelci(filename::String, basis::Basis)`  
-    ... reads in the mixing coefficients from a RELCI .mix file; a multiplet::Multiplet is returned.
+`Basics.readOrbitalFileGrasp92(filename::String, grid::Radial.Grid)`  
+    ... reads in the orbitals list from a Grasp92 .w file; a dictionary 
+        orbitals::Dict{Subshell,Radial.Orbital} is returned.
 """
-function Basics.readMixFileRelci(filename::String, basis::Basis)
-    levels = Level[];    name =  "from Relci"
+function Basics.readOrbitalFileGrasp92(filename::String, grid::Radial.Grid)
+    # using FortranFiles
+    f = FortranFile(filename)
+    
+    orbitals = Dict{Subshell,Radial.Orbital}();    first = true
 
-    f  = open(filename)
-    sa = readline(f);   sa[1:14] != "G92MIX (format"   &&   error("Not a formatted relci.mix file.")
-    sa = readline(f);   NoElectrons = Base.parse(Int64, strip(sa[1:6]) );    NoCsf = Base.parse(Int64, strip(sa[7:12]) ) 
-                        NoSubshells = Base.parse(Int64, strip(sa[13:18]) ) 
-    sa = readline(f);   NoLevels    = Base.parse(Int64, strip(sa[1:6]) )
-
-    sa = readline(f)
-    sa = readline(f);   list2J = AngularJ64[AngularJ64(0)  for  i = 1:NoLevels];    listp = Basics.Parity[Basics.plus  for  i = 1:NoLevels]
-    for  i = 1:NoLevels
-        jj = Base.parse(Int64, strip(sa[(i-1)*6+1:(i-1)*6+5]) );   list2J[i] = AngularJ64(jj//2)
-        pp = string( sa[(i-1)*6+6] );                              listp[i]  = Basics.Parity( pp )
+    if (String(Base.read(f, FString{6})) != "G92RWF")
+    close(f)
+    error("File \"", filename, "\" is not a proper Grasp92 RWF file")
     end
 
-    sa   = readline(f);   listEnergy = Float64[0.  for  i = 1:NoLevels]
-    enav = Base.parse(Float64, strip(sa[1:26]) )
-    for  i = 1:NoLevels
-        en = Base.parse(Float64, strip(sa[26i+1:26i+26]) );   listEnergy[i] = en
-    end
+    Defaults.setDefaults("standard grid", grid);   
 
-    eigenvectors = zeros(NoCsf,NoLevels)
-    for  j = 1:NoCsf
-        sa   = readline(f)
-        for  i = 1:NoLevels
-        cm = Base.parse(Float64, strip(sa[16*(i-1)+1:16(i-1)+16]) );   eigenvectors[j,i] = cm
+    while true
+    try
+        n, kappa, energy, mtp = Base.read(f, Int32, Int32, Float64, Int32)
+        pz, P, Q = Base.read(f, Float64, (Float64, mtp), (Float64, mtp))
+        ra = Base.read(f, (Float64, mtp))
+            # Now place the data into the right fields of Orbital
+            subshell = Subshell( Int64(n), Int64(kappa) )   
+            if  energy < 0   isBound = true    else    isBound = false   end 
+            useStandardGrid = true
+
+            itp = Dierckx.Spline1D(ra,P)
+            itq = Dierckx.Spline1D(ra,Q)
+
+            Px = zeros(length(grid.r))
+            Qx = zeros(length(grid.r))
+
+            for i in 1:length(grid.r)
+                if minimum(ra) <= grid.r[i] <= maximum(ra)
+                    Px[i] = itp(grid.r[i])
+                    Qx[i] = itq(grid.r[i])
+                else
+                    break
+                end
+            end
+
+
+            orbitals = Base.merge( orbitals, Dict( subshell => Orbital(subshell, isBound, useStandardGrid, energy, Px, Qx, Px, Qx, grid ) ))
+    catch ex
+        if     ex isa EOFError  break
+        else   throw(ex)
         end
     end
-
-    for  j = 1:NoLevels
-        mc = Float64[0.  for  i = 1:NoCsf]
-        for  i = 1:NoCsf    mc[i] = eigenvectors[i,j]    end
-        Jx = list2J[j];   Mx = AngularM64( Jx.num//Jx.den )
-        push!( levels, Level(Jx, Mx, listp[j], j, enav+listEnergy[j], 0., true, basis, mc) )
     end
+    close(f)
 
-    multiplet = Multiplet(name, levels)
-    return( multiplet )
-end
-
-
-"""
-`Basics.readFilesGrasp18(grid::Radial.Grid, fileCSF::String, fileWavefunction::String, fileMixing::String)`
- 
-    ... reads in the GRASP18 output files `*.c`, `*.w`and `*.m`; a multiplet::Multiplet is returned.
-"""
-function Basics.readFilesGrasp18(grid::Radial.Grid, fileCSF::String, fileWavefunction::String, fileMixing::String)
-
-    basis = Basics.readCslFileGrasp92(fileCSF)
-    orbitals = Basics.readOrbitalFileGrasp92(fileWavefunction, grid)
-    isDefined = true
-    basis = Basis( isDefined, basis.NoElectrons, basis.subshells, basis.csfs, basis.coreSubshells, orbitals)
-    multiplet = Basics.readMixingFileGrasp18(fileMixing, basis)
-
-    return multiplet
+    return( orbitals )
 end
 
 
@@ -415,35 +415,6 @@ end
 # never sets printout=true, WITHOUT being repeated by the 17 internal callers of this function.  A single Bool is
 # the whole state; the worst a race can do is print it twice.
 const GBL_CONTINUUM_GRID_NOTE_SHOWN = Ref(false)
-
-"""
-`Basics.shellTurningPointMax(occupations::Dict{Shell,Int64}, Z::Float64, tailFactor::Float64)`
-    ... finds the shell in occupations whose classical turning point plus exponential tail needs the LARGEST
-        box, under Slater screening by every shell in occupations (including itself). This is the per-shell
-        loop `Basics.recommendedGrid(occupations,Z;...)` always ran inline; factored out so a caller that must
-        judge SEVERAL physically distinct occupation sets (one per reference configuration, see
-        `Basics.recommendedGrid(configs,nm;...)`) can call it once per set and combine the results itself,
-        rather than merge the sets first and call this only once -- merging first is wrong whenever two
-        configurations occupy the SAME shell with DIFFERENT electrons (occupying it at different times, never
-        together), since the merge then counts electrons that no one physical state actually has at once; see
-        that method's own docstring for the measured size of the error this causes.
-        A `(rMax::Float64, outer::Shell, ZeffOuter::Float64)` tuple is returned.
-"""
-function Basics.shellTurningPointMax(occupations::Dict{Shell,Int64}, Z::Float64, tailFactor::Float64)
-    NoElectrons = sum( values(occupations) )
-    rMax = 0.;   outer = first(keys(occupations));   ZeffOuter = Z
-    for  (sh, occ)  in occupations
-        if  occ <= 0    continue    end
-        n = sh.n;   l = sh.l
-        # the charge felt at the orbital's own maximum, but never less than the charge felt at infinity
-        Zeff = max( Z - NoElectrons + 1., Z - Basics.slaterScreening(sh, occupations), 1.0 )
-        wa   = (n*n/Zeff) * (1.0 + sqrt( max(0., 1.0 - l*(l+1)/(n*n)) ))  +  tailFactor * n / Zeff
-        if  wa > rMax   rMax = wa;   outer = sh;   ZeffOuter = Zeff    end
-    end
-
-    return( rMax, outer, ZeffOuter )
-end
-
 
 """
 `Basics.recommendedGrid(occupations::Dict{Shell,Int64}, Z::Float64; tailFactor::Float64=16., rbox::Union{Nothing,Float64}=nothing,
@@ -734,6 +705,35 @@ function Basics.selectSymmetry(sym::LevelSymmetry, levelSelection::LevelSelectio
     else                                                  return( true ) 
     end
     return( false )
+end
+
+
+"""
+`Basics.shellTurningPointMax(occupations::Dict{Shell,Int64}, Z::Float64, tailFactor::Float64)`
+    ... finds the shell in occupations whose classical turning point plus exponential tail needs the LARGEST
+        box, under Slater screening by every shell in occupations (including itself). This is the per-shell
+        loop `Basics.recommendedGrid(occupations,Z;...)` always ran inline; factored out so a caller that must
+        judge SEVERAL physically distinct occupation sets (one per reference configuration, see
+        `Basics.recommendedGrid(configs,nm;...)`) can call it once per set and combine the results itself,
+        rather than merge the sets first and call this only once -- merging first is wrong whenever two
+        configurations occupy the SAME shell with DIFFERENT electrons (occupying it at different times, never
+        together), since the merge then counts electrons that no one physical state actually has at once; see
+        that method's own docstring for the measured size of the error this causes.
+        A `(rMax::Float64, outer::Shell, ZeffOuter::Float64)` tuple is returned.
+"""
+function Basics.shellTurningPointMax(occupations::Dict{Shell,Int64}, Z::Float64, tailFactor::Float64)
+    NoElectrons = sum( values(occupations) )
+    rMax = 0.;   outer = first(keys(occupations));   ZeffOuter = Z
+    for  (sh, occ)  in occupations
+        if  occ <= 0    continue    end
+        n = sh.n;   l = sh.l
+        # the charge felt at the orbital's own maximum, but never less than the charge felt at infinity
+        Zeff = max( Z - NoElectrons + 1., Z - Basics.slaterScreening(sh, occupations), 1.0 )
+        wa   = (n*n/Zeff) * (1.0 + sqrt( max(0., 1.0 - l*(l+1)/(n*n)) ))  +  tailFactor * n / Zeff
+        if  wa > rMax   rMax = wa;   outer = sh;   ZeffOuter = Zeff    end
+    end
+
+    return( rMax, outer, ZeffOuter )
 end
 
 

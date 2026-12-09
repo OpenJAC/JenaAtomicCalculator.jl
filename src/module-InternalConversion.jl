@@ -284,68 +284,21 @@ end
 
 #################################################################################################################################
 #################################################################################################################################
-# Angular (B_if) and radial (R_if) machinery, Rysavy & Dragoun, arXiv:nucl-ex/0006009, Eqs. (1)-(6).
-
-
 """
-`InternalConversion.kappaToLJ(kappa::Int64)`
-    ... returns (l::Int64, j::AngularJ64) for a given relativistic quantum number kappa.
-"""
-function kappaToLJ(kappa::Int64)
-    if  kappa > 0    l = kappa;        j = AngularJ64(2*kappa-1, 2)
-    else             l = -kappa - 1;   j = AngularJ64(-2*kappa-1, 2)
-    end
-    return (l, j)
-end
+`InternalConversion.electronMomentum(energy::Float64)`
+    ... the relativistic electron momentum (atomic units) for kinetic energy `energy` (Hartree),
+        q = sqrt(energy*(energy + 2c^2))/c, the same expression Continuum uses when it generates a continuum
+        orbital. A value::Float64 is returned.
 
-
+        **NOTHING IN THIS MODULE CALLS IT any more, as of 23-Oct-2026**, and that is deliberate rather than an
+        oversight: the Hankel kernel takes the PHOTON wavenumber omega/c, and using the electron momentum here
+        was one of the three defects repaired that day. It is kept only so that the distinction stays visible,
+        and whether to retire it is the maintainer's call -- but it must NOT be reintroduced into
+        InternalConversion.amplitude.
 """
-`InternalConversion.racahW(j1::AngularJ64, j2::AngularJ64, j3::AngularJ64, j4::AngularJ64, j5::AngularJ64, j6::AngularJ64)`
-    ... the Racah W-coefficient, related to the Wigner 6-j symbol by the standard
-        (Rotenberg-Bivins-Metropolis-Wooten) relation
-        W(j1 j2 j3 j4; j5 j6) = (-1)^(j1+j2+j3+j4) {j1 j2 j5; j4 j3 j6}.
-"""
-function racahW(j1::AngularJ64, j2::AngularJ64, j3::AngularJ64, j4::AngularJ64, j5::AngularJ64, j6::AngularJ64)
-    phase = (-1.0)^Int64( Basics.twice(j1)/2 + Basics.twice(j2)/2 + Basics.twice(j3)/2 + Basics.twice(j4)/2 )
-    return  phase * AngularMomentum.Wigner_6j(j1, j2, j5, j4, j3, j6)
-end
-
-
-"""
-`InternalConversion.reducedBif(mp::EmMultipole, kappaInitial::Int64, kappaFinal::Int64)`
-    ... computes the angular factor B_if^(tau L) for a nuclear multipole `mp` between a bound orbital of
-        kappaInitial and a continuum orbital of kappaFinal: the Clebsch-Gordan of Eq. (1) times a Racah-W
-        recoupling, magnitude-validated against AngularMomentum.CL_reduced_me as the module docstring records.
-        For magnetic multipoles l_f is replaced by l_bar_f = 2*j_f - l_f, which is the standard device for
-        writing the magnetic factor in the same Clebsch-Gordan form as the electric one; it is this module's
-        own transcription and no equation number is claimed for it. The normalisation carried here INCLUDES
-        the published (2j_i+1)/(L(L+1)) of Eq. (1), which is why
-        InternalConversion.computeAmplitudesProperties must not apply it again. A value::Float64 is returned
-        (real; only the radial factor R_if is complex).
-"""
-function reducedBif(mp::EmMultipole, kappaInitial::Int64, kappaFinal::Int64)
-    li, ji = kappaToLJ(kappaInitial)
-    lf, jf = kappaToLJ(kappaFinal)
-    lUse   = mp.electric ? lf : (Basics.twice(jf) - lf)
-    if  rem(li + lUse + mp.L, 2) != 0   return 0.0   end
-
-    CG    = AngularMomentum.ClebschGordan(AngularJ64(li), AngularM64(0), AngularJ64(lUse), AngularM64(0), AngularJ64(mp.L), AngularM64(0))
-    W     = racahW(AngularJ64(li), ji, AngularJ64(lUse), jf, AngularJ64(1//2), AngularJ64(mp.L))
-    phase = (-1.0)^Int64( Basics.twice(jf)/2 + 1//2 + mp.L )
-    norm  = sqrt( (Basics.twice(ji)+1) * (2li+1) * (Basics.twice(jf)+1) * (2lUse+1) / (mp.L*(mp.L+1)*(2mp.L+1)) )
-    return phase * CG * W * norm
-end
-
-
-"""
-`InternalConversion.sphericalHankel1(L::Int64, x::Float64)`
-    ... the spherical Hankel function of the first kind, h_L(x) = j_L(x) + i*y_L(x), built from
-        GSL's regular (sf_bessel_jl) and irregular (sf_bessel_yl) spherical Bessel functions -- both
-        already used elsewhere in JAC (module-RadialIntegrals.jl, module-InteractionStrength.jl's
-        Breit density kernel). A value::ComplexF64 is returned.
-"""
-function sphericalHankel1(L::Int64, x::Float64)
-    return  GSL.sf_bessel_jl(L, x) + im * GSL.sf_bessel_yl(L, x)
+function electronMomentum(energy::Float64)
+    wc = Defaults.getDefaults("speed of light: c")
+    return  sqrt( energy*(energy + 2*wc^2) ) / wc
 end
 
 
@@ -430,21 +383,56 @@ function icRadialIntegral(kind::Int64, L::Int64, k::Float64, a::Radial.Orbital, 
 end
 
 
-"""
-`InternalConversion.electronMomentum(energy::Float64)`
-    ... the relativistic electron momentum (atomic units) for kinetic energy `energy` (Hartree),
-        q = sqrt(energy*(energy + 2c^2))/c, the same expression Continuum uses when it generates a continuum
-        orbital. A value::Float64 is returned.
+# Angular (B_if) and radial (R_if) machinery, Rysavy & Dragoun, arXiv:nucl-ex/0006009, Eqs. (1)-(6).
 
-        **NOTHING IN THIS MODULE CALLS IT any more, as of 23-Oct-2026**, and that is deliberate rather than an
-        oversight: the Hankel kernel takes the PHOTON wavenumber omega/c, and using the electron momentum here
-        was one of the three defects repaired that day. It is kept only so that the distinction stays visible,
-        and whether to retire it is the maintainer's call -- but it must NOT be reintroduced into
-        InternalConversion.amplitude.
+
 """
-function electronMomentum(energy::Float64)
-    wc = Defaults.getDefaults("speed of light: c")
-    return  sqrt( energy*(energy + 2*wc^2) ) / wc
+`InternalConversion.kappaToLJ(kappa::Int64)`
+    ... returns (l::Int64, j::AngularJ64) for a given relativistic quantum number kappa.
+"""
+function kappaToLJ(kappa::Int64)
+    if  kappa > 0    l = kappa;        j = AngularJ64(2*kappa-1, 2)
+    else             l = -kappa - 1;   j = AngularJ64(-2*kappa-1, 2)
+    end
+    return (l, j)
+end
+
+
+"""
+`InternalConversion.racahW(j1::AngularJ64, j2::AngularJ64, j3::AngularJ64, j4::AngularJ64, j5::AngularJ64, j6::AngularJ64)`
+    ... the Racah W-coefficient, related to the Wigner 6-j symbol by the standard
+        (Rotenberg-Bivins-Metropolis-Wooten) relation
+        W(j1 j2 j3 j4; j5 j6) = (-1)^(j1+j2+j3+j4) {j1 j2 j5; j4 j3 j6}.
+"""
+function racahW(j1::AngularJ64, j2::AngularJ64, j3::AngularJ64, j4::AngularJ64, j5::AngularJ64, j6::AngularJ64)
+    phase = (-1.0)^Int64( Basics.twice(j1)/2 + Basics.twice(j2)/2 + Basics.twice(j3)/2 + Basics.twice(j4)/2 )
+    return  phase * AngularMomentum.Wigner_6j(j1, j2, j5, j4, j3, j6)
+end
+
+
+"""
+`InternalConversion.reducedBif(mp::EmMultipole, kappaInitial::Int64, kappaFinal::Int64)`
+    ... computes the angular factor B_if^(tau L) for a nuclear multipole `mp` between a bound orbital of
+        kappaInitial and a continuum orbital of kappaFinal: the Clebsch-Gordan of Eq. (1) times a Racah-W
+        recoupling, magnitude-validated against AngularMomentum.CL_reduced_me as the module docstring records.
+        For magnetic multipoles l_f is replaced by l_bar_f = 2*j_f - l_f, which is the standard device for
+        writing the magnetic factor in the same Clebsch-Gordan form as the electric one; it is this module's
+        own transcription and no equation number is claimed for it. The normalisation carried here INCLUDES
+        the published (2j_i+1)/(L(L+1)) of Eq. (1), which is why
+        InternalConversion.computeAmplitudesProperties must not apply it again. A value::Float64 is returned
+        (real; only the radial factor R_if is complex).
+"""
+function reducedBif(mp::EmMultipole, kappaInitial::Int64, kappaFinal::Int64)
+    li, ji = kappaToLJ(kappaInitial)
+    lf, jf = kappaToLJ(kappaFinal)
+    lUse   = mp.electric ? lf : (Basics.twice(jf) - lf)
+    if  rem(li + lUse + mp.L, 2) != 0   return 0.0   end
+
+    CG    = AngularMomentum.ClebschGordan(AngularJ64(li), AngularM64(0), AngularJ64(lUse), AngularM64(0), AngularJ64(mp.L), AngularM64(0))
+    W     = racahW(AngularJ64(li), ji, AngularJ64(lUse), jf, AngularJ64(1//2), AngularJ64(mp.L))
+    phase = (-1.0)^Int64( Basics.twice(jf)/2 + 1//2 + mp.L )
+    norm  = sqrt( (Basics.twice(ji)+1) * (2li+1) * (Basics.twice(jf)+1) * (2lUse+1) / (mp.L*(mp.L+1)*(2mp.L+1)) )
+    return phase * CG * W * norm
 end
 
 
@@ -469,6 +457,18 @@ function reducedRif(mp::EmMultipole, kappaInitial::Int64, kappaFinal::Int64, k::
         R2 = icRadialIntegral(2, L, k, orbitalInitial, orbitalFinal, grid)
         return  (kappaInitial+kappaFinal)*(R1+R2)
     end
+end
+
+
+"""
+`InternalConversion.sphericalHankel1(L::Int64, x::Float64)`
+    ... the spherical Hankel function of the first kind, h_L(x) = j_L(x) + i*y_L(x), built from
+        GSL's regular (sf_bessel_jl) and irregular (sf_bessel_yl) spherical Bessel functions -- both
+        already used elsewhere in JAC (module-RadialIntegrals.jl, module-InteractionStrength.jl's
+        Breit density kernel). A value::ComplexF64 is returned.
+"""
+function sphericalHankel1(L::Int64, x::Float64)
+    return  GSL.sf_bessel_jl(L, x) + im * GSL.sf_bessel_yl(L, x)
 end
 
 
@@ -521,59 +521,6 @@ function amplitude(mp::EmMultipole, gammaEnergy::Float64, finalLevel::Level, ini
         end
     end
     return  transpose(finalLevel.mc) * matrix * initialLevel.mc
-end
-
-
-"""
-`InternalConversion.determineChannels(finalLevel::Level, initialLevel::Level, settings::InternalConversion.Settings)`
-    ... determines the allowed (multipole, kappa) channels for one level pair, mirroring
-        AutoIonization.determineChannels but generalized to rank-L multipole coupling (mirroring
-        PhotoIonization.determineChannels's use of AngularMomentum.allowedMultipoleSymmetries +
-        AngularMomentum.allowedKappaSymmetries, since a rank-L operator -- unlike AutoIonization's
-        rank-0 Coulomb interaction -- couples initialLevel's symmetry to an INTERMEDIATE symmetry
-        first). An Array{InternalConversion.Channel,1} is returned (amplitudes not yet evaluated).
-"""
-function determineChannels(finalLevel::Level, initialLevel::Level, settings::InternalConversion.Settings)
-    channels = InternalConversion.Channel[]
-    symi = LevelSymmetry(initialLevel.J, initialLevel.parity);   symf = LevelSymmetry(finalLevel.J, finalLevel.parity)
-    for  mp in settings.multipoles
-        symtList = AngularMomentum.allowedMultipoleSymmetries(symi, mp)
-        for  symt in symtList
-            kappaList = AngularMomentum.allowedKappaSymmetries(symt, symf)
-            for  kappa in kappaList
-                if  abs(kappa) > settings.maxKappa   continue    end
-                push!(channels, InternalConversion.Channel(mp, kappa, symt, ComplexF64(0)))
-            end
-        end
-    end
-    return  channels
-end
-
-
-"""
-`InternalConversion.determineLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, settings::InternalConversion.Settings)`
-    ... forms the Cartesian product of initialMultiplet.levels x finalMultiplet.levels, filtered by
-        settings.lineSelection, mirroring AutoIonization.determineLines/PhotoIonization.determineLines.
-        The electron energy for a line is settings.gammaEnergy minus the energy difference between
-        initial and final ATOMIC levels (the vacancy-creation energy), NOT simply an atomic level
-        energy difference (unlike ordinary EM transitions) -- gammaEnergy is the externally-given
-        nuclear transition energy. Lines with non-positive electron energy are skipped.
-        An Array{InternalConversion.Line,1} is returned.
-"""
-function determineLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, settings::InternalConversion.Settings)
-    lines = InternalConversion.Line[]
-    for  iLevel in initialMultiplet.levels
-        for  fLevel in finalMultiplet.levels
-            if  Basics.selectLevelPair(iLevel, fLevel, settings.lineSelection)
-                electronEnergy = settings.gammaEnergy - (fLevel.energy - iLevel.energy)
-                if  electronEnergy <= 0.   continue    end
-                channels = InternalConversion.determineChannels(fLevel, iLevel, settings)
-                if  length(channels) == 0   continue    end
-                push!(lines, InternalConversion.Line(iLevel, fLevel, electronEnergy, 0., channels))
-            end
-        end
-    end
-    return  lines
 end
 
 
@@ -653,6 +600,59 @@ function computeLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, nm
     end
     InternalConversion.displayLines(stdout, newLines)
     return  newLines
+end
+
+
+"""
+`InternalConversion.determineChannels(finalLevel::Level, initialLevel::Level, settings::InternalConversion.Settings)`
+    ... determines the allowed (multipole, kappa) channels for one level pair, mirroring
+        AutoIonization.determineChannels but generalized to rank-L multipole coupling (mirroring
+        PhotoIonization.determineChannels's use of AngularMomentum.allowedMultipoleSymmetries +
+        AngularMomentum.allowedKappaSymmetries, since a rank-L operator -- unlike AutoIonization's
+        rank-0 Coulomb interaction -- couples initialLevel's symmetry to an INTERMEDIATE symmetry
+        first). An Array{InternalConversion.Channel,1} is returned (amplitudes not yet evaluated).
+"""
+function determineChannels(finalLevel::Level, initialLevel::Level, settings::InternalConversion.Settings)
+    channels = InternalConversion.Channel[]
+    symi = LevelSymmetry(initialLevel.J, initialLevel.parity);   symf = LevelSymmetry(finalLevel.J, finalLevel.parity)
+    for  mp in settings.multipoles
+        symtList = AngularMomentum.allowedMultipoleSymmetries(symi, mp)
+        for  symt in symtList
+            kappaList = AngularMomentum.allowedKappaSymmetries(symt, symf)
+            for  kappa in kappaList
+                if  abs(kappa) > settings.maxKappa   continue    end
+                push!(channels, InternalConversion.Channel(mp, kappa, symt, ComplexF64(0)))
+            end
+        end
+    end
+    return  channels
+end
+
+
+"""
+`InternalConversion.determineLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, settings::InternalConversion.Settings)`
+    ... forms the Cartesian product of initialMultiplet.levels x finalMultiplet.levels, filtered by
+        settings.lineSelection, mirroring AutoIonization.determineLines/PhotoIonization.determineLines.
+        The electron energy for a line is settings.gammaEnergy minus the energy difference between
+        initial and final ATOMIC levels (the vacancy-creation energy), NOT simply an atomic level
+        energy difference (unlike ordinary EM transitions) -- gammaEnergy is the externally-given
+        nuclear transition energy. Lines with non-positive electron energy are skipped.
+        An Array{InternalConversion.Line,1} is returned.
+"""
+function determineLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, settings::InternalConversion.Settings)
+    lines = InternalConversion.Line[]
+    for  iLevel in initialMultiplet.levels
+        for  fLevel in finalMultiplet.levels
+            if  Basics.selectLevelPair(iLevel, fLevel, settings.lineSelection)
+                electronEnergy = settings.gammaEnergy - (fLevel.energy - iLevel.energy)
+                if  electronEnergy <= 0.   continue    end
+                channels = InternalConversion.determineChannels(fLevel, iLevel, settings)
+                if  length(channels) == 0   continue    end
+                push!(lines, InternalConversion.Line(iLevel, fLevel, electronEnergy, 0., channels))
+            end
+        end
+    end
+    return  lines
 end
 
 

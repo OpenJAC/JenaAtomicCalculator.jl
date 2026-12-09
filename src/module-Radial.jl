@@ -803,29 +803,6 @@ end
 
 
 """
-`Radial.determineZbar(pot::Radial.Potential)`  
-    ... determines the effective charge that is asymptotically seen by the electron in the potential pot. 
-        A Zbar::Float64 is returned.
-"""
-function determineZbar(pot::Radial.Potential) 
-    # The sampling loop read pot.Zr[mtp] rather than pot.Zr[i], so all nx samples were the SAME number
-    # (12-Aug-2026).  The mean was therefore just Zr[mtp] and the printed spread was identically zero --
-    # a quality indicator that could never fire, whatever the potential did near the outer boundary.
-    nx = 5   # Number of grid points for determining the effective charge Zbar
-    mtp = size( pot.Zr, 1);    meanZbar = zeros(nx);    devsZbar = zeros(nx);   ny = 0
-    for  i = mtp-nx+1:mtp
-        ny  = ny + 1;    meanZbar[ny] = pot.Zr[i]
-    end
-    mZbar   = sum(meanZbar) / nx;   for  i = 1:nx    devsZbar[i] = (meanZbar[i] - mZbar)^2    end
-    stdZbar = sqrt( sum(devsZbar) / nx )
-    println(">> Radial potential with effective charge Zbar=" * @sprintf("%.4e",mZbar) *
-            " (Delta-Zbar=" * @sprintf("%.4e",stdZbar) * ") at r=" * @sprintf("%.4e",pot.grid.r[mtp]) * " a.u." )
-
-    return( mZbar )
-end
-
-
-"""
 `Radial.determineNoPoints(rnt::Float64, h::Float64, hp::Float64, rbox::Float64, orderGL::Int64)`  
     ... determines the number of points of the physical size if the grid parameters and the box-size is given; moreover,
         it is ensured that this NoPoints is consistent with the largest break point for the B-spline grid.
@@ -866,6 +843,29 @@ function determineNoPoints(rnt::Float64, h::Float64, hp::Float64, rbox::Float64,
     end
     
     return( NoPoints )
+end
+
+
+"""
+`Radial.determineZbar(pot::Radial.Potential)`  
+    ... determines the effective charge that is asymptotically seen by the electron in the potential pot. 
+        A Zbar::Float64 is returned.
+"""
+function determineZbar(pot::Radial.Potential) 
+    # The sampling loop read pot.Zr[mtp] rather than pot.Zr[i], so all nx samples were the SAME number
+    # (12-Aug-2026).  The mean was therefore just Zr[mtp] and the printed spread was identically zero --
+    # a quality indicator that could never fire, whatever the potential did near the outer boundary.
+    nx = 5   # Number of grid points for determining the effective charge Zbar
+    mtp = size( pot.Zr, 1);    meanZbar = zeros(nx);    devsZbar = zeros(nx);   ny = 0
+    for  i = mtp-nx+1:mtp
+        ny  = ny + 1;    meanZbar[ny] = pot.Zr[i]
+    end
+    mZbar   = sum(meanZbar) / nx;   for  i = 1:nx    devsZbar[i] = (meanZbar[i] - mZbar)^2    end
+    stdZbar = sqrt( sum(devsZbar) / nx )
+    println(">> Radial potential with effective charge Zbar=" * @sprintf("%.4e",mZbar) *
+            " (Delta-Zbar=" * @sprintf("%.4e",stdZbar) * ") at r=" * @sprintf("%.4e",pot.grid.r[mtp]) * " a.u." )
+
+    return( mZbar )
 end
 
 

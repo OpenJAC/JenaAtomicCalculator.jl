@@ -1,63 +1,54 @@
 
 
-# Shared machinery: orbital orthonormalization, the AL/EOL energy functional and the Fock matrix,
-# reached by more than one of the SCF paths below.
-
 """
-`SelfConsistent.orthonormalizeSameKappa(newOrbitals::Dict{Subshell, Orbital}, newbVectors::Dict{Subshell, Vector{Float64}},
-                                              subshells::Array{Subshell,1}, primitives::Bsplines.Primitives,
-                                              matrixB::Array{Float64,2})`
-    ... applies a Loewdin SYMMETRIC orthogonalization to every group of subshells sharing the same kappa AND the
-        same shape (two differently-shaped realizations of one (n, kappa) are deliberately never orthogonalized
-        against each other -- see Basics.OrbitalShape), treating them as a SIMULTANEOUSLY-valid set rather than
-        the sequence in which they happen to have been refined --
-        this is the explicit "orthonormalize the orbital set" step shown as its OWN, separate box (after, not
-        instead of, the per-orbital "apply projection" step) in the block diagram of Zatsarinny \\& Froese
-        Fischer, Comput. Phys. Commun. 202, 287-303 (2016), Fig. 1. The per-orbital
-        Hamiltonian.projectHamiltonian step alone does not guarantee a simultaneously-consistent same-kappa set
-        when subshells are refined one at a time with lagged (Jacobi-style) data from the previous outer
-        iteration -- this step corrects that afterwards, once per outer iteration, independent of processing
-        order.
-
-        For a kappa-group of n>1 subshells with B-spline expansion coefficient vectors b_1...b_n (columns of a
-        (nsL+nsS) x n matrix B) and S-metric overlap matrix M (M_ij = b_i' * matrixB * b_j), the orthonormalized
-        set is B_new = B * M^(-1/2), computed via an eigendecomposition of the small (n x n) matrix M. Unlike
-        Gram-Schmidt, this treats every member of the group symmetrically -- no member is privileged by
-        processing order -- matching the paper's "simultaneous" variation of same-symmetry orbitals directly.
-        Groups of size 1 (no same-kappa partner) are left untouched, already trivially orthonormal.
-        A (orbitals::Dict{Subshell,Orbital}, bVectors::Dict{Subshell,Vector{Float64}}) tuple is returned.
+`SelfConsistent.computeFockMatrix(subshell::Subshell, coeffs2p::Array{Coefficient2p,1},
+                                  bVectors::Dict{Subshell, Vector{Float64}}, primitives::Bsplines.Primitives,
+                                  nucPot::Radial.Potential, storage::Dict{String,Array{Float64,2}},
+                                  occ::Float64, tensorCaches::Dict{Int64, NTuple{3,RadialIntegrals.ScreenedPotentialCache}};
+                                  coeffs2pUnscaled::Array{Coefficient2p,1}=Coefficient2p[],
+                                  directKernels::Dict{Tuple{Int64,Subshell,Subshell},Array{Float64,2}} =
+                                  Dict{Tuple{Int64,Subshell,Subshell},Array{Float64,2}}(),
+                                  exchangeKernels::Dict{Tuple{Int64,Subshell},Array{Float64,2}} =
+                                  Dict{Tuple{Int64,Subshell},Array{Float64,2}}())`
+    ... computes the full per-subshell Hamiltonian matrix (one-electron + direct + exchange), matching the
+        role of DBSR_HF's hf_matrix.f90: Bsplines.setupLocalMatrix provides the one-electron (kinetic +
+        nuclear + rest-mass) block natively in B-spline basis (reused unchanged), and
+        computeTwoElectronV provides the two-electron block, divided by the subshell's own mean
+        occupation -- algebraically identical to DBSR_HF's own hfm=qsum(i)*dhl (one-electron scaled up)
+        followed by hfm=hfm/qsum(i) (whole matrix scaled down) once expanded, given the two-electron
+        coefficients already carry their full (not per-electron) occupation weighting (verified this
+        session against the DBSR_HF av_energy_coef reference for all of Ne's coefficients). Shared by the
+        ALField and EOLField code lines. A (nsL+nsS) x (nsL+nsS) matrix::Array{Float64,2} is returned.
 """
-function orthonormalizeSameKappa(newOrbitals::Dict{Subshell, Orbital}, newbVectors::Dict{Subshell, Vector{Float64}},
-                                       subshells::Array{Subshell,1}, primitives::Bsplines.Primitives,
-                                       matrixB::Array{Float64,2})
-    orbitalsOut = deepcopy(newOrbitals)
-    bVectorsOut = deepcopy(newbVectors)
-
-    for  (kappa, shape)  in  unique( [(sh.kappa, sh.shape) for sh in subshells] )
-        group = [sh for sh in subshells if sh.kappa == kappa  &&  sh.shape == shape]
-        if  length(group) < 2    continue    end
-
-        B = hcat( [newbVectors[sh] for sh in group]... )        # (nsL+nsS) x n
-        M = transpose(B) * matrixB * B                          # n x n, symmetric overlap matrix of the group
-
-        eig  = Basics.diagonalize(MatrixWithLinearAlgebra(), M)
-        n    = length(group)
-        Mm12 = zeros(n, n)
-        for  k = 1:n
-            vk    = eig.vectors[k]
-            Mm12 .+= (1.0/sqrt(eig.values[k])) .* (vk * transpose(vk))
-        end
-
-        Bnew = B * Mm12
-        for  (idx, sh)  in  enumerate(group)
-            vec             = Bnew[:,idx]
-            en              = newOrbitals[sh].energy
-            bVectorsOut[sh] = vec
-            orbitalsOut[sh] = Bsplines.generateOrbitalFromVector(sh, en, vec, primitives)
-        end
+function computeFockMatrix(subshell::Subshell, coeffs2p::Array{Coefficient2p,1},
+                                  bVectors::Dict{Subshell, Vector{Float64}}, primitives::Bsplines.Primitives,
+                                  nucPot::Radial.Potential, storage::Dict{String,Array{Float64,2}},
+                                  occ::Float64, tensorCaches::Dict{Int64, NTuple{3,RadialIntegrals.ScreenedPotentialCache}};
+                                  coeffs2pUnscaled::Array{Coefficient2p,1}=Coefficient2p[],
+                                  directKernels::Dict{Tuple{Int64,Subshell,Subshell},Array{Float64,2}} =
+                                                 Dict{Tuple{Int64,Subshell,Subshell},Array{Float64,2}}(),
+                                  exchangeKernels::Dict{Tuple{Int64,Subshell},Array{Float64,2}} =
+                                                   Dict{Tuple{Int64,Subshell},Array{Float64,2}}())
+    # occ == 0 would give 1/occ = Inf and, against the zero two-electron matrix such a subshell has,
+    # Inf * 0 = NaN in every element -- a whole Fock matrix of NaN that only surfaces much later, and
+    # then as a completely unrelated-looking complaint about the negative-energy continuum.  A subshell
+    # with no occupation has no mean field to be refined in; the caller must decide what to do with it
+    # (solveOptimizedLevelField carries it forward unchanged), so refuse here rather than return NaN.
+    if  abs(occ) < 1.0e-12
+        error("SelfConsistent.computeFockMatrix(): subshell $subshell has occupation $occ. There is no " *
+              "mean field to define for an unoccupied subshell; the caller must skip it instead.")
     end
-
-    return( orbitalsOut, bVectorsOut )
+    matrix  = Bsplines.setupLocalMatrix(subshell.kappa, primitives, nucPot, storage)
+    matrixV = computeTwoElectronV(subshell, coeffs2p, bVectors, primitives, tensorCaches;
+                                  directKernels=directKernels, exchangeKernels=exchangeKernels)
+    # coeffs2pUnscaled, when given, contributes WITHOUT the 1/occ scaling. Empty by default, so the
+    # returned matrix is bit-for-bit what it always was unless a caller opts in.
+    if  length(coeffs2pUnscaled) > 0
+        matrixU = computeTwoElectronV(subshell, coeffs2pUnscaled, bVectors, primitives, tensorCaches;
+                                      directKernels=directKernels, exchangeKernels=exchangeKernels)
+        return( matrix + (1.0/occ) * matrixV + matrixU )
+    end
+    return( matrix + (1.0/occ) * matrixV )
 end
 
 
@@ -191,26 +182,6 @@ end
 
 
 """
-`SelfConsistent.rotateOrbitals(subshellList::Array{Subshell,1}, orbitals::Dict{Subshell, Orbital}, grid::Radial.Grid,
-                               settings::AsfSettings)`
-    ... rotates pairwise the orbitals to enhance the covergence of the SCF procedures; it follows that 
-        rotation schemes of C.F. Fischer ... . The pairwise rotation of the orbitals of the same symmetry 
-        is done from the inner-to-outer subshells. A rotation is not necessary if two subshells are filled
-        of if both are fixed. For each rotation, a rotation parameter beta is determined.
-        A pair (newOrbitals::Dict{Subshell, Orbital}, betaMax::Float64) us returned which contains the rotated
-        orbitals as well as the maximum beta parameter that occurred during the pairwise rotation of the orbital set.
-"""
-function rotateOrbitals(subshellList::Array{Subshell,1}, orbitals::Dict{Subshell, Orbital}, grid::Radial.Grid, 
-                        settings::AsfSettings)
-    betaMax = 0.;    newOrbitals = orbitals
-    
-    @warn("Not yet properly implemented.")
-    
-    return( newOrbitals, betaMax)
-end
-
-
-"""
 `SelfConsistent.computeTwoElectronV(subshell::Subshell, coeffs2p::Array{Coefficient2p,1},
                                     bVectors::Dict{Subshell, Vector{Float64}}, primitives::Bsplines.Primitives,
                                     tensorCaches::Dict{Int64, NTuple{3,RadialIntegrals.ScreenedPotentialCache}};
@@ -332,53 +303,82 @@ function computeTwoElectronV(subshell::Subshell, coeffs2p::Array{Coefficient2p,1
 end
 
 
+# Shared machinery: orbital orthonormalization, the AL/EOL energy functional and the Fock matrix,
+# reached by more than one of the SCF paths below.
+
 """
-`SelfConsistent.computeFockMatrix(subshell::Subshell, coeffs2p::Array{Coefficient2p,1},
-                                  bVectors::Dict{Subshell, Vector{Float64}}, primitives::Bsplines.Primitives,
-                                  nucPot::Radial.Potential, storage::Dict{String,Array{Float64,2}},
-                                  occ::Float64, tensorCaches::Dict{Int64, NTuple{3,RadialIntegrals.ScreenedPotentialCache}};
-                                  coeffs2pUnscaled::Array{Coefficient2p,1}=Coefficient2p[],
-                                  directKernels::Dict{Tuple{Int64,Subshell,Subshell},Array{Float64,2}} =
-                                  Dict{Tuple{Int64,Subshell,Subshell},Array{Float64,2}}(),
-                                  exchangeKernels::Dict{Tuple{Int64,Subshell},Array{Float64,2}} =
-                                  Dict{Tuple{Int64,Subshell},Array{Float64,2}}())`
-    ... computes the full per-subshell Hamiltonian matrix (one-electron + direct + exchange), matching the
-        role of DBSR_HF's hf_matrix.f90: Bsplines.setupLocalMatrix provides the one-electron (kinetic +
-        nuclear + rest-mass) block natively in B-spline basis (reused unchanged), and
-        computeTwoElectronV provides the two-electron block, divided by the subshell's own mean
-        occupation -- algebraically identical to DBSR_HF's own hfm=qsum(i)*dhl (one-electron scaled up)
-        followed by hfm=hfm/qsum(i) (whole matrix scaled down) once expanded, given the two-electron
-        coefficients already carry their full (not per-electron) occupation weighting (verified this
-        session against the DBSR_HF av_energy_coef reference for all of Ne's coefficients). Shared by the
-        ALField and EOLField code lines. A (nsL+nsS) x (nsL+nsS) matrix::Array{Float64,2} is returned.
+`SelfConsistent.orthonormalizeSameKappa(newOrbitals::Dict{Subshell, Orbital}, newbVectors::Dict{Subshell, Vector{Float64}},
+                                              subshells::Array{Subshell,1}, primitives::Bsplines.Primitives,
+                                              matrixB::Array{Float64,2})`
+    ... applies a Loewdin SYMMETRIC orthogonalization to every group of subshells sharing the same kappa AND the
+        same shape (two differently-shaped realizations of one (n, kappa) are deliberately never orthogonalized
+        against each other -- see Basics.OrbitalShape), treating them as a SIMULTANEOUSLY-valid set rather than
+        the sequence in which they happen to have been refined --
+        this is the explicit "orthonormalize the orbital set" step shown as its OWN, separate box (after, not
+        instead of, the per-orbital "apply projection" step) in the block diagram of Zatsarinny \\& Froese
+        Fischer, Comput. Phys. Commun. 202, 287-303 (2016), Fig. 1. The per-orbital
+        Hamiltonian.projectHamiltonian step alone does not guarantee a simultaneously-consistent same-kappa set
+        when subshells are refined one at a time with lagged (Jacobi-style) data from the previous outer
+        iteration -- this step corrects that afterwards, once per outer iteration, independent of processing
+        order.
+
+        For a kappa-group of n>1 subshells with B-spline expansion coefficient vectors b_1...b_n (columns of a
+        (nsL+nsS) x n matrix B) and S-metric overlap matrix M (M_ij = b_i' * matrixB * b_j), the orthonormalized
+        set is B_new = B * M^(-1/2), computed via an eigendecomposition of the small (n x n) matrix M. Unlike
+        Gram-Schmidt, this treats every member of the group symmetrically -- no member is privileged by
+        processing order -- matching the paper's "simultaneous" variation of same-symmetry orbitals directly.
+        Groups of size 1 (no same-kappa partner) are left untouched, already trivially orthonormal.
+        A (orbitals::Dict{Subshell,Orbital}, bVectors::Dict{Subshell,Vector{Float64}}) tuple is returned.
 """
-function computeFockMatrix(subshell::Subshell, coeffs2p::Array{Coefficient2p,1},
-                                  bVectors::Dict{Subshell, Vector{Float64}}, primitives::Bsplines.Primitives,
-                                  nucPot::Radial.Potential, storage::Dict{String,Array{Float64,2}},
-                                  occ::Float64, tensorCaches::Dict{Int64, NTuple{3,RadialIntegrals.ScreenedPotentialCache}};
-                                  coeffs2pUnscaled::Array{Coefficient2p,1}=Coefficient2p[],
-                                  directKernels::Dict{Tuple{Int64,Subshell,Subshell},Array{Float64,2}} =
-                                                 Dict{Tuple{Int64,Subshell,Subshell},Array{Float64,2}}(),
-                                  exchangeKernels::Dict{Tuple{Int64,Subshell},Array{Float64,2}} =
-                                                   Dict{Tuple{Int64,Subshell},Array{Float64,2}}())
-    # occ == 0 would give 1/occ = Inf and, against the zero two-electron matrix such a subshell has,
-    # Inf * 0 = NaN in every element -- a whole Fock matrix of NaN that only surfaces much later, and
-    # then as a completely unrelated-looking complaint about the negative-energy continuum.  A subshell
-    # with no occupation has no mean field to be refined in; the caller must decide what to do with it
-    # (solveOptimizedLevelField carries it forward unchanged), so refuse here rather than return NaN.
-    if  abs(occ) < 1.0e-12
-        error("SelfConsistent.computeFockMatrix(): subshell $subshell has occupation $occ. There is no " *
-              "mean field to define for an unoccupied subshell; the caller must skip it instead.")
+function orthonormalizeSameKappa(newOrbitals::Dict{Subshell, Orbital}, newbVectors::Dict{Subshell, Vector{Float64}},
+                                       subshells::Array{Subshell,1}, primitives::Bsplines.Primitives,
+                                       matrixB::Array{Float64,2})
+    orbitalsOut = deepcopy(newOrbitals)
+    bVectorsOut = deepcopy(newbVectors)
+
+    for  (kappa, shape)  in  unique( [(sh.kappa, sh.shape) for sh in subshells] )
+        group = [sh for sh in subshells if sh.kappa == kappa  &&  sh.shape == shape]
+        if  length(group) < 2    continue    end
+
+        B = hcat( [newbVectors[sh] for sh in group]... )        # (nsL+nsS) x n
+        M = transpose(B) * matrixB * B                          # n x n, symmetric overlap matrix of the group
+
+        eig  = Basics.diagonalize(MatrixWithLinearAlgebra(), M)
+        n    = length(group)
+        Mm12 = zeros(n, n)
+        for  k = 1:n
+            vk    = eig.vectors[k]
+            Mm12 .+= (1.0/sqrt(eig.values[k])) .* (vk * transpose(vk))
+        end
+
+        Bnew = B * Mm12
+        for  (idx, sh)  in  enumerate(group)
+            vec             = Bnew[:,idx]
+            en              = newOrbitals[sh].energy
+            bVectorsOut[sh] = vec
+            orbitalsOut[sh] = Bsplines.generateOrbitalFromVector(sh, en, vec, primitives)
+        end
     end
-    matrix  = Bsplines.setupLocalMatrix(subshell.kappa, primitives, nucPot, storage)
-    matrixV = computeTwoElectronV(subshell, coeffs2p, bVectors, primitives, tensorCaches;
-                                  directKernels=directKernels, exchangeKernels=exchangeKernels)
-    # coeffs2pUnscaled, when given, contributes WITHOUT the 1/occ scaling. Empty by default, so the
-    # returned matrix is bit-for-bit what it always was unless a caller opts in.
-    if  length(coeffs2pUnscaled) > 0
-        matrixU = computeTwoElectronV(subshell, coeffs2pUnscaled, bVectors, primitives, tensorCaches;
-                                      directKernels=directKernels, exchangeKernels=exchangeKernels)
-        return( matrix + (1.0/occ) * matrixV + matrixU )
-    end
-    return( matrix + (1.0/occ) * matrixV )
+
+    return( orbitalsOut, bVectorsOut )
+end
+
+
+"""
+`SelfConsistent.rotateOrbitals(subshellList::Array{Subshell,1}, orbitals::Dict{Subshell, Orbital}, grid::Radial.Grid,
+                               settings::AsfSettings)`
+    ... rotates pairwise the orbitals to enhance the covergence of the SCF procedures; it follows that 
+        rotation schemes of C.F. Fischer ... . The pairwise rotation of the orbitals of the same symmetry 
+        is done from the inner-to-outer subshells. A rotation is not necessary if two subshells are filled
+        of if both are fixed. For each rotation, a rotation parameter beta is determined.
+        A pair (newOrbitals::Dict{Subshell, Orbital}, betaMax::Float64) us returned which contains the rotated
+        orbitals as well as the maximum beta parameter that occurred during the pairwise rotation of the orbital set.
+"""
+function rotateOrbitals(subshellList::Array{Subshell,1}, orbitals::Dict{Subshell, Orbital}, grid::Radial.Grid, 
+                        settings::AsfSettings)
+    betaMax = 0.;    newOrbitals = orbitals
+    
+    @warn("Not yet properly implemented.")
+    
+    return( newOrbitals, betaMax)
 end

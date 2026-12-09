@@ -1,19 +1,24 @@
-# Functions and methods for scheme::Plasma.SuperConfigurationOpacityScheme computations.
-
 """
-`Plasma.superConfigurationsModule()`  
-    ... resolves the sibling `SuperConfigurations` module at RUNTIME and returns it as a mod::Module.
-
-        WHY BY REFLECTION RATHER THAN BY `using`:  this file deliberately does not `using ..SuperConfigurations` at
-        module top level, unlike most sibling `-inc-` files.  `SuperConfigurations` is included in
-        `JenaAtomicCalculator.jl` AFTER `module-Plasma.jl`, because it depends on `BasicsAZ.meanEnergyInClosedForm` and
-        `BasicsAZ` is deliberately included near the very end -- its own docstring says it "contains methods from the
-        Basics module but with reference to many other modules".  Moving either module earlier to permit a direct
-        `using` would risk an include order nothing has audited.  This lookup runs only when `perform` is actually
-        CALLED, by which point every module has long since been included, so no include order has to change.
+`Plasma.displayOpacitySpectrum(stream::IO, omegas::Array{Float64,1}, kappa::Array{Float64,1})`
+    ... prints the Stage-3 summed photo-absorption cross section kappa(omega) [a0^2 per absorber, NOT YET a
+        macroscopic opacity -- see `Plasma.SuperConfigurationOpacityScheme`'s own docstring] at every
+        `omegas` entry. Nothing is returned.
 """
-function  superConfigurationsModule()
-    return( getfield(parentmodule(@__MODULE__), :SuperConfigurations) )
+function  displayOpacitySpectrum(stream::IO, omegas::Array{Float64,1}, kappa::Array{Float64,1})
+    println(stream, "\n  Superconfiguration summed opacity spectrum (per-absorber cross section):\n")
+    println(stream, "  ", TableStrings.hLine(46))
+    sa = "    " * TableStrings.center(18, "omega [a.u.]"; na=2)
+    sa = sa     * TableStrings.center(20, "kappa(omega) [a0^2]"; na=2)
+    println(stream, sa)
+    println(stream, "  ", TableStrings.hLine(46))
+    for  (om, kp) in zip(omegas, kappa)
+        sa = "    " * @sprintf("%18.6f", om)
+        sa = sa     * @sprintf("%20.6e", kp)
+        println(stream, sa)
+    end
+    println(stream, "  ", TableStrings.hLine(46))
+
+    return( nothing )
 end
 
 
@@ -95,30 +100,6 @@ function  gaussianLineProfile(omega::Float64, mean::Float64, sigma::Float64)
     sigma <= 0.0   &&   return( omega == mean ? Inf : 0.0 )
 
     return( exp( -(omega-mean)^2 / (2*sigma^2) ) / (sigma * sqrt(2*pi)) )
-end
-
-
-"""
-`Plasma.displayOpacitySpectrum(stream::IO, omegas::Array{Float64,1}, kappa::Array{Float64,1})`
-    ... prints the Stage-3 summed photo-absorption cross section kappa(omega) [a0^2 per absorber, NOT YET a
-        macroscopic opacity -- see `Plasma.SuperConfigurationOpacityScheme`'s own docstring] at every
-        `omegas` entry. Nothing is returned.
-"""
-function  displayOpacitySpectrum(stream::IO, omegas::Array{Float64,1}, kappa::Array{Float64,1})
-    println(stream, "\n  Superconfiguration summed opacity spectrum (per-absorber cross section):\n")
-    println(stream, "  ", TableStrings.hLine(46))
-    sa = "    " * TableStrings.center(18, "omega [a.u.]"; na=2)
-    sa = sa     * TableStrings.center(20, "kappa(omega) [a0^2]"; na=2)
-    println(stream, sa)
-    println(stream, "  ", TableStrings.hLine(46))
-    for  (om, kp) in zip(omegas, kappa)
-        sa = "    " * @sprintf("%18.6f", om)
-        sa = sa     * @sprintf("%20.6e", kp)
-        println(stream, sa)
-    end
-    println(stream, "  ", TableStrings.hLine(46))
-
-    return( nothing )
 end
 
 
@@ -228,4 +209,23 @@ function  perform(scheme::Plasma.SuperConfigurationOpacityScheme, computation::P
     Defaults.warn(PrintWarnings())
     Defaults.warn(ResetWarnings())
     return( results isa Dict{String,Any} ? Basics.PerformResults(results) : results )
+end
+
+
+# Functions and methods for scheme::Plasma.SuperConfigurationOpacityScheme computations.
+
+"""
+`Plasma.superConfigurationsModule()`  
+    ... resolves the sibling `SuperConfigurations` module at RUNTIME and returns it as a mod::Module.
+
+        WHY BY REFLECTION RATHER THAN BY `using`:  this file deliberately does not `using ..SuperConfigurations` at
+        module top level, unlike most sibling `-inc-` files.  `SuperConfigurations` is included in
+        `JenaAtomicCalculator.jl` AFTER `module-Plasma.jl`, because it depends on `BasicsAZ.meanEnergyInClosedForm` and
+        `BasicsAZ` is deliberately included near the very end -- its own docstring says it "contains methods from the
+        Basics module but with reference to many other modules".  Moving either module earlier to permit a direct
+        `using` would risk an include order nothing has audited.  This lookup runs only when `perform` is actually
+        CALLED, by which point every module has long since been included, so no include order has to change.
+"""
+function  superConfigurationsModule()
+    return( getfield(parentmodule(@__MODULE__), :SuperConfigurations) )
 end

@@ -59,6 +59,25 @@ end
 
 
 """
+`TableStrings.gaugeMultipolesTupels(n::Int64, mpList::Array{Tuple{Basics.UseGauge,Array{Basics.EmMultipole,1}},1})`  
+    ... a string of tupels Used gauge[E1,M1,E2,E1, ...] is returned.
+"""
+function  gaugeMultipolesTupels(n::Int64, mpList::Array{Tuple{Basics.UseGauge,Array{Basics.EmMultipole,1}},1}) 
+    sa = "";   wa = String[]
+    for tt in mpList
+        sa = sa * string(tt[1])[1:3] * "[" 
+        for  mp in tt[2]
+            sa = sa * string(mp) * ","
+        end
+        sa = sa[1:end-1] * "], "
+        if  length(sa) + 15 > n    push!(wa, sa[1:end-2]);    sa = ""    end
+    end
+    if  sa != ""    push!(wa, sa[1:end-2])    end
+    return( wa )
+end
+
+
+"""
 `TableStrings.hBlank(n::Int64)`  ... a string of n 'blanks' is returned.
 """
 function  hBlank(n::Int64) 
@@ -91,6 +110,105 @@ end
 
 
 """
+`TableStrings.kappaKappaKappaSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,Int64,Int64,LevelSymmetry},1})`   
+    ... a list of Strings with maximal length n is returned; each string in this list comprises a number of 
+        '(shell -> shell) symmetry [shell]' descriptors.
+"""
+function kappaKappaKappaSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,Int64,Int64,LevelSymmetry},1}) 
+    sa = "";   wa = String[]
+    for k in kappaList
+        shin = Subshell(9, k[1]);    shout = Subshell(9, k[2]);    shauger = Subshell(9, k[3])
+        sa = sa * "(" * string(shin)[2:end] * "->" * string(shout)[2:end] * ") " * string(k[4]) * "[" * string(shauger)[2:end]  * "],  "
+        if  length(sa) + 18 > n    push!(wa, sa[1:end-3]);    sa = ""    end
+    end
+    if  sa != ""    push!(wa, sa[1:end-3])    end
+    return( wa )
+end
+
+
+"""
+`TableStrings.kappaKappaSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,Int64,LevelSymmetry},1})`  
+    ... a list of Strings with maximal length n is returned; each string in this list comprises a number of 
+        'shell -> symmetry -> shell' descriptors.
+"""
+function kappaKappaSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,Int64,LevelSymmetry},1}) 
+    sa = "";   wa = String[]
+    for k in kappaList
+        shin = Subshell(9, k[1]);    shout = Subshell(9, k[2])
+        sa = sa * string(shin)[2:end] * "(" * string(k[3]) * ")" * string(shout)[2:end]  * ",  "
+        if  length(sa) + 15 > n    push!(wa, sa[1:end-3]);    sa = ""    end
+    end
+    if  sa != ""    push!(wa, sa[1:end-3])    end
+    return( wa )
+end
+
+
+"""
+`TableStrings.kappaMultipoleSymmetryPhaseTupels(n::Int64, kappaList::Array{Tuple{Int64,EmMultipole,EmGauge,LevelSymmetry,Float64},1})` 
+    ... a list of Strings with maximal length n is returned; each string in this list comprises a number of 
+        'shell (multipole, gauge, symmetry, phase)' descriptors.
+"""
+function  kappaMultipoleSymmetryPhaseTupels(n::Int64, kappaList::Array{Tuple{Int64,EmMultipole,EmGauge,LevelSymmetry,Float64},1})
+    sa = "";   wa = String[]
+    for k in kappaList
+        sh = Subshell(9, k[1])
+        sa = sa * string(sh)[2:end] * " (" * string(k[2]) * ", " * string(k[3])[1:3] * "; " * string(k[4]) * "; " * @sprintf("%.4e", k[5]) * "),  "
+        if  length(sa) + 15 > n    push!(wa, sa[1:end-3]);    sa = ""    end
+    end
+    if  sa != ""    push!(wa, sa[1:end-3])    end
+    return( wa )
+end
+
+
+"""
+`TableStrings.kappaMultipoleSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,EmMultipole,EmGauge,LevelSymmetry},1})` 
+    ... a list of Strings with maximal length n is returned; each string in this list comprises a number of 
+        'shell (multipole, gauge, symmetry)' descriptors.
+"""
+function  kappaMultipoleSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,EmMultipole,EmGauge,LevelSymmetry},1})
+    sa = "";   wa = String[]
+    for k in kappaList
+        sh = Subshell(9, k[1])
+        sa = sa * string(sh)[2:end] * " (" * string(k[2]) * ", " * string(k[3])[1:3] * "; " * string(k[4]) * "),  "
+        if  length(sa) + 15 > n    push!(wa, sa[1:end-3]);    sa = ""    end
+    end
+    if  sa != ""    push!(wa, sa[1:end-3])    end
+    return( wa )
+end
+
+
+"""
+`TableStrings.kappaSymmetryTupelList(n::Int64, kappaList::Array{Tuple{Int64,LevelSymmetry},1})`  
+    ... a list of Strings with maximal length n is returned; each string in this list comprises a number of 
+        'shell -> symmetry -> shell' descriptors.
+"""
+function kappaSymmetryTupelList(n::Int64, kappaList::Array{Tuple{Int64,LevelSymmetry},1}) 
+    sa = "";   wa = String[]
+    for k in kappaList
+        shin = Subshell(9, k[1])
+        sa = sa * string(shin)[2:end] * "(" * string(k[2]) * ")" * ",  "
+        if  length(sa) + 15 > n    push!(wa, sa[1:end-3]);    sa = ""    end
+    end
+    if  sa != ""    push!(wa, sa[1:end-3])    end
+    return( wa )
+end
+
+
+"""
+`TableStrings.kappaSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,LevelSymmetry},1})`  
+    ... a string of shell (Symmetry) is returned.
+"""
+function  kappaSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,LevelSymmetry},1})
+    sa = ""
+    for k in kappaList
+        sh = Subshell(9, k[1])
+        sa = sa * string(sh)[2:end] * " (" * string(k[2]) * "),  "
+    end
+    return( sa[1:end-3] )
+end
+
+
+"""
 `TableStrings.level(i::Int64)`  ... a string "....i" is returned.
 """
 function  level(i::Int64)
@@ -119,35 +237,16 @@ end
 
 
 """
-`TableStrings.gaugeMultipolesTupels(n::Int64, mpList::Array{Tuple{Basics.UseGauge,Array{Basics.EmMultipole,1}},1})`  
-    ... a string of tupels Used gauge[E1,M1,E2,E1, ...] is returned.
+`TableStrings.MMffTupels(n::Int64, pList::Array{Tuple{AngularM64, AngularM64, Float64, Float64},1}, sc::String)`  
+        ... a list of Strings with maximal length n is returned; each string in this list comprises a number of 
+        '[M, M, float, float],  ' descriptors.
 """
-function  gaugeMultipolesTupels(n::Int64, mpList::Array{Tuple{Basics.UseGauge,Array{Basics.EmMultipole,1}},1}) 
+function  MMffTupels(n::Int64, pList::Array{Tuple{AngularM64, AngularM64, Float64, Float64},1}, sc::String)
     sa = "";   wa = String[]
-    for tt in mpList
-        sa = sa * string(tt[1])[1:3] * "[" 
-        for  mp in tt[2]
-            sa = sa * string(mp) * ","
-        end
-        sa = sa[1:end-1] * "], "
-        if  length(sa) + 15 > n    push!(wa, sa[1:end-2]);    sa = ""    end
-    end
-    if  sa != ""    push!(wa, sa[1:end-2])    end
-    return( wa )
-end
-
-
-"""
-`TableStrings.kappaSymmetryTupelList(n::Int64, kappaList::Array{Tuple{Int64,LevelSymmetry},1})`  
-    ... a list of Strings with maximal length n is returned; each string in this list comprises a number of 
-        'shell -> symmetry -> shell' descriptors.
-"""
-function kappaSymmetryTupelList(n::Int64, kappaList::Array{Tuple{Int64,LevelSymmetry},1}) 
-    sa = "";   wa = String[]
-    for k in kappaList
-        shin = Subshell(9, k[1])
-        sa = sa * string(shin)[2:end] * "(" * string(k[2]) * ")" * ",  "
-        if  length(sa) + 15 > n    push!(wa, sa[1:end-3]);    sa = ""    end
+    for p in pList
+        sa = sa * sc * "[" * string(p[1]) * ", " * string(p[2]) * ", "  
+        sa = sa * @sprintf("%.2e", p[3]) * ", " * @sprintf("%.2e", p[4]) * "],  "
+        if  length(sa) + 20 > n    push!(wa, sa[1:end-3]);    sa = ""    end
     end
     if  sa != ""    push!(wa, sa[1:end-3])    end
     return( wa )
@@ -155,70 +254,27 @@ end
 
 
 """
-`TableStrings.kappaKappaSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,Int64,LevelSymmetry},1})`  
-    ... a list of Strings with maximal length n is returned; each string in this list comprises a number of 
-        'shell -> symmetry -> shell' descriptors.
+`TableStrings.multipoleGaugeTupels(n::Int64, mpList::Array{Tuple{Basics.EmMultipole,Basics.EmGauge},1})`  
+    ... a string of tupels E1(Gauge), M1(Gauge) is returned.
 """
-function kappaKappaSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,Int64,LevelSymmetry},1}) 
-    sa = "";   wa = String[]
-    for k in kappaList
-        shin = Subshell(9, k[1]);    shout = Subshell(9, k[2])
-        sa = sa * string(shin)[2:end] * "(" * string(k[3]) * ")" * string(shout)[2:end]  * ",  "
-        if  length(sa) + 15 > n    push!(wa, sa[1:end-3]);    sa = ""    end
+function  multipoleGaugeTupels(n::Int64, mpList::Array{Tuple{Basics.EmMultipole,Basics.EmGauge},1})
+    sa = ""
+    for mp in mpList
+        sa = sa * string(mp[1]) * "(" * string(mp[2]) * "), "
     end
-    if  sa != ""    push!(wa, sa[1:end-3])    end
-    return( wa )
+    return( sa[1:end-2] )
 end
 
 
 """
-`TableStrings.kappaKappaKappaSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,Int64,Int64,LevelSymmetry},1})`   
-    ... a list of Strings with maximal length n is returned; each string in this list comprises a number of 
-        '(shell -> shell) symmetry [shell]' descriptors.
+`TableStrings.multipoleList(mpList::Array{EmMultipole,1})`  ... a string of multipoles is returned.
 """
-function kappaKappaKappaSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,Int64,Int64,LevelSymmetry},1}) 
-    sa = "";   wa = String[]
-    for k in kappaList
-        shin = Subshell(9, k[1]);    shout = Subshell(9, k[2]);    shauger = Subshell(9, k[3])
-        sa = sa * "(" * string(shin)[2:end] * "->" * string(shout)[2:end] * ") " * string(k[4]) * "[" * string(shauger)[2:end]  * "],  "
-        if  length(sa) + 18 > n    push!(wa, sa[1:end-3]);    sa = ""    end
+function  multipoleList(mpList::Array{EmMultipole,1})
+    sa = ""
+    for mp in mpList
+        sa = sa * string(mp) * ", "
     end
-    if  sa != ""    push!(wa, sa[1:end-3])    end
-    return( wa )
-end
-
-
-"""
-`TableStrings.kappaMultipoleSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,EmMultipole,EmGauge,LevelSymmetry},1})` 
-    ... a list of Strings with maximal length n is returned; each string in this list comprises a number of 
-        'shell (multipole, gauge, symmetry)' descriptors.
-"""
-function  kappaMultipoleSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,EmMultipole,EmGauge,LevelSymmetry},1})
-    sa = "";   wa = String[]
-    for k in kappaList
-        sh = Subshell(9, k[1])
-        sa = sa * string(sh)[2:end] * " (" * string(k[2]) * ", " * string(k[3])[1:3] * "; " * string(k[4]) * "),  "
-        if  length(sa) + 15 > n    push!(wa, sa[1:end-3]);    sa = ""    end
-    end
-    if  sa != ""    push!(wa, sa[1:end-3])    end
-    return( wa )
-end
-
-
-"""
-`TableStrings.kappaMultipoleSymmetryPhaseTupels(n::Int64, kappaList::Array{Tuple{Int64,EmMultipole,EmGauge,LevelSymmetry,Float64},1})` 
-    ... a list of Strings with maximal length n is returned; each string in this list comprises a number of 
-        'shell (multipole, gauge, symmetry, phase)' descriptors.
-"""
-function  kappaMultipoleSymmetryPhaseTupels(n::Int64, kappaList::Array{Tuple{Int64,EmMultipole,EmGauge,LevelSymmetry,Float64},1})
-    sa = "";   wa = String[]
-    for k in kappaList
-        sh = Subshell(9, k[1])
-        sa = sa * string(sh)[2:end] * " (" * string(k[2]) * ", " * string(k[3])[1:3] * "; " * string(k[4]) * "; " * @sprintf("%.4e", k[5]) * "),  "
-        if  length(sa) + 15 > n    push!(wa, sa[1:end-3]);    sa = ""    end
-    end
-    if  sa != ""    push!(wa, sa[1:end-3])    end
-    return( wa )
+    return( sa[1:end-2] )
 end
 
 
@@ -253,62 +309,6 @@ function  processSymmetryEnergyTupels(n::Int64, pList::Array{Tuple{Basics.Abstra
     end
     if  sa != ""    push!(wa, sa[1:end-3])    end
     return( wa )
-end
-
-
-"""
-`TableStrings.MMffTupels(n::Int64, pList::Array{Tuple{AngularM64, AngularM64, Float64, Float64},1}, sc::String)`  
-        ... a list of Strings with maximal length n is returned; each string in this list comprises a number of 
-        '[M, M, float, float],  ' descriptors.
-"""
-function  MMffTupels(n::Int64, pList::Array{Tuple{AngularM64, AngularM64, Float64, Float64},1}, sc::String)
-    sa = "";   wa = String[]
-    for p in pList
-        sa = sa * sc * "[" * string(p[1]) * ", " * string(p[2]) * ", "  
-        sa = sa * @sprintf("%.2e", p[3]) * ", " * @sprintf("%.2e", p[4]) * "],  "
-        if  length(sa) + 20 > n    push!(wa, sa[1:end-3]);    sa = ""    end
-    end
-    if  sa != ""    push!(wa, sa[1:end-3])    end
-    return( wa )
-end
-
-
-"""
-`TableStrings.kappaSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,LevelSymmetry},1})`  
-    ... a string of shell (Symmetry) is returned.
-"""
-function  kappaSymmetryTupels(n::Int64, kappaList::Array{Tuple{Int64,LevelSymmetry},1})
-    sa = ""
-    for k in kappaList
-        sh = Subshell(9, k[1])
-        sa = sa * string(sh)[2:end] * " (" * string(k[2]) * "),  "
-    end
-    return( sa[1:end-3] )
-end
-
-
-"""
-`TableStrings.multipoleGaugeTupels(n::Int64, mpList::Array{Tuple{Basics.EmMultipole,Basics.EmGauge},1})`  
-    ... a string of tupels E1(Gauge), M1(Gauge) is returned.
-"""
-function  multipoleGaugeTupels(n::Int64, mpList::Array{Tuple{Basics.EmMultipole,Basics.EmGauge},1})
-    sa = ""
-    for mp in mpList
-        sa = sa * string(mp[1]) * "(" * string(mp[2]) * "), "
-    end
-    return( sa[1:end-2] )
-end
-
-
-"""
-`TableStrings.multipoleList(mpList::Array{EmMultipole,1})`  ... a string of multipoles is returned.
-"""
-function  multipoleList(mpList::Array{EmMultipole,1})
-    sa = ""
-    for mp in mpList
-        sa = sa * string(mp) * ", "
-    end
-    return( sa[1:end-2] )
 end
 
 

@@ -14,6 +14,74 @@ export testDummy
 
 
 """
+`TestFrames.info(stream::IO, sa::String)`
+    ... writes one diagnostic line from a failing test to the test report; nothing is returned.
+
+    THIS EXISTED AS A CALL AND NOT AS A FUNCTION until 28-Aug-2026. `info` was a Base function in Julia 0.x and was
+    REMOVED IN 1.0, yet 77 call sites of the form `if printTest   info(iostream, "...")   end` remained across the
+    TestFrames files. Every one of them is guarded by `printTest`, which is false unless `Defaults.setDefaults("print
+    test: open", ...)` is called -- and the line that would do so is commented out in `test/runtests.jl`. So the
+    diagnostics never ran, and an `UndefVarError` sat behind every one of them: the moment a test failed WITH the
+    report enabled, the crash replaced the very message that was meant to explain the failure. Found by turning the
+    report on to read why a new test was failing, and getting this instead of the answer.
+"""
+function info(stream::IO, sa::String)
+    println(stream, sa)
+    return( nothing )
+end
+
+
+"""
+`TestFrames.testCollectSummaryRows(lines::Array{String,1}, ianchor::Int64, noLines::Int64, fname::String)`
+    ... collects the parsed data rows of the noLines-block that follows the anchor line ianchor, and returns
+        them as tuples (key, indices, values). Blank lines, ruler lines and header/unit lines -- recognized by
+        carrying no number at all -- are skipped silently.
+
+        A continuation row inherits from the row above: its identity, its level numbers, and those leading
+        values that it does not print itself, so that the inherited transition energy remains available for
+        the ordering. It is accepted only if the row above has the same number of labels and more values,
+        which keeps an ordinary line of prose from being mistaken for one.
+
+        A line that does carry numbers but belongs to none of the supported shapes is REFUSED loudly and makes
+        the method return nothing; a comparator that quietly does something plausible on a table it does not
+        understand would be worse than none.
+"""
+function testCollectSummaryRows(lines::Array{String,1}, ianchor::Int64, noLines::Int64, fname::String)
+    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    keyOf(identity, labels) = identity * (isempty(labels) ? "" : "  " * join(labels, " "))
+    rows = Any[];    previous = nothing
+    for  i = ianchor+2:min(ianchor+noLines, length(lines))
+        line = lines[i]
+        length(strip(line)) < 5                                      &&   continue
+        occursin(r"^[\s\-=]+$", line)                                &&   continue
+        all(ta -> isnothing(tryparse(Float64, ta)), split(line))     &&   continue
+        row  = TestFrames.testParseSummaryRow(line)
+
+        # Resolve a continuation row against the row above, or refuse the line
+        if  !isnothing(row)  &&  row.identity == ""
+            if  isnothing(previous)                             ||   isempty(previous.labels)  ||
+                length(row.labels) != length(previous.labels)   ||   length(row.values) >= length(previous.values)
+                row = nothing
+            else
+                nInherited = length(previous.values) - length(row.values)
+                row = (identity=previous.identity, labels=row.labels, indices=previous.indices,
+                       values=vcat(previous.values[1:nInherited], row.values))
+            end
+        end
+        if  isnothing(row)
+            sa = "*** Unsupported table shape in $(fname), line $i;  no comparison by key is attempted:"
+            println(stdout, sa);   println(stdout, "    " * line)
+            if printTest   println(iostream, sa);   println(iostream, "    " * line)   end
+            return( nothing )
+        end
+        previous = row
+        push!(rows, (key=keyOf(row.identity, row.labels), indices=row.indices, values=row.values))
+    end
+    return( rows )
+end
+
+
+"""
 `TestFrames.testCompareLines(oldLine::String, newLine::String; rtol::Float64=1.0e-6)`
     ... compares two output lines token by token: tokens that are parseable as Float64 are compared
         with relative tolerance rtol; all other tokens are compared exactly as strings. Returns true
@@ -89,6 +157,17 @@ function testCompareValues(oldValues::Array{Float64,1}, newValues::Array{Float64
 end
 
 
+
+
+"""
+`TestFrames.testDummy(; short::Bool=true)`
+    ... placeholder test that always returns true; used to stub out sections not yet implemented.
+"""
+function testDummy(; short::Bool=true)
+    return( true )
+end
+
+
 """
 `TestFrames.testParseSummaryRow(line::String)`
     ... parses one data row of the two table families that JAC's summary files are built from:
@@ -147,76 +226,6 @@ end
 
 
 """
-`TestFrames.testCollectSummaryRows(lines::Array{String,1}, ianchor::Int64, noLines::Int64, fname::String)`
-    ... collects the parsed data rows of the noLines-block that follows the anchor line ianchor, and returns
-        them as tuples (key, indices, values). Blank lines, ruler lines and header/unit lines -- recognized by
-        carrying no number at all -- are skipped silently.
-
-        A continuation row inherits from the row above: its identity, its level numbers, and those leading
-        values that it does not print itself, so that the inherited transition energy remains available for
-        the ordering. It is accepted only if the row above has the same number of labels and more values,
-        which keeps an ordinary line of prose from being mistaken for one.
-
-        A line that does carry numbers but belongs to none of the supported shapes is REFUSED loudly and makes
-        the method return nothing; a comparator that quietly does something plausible on a table it does not
-        understand would be worse than none.
-"""
-function testCollectSummaryRows(lines::Array{String,1}, ianchor::Int64, noLines::Int64, fname::String)
-    printTest, iostream = Defaults.getDefaults("test flag/stream")
-    keyOf(identity, labels) = identity * (isempty(labels) ? "" : "  " * join(labels, " "))
-    rows = Any[];    previous = nothing
-    for  i = ianchor+2:min(ianchor+noLines, length(lines))
-        line = lines[i]
-        length(strip(line)) < 5                                      &&   continue
-        occursin(r"^[\s\-=]+$", line)                                &&   continue
-        all(ta -> isnothing(tryparse(Float64, ta)), split(line))     &&   continue
-        row  = TestFrames.testParseSummaryRow(line)
-
-        # Resolve a continuation row against the row above, or refuse the line
-        if  !isnothing(row)  &&  row.identity == ""
-            if  isnothing(previous)                             ||   isempty(previous.labels)  ||
-                length(row.labels) != length(previous.labels)   ||   length(row.values) >= length(previous.values)
-                row = nothing
-            else
-                nInherited = length(previous.values) - length(row.values)
-                row = (identity=previous.identity, labels=row.labels, indices=previous.indices,
-                       values=vcat(previous.values[1:nInherited], row.values))
-            end
-        end
-        if  isnothing(row)
-            sa = "*** Unsupported table shape in $(fname), line $i;  no comparison by key is attempted:"
-            println(stdout, sa);   println(stdout, "    " * line)
-            if printTest   println(iostream, sa);   println(iostream, "    " * line)   end
-            return( nothing )
-        end
-        previous = row
-        push!(rows, (key=keyOf(row.identity, row.labels), indices=row.indices, values=row.values))
-    end
-    return( rows )
-end
-
-
-
-
-"""
-`TestFrames.info(stream::IO, sa::String)`
-    ... writes one diagnostic line from a failing test to the test report; nothing is returned.
-
-    THIS EXISTED AS A CALL AND NOT AS A FUNCTION until 28-Aug-2026. `info` was a Base function in Julia 0.x and was
-    REMOVED IN 1.0, yet 77 call sites of the form `if printTest   info(iostream, "...")   end` remained across the
-    TestFrames files. Every one of them is guarded by `printTest`, which is false unless `Defaults.setDefaults("print
-    test: open", ...)` is called -- and the line that would do so is commented out in `test/runtests.jl`. So the
-    diagnostics never ran, and an `UndefVarError` sat behind every one of them: the moment a test failed WITH the
-    report enabled, the crash replaced the very message that was meant to explain the failure. Found by turning the
-    report on to read why a new test was failing, and getting this instead of the answer.
-"""
-function info(stream::IO, sa::String)
-    println(stream, sa)
-    return( nothing )
-end
-
-
-"""
 `TestFrames.testPrint(sa::String, success::Bool)`  
     ... writes one line of the suite's own report -- the test's name padded to a fixed column, then [OK] or [Fail] --
         to the test stream.  Nothing is returned.
@@ -226,15 +235,6 @@ function testPrint(sa::String, success::Bool)
     ok(succ) =  succ ? "[OK]" : "[Fail]"
     sb = sa * TableStrings.hBlank(110);   sb = sb[1:100] * ok(success);    println(iostream, sb)
     return( nothing )
-end
-
-
-"""
-`TestFrames.testDummy(; short::Bool=true)`
-    ... placeholder test that always returns true; used to stub out sections not yet implemented.
-"""
-function testDummy(; short::Bool=true)
-    return( true )
 end
 
 

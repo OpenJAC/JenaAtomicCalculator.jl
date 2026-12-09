@@ -240,21 +240,6 @@ end
 
 
 """
-`WeakInteractionMoment.radialIntegralPQminus(weight::Array{Float64,1}, a::Orbital, b::Orbital, grid::Radial.Grid)`
-    ... to compute INT weight(r) [P_a Q_b - Q_a P_b] dr, the antisymmetric large/small combination that gamma_5 produces; a value::Float64
-        is returned.  It is the same shape as `RadialIntegrals.GrantILminus`, with a nuclear density in place of a spherical Bessel
-        function.
-"""
-function radialIntegralPQminus(weight::Array{Float64,1}, a::Orbital, b::Orbital, grid::Radial.Grid)
-    mtp = min( size(a.P, 1), size(b.P, 1), length(weight) )
-    wa  = 0.
-    for  i = 2:mtp   wa = wa + weight[i] * (a.P[i]*b.Q[i] - a.Q[i]*b.P[i]) * grid.wr[i]    end
-
-    return( wa )
-end
-
-
-"""
 `WeakInteractionMoment.radialIntegralPQ(weight::Array{Float64,1}, a::Orbital, b::Orbital, grid::Radial.Grid)`
     ... to compute INT weight(r) P_a(r) Q_b(r) dr, i.e. the LARGE component of the first orbital against the SMALL component of the second;
         a value::Float64 is returned.  It is the same shape as `RadialIntegrals.GrantIL0`, with a nuclear density in place of a spherical
@@ -269,6 +254,21 @@ function radialIntegralPQ(weight::Array{Float64,1}, a::Orbital, b::Orbital, grid
     mtp = min( size(a.P, 1), size(b.P, 1), length(weight) )
     wa  = 0.
     for  i = 2:mtp   wa = wa + weight[i] * a.P[i] * b.Q[i] * grid.wr[i]    end
+
+    return( wa )
+end
+
+
+"""
+`WeakInteractionMoment.radialIntegralPQminus(weight::Array{Float64,1}, a::Orbital, b::Orbital, grid::Radial.Grid)`
+    ... to compute INT weight(r) [P_a Q_b - Q_a P_b] dr, the antisymmetric large/small combination that gamma_5 produces; a value::Float64
+        is returned.  It is the same shape as `RadialIntegrals.GrantILminus`, with a nuclear density in place of a spherical Bessel
+        function.
+"""
+function radialIntegralPQminus(weight::Array{Float64,1}, a::Orbital, b::Orbital, grid::Radial.Grid)
+    mtp = min( size(a.P, 1), size(b.P, 1), length(weight) )
+    wa  = 0.
+    for  i = 2:mtp   wa = wa + weight[i] * (a.P[i]*b.Q[i] - a.Q[i]*b.P[i]) * grid.wr[i]    end
 
     return( wa )
 end

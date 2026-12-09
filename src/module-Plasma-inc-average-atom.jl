@@ -171,29 +171,6 @@ end
 
 
 """
-`Plasma.displayPhotoionizationCrossSections(omegas::Array{Float64,1}, piData::Dict{Subshell, Array{Float64,1}})`
-    ... displays the bound-free photoionization cross sections of every subshell in piData, in barn and as a
-        function of the photon energy; nothing is returned.
-"""
-function displayPhotoionizationCrossSections(omegas::Array{Float64,1}, piData::Dict{Subshell, Array{Float64,1}})
-    println("\n  Bound-free photoionization cross sections of the average atom:\n")
-    println("  " * "-"^88)
-    print(  "   omega [eV]  ");   for sh in sort(collect(keys(piData)), by=x->string(x))   print("   sigma_bf($sh) [barn]")   end
-    println("\n  " * "-"^88)
-    for  (io, omega)  in  enumerate(omegas)
-        print("  " * @sprintf("%10.2f", Defaults.convertUnits("energy: from atomic to eV", omega)) * "  ")
-        for  sh  in  sort(collect(keys(piData)), by=x->string(x))
-            print("   " * @sprintf("%18.4e", Defaults.convertUnits("cross section: from atomic to barn", piData[sh][io])))
-        end
-        println("")
-    end
-    println("  " * "-"^88)
-
-    return( nothing )
-end
-
-
-"""
 `Plasma.computeScatteringFactors(omegas::Array{Float64,1}, piData::Dict{Subshell, Array{Float64,1}}, nm::Nuclear.Model)`
     ... computes the imaginary part f_2 of the atomic scattering factor and the x-ray mass attenuation coefficient
         mu/rho from the bound-free cross sections; a Tuple (f2::Array{Float64,1}, muOverRho::Array{Float64,1}) is
@@ -265,6 +242,29 @@ function displayElectronNumberDensity(grid::Radial.Grid, orbitals::Dict{Subshell
     println("  ", TableStrings.hLine(70), "\n")
     
     return ( nothing )
+end
+
+
+"""
+`Plasma.displayPhotoionizationCrossSections(omegas::Array{Float64,1}, piData::Dict{Subshell, Array{Float64,1}})`
+    ... displays the bound-free photoionization cross sections of every subshell in piData, in barn and as a
+        function of the photon energy; nothing is returned.
+"""
+function displayPhotoionizationCrossSections(omegas::Array{Float64,1}, piData::Dict{Subshell, Array{Float64,1}})
+    println("\n  Bound-free photoionization cross sections of the average atom:\n")
+    println("  " * "-"^88)
+    print(  "   omega [eV]  ");   for sh in sort(collect(keys(piData)), by=x->string(x))   print("   sigma_bf($sh) [barn]")   end
+    println("\n  " * "-"^88)
+    for  (io, omega)  in  enumerate(omegas)
+        print("  " * @sprintf("%10.2f", Defaults.convertUnits("energy: from atomic to eV", omega)) * "  ")
+        for  sh  in  sort(collect(keys(piData)), by=x->string(x))
+            print("   " * @sprintf("%18.4e", Defaults.convertUnits("cross section: from atomic to barn", piData[sh][io])))
+        end
+        println("")
+    end
+    println("  " * "-"^88)
+
+    return( nothing )
 end
 
 

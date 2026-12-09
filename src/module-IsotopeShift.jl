@@ -624,23 +624,6 @@ end
 ##### King-plot helpers #####
 
 """
-`IsotopeShift.kingPlotModifiedShift(deltaNu::Float64, massA::Float64, massAprime::Float64)`
-    ... to compute the MODIFIED isotope shift  deltaNu' = mu^(A,A') * deltaNu  that a King plot is built from,
-        with the reduced-mass factor mu^(A,A') = massA*massAprime/(massAprime-massA). This is a purely kinematic
-        reweighting of a RAW isotope shift (measured or otherwise supplied by the caller in whatever frequency
-        unit it is quoted in, e.g. MHz or GHz) by the two isotope masses (in atomic mass units, u); it carries
-        no dependence on JAC's own internal atomic units and performs no unit conversion of its own, so the
-        returned value is in the SAME frequency unit as deltaNu, times u.
-        A value::Float64 is returned.
-"""
-function  kingPlotModifiedShift(deltaNu::Float64, massA::Float64, massAprime::Float64)
-    mu = massA * massAprime / (massAprime - massA)
-
-    return( deltaNu * mu )
-end
-
-
-"""
 `IsotopeShift.kingPlotChargeRadiusChange(deltaNuMeasured::Float64, Kms::Float64, F::Float64, massA::Float64, massAprime::Float64)`
     ... to extract the change in the nuclear mean-square charge radius, delta<r^2>^(A,A'), implied by a MEASURED
         isotope shift of one transition together with JAC's own calculated K_ms and F for that same transition,
@@ -692,6 +675,23 @@ function  kingPlotFit(xModifiedShifts::Array{Float64,1}, yModifiedShifts::Array{
     intercept = (sy - slope*sx) / n
 
     return( (slope, intercept) )
+end
+
+
+"""
+`IsotopeShift.kingPlotModifiedShift(deltaNu::Float64, massA::Float64, massAprime::Float64)`
+    ... to compute the MODIFIED isotope shift  deltaNu' = mu^(A,A') * deltaNu  that a King plot is built from,
+        with the reduced-mass factor mu^(A,A') = massA*massAprime/(massAprime-massA). This is a purely kinematic
+        reweighting of a RAW isotope shift (measured or otherwise supplied by the caller in whatever frequency
+        unit it is quoted in, e.g. MHz or GHz) by the two isotope masses (in atomic mass units, u); it carries
+        no dependence on JAC's own internal atomic units and performs no unit conversion of its own, so the
+        returned value is in the SAME frequency unit as deltaNu, times u.
+        A value::Float64 is returned.
+"""
+function  kingPlotModifiedShift(deltaNu::Float64, massA::Float64, massAprime::Float64)
+    mu = massA * massAprime / (massAprime - massA)
+
+    return( deltaNu * mu )
 end
 
 end # module

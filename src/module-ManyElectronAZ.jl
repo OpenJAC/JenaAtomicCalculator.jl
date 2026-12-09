@@ -12,36 +12,6 @@ export provideSubshellStates
 
 
 """
-`ManyElectron.matrixElement_Mab(Mp::EmMultipole, gauge::EmGauge, omega::Float64, 
-                                    leftBasis::Basis, r::Int64, rightBasis::Basis, s::Int64, grid::Radial.Grid)`  
-    ... to compute the electron-photon interaction amplitude  
-    
-                <leftBasis.csfs[r] || O^(Mp, emission) || rightBasis.csfs[s]>
-                
-        for two CSF r, s as define in the two given bases. An amplitude::ComplexF64 is returned.
-        The procedure assumes that the two bases are defined on the same sequence of subshells and that their orbitals
-        are 'orthogonal' in practice.
-"""
-function ManyElectron.matrixElement_Mab(Mp::EmMultipole, gauge::EmGauge, omega::Float64, 
-                                        leftBasis::Basis, r::Int64, rightBasis::Basis, s::Int64, grid::Radial.Grid)
-    # Issue a warning if the amplitude is zero due to the given symmetries of the CSFs; this should be tested before
-    me  = 0.
-        
-    subshellList = leftBasis.subshells
-    opa = SpinAngular.OneParticleOperator(Mp.L, Basics.multipoleParity(Mp))
-    wa  = SpinAngular.computeCoefficients(opa, leftBasis.csfs[r], rightBasis.csfs[s], subshellList) 
-    for  coeff in wa
-        MabEm = InteractionStrength.MabEmission(Mp, gauge, omega, rightBasis.orbitals[coeff.b],  
-                                                                                leftBasis.orbitals[coeff.a], grid)
-        ja = Basics.subshell_2j(leftBasis.orbitals[coeff.a].subshell)
-        me = me + coeff.T * MabEm / sqrt( ja + 1) * sqrt( (Basics.twice(leftBasis.csfs[r].J) + 1)) 
-    end
-    
-    return( me )
-end
-
-
-"""
 `ManyElectron.matrixElement_HminusE(op::Basics.HminusE, leftBasis::Basis, r::Int64, rightBasis::Basis, s::Int64, grid::Radial.Grid,
                                     nuclearPotential::Radial.Potential,
                                     vkCache::Union{Nothing,Dict{Tuple{Int64,Subshell,Subshell,Int64},Vector{Float64}}}=nothing)`
@@ -135,6 +105,36 @@ function ManyElectron.matrixElement_HminusE(op::Basics.HminusE, leftBasis::Basis
                                     rightBasis.orbitals[coeff.c], rightBasis.orbitals[coeff.d], grid, op.kind)  end
     end
 
+    return( me )
+end
+
+
+"""
+`ManyElectron.matrixElement_Mab(Mp::EmMultipole, gauge::EmGauge, omega::Float64, 
+                                    leftBasis::Basis, r::Int64, rightBasis::Basis, s::Int64, grid::Radial.Grid)`  
+    ... to compute the electron-photon interaction amplitude  
+    
+                <leftBasis.csfs[r] || O^(Mp, emission) || rightBasis.csfs[s]>
+                
+        for two CSF r, s as define in the two given bases. An amplitude::ComplexF64 is returned.
+        The procedure assumes that the two bases are defined on the same sequence of subshells and that their orbitals
+        are 'orthogonal' in practice.
+"""
+function ManyElectron.matrixElement_Mab(Mp::EmMultipole, gauge::EmGauge, omega::Float64, 
+                                        leftBasis::Basis, r::Int64, rightBasis::Basis, s::Int64, grid::Radial.Grid)
+    # Issue a warning if the amplitude is zero due to the given symmetries of the CSFs; this should be tested before
+    me  = 0.
+        
+    subshellList = leftBasis.subshells
+    opa = SpinAngular.OneParticleOperator(Mp.L, Basics.multipoleParity(Mp))
+    wa  = SpinAngular.computeCoefficients(opa, leftBasis.csfs[r], rightBasis.csfs[s], subshellList) 
+    for  coeff in wa
+        MabEm = InteractionStrength.MabEmission(Mp, gauge, omega, rightBasis.orbitals[coeff.b],  
+                                                                                leftBasis.orbitals[coeff.a], grid)
+        ja = Basics.subshell_2j(leftBasis.orbitals[coeff.a].subshell)
+        me = me + coeff.T * MabEm / sqrt( ja + 1) * sqrt( (Basics.twice(leftBasis.csfs[r].J) + 1)) 
+    end
+    
     return( me )
 end
 

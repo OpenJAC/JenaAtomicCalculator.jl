@@ -126,121 +126,33 @@ const SHELL_A_LOCK  = ReentrantLock()
 
 
 """
-`SpinAngular.clearCaches()`
-    ... to empty the memos of `SpinAngular.shellReducedW`, `SpinAngular.shellReducedA` and the recoupling partners.
-        Not needed for correctness -- the cached quantities are basis-independent -- but useful for timing a cold
-        run. Note that ONE cleared call is not a cold measurement of the memo: the store refills during that very
-        call and serves the rest of it, so a cold/warm comparison must clear before EVERY timed call and use a
-        fresh radial cache with it. Each cache is read and cleared under its OWN lock (item 21), so this is safe
-        to call between runs even though it is not itself meant to race a threaded `performCI`. Returns the
-        number of entries discarded.
+`SpinAngular.actingFactor(leftCsf::CsfR, rightCsf::CsfR, ip::Int64, kJ::AngularJ64)`
+    ... to compute the factor contributed by the LOWEST subshell that carries an operator, where the tensor sits in the
+        second subsystem with X_{ip-1} as spectator,
+
+            (-1)^(X_{ip-1}+J'_ip+X_ip+k) sqrt((2X_ip+1)(2X'_ip+1)) { J_ip X_ip X_{ip-1} ; X'_ip J'_ip k } .
+
+        Lifted out of `SpinAngular.chainRecoupling` unchanged, for the same reason as `SpinAngular.peelRange`. A
+        value::Float64 is returned.
 """
-function clearCaches()
-    nW = Base.@lock SHELL_W_LOCK  begin   n = length(SHELL_W_CACHE);   empty!(SHELL_W_CACHE);   n   end
-    nP = Base.@lock PARTNER_LOCK  begin   n = length(PARTNER_CACHE);   empty!(PARTNER_CACHE);   n   end
-    nA = Base.@lock SHELL_A_LOCK  begin   n = length(SHELL_A_CACHE);   empty!(SHELL_A_CACHE);   n   end
-
-    return( nW + nP + nA )
-end
-
-
-"""
-`SpinAngular.shellReducedW(j::AngularJ64, N::Int64, senBra::Int64, Jbra::AngularJ64, senKet::Int64,`
-                          `Jket::AngularJ64, kj::Int64)`
-    ... gives the reduced matrix element of the W^(kj) double tensor within one subshell j^N, between the states of
-        seniority senBra/Jbra and senKet/Jket. **This is the MEMOISED wrapper**: it returns a cached value where one
-        exists and otherwise calls `shellReducedWUncached` and stores the result under the key of all seven
-        arguments in doubled form. A value::Float64 is returned. The cache `SHELL_W_CACHE` is session-lived,
-        unbounded and THREAD-SAFE (item 21, 17-Nov-2026): the read and the write are each taken under
-        `SHELL_W_LOCK`, but the expensive `shellReducedWUncached` call itself runs OUTSIDE any lock, so two
-        threads racing the same miss just compute the same pure, deterministic value twice -- wasted work, never
-        a wrong answer or a corrupted `Dict` -- exactly the pattern already proven in
-        `PhotoIonizationPseudostates.LazyLadderOrbitals.getindex`.
-"""
-function shellReducedW(j::AngularJ64, N::Int64, senBra::Int64, Jbra::AngularJ64, senKet::Int64, Jket::AngularJ64,
-                       kj::Int64)
-    key    = (Basics.twice(j), N, senBra, Basics.twice(Jbra), senKet, Basics.twice(Jket), kj)
-    cached = Base.@lock SHELL_W_LOCK begin   get(SHELL_W_CACHE, key, nothing)   end
-    cached === nothing  ||  return( cached )
-
-    wa = shellReducedWUncached(j, N, senBra, Jbra, senKet, Jket, kj)
-    Base.@lock SHELL_W_LOCK begin   SHELL_W_CACHE[key] = wa   end
-
-    return( wa )
-end
-
-
-"""
-`SpinAngular.shellReducedWUncached(j::AngularJ64, N::Int64, senBra::Int64, Jbra::AngularJ64, senKet::Int64, Jket::AngularJ64, kj::Int64)`
-    ... the body of `SpinAngular.shellReducedW`, without the memo. Kept separate so that the cache can be tested
-        against it directly rather than trusted. A value::Float64 is returned.
-"""
-function shellReducedWUncached(j::AngularJ64, N::Int64, senBra::Int64, Jbra::AngularJ64, senKet::Int64,
-                               Jket::AngularJ64, kj::Int64)
-    SA = SpinAngularTables
-    # AN EMPTY OR SINGLY OCCUPIED SUBSHELL NEEDS NO COEFFICIENT OF FRACTIONAL PARENTAGE, and taking those two cases
-    # here is what lets this routine work above j = 9/2, where the quasispin tables it otherwise consults stop.
-    # A singly occupied subshell has exactly one state, seniority 1 with J = j, and measured against the tables
-    # wherever they do reach -- j = 1/2 ... 9/2, kj = 0 ... 3 -- the element is -sqrt(2 kj + 1), INDEPENDENT of j:
-    # -1, -sqrt(3), -sqrt(5), -sqrt(7). See the companion closed form in shellReducedA.
-    if  N == 0                                                                          return( 0.0 )   end
-    if  N == 1
-        if  senBra != 1  ||  senKet != 1  ||  Jbra != j  ||  Jket != j                   return( 0.0 )   end
-        return( -sqrt(2.0*kj + 1.0) )
+function actingFactor(leftCsf::CsfR, rightCsf::CsfR, ip::Int64, kJ::AngularJ64)
+    # BELOW THE LOWEST ACTING SUBSHELL THE OPERATOR IS THE IDENTITY, so bra and ket must agree there -- in their
+    # intermediate couplings X_q as well as in J_q. Nothing in the algebra below enforces it: the expression takes
+    # X_{ip-1} from the BRA alone, and silently returns the diagonal answer for a pair whose couplings differ further
+    # down. That produced a spurious 4s_1/2 coefficient for two CSFs of 1s^2 3d^2 4s that differ only in X_3, and the
+    # give-away was that it was not symmetric under exchanging bra and ket (+0.745 against -0.447 at equal J).
+    for  q = 1:ip-1
+        if  leftCsf.subshellX[q] != rightCsf.subshellX[q]  ||  leftCsf.subshellJ[q] != rightCsf.subshellJ[q]
+            return( 0.0 )
+        end
     end
-    # A DOUBLY OCCUPIED SUBSHELL NEEDS NO COEFFICIENT OF FRACTIONAL PARENTAGE EITHER, for the same reason as a
-    # singly occupied one: there is exactly ONE parent, |j> with seniority 1 and J = j, and its CFP is 1.  The
-    # general expansion
-    #     <j^N v J || U^(k) || j^N v' J'> = N sqrt((2J+1)(2J'+1)) SUM_{vbar Jbar} (cfp)(cfp')
-    #                                          (-1)^(Jbar + j + J' + k) { J J' k ; j j Jbar }
-    # therefore collapses to a single 6j with Jbar = j, and with this routine's own N = 1 normalisation
-    # (W = -sqrt(2k+1) U, which is what the N == 1 branch above returns) the result is the line below.
-    #   THE STATES ARE UNIQUE, which is what makes this possible: two equivalent electrons couple to J = 0, 2,
-    # ... 2j-1 only, each J occurring ONCE, with seniority 0 for J = 0 and 2 otherwise.  There is nothing for a
-    # table to disambiguate.
-    #   ADDED 01-Sep-2026, and VERIFIED BEFORE BEING TRUSTED.  Against the quasispin tables wherever they reach
-    # -- every j = 1/2 ... 9/2, every allowed (v,J) and (v',J'), every rank kj = 0 ... 2j -- the closed form
-    # agrees at all 450 combinations with a worst difference of EXACTLY zero, 204 of those values being nonzero
-    # and as large as 5.13 (work/check-n2-closedform.jl).  It also reproduces, by construction, the kj == 0
-    # branch further down, which is the same quantity written for general N.
-    #   WHY IT MATTERS: it lifts the j <= 9/2 ceiling for the commonest case in a correlation calculation.  A
-    # RAS layer that offers an h shell (l = 5, j = 9/2 AND 11/2) needs exactly this, because a DOUBLE excitation
-    # puts two electrons there -- so before this, no doubly-excited layer could go past l = 4 whatever the cost
-    # budget allowed.
-    if  N == 2
-        # Two equivalent electrons: J must be even, and the seniority is fixed by J rather than free.
-        if  isodd( Basics.twice(Jbra) ÷ 2 )  ||  isodd( Basics.twice(Jket) ÷ 2 )        return( 0.0 )   end
-        if  senBra != (Basics.twice(Jbra) == 0 ? 0 : 2)                                 return( 0.0 )   end
-        if  senKet != (Basics.twice(Jket) == 0 ? 0 : 2)                                 return( 0.0 )   end
-        w6    = AngularMomentum.Wigner_6j(Jbra, Jket, AngularJ64(kj), j, j, j)
-        phase = (-1)^( Basics.twice(j) + Basics.twice(Jket) ÷ 2 + kj )                  # (-1)^(2j + J' + k)
-        return( -sqrt(2.0*kj + 1.0) * 2.0 *
-                sqrt( (Basics.twice(Jbra) + 1.0) * (Basics.twice(Jket) + 1.0) ) * phase * w6 )
-    end
+    Xpm = (ip == 1) ? AngularJ64(0) : leftCsf.subshellX[ip-1]
+    Xp  = leftCsf.subshellX[ip];             Yp  = rightCsf.subshellX[ip]
+    Jp  = leftCsf.subshellJ[ip];             Jpp = rightCsf.subshellJ[ip]
+    ph  = Int64( (Basics.twice(Xpm) + Basics.twice(Jpp) + Basics.twice(Xp) + Basics.twice(kJ))//2 )
 
-    # Beyond those, the tables are needed and their reach must be stated rather than silently returned as a zero
-    # or thrown as a BoundsError from inside SpinAngular.
-    if  Basics.twice(j) > 9
-        error("\n\nSpinAngular.shellReducedW: the quasispin/CFP tables reach j <= 9/2 and j = $(j) was asked "   *
-              "for\n>>> with occupation N = $N, which is beyond the closed forms for a subshell holding 0, 1 or 2 "  *
-              "subshell.\n")
-    end
-    Qb = SA.qshellTermQ(j, senBra);           Qk = SA.qshellTermQ(j, senKet)
-    MQ = SA.qshellTermM(j, N)
-    ib = SA.getTermNumber(j, N, Qb, Jbra);    ik = SA.getTermNumber(j, N, Qk, Jket)
-
-    if  kj == 0
-        if  ib != ik    return( 0.0 )    end
-        return( -N * sqrt( (Basics.twice(Jbra) + 1.0) / (Basics.twice(j) + 1.0) ) )
-    end
-
-    kq = iseven(kj) ? 1 : 0
-    if  AngularMomentum.triangularDelta(Qb, AngularJ64(kq), Qk) == 0     return( 0.0 )   end
-    wa = AngularMomentum.ClebschGordan(Qk, MQ, AngularJ64(kq), AngularM64(0), Qb, MQ)
-    wa = wa * SA.completelyReducedWkk(ib, ik, kq, kj)
-    wa = wa / sqrt( (Basics.twice(Qb) + 1.0) * 2.0 )
-
-    return( wa )
+    return( (-1)^ph * sqrt((Basics.twice(Xp)+1.0)*(Basics.twice(Yp)+1.0)) *
+                      AngularMomentum.Wigner_6j(Jp, Xp, Xpm, Yp, Jpp, kJ) )
 end
 
 
@@ -269,6 +181,25 @@ function chainRecoupling(leftCsf::CsfR, rightCsf::CsfR, ip::Int64, kJ::AngularJ6
     if  wa == 0.0                                                         return( 0.0 )   end
 
     return( wa * actingFactor(leftCsf, rightCsf, ip, kJ) )
+end
+
+
+"""
+`SpinAngular.clearCaches()`
+    ... to empty the memos of `SpinAngular.shellReducedW`, `SpinAngular.shellReducedA` and the recoupling partners.
+        Not needed for correctness -- the cached quantities are basis-independent -- but useful for timing a cold
+        run. Note that ONE cleared call is not a cold measurement of the memo: the store refills during that very
+        call and serves the rest of it, so a cold/warm comparison must clear before EVERY timed call and use a
+        fresh radial cache with it. Each cache is read and cleared under its OWN lock (item 21), so this is safe
+        to call between runs even though it is not itself meant to race a threaded `performCI`. Returns the
+        number of entries discarded.
+"""
+function clearCaches()
+    nW = Base.@lock SHELL_W_LOCK  begin   n = length(SHELL_W_CACHE);   empty!(SHELL_W_CACHE);   n   end
+    nP = Base.@lock PARTNER_LOCK  begin   n = length(PARTNER_CACHE);   empty!(PARTNER_CACHE);   n   end
+    nA = Base.@lock SHELL_A_LOCK  begin   n = length(SHELL_A_CACHE);   empty!(SHELL_A_CACHE);   n   end
+
+    return( nW + nP + nA )
 end
 
 
@@ -316,167 +247,6 @@ function nonScalarGeneral(op::SpinAngular.OneParticleOperator, leftCsf::CsfR, ri
     end
 
     return( coeffs )
-end
-
-
-"""
-`SpinAngular.shellReducedA(j::AngularJ64, Nbra::Int64, senBra::Int64, Jbra::AngularJ64, Nket::Int64, senKet::Int64, Jket::AngularJ64,
-                           mq::AngularM64)`
-    ... to compute the reduced matrix element of a single creation or annihilation operator within one subshell,
-        <j^Nbra v J || a^(+/-) || j^Nket v' J'>, from the quasispin representation. As with `shellReducedW`, the
-        coefficients of fractional parentage are reused as DATA -- `SpinAngular.completlyReducedCfpByIndices` -- and only
-        the assembly is re-implemented. `mq` is +1/2 for creation and -1/2 for annihilation. A value::Float64 is returned.
-        `SHELL_A_CACHE` is THREAD-SAFE the same way `SHELL_W_CACHE` is (item 21, 17-Nov-2026): see that cache's
-        own docstring for the lock pattern.
-"""
-function shellReducedA(j::AngularJ64, Nbra::Int64, senBra::Int64, Jbra::AngularJ64,
-                       Nket::Int64, senKet::Int64, Jket::AngularJ64, mq::AngularM64)
-    key    = (Basics.twice(j), Nbra, senBra, Basics.twice(Jbra), Nket, senKet, Basics.twice(Jket), Basics.twice(mq))
-    cached = Base.@lock SHELL_A_LOCK begin   get(SHELL_A_CACHE, key, nothing)   end
-    cached === nothing  ||  return( cached )
-
-    wa = shellReducedAUncached(j, Nbra, senBra, Jbra, Nket, senKet, Jket, mq)
-    Base.@lock SHELL_A_LOCK begin   SHELL_A_CACHE[key] = wa   end
-
-    return( wa )
-end
-
-
-"""
-`SpinAngular.shellReducedAUncached(j::AngularJ64, Nbra::Int64, senBra::Int64, Jbra::AngularJ64, Nket::Int64, senKet::Int64,
-                                   Jket::AngularJ64, mq::AngularM64)`
-    ... the body of `SpinAngular.shellReducedA`, evaluated without consulting the cache. Kept separate so that the
-        cache is a wrapper and the physics is in one place. A value::Float64 is returned.
-"""
-function shellReducedAUncached(j::AngularJ64, Nbra::Int64, senBra::Int64, Jbra::AngularJ64,
-                               Nket::Int64, senKet::Int64, Jket::AngularJ64, mq::AngularM64)
-    SA = SpinAngularTables
-    # AN EMPTY SUBSHELL AGAINST A SINGLY OCCUPIED ONE NEEDS NO COEFFICIENT OF FRACTIONAL PARENTAGE: there is only
-    # one state on each side, and the reduced matrix element is -/+ sqrt(2j+1) in closed form, + for the
-    # annihilation j^1 -> j^0 and - for the creation j^0 -> j^1.
-
-    # Taking it here is not an optimisation. The quasispin tables consulted below -- qshellTermQ, qshellTermM,
-    # getTermNumber, completlyReducedCfpByIndices -- cover j <= 9/2 ONLY, while a continuum partial wave reaches
-    # j = 21/2. Until 27-Aug-2026 the lookup ran off the end of those tables and this routine returned 0, so every
-    # two-particle coefficient moving an electron into or out of a high-j subshell was silently dropped: the
-    # electron-impact excitation cross section of H-like C5+ came out 27 % low with nothing failing.
-    if  (Nbra == 0  &&  Nket == 1)  ||  (Nbra == 1  &&  Nket == 0)
-        nilBra = Nbra == 0
-        if  nilBra  &&  (senBra != 0  ||  Basics.twice(Jbra) != 0  ||  senKet != 1  ||  Jket != j)   return( 0.0 )   end
-        if !nilBra  &&  (senKet != 0  ||  Basics.twice(Jket) != 0  ||  senBra != 1  ||  Jbra != j)   return( 0.0 )   end
-        return( (Basics.twice(mq) > 0  ?  -1.0  :  1.0) * sqrt(Basics.twice(j) + 1.0) )
-    end
-    # A SINGLY AGAINST A DOUBLY OCCUPIED SUBSHELL NEEDS NO TABLE EITHER, for the same reason: j^2 has exactly one
-    # parent, |j> with seniority 1, so the parentage is unique and the completely reduced CFP is a closed form.
-    # Read off the tables and then verified against them (work/check-a-n2.jl):
-    #     J = 0 (seniority 0) :  -sqrt( (2j+1)(2j+3) / 2 )      -- i.e. -sqrt(12), -sqrt(24), -sqrt(40), -sqrt(60)
-    #     J /= 0 (seniority 2):  +sqrt( (2j+1)(2J+1) )          -- reproduces all eleven remaining table values
-    # THE CFP IS NOT SYMMETRIC IN BRA/KET: the j^1 <- j^2 direction carries an extra -1 for the seniority-2 states
-    # and none for seniority 0.  That was measured, not assumed -- every one of the ten initial mismatches was a
-    # ratio of exactly -1, confined to that direction and that seniority, which is what a convention looks like
-    # rather than an error.  Against the tables the closed form now agrees at all 56 combinations of j = 3/2 ...
-    # 9/2, every J, both directions and both mq, 28 of them nonzero, with a worst difference of EXACTLY zero.
-    if  (Nbra == 2 && Nket == 1)  ||  (Nbra == 1 && Nket == 2)
-        tj = Basics.twice(j)
-        (J2, sen2) = Nbra == 2  ?  (Jbra, senBra)  :  (Jket, senKet)
-        senOne     = Nbra == 2  ?  senKet          :  senBra
-        JOne       = Nbra == 2  ?  Jket            :  Jbra
-        if  senOne != 1  ||  JOne != j                                          return( 0.0 )   end
-        if  sen2 != (Basics.twice(J2) == 0 ? 0 : 2)                             return( 0.0 )   end
-        if  isodd( Basics.twice(J2) ÷ 2 )                                       return( 0.0 )   end
-        Qb = SA.qshellTermQ(j, senBra);            Qk = SA.qshellTermQ(j, senKet)
-        if  AngularMomentum.triangularDelta(Qb, AngularJ64(1//2), Qk) == 0       return( 0.0 )   end
-        if  AngularMomentum.triangularDelta(Jbra, j, Jket) == 0                  return( 0.0 )   end
-        cfp = Basics.twice(J2) == 0  ?  -sqrt((tj + 1.0)*(tj + 3.0)/2.0)  :
-                                         sqrt((tj + 1.0)*(Basics.twice(J2) + 1.0))
-        if  Nbra == 1  &&  Basics.twice(J2) != 0    cfp = -cfp    end
-        bMQ = SA.qshellTermM(j, Nket);             aMQ = SA.qshellTermM(j, Nbra)
-        return( -AngularMomentum.ClebschGordan(Qk, bMQ, AngularJ64(1//2), mq, Qb, aMQ) * cfp /
-                sqrt(Basics.twice(Qb) + 1.0) )
-    end
-    # Beyond that closed form the tables are needed, and outside their reach the honest answer is to say so rather
-    # than to return a zero that cannot be told from a selection rule.
-    if  Basics.twice(j) > 9
-        error("\n\nSpinAngular.shellReducedA: the quasispin/CFP tables reach j <= 9/2 and j = $(j) was asked "  *
-              "for,\n>>> with occupations $Nket -> $Nbra, which is beyond the closed form for an empty against a "  *
-              "singly\n>>> occupied subshell. Returning 0 here would be indistinguishable from a selection rule.\n")
-    end
-    Qb = SA.qshellTermQ(j, senBra);            Qk = SA.qshellTermQ(j, senKet)
-    if  AngularMomentum.triangularDelta(Qb, AngularJ64(1//2), Qk) == 0        return( 0.0 )   end
-    if  AngularMomentum.triangularDelta(Jbra, j, Jket) == 0                   return( 0.0 )   end
-    bMQ = SA.qshellTermM(j, Nket);             aMQ = SA.qshellTermM(j, Nbra)
-    ib  = SA.getTermNumber(j, Nbra, Qb, Jbra); ik = SA.getTermNumber(j, Nket, Qk, Jket)
-
-    wa = - AngularMomentum.ClebschGordan(Qk, bMQ, AngularJ64(1//2), mq, Qb, aMQ)
-    wa = wa * SA.completlyReducedCfpByIndices(ib, ik) / sqrt(Basics.twice(Qb) + 1.0)
-
-    return( wa )
-end
-
-
-"""
-`SpinAngular.substitutionRecoupling(leftCsf::CsfR, rightCsf::CsfR, ia::Int64, ib::Int64, ja::AngularJ64, jb::AngularJ64, k::Int64)`
-    ... to compute the recoupling factor for the two-subshell operator (A^(ja)(ia) x B^(jb)(ib))^(k) with ia < ib, i.e.
-        for a CSF pair that differs by moving one electron between two subshells.
-
-        The chain is cut at `ib`. Beyond it the operator of total rank k is peeled outwards exactly as for a
-        single-subshell tensor. AT `ib` the two ranks join, which is where a NINE-j appears rather than a six-j:
-
-            sqrt((2X_ib+1)(2X'_ib+1)(2k+1)) * { X_{ib-1}  X'_{ib-1}  ja ;  J_ib  J'_ib  jb ;  X_ib  X'_ib  k }
-
-        and below it the operator of rank ja acting on subshell ia is reduced through the SAME `chainRecoupling` used for
-        the equal-occupation case, restricted to the sub-chain 1 ... ib-1. Reusing it there rather than writing a second
-        peeling loop is the reason this stays short. A value::Float64 is returned.
-"""
-function substitutionRecoupling(leftCsf::CsfR, rightCsf::CsfR, ia::Int64, ib::Int64, ja::AngularJ64, jb::AngularJ64,
-                                k::Int64)
-    nw = length(leftCsf.occupation)
-    wa = 1.0
-    kJ = AngularJ64(k)
-
-    # ... beyond ib: the same first-subsystem peeling as for one subshell
-    for  q = ib+1:nw
-        Xqm = leftCsf.subshellX[q-1];        Ypm = rightCsf.subshellX[q-1]
-        Xq  = leftCsf.subshellX[q];          Yq  = rightCsf.subshellX[q]
-        Jq  = leftCsf.subshellJ[q]
-        if  Jq != rightCsf.subshellJ[q]      return( 0.0 )   end
-        ph  = Int64( (Basics.twice(Xqm) + Basics.twice(Jq) + Basics.twice(Yq))//2 ) + k
-        wa  = wa * (-1)^ph * sqrt((Basics.twice(Xq)+1.0)*(Basics.twice(Yq)+1.0)) *
-                   AngularMomentum.Wigner_6j(Xqm, Xq, Jq, Yq, Ypm, kJ)
-        if  wa == 0.0    return( 0.0 )   end
-    end
-
-    # ... at ib the two ranks couple, so a nine-j
-    Xbm = (ib == 1) ? AngularJ64(0) : leftCsf.subshellX[ib-1]
-    Ybm = (ib == 1) ? AngularJ64(0) : rightCsf.subshellX[ib-1]
-    Xb  = leftCsf.subshellX[ib];         Yb  = rightCsf.subshellX[ib]
-    Jb  = leftCsf.subshellJ[ib];         Jbp = rightCsf.subshellJ[ib]
-    # A NINE-J WITH A ZERO ARGUMENT IS NOT A NINE-J. When the total rank is zero -- which is every call from the
-    # two-particle direct term, where the two rank-k tensors couple to a scalar -- the symbol collapses exactly to a
-    # six-j. That is worth doing rather than caching: a 9j costs 27.8 us here against 0.98 us for a 6j, so the
-    # degenerate case is 28 times cheaper, and the identity was checked on 23328 argument combinations (1475 of them
-    # non-zero) to a worst deviation of 5.6e-17 before being used.
-
-    #   {a b c; d e f; g h 0} = delta(c,f) delta(g,h) (-1)^(b+c+d+g) / sqrt((2c+1)(2g+1)) * {a b c; e d g}
-
-    if  Basics.twice(kJ) == 0  &&  Basics.twice(ja) == Basics.twice(jb)  &&  Basics.twice(Xb) == Basics.twice(Yb)
-        ph9 = Basics.twice(Ybm) + Basics.twice(ja) + Basics.twice(Jb) + Basics.twice(Xb)
-        if  iseven(ph9)
-            nine = (-1)^Int64(ph9//2) * AngularMomentum.Wigner_6j(Xbm, Ybm, ja, Jbp, Jb, Xb) /
-                   sqrt((Basics.twice(ja) + 1.0) * (Basics.twice(Xb) + 1.0))
-        else
-            nine = AngularMomentum.Wigner_9j(Xbm, Ybm, ja,  Jb, Jbp, jb,  Xb, Yb, kJ)
-        end
-    else
-        nine = AngularMomentum.Wigner_9j(Xbm, Ybm, ja,  Jb, Jbp, jb,  Xb, Yb, kJ)
-    end
-    wa  = wa * sqrt((Basics.twice(Xb)+1.0)*(Basics.twice(Yb)+1.0)*(2.0*k+1.0)) * nine
-    if  wa == 0.0                                                         return( 0.0 )   end
-
-    # ... and below it, the rank-ja operator on subshell ia through the sub-chain 1 ... ib-1
-    if  ib > 1    wa = wa * chainRecoupling(leftCsf, rightCsf, ia, ja; top = ib-1)    end
-
-    return( wa )
 end
 
 
@@ -581,33 +351,263 @@ end
 
 
 """
-`SpinAngular.actingFactor(leftCsf::CsfR, rightCsf::CsfR, ip::Int64, kJ::AngularJ64)`
-    ... to compute the factor contributed by the LOWEST subshell that carries an operator, where the tensor sits in the
-        second subsystem with X_{ip-1} as spectator,
-
-            (-1)^(X_{ip-1}+J'_ip+X_ip+k) sqrt((2X_ip+1)(2X'_ip+1)) { J_ip X_ip X_{ip-1} ; X'_ip J'_ip k } .
-
-        Lifted out of `SpinAngular.chainRecoupling` unchanged, for the same reason as `SpinAngular.peelRange`. A
-        value::Float64 is returned.
+`SpinAngular.shellReducedA(j::AngularJ64, Nbra::Int64, senBra::Int64, Jbra::AngularJ64, Nket::Int64, senKet::Int64, Jket::AngularJ64,
+                           mq::AngularM64)`
+    ... to compute the reduced matrix element of a single creation or annihilation operator within one subshell,
+        <j^Nbra v J || a^(+/-) || j^Nket v' J'>, from the quasispin representation. As with `shellReducedW`, the
+        coefficients of fractional parentage are reused as DATA -- `SpinAngular.completlyReducedCfpByIndices` -- and only
+        the assembly is re-implemented. `mq` is +1/2 for creation and -1/2 for annihilation. A value::Float64 is returned.
+        `SHELL_A_CACHE` is THREAD-SAFE the same way `SHELL_W_CACHE` is (item 21, 17-Nov-2026): see that cache's
+        own docstring for the lock pattern.
 """
-function actingFactor(leftCsf::CsfR, rightCsf::CsfR, ip::Int64, kJ::AngularJ64)
-    # BELOW THE LOWEST ACTING SUBSHELL THE OPERATOR IS THE IDENTITY, so bra and ket must agree there -- in their
-    # intermediate couplings X_q as well as in J_q. Nothing in the algebra below enforces it: the expression takes
-    # X_{ip-1} from the BRA alone, and silently returns the diagonal answer for a pair whose couplings differ further
-    # down. That produced a spurious 4s_1/2 coefficient for two CSFs of 1s^2 3d^2 4s that differ only in X_3, and the
-    # give-away was that it was not symmetric under exchanging bra and ket (+0.745 against -0.447 at equal J).
-    for  q = 1:ip-1
-        if  leftCsf.subshellX[q] != rightCsf.subshellX[q]  ||  leftCsf.subshellJ[q] != rightCsf.subshellJ[q]
-            return( 0.0 )
-        end
-    end
-    Xpm = (ip == 1) ? AngularJ64(0) : leftCsf.subshellX[ip-1]
-    Xp  = leftCsf.subshellX[ip];             Yp  = rightCsf.subshellX[ip]
-    Jp  = leftCsf.subshellJ[ip];             Jpp = rightCsf.subshellJ[ip]
-    ph  = Int64( (Basics.twice(Xpm) + Basics.twice(Jpp) + Basics.twice(Xp) + Basics.twice(kJ))//2 )
+function shellReducedA(j::AngularJ64, Nbra::Int64, senBra::Int64, Jbra::AngularJ64,
+                       Nket::Int64, senKet::Int64, Jket::AngularJ64, mq::AngularM64)
+    key    = (Basics.twice(j), Nbra, senBra, Basics.twice(Jbra), Nket, senKet, Basics.twice(Jket), Basics.twice(mq))
+    cached = Base.@lock SHELL_A_LOCK begin   get(SHELL_A_CACHE, key, nothing)   end
+    cached === nothing  ||  return( cached )
 
-    return( (-1)^ph * sqrt((Basics.twice(Xp)+1.0)*(Basics.twice(Yp)+1.0)) *
-                      AngularMomentum.Wigner_6j(Jp, Xp, Xpm, Yp, Jpp, kJ) )
+    wa = shellReducedAUncached(j, Nbra, senBra, Jbra, Nket, senKet, Jket, mq)
+    Base.@lock SHELL_A_LOCK begin   SHELL_A_CACHE[key] = wa   end
+
+    return( wa )
+end
+
+
+"""
+`SpinAngular.shellReducedAUncached(j::AngularJ64, Nbra::Int64, senBra::Int64, Jbra::AngularJ64, Nket::Int64, senKet::Int64,
+                                   Jket::AngularJ64, mq::AngularM64)`
+    ... the body of `SpinAngular.shellReducedA`, evaluated without consulting the cache. Kept separate so that the
+        cache is a wrapper and the physics is in one place. A value::Float64 is returned.
+"""
+function shellReducedAUncached(j::AngularJ64, Nbra::Int64, senBra::Int64, Jbra::AngularJ64,
+                               Nket::Int64, senKet::Int64, Jket::AngularJ64, mq::AngularM64)
+    SA = SpinAngularTables
+    # AN EMPTY SUBSHELL AGAINST A SINGLY OCCUPIED ONE NEEDS NO COEFFICIENT OF FRACTIONAL PARENTAGE: there is only
+    # one state on each side, and the reduced matrix element is -/+ sqrt(2j+1) in closed form, + for the
+    # annihilation j^1 -> j^0 and - for the creation j^0 -> j^1.
+
+    # Taking it here is not an optimisation. The quasispin tables consulted below -- qshellTermQ, qshellTermM,
+    # getTermNumber, completlyReducedCfpByIndices -- cover j <= 9/2 ONLY, while a continuum partial wave reaches
+    # j = 21/2. Until 27-Aug-2026 the lookup ran off the end of those tables and this routine returned 0, so every
+    # two-particle coefficient moving an electron into or out of a high-j subshell was silently dropped: the
+    # electron-impact excitation cross section of H-like C5+ came out 27 % low with nothing failing.
+    if  (Nbra == 0  &&  Nket == 1)  ||  (Nbra == 1  &&  Nket == 0)
+        nilBra = Nbra == 0
+        if  nilBra  &&  (senBra != 0  ||  Basics.twice(Jbra) != 0  ||  senKet != 1  ||  Jket != j)   return( 0.0 )   end
+        if !nilBra  &&  (senKet != 0  ||  Basics.twice(Jket) != 0  ||  senBra != 1  ||  Jbra != j)   return( 0.0 )   end
+        return( (Basics.twice(mq) > 0  ?  -1.0  :  1.0) * sqrt(Basics.twice(j) + 1.0) )
+    end
+    # A SINGLY AGAINST A DOUBLY OCCUPIED SUBSHELL NEEDS NO TABLE EITHER, for the same reason: j^2 has exactly one
+    # parent, |j> with seniority 1, so the parentage is unique and the completely reduced CFP is a closed form.
+    # Read off the tables and then verified against them (work/check-a-n2.jl):
+    #     J = 0 (seniority 0) :  -sqrt( (2j+1)(2j+3) / 2 )      -- i.e. -sqrt(12), -sqrt(24), -sqrt(40), -sqrt(60)
+    #     J /= 0 (seniority 2):  +sqrt( (2j+1)(2J+1) )          -- reproduces all eleven remaining table values
+    # THE CFP IS NOT SYMMETRIC IN BRA/KET: the j^1 <- j^2 direction carries an extra -1 for the seniority-2 states
+    # and none for seniority 0.  That was measured, not assumed -- every one of the ten initial mismatches was a
+    # ratio of exactly -1, confined to that direction and that seniority, which is what a convention looks like
+    # rather than an error.  Against the tables the closed form now agrees at all 56 combinations of j = 3/2 ...
+    # 9/2, every J, both directions and both mq, 28 of them nonzero, with a worst difference of EXACTLY zero.
+    if  (Nbra == 2 && Nket == 1)  ||  (Nbra == 1 && Nket == 2)
+        tj = Basics.twice(j)
+        (J2, sen2) = Nbra == 2  ?  (Jbra, senBra)  :  (Jket, senKet)
+        senOne     = Nbra == 2  ?  senKet          :  senBra
+        JOne       = Nbra == 2  ?  Jket            :  Jbra
+        if  senOne != 1  ||  JOne != j                                          return( 0.0 )   end
+        if  sen2 != (Basics.twice(J2) == 0 ? 0 : 2)                             return( 0.0 )   end
+        if  isodd( Basics.twice(J2) ÷ 2 )                                       return( 0.0 )   end
+        Qb = SA.qshellTermQ(j, senBra);            Qk = SA.qshellTermQ(j, senKet)
+        if  AngularMomentum.triangularDelta(Qb, AngularJ64(1//2), Qk) == 0       return( 0.0 )   end
+        if  AngularMomentum.triangularDelta(Jbra, j, Jket) == 0                  return( 0.0 )   end
+        cfp = Basics.twice(J2) == 0  ?  -sqrt((tj + 1.0)*(tj + 3.0)/2.0)  :
+                                         sqrt((tj + 1.0)*(Basics.twice(J2) + 1.0))
+        if  Nbra == 1  &&  Basics.twice(J2) != 0    cfp = -cfp    end
+        bMQ = SA.qshellTermM(j, Nket);             aMQ = SA.qshellTermM(j, Nbra)
+        return( -AngularMomentum.ClebschGordan(Qk, bMQ, AngularJ64(1//2), mq, Qb, aMQ) * cfp /
+                sqrt(Basics.twice(Qb) + 1.0) )
+    end
+    # Beyond that closed form the tables are needed, and outside their reach the honest answer is to say so rather
+    # than to return a zero that cannot be told from a selection rule.
+    if  Basics.twice(j) > 9
+        error("\n\nSpinAngular.shellReducedA: the quasispin/CFP tables reach j <= 9/2 and j = $(j) was asked "  *
+              "for,\n>>> with occupations $Nket -> $Nbra, which is beyond the closed form for an empty against a "  *
+              "singly\n>>> occupied subshell. Returning 0 here would be indistinguishable from a selection rule.\n")
+    end
+    Qb = SA.qshellTermQ(j, senBra);            Qk = SA.qshellTermQ(j, senKet)
+    if  AngularMomentum.triangularDelta(Qb, AngularJ64(1//2), Qk) == 0        return( 0.0 )   end
+    if  AngularMomentum.triangularDelta(Jbra, j, Jket) == 0                   return( 0.0 )   end
+    bMQ = SA.qshellTermM(j, Nket);             aMQ = SA.qshellTermM(j, Nbra)
+    ib  = SA.getTermNumber(j, Nbra, Qb, Jbra); ik = SA.getTermNumber(j, Nket, Qk, Jket)
+
+    wa = - AngularMomentum.ClebschGordan(Qk, bMQ, AngularJ64(1//2), mq, Qb, aMQ)
+    wa = wa * SA.completlyReducedCfpByIndices(ib, ik) / sqrt(Basics.twice(Qb) + 1.0)
+
+    return( wa )
+end
+
+
+"""
+`SpinAngular.shellReducedW(j::AngularJ64, N::Int64, senBra::Int64, Jbra::AngularJ64, senKet::Int64,`
+                          `Jket::AngularJ64, kj::Int64)`
+    ... gives the reduced matrix element of the W^(kj) double tensor within one subshell j^N, between the states of
+        seniority senBra/Jbra and senKet/Jket. **This is the MEMOISED wrapper**: it returns a cached value where one
+        exists and otherwise calls `shellReducedWUncached` and stores the result under the key of all seven
+        arguments in doubled form. A value::Float64 is returned. The cache `SHELL_W_CACHE` is session-lived,
+        unbounded and THREAD-SAFE (item 21, 17-Nov-2026): the read and the write are each taken under
+        `SHELL_W_LOCK`, but the expensive `shellReducedWUncached` call itself runs OUTSIDE any lock, so two
+        threads racing the same miss just compute the same pure, deterministic value twice -- wasted work, never
+        a wrong answer or a corrupted `Dict` -- exactly the pattern already proven in
+        `PhotoIonizationPseudostates.LazyLadderOrbitals.getindex`.
+"""
+function shellReducedW(j::AngularJ64, N::Int64, senBra::Int64, Jbra::AngularJ64, senKet::Int64, Jket::AngularJ64,
+                       kj::Int64)
+    key    = (Basics.twice(j), N, senBra, Basics.twice(Jbra), senKet, Basics.twice(Jket), kj)
+    cached = Base.@lock SHELL_W_LOCK begin   get(SHELL_W_CACHE, key, nothing)   end
+    cached === nothing  ||  return( cached )
+
+    wa = shellReducedWUncached(j, N, senBra, Jbra, senKet, Jket, kj)
+    Base.@lock SHELL_W_LOCK begin   SHELL_W_CACHE[key] = wa   end
+
+    return( wa )
+end
+
+
+"""
+`SpinAngular.shellReducedWUncached(j::AngularJ64, N::Int64, senBra::Int64, Jbra::AngularJ64, senKet::Int64, Jket::AngularJ64, kj::Int64)`
+    ... the body of `SpinAngular.shellReducedW`, without the memo. Kept separate so that the cache can be tested
+        against it directly rather than trusted. A value::Float64 is returned.
+"""
+function shellReducedWUncached(j::AngularJ64, N::Int64, senBra::Int64, Jbra::AngularJ64, senKet::Int64,
+                               Jket::AngularJ64, kj::Int64)
+    SA = SpinAngularTables
+    # AN EMPTY OR SINGLY OCCUPIED SUBSHELL NEEDS NO COEFFICIENT OF FRACTIONAL PARENTAGE, and taking those two cases
+    # here is what lets this routine work above j = 9/2, where the quasispin tables it otherwise consults stop.
+    # A singly occupied subshell has exactly one state, seniority 1 with J = j, and measured against the tables
+    # wherever they do reach -- j = 1/2 ... 9/2, kj = 0 ... 3 -- the element is -sqrt(2 kj + 1), INDEPENDENT of j:
+    # -1, -sqrt(3), -sqrt(5), -sqrt(7). See the companion closed form in shellReducedA.
+    if  N == 0                                                                          return( 0.0 )   end
+    if  N == 1
+        if  senBra != 1  ||  senKet != 1  ||  Jbra != j  ||  Jket != j                   return( 0.0 )   end
+        return( -sqrt(2.0*kj + 1.0) )
+    end
+    # A DOUBLY OCCUPIED SUBSHELL NEEDS NO COEFFICIENT OF FRACTIONAL PARENTAGE EITHER, for the same reason as a
+    # singly occupied one: there is exactly ONE parent, |j> with seniority 1 and J = j, and its CFP is 1.  The
+    # general expansion
+    #     <j^N v J || U^(k) || j^N v' J'> = N sqrt((2J+1)(2J'+1)) SUM_{vbar Jbar} (cfp)(cfp')
+    #                                          (-1)^(Jbar + j + J' + k) { J J' k ; j j Jbar }
+    # therefore collapses to a single 6j with Jbar = j, and with this routine's own N = 1 normalisation
+    # (W = -sqrt(2k+1) U, which is what the N == 1 branch above returns) the result is the line below.
+    #   THE STATES ARE UNIQUE, which is what makes this possible: two equivalent electrons couple to J = 0, 2,
+    # ... 2j-1 only, each J occurring ONCE, with seniority 0 for J = 0 and 2 otherwise.  There is nothing for a
+    # table to disambiguate.
+    #   ADDED 01-Sep-2026, and VERIFIED BEFORE BEING TRUSTED.  Against the quasispin tables wherever they reach
+    # -- every j = 1/2 ... 9/2, every allowed (v,J) and (v',J'), every rank kj = 0 ... 2j -- the closed form
+    # agrees at all 450 combinations with a worst difference of EXACTLY zero, 204 of those values being nonzero
+    # and as large as 5.13 (work/check-n2-closedform.jl).  It also reproduces, by construction, the kj == 0
+    # branch further down, which is the same quantity written for general N.
+    #   WHY IT MATTERS: it lifts the j <= 9/2 ceiling for the commonest case in a correlation calculation.  A
+    # RAS layer that offers an h shell (l = 5, j = 9/2 AND 11/2) needs exactly this, because a DOUBLE excitation
+    # puts two electrons there -- so before this, no doubly-excited layer could go past l = 4 whatever the cost
+    # budget allowed.
+    if  N == 2
+        # Two equivalent electrons: J must be even, and the seniority is fixed by J rather than free.
+        if  isodd( Basics.twice(Jbra) ÷ 2 )  ||  isodd( Basics.twice(Jket) ÷ 2 )        return( 0.0 )   end
+        if  senBra != (Basics.twice(Jbra) == 0 ? 0 : 2)                                 return( 0.0 )   end
+        if  senKet != (Basics.twice(Jket) == 0 ? 0 : 2)                                 return( 0.0 )   end
+        w6    = AngularMomentum.Wigner_6j(Jbra, Jket, AngularJ64(kj), j, j, j)
+        phase = (-1)^( Basics.twice(j) + Basics.twice(Jket) ÷ 2 + kj )                  # (-1)^(2j + J' + k)
+        return( -sqrt(2.0*kj + 1.0) * 2.0 *
+                sqrt( (Basics.twice(Jbra) + 1.0) * (Basics.twice(Jket) + 1.0) ) * phase * w6 )
+    end
+
+    # Beyond those, the tables are needed and their reach must be stated rather than silently returned as a zero
+    # or thrown as a BoundsError from inside SpinAngular.
+    if  Basics.twice(j) > 9
+        error("\n\nSpinAngular.shellReducedW: the quasispin/CFP tables reach j <= 9/2 and j = $(j) was asked "   *
+              "for\n>>> with occupation N = $N, which is beyond the closed forms for a subshell holding 0, 1 or 2 "  *
+              "subshell.\n")
+    end
+    Qb = SA.qshellTermQ(j, senBra);           Qk = SA.qshellTermQ(j, senKet)
+    MQ = SA.qshellTermM(j, N)
+    ib = SA.getTermNumber(j, N, Qb, Jbra);    ik = SA.getTermNumber(j, N, Qk, Jket)
+
+    if  kj == 0
+        if  ib != ik    return( 0.0 )    end
+        return( -N * sqrt( (Basics.twice(Jbra) + 1.0) / (Basics.twice(j) + 1.0) ) )
+    end
+
+    kq = iseven(kj) ? 1 : 0
+    if  AngularMomentum.triangularDelta(Qb, AngularJ64(kq), Qk) == 0     return( 0.0 )   end
+    wa = AngularMomentum.ClebschGordan(Qk, MQ, AngularJ64(kq), AngularM64(0), Qb, MQ)
+    wa = wa * SA.completelyReducedWkk(ib, ik, kq, kj)
+    wa = wa / sqrt( (Basics.twice(Qb) + 1.0) * 2.0 )
+
+    return( wa )
+end
+
+
+"""
+`SpinAngular.substitutionRecoupling(leftCsf::CsfR, rightCsf::CsfR, ia::Int64, ib::Int64, ja::AngularJ64, jb::AngularJ64, k::Int64)`
+    ... to compute the recoupling factor for the two-subshell operator (A^(ja)(ia) x B^(jb)(ib))^(k) with ia < ib, i.e.
+        for a CSF pair that differs by moving one electron between two subshells.
+
+        The chain is cut at `ib`. Beyond it the operator of total rank k is peeled outwards exactly as for a
+        single-subshell tensor. AT `ib` the two ranks join, which is where a NINE-j appears rather than a six-j:
+
+            sqrt((2X_ib+1)(2X'_ib+1)(2k+1)) * { X_{ib-1}  X'_{ib-1}  ja ;  J_ib  J'_ib  jb ;  X_ib  X'_ib  k }
+
+        and below it the operator of rank ja acting on subshell ia is reduced through the SAME `chainRecoupling` used for
+        the equal-occupation case, restricted to the sub-chain 1 ... ib-1. Reusing it there rather than writing a second
+        peeling loop is the reason this stays short. A value::Float64 is returned.
+"""
+function substitutionRecoupling(leftCsf::CsfR, rightCsf::CsfR, ia::Int64, ib::Int64, ja::AngularJ64, jb::AngularJ64,
+                                k::Int64)
+    nw = length(leftCsf.occupation)
+    wa = 1.0
+    kJ = AngularJ64(k)
+
+    # ... beyond ib: the same first-subsystem peeling as for one subshell
+    for  q = ib+1:nw
+        Xqm = leftCsf.subshellX[q-1];        Ypm = rightCsf.subshellX[q-1]
+        Xq  = leftCsf.subshellX[q];          Yq  = rightCsf.subshellX[q]
+        Jq  = leftCsf.subshellJ[q]
+        if  Jq != rightCsf.subshellJ[q]      return( 0.0 )   end
+        ph  = Int64( (Basics.twice(Xqm) + Basics.twice(Jq) + Basics.twice(Yq))//2 ) + k
+        wa  = wa * (-1)^ph * sqrt((Basics.twice(Xq)+1.0)*(Basics.twice(Yq)+1.0)) *
+                   AngularMomentum.Wigner_6j(Xqm, Xq, Jq, Yq, Ypm, kJ)
+        if  wa == 0.0    return( 0.0 )   end
+    end
+
+    # ... at ib the two ranks couple, so a nine-j
+    Xbm = (ib == 1) ? AngularJ64(0) : leftCsf.subshellX[ib-1]
+    Ybm = (ib == 1) ? AngularJ64(0) : rightCsf.subshellX[ib-1]
+    Xb  = leftCsf.subshellX[ib];         Yb  = rightCsf.subshellX[ib]
+    Jb  = leftCsf.subshellJ[ib];         Jbp = rightCsf.subshellJ[ib]
+    # A NINE-J WITH A ZERO ARGUMENT IS NOT A NINE-J. When the total rank is zero -- which is every call from the
+    # two-particle direct term, where the two rank-k tensors couple to a scalar -- the symbol collapses exactly to a
+    # six-j. That is worth doing rather than caching: a 9j costs 27.8 us here against 0.98 us for a 6j, so the
+    # degenerate case is 28 times cheaper, and the identity was checked on 23328 argument combinations (1475 of them
+    # non-zero) to a worst deviation of 5.6e-17 before being used.
+
+    #   {a b c; d e f; g h 0} = delta(c,f) delta(g,h) (-1)^(b+c+d+g) / sqrt((2c+1)(2g+1)) * {a b c; e d g}
+
+    if  Basics.twice(kJ) == 0  &&  Basics.twice(ja) == Basics.twice(jb)  &&  Basics.twice(Xb) == Basics.twice(Yb)
+        ph9 = Basics.twice(Ybm) + Basics.twice(ja) + Basics.twice(Jb) + Basics.twice(Xb)
+        if  iseven(ph9)
+            nine = (-1)^Int64(ph9//2) * AngularMomentum.Wigner_6j(Xbm, Ybm, ja, Jbp, Jb, Xb) /
+                   sqrt((Basics.twice(ja) + 1.0) * (Basics.twice(Xb) + 1.0))
+        else
+            nine = AngularMomentum.Wigner_9j(Xbm, Ybm, ja,  Jb, Jbp, jb,  Xb, Yb, kJ)
+        end
+    else
+        nine = AngularMomentum.Wigner_9j(Xbm, Ybm, ja,  Jb, Jbp, jb,  Xb, Yb, kJ)
+    end
+    wa  = wa * sqrt((Basics.twice(Xb)+1.0)*(Basics.twice(Yb)+1.0)*(2.0*k+1.0)) * nine
+    if  wa == 0.0                                                         return( 0.0 )   end
+
+    # ... and below it, the rank-ja operator on subshell ia through the sub-chain 1 ... ib-1
+    if  ib > 1    wa = wa * chainRecoupling(leftCsf, rightCsf, ia, ja; top = ib-1)    end
+
+    return( wa )
 end
 
 

@@ -1,51 +1,4 @@
 
-# Functions and methods for scheme::Plasma.CollisionalRadiativeScheme computations
-
-
-"""
-`Plasma.generateCollisionalRadiativeLevels(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation)`
-    ... generates the (small) level set for computation.refConfigs, following the same generation policy
-        as Plasma.generateIonLevelData (single excitations from all shells of refConfigs; double & higher
-        excitations, if scheme.NoExcitations > 1, from the same shells -- refConfigs is given explicitly by
-        the caller here, so no Plasma.determineValenceShells electron-count heuristic is needed or used).
-        All configurations share ONE mean-field orbital basis, and every level is then extracted via
-        Hamiltonian.performCIwithFrozenOrbitals against that shared basis -- this is what keeps the levels
-        properly reconciled for the later PhotoEmission/ImpactExcitation calls (no separate SCF per config).
-        A Multiplet, sorted by energy with levels re-indexed 1..N (Basics.sortByEnergy), is returned.
-"""
-function generateCollisionalRadiativeLevels(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation)
-    nm = computation.nuclearModel;   grid = computation.grid;   refConfigs = computation.refConfigs
-
-    fromShells = Basics.extractShellList(refConfigs)
-    toShells   = Basics.generateShellList(refConfigs, scheme.upperShellNo, [0,1,2,3])
-
-    sConfigs  = Configuration[];    dtConfigs = Configuration[]
-    if  scheme.NoExcitations >= 1    sConfigs  = Basics.generateConfigurations(refConfigs, fromShells, toShells, 1)                  end
-    if  scheme.NoExcitations >  1    dtConfigs = Basics.generateConfigurations(refConfigs, fromShells, toShells, scheme.NoExcitations)  end
-    allConfigs = unique( append!(sConfigs, dtConfigs) )
-
-    println(">> Plasma.CollisionalRadiativeScheme: generating the level set from configurations \n   $allConfigs")
-
-    name       = "CollisionalRadiativeScheme mean multiplet"
-    mfSettings = AtomicState.MeanFieldSettings()
-    repBasis   = Representation(name, nm, grid, allConfigs, MeanFieldBasis(mfSettings))
-    repOutput  = generate(repBasis, output=true)
-    orbitals   = repOutput[ResultKeys.MeanFieldBasis].orbitals
-
-    levels = Level[]
-    for  conf in allConfigs
-        mp = Hamiltonian.performCIwithFrozenOrbitals([conf], orbitals, nm, grid, computation.asfSettings; printout=false)
-        append!(levels, mp.levels)
-    end
-
-    repMultiplet = Basics.sortByEnergy( Multiplet(name, levels) )
-    Basics.displayLevels(stdout, [repMultiplet], N=100)
-    println(">> Plasma.CollisionalRadiativeScheme: generated $(length(repMultiplet.levels)) levels.")
-
-    return( repMultiplet )
-end
-
-
 """
 `Plasma.collisionalRadiativeLevelFingerprint(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation)`
     ... builds a small Dict{String,Any} of PLAIN, comparable values (Float64/Int64/String only, never whole
@@ -88,57 +41,6 @@ end
 
 
 """
-`Plasma.readEvaluateCollisionalRadiativeLevels(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation)`
-    ... tries each file in scheme.levelsFilenames, in order, and returns the cached Multiplet from the first
-        one whose stored fingerprint EXACTLY matches collisionalRadiativeLevelFingerprint(scheme,
-        computation) -- not a sufficiency/`>=`-style check, unlike Plasma.readEvaluateIonLevelData, since
-        most of the relevant parameters here (grid, asfSettings, ...) have no natural "richer implies
-        superset" ordering. missing is returned if no candidate matches (or scheme.levelsFilenames is
-        empty), so the caller can fall back to a fresh Plasma.generateCollisionalRadiativeLevels call.
-"""
-function readEvaluateCollisionalRadiativeLevels(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation)
-    fingerprint = Plasma.collisionalRadiativeLevelFingerprint(scheme, computation)
-    for  filename in scheme.levelsFilenames
-        if  !isfile(filename)
-            println(">>> Plasma.CollisionalRadiativeScheme: level-cache file $filename not found; skipped.")
-            continue
-        end
-        data = JLD2.load(filename)
-        if  data["fingerprint"] == fingerprint
-            println(">>> Plasma.CollisionalRadiativeScheme: reusing level set from $filename.")
-            return( data["repMultiplet"] )
-        else
-            println(">>> Plasma.CollisionalRadiativeScheme: $filename does not match the current level " *
-                    "settings; skipped.")
-        end
-    end
-    return( missing )
-end
-
-
-"""
-`Plasma.writeCollisionalRadiativeLevels(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation,
-                                        repMultiplet::Multiplet)`
-    ... writes repMultiplet, together with its collisionalRadiativeLevelFingerprint(scheme, computation), to a
-        new, auto-named, never-overwritten file inside scheme.cacheDirectory (created if missing; ""
-        writes into the current directory). The filename is printed so it can be adopted into a later run's
-        scheme.levelsFilenames.
-"""
-function writeCollisionalRadiativeLevels(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation,
-                                         repMultiplet::Multiplet)
-    if  scheme.cacheDirectory != ""    mkpath(scheme.cacheDirectory)    end
-    nm = computation.nuclearModel
-    sa = string(round(Int, nm.Z));   sb = string(round(Int, nm.mass))
-    filename    = joinpath(scheme.cacheDirectory, "newCRLevelsZ" * sa * "A" * sb * "-" * string(Dates.now())[1:13] * ".jld")
-    fingerprint = Plasma.collisionalRadiativeLevelFingerprint(scheme, computation)
-    JLD2.@save filename fingerprint repMultiplet
-    println(">>> Plasma.CollisionalRadiativeScheme: level set written to $filename -- add this filename to " *
-            "levelsFilenames in a later run to reuse it.")
-    return( filename )
-end
-
-
-"""
 `Plasma.collisionalRadiativeRatesFingerprint(scheme::Plasma.CollisionalRadiativeScheme, levelFingerprint::Dict{String,Any})`
     ... extends the given levelFingerprint with the ImpactExcitation-specific settings that also determine
         the raw collision data (maxKappa, maxEnergyMultiplier, numElectronEnergies, operator) -- copying in
@@ -158,55 +60,41 @@ end
 
 
 """
-`Plasma.readEvaluateCollisionalRadiativeRates(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation,
-                                              levelFingerprint::Dict{String,Any})`
-    ... tries each file in scheme.ratesFilenames, in order, and returns the cached raw ImpactExcitation
-        lines from the first one whose stored fingerprint EXACTLY matches
-        collisionalRadiativeRatesFingerprint(scheme, levelFingerprint). missing is returned if no candidate
-        matches (or scheme.ratesFilenames is empty), so the caller can fall back to a fresh
-        ImpactExcitation.computeLines call.
+`Plasma.displayCollisionalRadiativeResults(stream::IO, repMultiplet::Multiplet, temperatures::Array{Float64,1}, Ne::Float64,
+                                           popVectors::Dict)`
+    ... prints a table of the relative level populations (Coulomb/Babushkin), one row per (level,
+        temperature) pair, following JAC's usual table style (2-line header, truncated scientific
+        notation, energies/temperatures in the usual units).
+        A neat table is printed but nothing is returned otherwise.
 """
-function readEvaluateCollisionalRadiativeRates(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation,
-                                               levelFingerprint::Dict{String,Any})
-    fingerprint = Plasma.collisionalRadiativeRatesFingerprint(scheme, levelFingerprint)
-    for  filename in scheme.ratesFilenames
-        if  !isfile(filename)
-            println(">>> Plasma.CollisionalRadiativeScheme: rates-cache file $filename not found; skipped.")
-            continue
-        end
-        data = JLD2.load(filename)
-        if  data["fingerprint"] == fingerprint
-            println(">>> Plasma.CollisionalRadiativeScheme: reusing ImpactExcitation collision data from $filename.")
-            return( data["ieLines"] )
-        else
-            println(">>> Plasma.CollisionalRadiativeScheme: $filename does not match the current level/rate " *
-                    "settings; skipped.")
+function  displayCollisionalRadiativeResults(stream::IO, repMultiplet::Multiplet, temperatures::Array{Float64,1}, Ne::Float64,
+                                             popVectors::Dict)
+    nx = 100
+    println(stream, "\n  Collisional-radiative relative level populations (Ne = $Ne cm^-3):")
+    println(stream, "  ", TableStrings.hLine(nx))
+    sa = "    " * TableStrings.flushleft(9, "Level") * TableStrings.flushleft(9, "J^P") *
+                  TableStrings.flushright(16, "Energy") * TableStrings.flushright(14, "Temperature") *
+                  TableStrings.flushright(22, "Population") * TableStrings.flushright(22, "Population")
+    sb = "    " * TableStrings.flushleft(9, "")      * TableStrings.flushleft(9, "") *
+                  TableStrings.flushright(16, TableStrings.inUnits("energy")) * TableStrings.flushright(14, "[K]") *
+                  TableStrings.flushright(22, "(Coulomb)") * TableStrings.flushright(22, "(Babushkin)")
+    println(stream, sa);   println(stream, sb)
+    println(stream, "  ", TableStrings.hLine(nx))
+    for  level in repMultiplet.levels
+        energy = Defaults.convertUnits("energy: from atomic", level.energy)
+        jp     = "$(level.J) $(string(level.parity))"
+        for  temp in temperatures
+            pv = popVectors[temp]
+            sc = "    " * TableStrings.flushleft(9, string(level.index)) * TableStrings.flushleft(9, jp) *
+                          TableStrings.flushright(16, @sprintf("%.4e", energy)) *
+                          TableStrings.flushright(14, @sprintf("%.4e", temp)) *
+                          TableStrings.flushright(22, @sprintf("%.4e", pv.Coulomb[level.index])) *
+                          TableStrings.flushright(22, @sprintf("%.4e", pv.Babushkin[level.index]))
+            println(stream, sc)
         end
     end
-    return( missing )
-end
-
-
-"""
-`Plasma.writeCollisionalRadiativeRates(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation,
-                                       levelFingerprint::Dict{String,Any}, ieLines::Array{ImpactExcitation.Line,1})`
-    ... writes ieLines (ImpactExcitation's raw, pre-thermal-average lines), together with its
-        collisionalRadiativeRatesFingerprint(scheme, levelFingerprint), to a new, auto-named,
-        never-overwritten file inside scheme.cacheDirectory. The filename is printed so it can be adopted
-        into a later run's scheme.ratesFilenames.
-"""
-function writeCollisionalRadiativeRates(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation,
-                                        levelFingerprint::Dict{String,Any}, ieLines::Array{ImpactExcitation.Line,1})
-    if  scheme.cacheDirectory != ""    mkpath(scheme.cacheDirectory)    end
-    nm = computation.nuclearModel
-    sa = string(round(Int, nm.Z));   sb = string(round(Int, nm.mass))
-    filename    = joinpath(scheme.cacheDirectory, "newCRRatesZ" * sa * "A" * sb * "-" * string(Dates.now())[1:13] * ".jld")
-    fingerprint = Plasma.collisionalRadiativeRatesFingerprint(scheme, levelFingerprint)
-    JLD2.@save filename fingerprint ieLines
-    println(">>> Plasma.CollisionalRadiativeScheme: ImpactExcitation collision data written to $filename -- add " *
-            "this filename to ratesFilenames in a later run to reuse it (any scheme.ieSettings.temperatures " *
-            "list will work, no recomputation needed).")
-    return( filename )
+    println(stream, "  ", TableStrings.hLine(nx))
+    return( nothing )
 end
 
 
@@ -272,65 +160,50 @@ function estimateCollisionalRadiativeCost(scheme::Plasma.CollisionalRadiativeSch
 end
 
 
-"""
-`Plasma.solveCollisionalRadiativeBalance(matrixA::Array{Float64,2})`
-    ... solves the steady-state collisional-radiative balance dn_i/dt = 0 for the given N x N rate matrix
-        (matrixA[i,j] = total rate FROM level i TO level j for i != j; matrixA[i,i] = -(total loss rate
-        out of level i)). Since the rows of matrixA sum to zero by construction (population conservation),
-        this system is singular; exactly one of the N balance equations is redundant and is replaced by the
-        normalization constraint sum(n) = 1 to obtain a well-posed, uniquely solvable system. The equation
-        that gets sacrificed is the GROUND STATE's (index 1, the lowest level, since repMultiplet is sorted
-        ascending in energy) -- see the discussion below. A relative-population vector (summing to 1) is
-        returned.
-"""
-function solveCollisionalRadiativeBalance(matrixA::Array{Float64,2})
-    N = size(matrixA, 1)
-    fullMatrix = collect(transpose(matrixA))
+# Functions and methods for scheme::Plasma.CollisionalRadiativeScheme computations
 
-    # Which equation to sacrifice is NOT arbitrary in floating-point arithmetic, even though all N choices
-    # are equivalent in exact arithmetic. Whichever level's equation is replaced loses its own balance
-    # relation and is then determined only indirectly, through its appearance as a source term in the other
-    # equations -- i.e. through a near-singular combination that amplifies roundoff. Replacing the LAST
-    # equation is therefore the worst possible choice: level N is the highest-lying, least-populated level,
-    # and at low temperatures it can be an inner-shell-excited level whose every feeding rate has underflowed
-    # to exact 0.0, so that its true population is exactly zero. The indirect determination then returns
-    # roundoff-scale noise of arbitrary sign -- the source of the (physically impossible) tiny NEGATIVE
-    # populations, e.g. -2.89e-27, seen for the decoupled levels 11-18 of boron-like Ne5+ (example-Je.jl,
-    # branch b) at low Te. Sacrificing the GROUND STATE's equation instead is strictly better on both counts:
-    # it always carries an O(1) share of the total population (not necessarily the single largest share --
-    # for Ne5+ the 2p_3/2 level 2 holds ~0.62 against the ground state's ~0.38 -- but never a roundoff-scale
-    # one), so it is well determined by the normalization constraint alone, and every weakly-populated level
-    # keeps its own, well-conditioned balance equation (for a decoupled level j that equation reduces to
-    # -loss_j * n_j = 0, which returns a clean zero instead of signed noise).
-    fullMatrix[1, :] .= 1.0
-    rhs               = zeros(N);   rhs[1] = 1.0
-    populations       = fullMatrix \ rhs
 
-    # Residual cleanup, applied to NEGATIVE components ONLY. Positive populations are never touched, however
-    # small: in a coronal-limit balance the genuinely-populated levels span many orders of magnitude (for
-    # He-like carbon, example-Je.jl branch a, the n=2 levels sit near ~1e-16 at Te=1e5 K purely because of the
-    # exp(-dE/kT) Boltzmann factor), and flooring on |population| would silently erase that real physics
-    # instead of merely removing noise. A negative population, by contrast, is unphysical whatever its size.
-    # Note the reformulation above is what actually fixes the problem -- a decoupled level now comes out of
-    # the solve as an exact zero, so this loop is a safety net, not the mechanism. It does still do one
-    # necessary job: that exact zero is often a NEGATIVE zero (-0.0), which compares equal to 0. but which
-    # @sprintf("%.4e", ...) renders as "-0.0000e+00" in the results table, i.e. as an apparent negative
-    # population. Assigning 0. normalizes the sign of zero away.
-    popFloor = 1.0e-13 * maximum(abs, populations)
-    for  i = 1:N
-        if  populations[i] < 0.  &&  abs(populations[i]) < popFloor    populations[i] = 0.    end
-        if  populations[i] == 0.                                       populations[i] = 0.    end
-    end
-    if  any(populations .< 0.)
-        @warn("Plasma.solveCollisionalRadiativeBalance: the balance returned NEGATIVE level populations well " *
-              "above the roundoff floor (most negative: $(minimum(populations))). This is unphysical and " *
-              "indicates an inconsistent rate matrix, not a numerical artefact -- treat these populations as " *
-              "invalid.")
+"""
+`Plasma.generateCollisionalRadiativeLevels(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation)`
+    ... generates the (small) level set for computation.refConfigs, following the same generation policy
+        as Plasma.generateIonLevelData (single excitations from all shells of refConfigs; double & higher
+        excitations, if scheme.NoExcitations > 1, from the same shells -- refConfigs is given explicitly by
+        the caller here, so no Plasma.determineValenceShells electron-count heuristic is needed or used).
+        All configurations share ONE mean-field orbital basis, and every level is then extracted via
+        Hamiltonian.performCIwithFrozenOrbitals against that shared basis -- this is what keeps the levels
+        properly reconciled for the later PhotoEmission/ImpactExcitation calls (no separate SCF per config).
+        A Multiplet, sorted by energy with levels re-indexed 1..N (Basics.sortByEnergy), is returned.
+"""
+function generateCollisionalRadiativeLevels(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation)
+    nm = computation.nuclearModel;   grid = computation.grid;   refConfigs = computation.refConfigs
+
+    fromShells = Basics.extractShellList(refConfigs)
+    toShells   = Basics.generateShellList(refConfigs, scheme.upperShellNo, [0,1,2,3])
+
+    sConfigs  = Configuration[];    dtConfigs = Configuration[]
+    if  scheme.NoExcitations >= 1    sConfigs  = Basics.generateConfigurations(refConfigs, fromShells, toShells, 1)                  end
+    if  scheme.NoExcitations >  1    dtConfigs = Basics.generateConfigurations(refConfigs, fromShells, toShells, scheme.NoExcitations)  end
+    allConfigs = unique( append!(sConfigs, dtConfigs) )
+
+    println(">> Plasma.CollisionalRadiativeScheme: generating the level set from configurations \n   $allConfigs")
+
+    name       = "CollisionalRadiativeScheme mean multiplet"
+    mfSettings = AtomicState.MeanFieldSettings()
+    repBasis   = Representation(name, nm, grid, allConfigs, MeanFieldBasis(mfSettings))
+    repOutput  = generate(repBasis, output=true)
+    orbitals   = repOutput[ResultKeys.MeanFieldBasis].orbitals
+
+    levels = Level[]
+    for  conf in allConfigs
+        mp = Hamiltonian.performCIwithFrozenOrbitals([conf], orbitals, nm, grid, computation.asfSettings; printout=false)
+        append!(levels, mp.levels)
     end
 
-    # Renormalize: zeroing the roundoff components perturbs the sum only at the popFloor level, but the
-    # returned vector is documented to sum to 1, so restore that exactly.
-    return( populations / sum(populations) )
+    repMultiplet = Basics.sortByEnergy( Multiplet(name, levels) )
+    Basics.displayLevels(stdout, [repMultiplet], N=100)
+    println(">> Plasma.CollisionalRadiativeScheme: generated $(length(repMultiplet.levels)) levels.")
+
+    return( repMultiplet )
 end
 
 
@@ -457,39 +330,166 @@ end
 
 
 """
-`Plasma.displayCollisionalRadiativeResults(stream::IO, repMultiplet::Multiplet, temperatures::Array{Float64,1}, Ne::Float64,
-                                           popVectors::Dict)`
-    ... prints a table of the relative level populations (Coulomb/Babushkin), one row per (level,
-        temperature) pair, following JAC's usual table style (2-line header, truncated scientific
-        notation, energies/temperatures in the usual units).
-        A neat table is printed but nothing is returned otherwise.
+`Plasma.readEvaluateCollisionalRadiativeLevels(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation)`
+    ... tries each file in scheme.levelsFilenames, in order, and returns the cached Multiplet from the first
+        one whose stored fingerprint EXACTLY matches collisionalRadiativeLevelFingerprint(scheme,
+        computation) -- not a sufficiency/`>=`-style check, unlike Plasma.readEvaluateIonLevelData, since
+        most of the relevant parameters here (grid, asfSettings, ...) have no natural "richer implies
+        superset" ordering. missing is returned if no candidate matches (or scheme.levelsFilenames is
+        empty), so the caller can fall back to a fresh Plasma.generateCollisionalRadiativeLevels call.
 """
-function  displayCollisionalRadiativeResults(stream::IO, repMultiplet::Multiplet, temperatures::Array{Float64,1}, Ne::Float64,
-                                             popVectors::Dict)
-    nx = 100
-    println(stream, "\n  Collisional-radiative relative level populations (Ne = $Ne cm^-3):")
-    println(stream, "  ", TableStrings.hLine(nx))
-    sa = "    " * TableStrings.flushleft(9, "Level") * TableStrings.flushleft(9, "J^P") *
-                  TableStrings.flushright(16, "Energy") * TableStrings.flushright(14, "Temperature") *
-                  TableStrings.flushright(22, "Population") * TableStrings.flushright(22, "Population")
-    sb = "    " * TableStrings.flushleft(9, "")      * TableStrings.flushleft(9, "") *
-                  TableStrings.flushright(16, TableStrings.inUnits("energy")) * TableStrings.flushright(14, "[K]") *
-                  TableStrings.flushright(22, "(Coulomb)") * TableStrings.flushright(22, "(Babushkin)")
-    println(stream, sa);   println(stream, sb)
-    println(stream, "  ", TableStrings.hLine(nx))
-    for  level in repMultiplet.levels
-        energy = Defaults.convertUnits("energy: from atomic", level.energy)
-        jp     = "$(level.J) $(string(level.parity))"
-        for  temp in temperatures
-            pv = popVectors[temp]
-            sc = "    " * TableStrings.flushleft(9, string(level.index)) * TableStrings.flushleft(9, jp) *
-                          TableStrings.flushright(16, @sprintf("%.4e", energy)) *
-                          TableStrings.flushright(14, @sprintf("%.4e", temp)) *
-                          TableStrings.flushright(22, @sprintf("%.4e", pv.Coulomb[level.index])) *
-                          TableStrings.flushright(22, @sprintf("%.4e", pv.Babushkin[level.index]))
-            println(stream, sc)
+function readEvaluateCollisionalRadiativeLevels(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation)
+    fingerprint = Plasma.collisionalRadiativeLevelFingerprint(scheme, computation)
+    for  filename in scheme.levelsFilenames
+        if  !isfile(filename)
+            println(">>> Plasma.CollisionalRadiativeScheme: level-cache file $filename not found; skipped.")
+            continue
+        end
+        data = JLD2.load(filename)
+        if  data["fingerprint"] == fingerprint
+            println(">>> Plasma.CollisionalRadiativeScheme: reusing level set from $filename.")
+            return( data["repMultiplet"] )
+        else
+            println(">>> Plasma.CollisionalRadiativeScheme: $filename does not match the current level " *
+                    "settings; skipped.")
         end
     end
-    println(stream, "  ", TableStrings.hLine(nx))
-    return( nothing )
+    return( missing )
+end
+
+
+"""
+`Plasma.readEvaluateCollisionalRadiativeRates(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation,
+                                              levelFingerprint::Dict{String,Any})`
+    ... tries each file in scheme.ratesFilenames, in order, and returns the cached raw ImpactExcitation
+        lines from the first one whose stored fingerprint EXACTLY matches
+        collisionalRadiativeRatesFingerprint(scheme, levelFingerprint). missing is returned if no candidate
+        matches (or scheme.ratesFilenames is empty), so the caller can fall back to a fresh
+        ImpactExcitation.computeLines call.
+"""
+function readEvaluateCollisionalRadiativeRates(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation,
+                                               levelFingerprint::Dict{String,Any})
+    fingerprint = Plasma.collisionalRadiativeRatesFingerprint(scheme, levelFingerprint)
+    for  filename in scheme.ratesFilenames
+        if  !isfile(filename)
+            println(">>> Plasma.CollisionalRadiativeScheme: rates-cache file $filename not found; skipped.")
+            continue
+        end
+        data = JLD2.load(filename)
+        if  data["fingerprint"] == fingerprint
+            println(">>> Plasma.CollisionalRadiativeScheme: reusing ImpactExcitation collision data from $filename.")
+            return( data["ieLines"] )
+        else
+            println(">>> Plasma.CollisionalRadiativeScheme: $filename does not match the current level/rate " *
+                    "settings; skipped.")
+        end
+    end
+    return( missing )
+end
+
+
+"""
+`Plasma.solveCollisionalRadiativeBalance(matrixA::Array{Float64,2})`
+    ... solves the steady-state collisional-radiative balance dn_i/dt = 0 for the given N x N rate matrix
+        (matrixA[i,j] = total rate FROM level i TO level j for i != j; matrixA[i,i] = -(total loss rate
+        out of level i)). Since the rows of matrixA sum to zero by construction (population conservation),
+        this system is singular; exactly one of the N balance equations is redundant and is replaced by the
+        normalization constraint sum(n) = 1 to obtain a well-posed, uniquely solvable system. The equation
+        that gets sacrificed is the GROUND STATE's (index 1, the lowest level, since repMultiplet is sorted
+        ascending in energy) -- see the discussion below. A relative-population vector (summing to 1) is
+        returned.
+"""
+function solveCollisionalRadiativeBalance(matrixA::Array{Float64,2})
+    N = size(matrixA, 1)
+    fullMatrix = collect(transpose(matrixA))
+
+    # Which equation to sacrifice is NOT arbitrary in floating-point arithmetic, even though all N choices
+    # are equivalent in exact arithmetic. Whichever level's equation is replaced loses its own balance
+    # relation and is then determined only indirectly, through its appearance as a source term in the other
+    # equations -- i.e. through a near-singular combination that amplifies roundoff. Replacing the LAST
+    # equation is therefore the worst possible choice: level N is the highest-lying, least-populated level,
+    # and at low temperatures it can be an inner-shell-excited level whose every feeding rate has underflowed
+    # to exact 0.0, so that its true population is exactly zero. The indirect determination then returns
+    # roundoff-scale noise of arbitrary sign -- the source of the (physically impossible) tiny NEGATIVE
+    # populations, e.g. -2.89e-27, seen for the decoupled levels 11-18 of boron-like Ne5+ (example-Je.jl,
+    # branch b) at low Te. Sacrificing the GROUND STATE's equation instead is strictly better on both counts:
+    # it always carries an O(1) share of the total population (not necessarily the single largest share --
+    # for Ne5+ the 2p_3/2 level 2 holds ~0.62 against the ground state's ~0.38 -- but never a roundoff-scale
+    # one), so it is well determined by the normalization constraint alone, and every weakly-populated level
+    # keeps its own, well-conditioned balance equation (for a decoupled level j that equation reduces to
+    # -loss_j * n_j = 0, which returns a clean zero instead of signed noise).
+    fullMatrix[1, :] .= 1.0
+    rhs               = zeros(N);   rhs[1] = 1.0
+    populations       = fullMatrix \ rhs
+
+    # Residual cleanup, applied to NEGATIVE components ONLY. Positive populations are never touched, however
+    # small: in a coronal-limit balance the genuinely-populated levels span many orders of magnitude (for
+    # He-like carbon, example-Je.jl branch a, the n=2 levels sit near ~1e-16 at Te=1e5 K purely because of the
+    # exp(-dE/kT) Boltzmann factor), and flooring on |population| would silently erase that real physics
+    # instead of merely removing noise. A negative population, by contrast, is unphysical whatever its size.
+    # Note the reformulation above is what actually fixes the problem -- a decoupled level now comes out of
+    # the solve as an exact zero, so this loop is a safety net, not the mechanism. It does still do one
+    # necessary job: that exact zero is often a NEGATIVE zero (-0.0), which compares equal to 0. but which
+    # @sprintf("%.4e", ...) renders as "-0.0000e+00" in the results table, i.e. as an apparent negative
+    # population. Assigning 0. normalizes the sign of zero away.
+    popFloor = 1.0e-13 * maximum(abs, populations)
+    for  i = 1:N
+        if  populations[i] < 0.  &&  abs(populations[i]) < popFloor    populations[i] = 0.    end
+        if  populations[i] == 0.                                       populations[i] = 0.    end
+    end
+    if  any(populations .< 0.)
+        @warn("Plasma.solveCollisionalRadiativeBalance: the balance returned NEGATIVE level populations well " *
+              "above the roundoff floor (most negative: $(minimum(populations))). This is unphysical and " *
+              "indicates an inconsistent rate matrix, not a numerical artefact -- treat these populations as " *
+              "invalid.")
+    end
+
+    # Renormalize: zeroing the roundoff components perturbs the sum only at the popFloor level, but the
+    # returned vector is documented to sum to 1, so restore that exactly.
+    return( populations / sum(populations) )
+end
+
+
+"""
+`Plasma.writeCollisionalRadiativeLevels(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation,
+                                        repMultiplet::Multiplet)`
+    ... writes repMultiplet, together with its collisionalRadiativeLevelFingerprint(scheme, computation), to a
+        new, auto-named, never-overwritten file inside scheme.cacheDirectory (created if missing; ""
+        writes into the current directory). The filename is printed so it can be adopted into a later run's
+        scheme.levelsFilenames.
+"""
+function writeCollisionalRadiativeLevels(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation,
+                                         repMultiplet::Multiplet)
+    if  scheme.cacheDirectory != ""    mkpath(scheme.cacheDirectory)    end
+    nm = computation.nuclearModel
+    sa = string(round(Int, nm.Z));   sb = string(round(Int, nm.mass))
+    filename    = joinpath(scheme.cacheDirectory, "newCRLevelsZ" * sa * "A" * sb * "-" * string(Dates.now())[1:13] * ".jld")
+    fingerprint = Plasma.collisionalRadiativeLevelFingerprint(scheme, computation)
+    JLD2.@save filename fingerprint repMultiplet
+    println(">>> Plasma.CollisionalRadiativeScheme: level set written to $filename -- add this filename to " *
+            "levelsFilenames in a later run to reuse it.")
+    return( filename )
+end
+
+
+"""
+`Plasma.writeCollisionalRadiativeRates(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation,
+                                       levelFingerprint::Dict{String,Any}, ieLines::Array{ImpactExcitation.Line,1})`
+    ... writes ieLines (ImpactExcitation's raw, pre-thermal-average lines), together with its
+        collisionalRadiativeRatesFingerprint(scheme, levelFingerprint), to a new, auto-named,
+        never-overwritten file inside scheme.cacheDirectory. The filename is printed so it can be adopted
+        into a later run's scheme.ratesFilenames.
+"""
+function writeCollisionalRadiativeRates(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation,
+                                        levelFingerprint::Dict{String,Any}, ieLines::Array{ImpactExcitation.Line,1})
+    if  scheme.cacheDirectory != ""    mkpath(scheme.cacheDirectory)    end
+    nm = computation.nuclearModel
+    sa = string(round(Int, nm.Z));   sb = string(round(Int, nm.mass))
+    filename    = joinpath(scheme.cacheDirectory, "newCRRatesZ" * sa * "A" * sb * "-" * string(Dates.now())[1:13] * ".jld")
+    fingerprint = Plasma.collisionalRadiativeRatesFingerprint(scheme, levelFingerprint)
+    JLD2.@save filename fingerprint ieLines
+    println(">>> Plasma.CollisionalRadiativeScheme: ImpactExcitation collision data written to $filename -- add " *
+            "this filename to ratesFilenames in a later run to reuse it (any scheme.ieSettings.temperatures " *
+            "list will work, no recomputation needed).")
+    return( filename )
 end

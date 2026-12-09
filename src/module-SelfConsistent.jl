@@ -145,48 +145,180 @@ GBL_SCF_ANDERSON_DEPTH = 2
 
 
 """
-`SelfConsistent.setScfAndersonDepth(depth::Int64)`
-    ... sets the Anderson-mixing depth of the mean-field SCF; 0 restores the plain iteration. Nothing is returned.
+`SelfConsistent.averageLevelPrePass(basis::Basis, nm::Nuclear.Model, primitives::Bsplines.Primitives,
+                                    settings::AsfSettings; printout::Bool=true)`
+    ... prepares the starting basis for an optimized-level rotation, which is a LOCAL optimizer and therefore
+        depends on where it begins;  a `basis::Basis` is returned, either the one handed in or one refined by an
+        average-level pre-pass.
+
+        **WHY THIS IS NOT SIMPLY "SKIP IF THE CALLER HANDED IN ORBITALS" -- 11-Oct-2026, priority item 54.**  The
+        pre-pass exists because a rotation started from hydrogenic functions wastes its first iterations finding a
+        mean field, and a hydrogenic start has no reason to lie in the basin of the level one wants.  It was made
+        unconditional on `StartFromPrevious` on 06-Oct-2026, for a measured reason that still holds: it optimizes
+        the configuration AVERAGE, a different functional from the level energy, and moved every subshell not
+        named in `frozenSubshells`, so a caller who already had good orbitals had them silently replaced -- worth
+        36.1 mHa on a 43Ca+ second layer, which ended 2.8 mHa WORSE than its own reference.
+
+        **THE DEFECT WAS THAT IT DID NOT ASK WHETHER THE HANDED-IN SET COVERS THE BASIS.**  A restricted-active-space
+        layer hands in the orbitals of the PREVIOUS, SMALLER space, so the layer's own virtual subshells are not in
+        it and are taken hydrogenic;  skipping then denies exactly those orbitals the only mean field they would
+        ever see.  Measured on the Cf^17+ core-valence layer, where the handed-in set covered 1s-6p and 5f while
+        5g, 6d, 6f, 7s and 7p did not: the pre-pass is worth **0.046 Ha at the first iteration**, and a rotation
+        denied it does not recover the difference -- it descends at 0.028 mHa per iteration, so some 1500 further
+        iterations would be needed.  That single difference is the whole of the 9254 cm^-1 by which one block of
+        that layer came out above a run made before the skip existed.
+
+        **SO BOTH REQUIREMENTS ARE MET AT ONCE, rather than one being traded for the other:** where the handed-in
+        set covers the basis there is nothing to pre-pass and it is skipped;  where it does not, the pre-pass runs
+        with the handed-in subshells ADDED TO `frozenSubshells`, so they are kept at exactly the values handed in
+        -- `solveAverageLevelField` pins a frozen subshell at the value it was given (31-Aug-2026) -- while the
+        uncovered ones are given their mean field.
 """
-function setScfAndersonDepth(depth::Int64)
-    global GBL_SCF_ANDERSON_DEPTH = depth
-    return( nothing )
+function averageLevelPrePass(basis::Basis, nm::Nuclear.Model, primitives::Bsplines.Primitives,
+                             settings::AsfSettings; printout::Bool=true)
+    if  !(settings.startScfFrom isa ManyElectron.StartFromPrevious)
+        alSettings = AsfSettings(settings; scField = Basics.ALField())
+        return( SelfConsistent.solveAverageLevelField(basis, nm, primitives, alSettings; printout=printout) )
+    end
+
+    handed    = intersect( basis.subshells, collect(keys(settings.startScfFrom.orbitals)) )
+    uncovered = setdiff( basis.subshells, handed )
+    if  isempty(uncovered)
+        if  printout
+            println(">> [EOL] the average-level pre-pass is SKIPPED: startScfFrom = StartFromPrevious covers every " *
+                    "subshell of this basis, so the rotation begins from the orbitals handed in rather than from a " *
+                    "mean field re-derived here.")
+        end
+        return( basis )
+    end
+
+    # THE HANDED-IN ORBITALS ARE INSTALLED BEFORE THEY ARE FROZEN, and that order is not cosmetic: freezing pins
+    # a subshell at the value the BASIS carries, not at the value `startScfFrom` carries.  The basis a caller gets
+    # from this module's own start-orbital branch already holds them, so in the ordinary flow the two agree -- but
+    # relying on that would make this routine silently wrong for any caller whose basis does not, and "silently"
+    # is the whole difficulty of the defect this routine exists to fix.
+    orbitals = Dict{Subshell, Orbital}( sh => get(settings.startScfFrom.orbitals, sh, basis.orbitals[sh])
+                                        for sh in basis.subshells )
+    seeded   = Basis(basis.isDefined, basis.NoElectrons, basis.subshells, basis.csfs, basis.coreSubshells, orbitals)
+    keepFixed = unique( vcat(settings.frozenSubshells, handed) )
+    if  printout
+        println(">> [EOL] the average-level pre-pass runs for the " * string(length(uncovered)) * " subshell(s) the " *
+                "handed-in orbitals do NOT cover (" * join(string.(uncovered), ", ") * "), which would otherwise " *
+                "enter the rotation hydrogenic;  the " * string(length(handed)) * " handed-in subshell(s) are frozen " *
+                "at the values given.")
+    end
+    alSettings = AsfSettings(settings; scField = Basics.ALField(), frozenSubshells = keepFixed)
+
+    return( SelfConsistent.solveAverageLevelField(seeded, nm, primitives, alSettings; printout=printout) )
 end
 
 
 """
-`SelfConsistent.setEolUnscaledOffDiagonal(flag::Bool)`
-    ... sets the experimental switch that keeps the off-diagonal CSF-pair contributions OUT of the
-        (1/occ) scaling in the EOL Fock matrix; nothing is returned.
+`SelfConsistent.checkOneElectronSelfInteraction(configs::Array{Configuration,1}, scField::Basics.AbstractScField)`
+    ... answers whether a ONE-ELECTRON system is about to be solved in a mean-field potential built from its own
+        density, printing the explanation when it is; a `value::Bool` is returned, `true` meaning that the field must
+        be replaced. `performSCF` acts on that answer by switching to `Basics.NuclearField()`, so the condition is
+        CORRECTED rather than merely reported -- see the note there for why the correction is exact and not a guess.
+
+        WHY THIS IS WORTH SAYING OUT LOUD RATHER THAN A NOTE SOMEWHERE. A mean field such as DFS is built from the total
+        electron density, so with a SINGLE electron it contains that electron's own charge: the electron is repelled
+        by itself. The bound orbital and the continuum orbital then solve DIFFERENT one-body operators, which is not
+        a small error and does not look like one. Measured 30-Aug-2026 on H(1s) -> continuum: the Coulomb and
+        Babushkin photoionization cross sections, which are EQUAL for exact hydrogenic wavefunctions, come out in
+        the ratio 1.238, 1.299 and 1.294 at omega/I = 1.5, 2 and 3 under `DFSField()`, and 1.000000 at every one of
+        them under `NuclearField()` -- unchanged across boxes of 30 to 150 a.u., meshes of 0.05 to 0.01, and the
+        pure-sine, pure-Coulomb and Ong-Russek normalisations.
+
+        That 24-30 % discrepancy was carried on the priority list for weeks as a suspected defect of the CONTINUUM
+        machinery, and the three suspects it named were all innocent. `AsfSettings()` defaults to `DFSField()`, so
+        the default is the trap; the remark that would have prevented it existed only inside a test for another
+        module, where no user would meet it.
 """
-function setEolUnscaledOffDiagonal(flag::Bool)
-    global GBL_EOL_UNSCALED_OFFDIAGONAL = flag
-    return( nothing )
+function checkOneElectronSelfInteraction(configs::Array{Configuration,1}, scField::Basics.AbstractScField)
+    NoElectrons = length(configs) == 0  ?  0  :  sum( values(configs[1].shells) )
+    if  NoElectrons != 1   ||   typeof(scField) == Basics.NuclearField   return( false )   end
+
+    sa = "SelfConsistent.performSCF(): a ONE-ELECTRON system was requested in $(nameof(typeof(scField))), " *
+         "which is built from the electron's OWN density, so the electron would be repelled by itself; " *
+         "solving in Basics.NuclearField() instead, where the one-electron problem is exact."
+    printstyled("\n>> " * sa * "\n", color=:light_red)
+    printstyled(">> This would not be a small error: on H(1s) it puts the two photoionization gauges, which are " *
+                "EQUAL\n>> for exact hydrogenic wavefunctions, in the ratio 1.24-1.30 rather than 1.000000.\n",
+                color=:light_red)
+    Defaults.warn(AddWarning(), sa)
+
+    return( true )
 end
 
 
 """
-`SelfConsistent.setScfReorthonormalize(flag::Bool)`  
-    ... sets the experimental switch that re-orthonormalizes same-kappa orbitals after the SCF damping
-        step; nothing is returned.
+`SelfConsistent.checkScFieldIsSupported(scField::Basics.AbstractScField)`
+    ... verifies that the given field is one that performSCF can actually iterate, and raises an explanatory
+        error if it is not. Several members of Basics.AbstractScField are POTENTIALS rather than fields: they
+        answer Basics.providesPotential but not Basics.providesScfDriver, and one of them is not
+        self-consistent even in principle. Checked HERE, before a grid, a set of primitives and a many-electron
+        basis have been built, so that an unsupported choice costs nothing and says what to do instead.
+        Nothing is returned.
 """
-function setScfReorthonormalize(flag::Bool)
-    global GBL_SCF_REORTHONORMALIZE = flag
-    return( nothing )
+function checkScFieldIsSupported(scField::Basics.AbstractScField)
+    Basics.providesScfDriver(scField)   &&   return( nothing )
+    sa = "\n\nSelfConsistent.performSCF(): $(nameof(typeof(scField))) is not a self-consistent field that " *
+         "this driver can iterate.\n"
+    if      typeof(scField) == Basics.ThomasFermiField
+        sa = sa * ">>> It is not self-consistent even in principle: it needs the nuclear charge and the "     *
+                  "electron number only, and no\n    density at all. That is exactly what makes it useful "   *
+                  "as a STARTING potential -- use ManyElectron.StartFromThomasFermi,\n    or ask for the "    *
+                  "potential itself with Basics.computePotential.\n"
+    elseif  typeof(scField) in [Basics.AaDFSField, Basics.AaHSField]
+        sa = sa * ">>> It is an AVERAGE-ATOM potential for finite temperature: its Basics.computePotential "  *
+                  "takes a chemical potential\n    and a temperature, so it belongs to the plasma line "      *
+                  "rather than to this bound-state SCF. Use Plasma.AverageAtomScheme\n    (see "              *
+                  "examples/example-Ja.jl).\n"
+    else
+        sa = sa * ">>> It is a screened POTENTIAL, not a field: it owns a Basics.computePotential method but " *
+                  "no SCF driver of its own.\n    Use Basics.computePotential(...) to obtain it, or choose "  *
+                  "one of the fields listed below.\n"
+    end
+    sa = sa * ">>> The fields performSCF iterates are:  " * join(Basics.scfDriverFields(), ", ") *
+              "  (NuclearField with a hydrogenic start only).\n"
+    error(sa)
 end
 
 
 """
-`SelfConsistent.setAlSameKappaRotation(flag::Bool)`  
-    ... sets the switch that optimizes the same-kappa rotation angles inside the average-level SCF, so that the
-        converged orbitals are stationary with respect to a mixing between two subshells of equal kappa and
-        unequal generalised occupation; nothing is returned.  It is OFF by default because switching it on
-        moves the eighth or ninth digit of every affected approved reference -- see the note at
-        `GBL_AL_SAME_KAPPA_ROTATION`.
+`SelfConsistent.checkShellSequenceIsHonoured(settings::AsfSettings)`
+    ... raises where `settings.shellSequenceScf` has been set, because NO SCF driver in this module reads it;
+        nothing is returned where it is empty, which is the default.
+
+        A SETTING THAT IS SILENTLY IGNORED IS WORSE THAN ONE THAT DOES NOT EXIST, which is why this raises
+        rather than warns.  `shellSequenceScf` is declared in `AsfSettings`, carries the docstring "Sequence of
+        subshells to be optimized", is printed by `Base.show`, is compared by the equality test -- and is read
+        by nothing at all:  checked over the whole of `src/` on 22-Nov-2026, its only other mention is a comment
+        in the plasma line saying it is deliberately excluded there.  Its NEIGHBOUR `frozenSubshells` IS
+        honoured, so the two sit side by side in the same struct, one working and one not.  The published user
+        guide meanwhile tells the reader that "the individual orbitals are improved due to the standard subshell
+        order (cf. `shellSequenceScf`)".  A user who sets it today gets the standard order and no indication.
+
+        WHY IT IS NOT SIMPLY IMPLEMENTED HERE.  The order in which subshells are refined is not cosmetic: the
+        same-kappa orthogonality is imposed SEQUENTIALLY, each orbital being projected against the
+        already-processed ones of its own kappa, so the order changes the result whenever two same-kappa
+        subshells carry unequal generalised occupations -- the same condition that makes the average-level
+        solution non-stationary in the mixing angle (see `GBL_AL_SAME_KAPPA_ROTATION`).  Honouring the field
+        therefore means choosing and validating a semantics in three different drivers, which is real work and
+        not a stub.  Raising says so at the one point every SCF passes through, instead of leaving a documented
+        promise unkept.
 """
-function setAlSameKappaRotation(flag::Bool)
-    global GBL_AL_SAME_KAPPA_ROTATION = flag
-    return( nothing )
+function checkShellSequenceIsHonoured(settings::AsfSettings)
+    isempty(settings.shellSequenceScf)   &&   return( nothing )
+    error("\n\nSelfConsistent.performSCF(): AsfSettings.shellSequenceScf is set, and NO SCF driver in this "   *
+          "module reads it.\n"                                                                                 *
+          ">>> The subshells are refined in the order they appear in the many-electron basis, whatever this "    *
+          "field says.\n"                                                                                      *
+          ">>> Remove the keyword to get that standard order explicitly.  To hold particular subshells fixed, "  *
+          "use\n    frozenSubshells, which IS honoured.\n"                                                     *
+          ">>> The order is not cosmetic -- same-kappa orthogonality is imposed sequentially, so it changes the " *
+          "result where two\n    same-kappa subshells carry unequal occupations -- which is why this field is "  *
+          "refused rather than quietly ignored.\n")
 end
 
 
@@ -296,184 +428,6 @@ function initializeBasis(configs::Array{Configuration,1}, nuclearModel::Nuclear.
     
     basis = Basis(true, NoElectrons, subshells, csfs, coreSubshells, orbitals)
     return( basis )
-end
-
-
-"""
-`SelfConsistent.checkOneElectronSelfInteraction(configs::Array{Configuration,1}, scField::Basics.AbstractScField)`
-    ... answers whether a ONE-ELECTRON system is about to be solved in a mean-field potential built from its own
-        density, printing the explanation when it is; a `value::Bool` is returned, `true` meaning that the field must
-        be replaced. `performSCF` acts on that answer by switching to `Basics.NuclearField()`, so the condition is
-        CORRECTED rather than merely reported -- see the note there for why the correction is exact and not a guess.
-
-        WHY THIS IS WORTH SAYING OUT LOUD RATHER THAN A NOTE SOMEWHERE. A mean field such as DFS is built from the total
-        electron density, so with a SINGLE electron it contains that electron's own charge: the electron is repelled
-        by itself. The bound orbital and the continuum orbital then solve DIFFERENT one-body operators, which is not
-        a small error and does not look like one. Measured 30-Aug-2026 on H(1s) -> continuum: the Coulomb and
-        Babushkin photoionization cross sections, which are EQUAL for exact hydrogenic wavefunctions, come out in
-        the ratio 1.238, 1.299 and 1.294 at omega/I = 1.5, 2 and 3 under `DFSField()`, and 1.000000 at every one of
-        them under `NuclearField()` -- unchanged across boxes of 30 to 150 a.u., meshes of 0.05 to 0.01, and the
-        pure-sine, pure-Coulomb and Ong-Russek normalisations.
-
-        That 24-30 % discrepancy was carried on the priority list for weeks as a suspected defect of the CONTINUUM
-        machinery, and the three suspects it named were all innocent. `AsfSettings()` defaults to `DFSField()`, so
-        the default is the trap; the remark that would have prevented it existed only inside a test for another
-        module, where no user would meet it.
-"""
-function checkOneElectronSelfInteraction(configs::Array{Configuration,1}, scField::Basics.AbstractScField)
-    NoElectrons = length(configs) == 0  ?  0  :  sum( values(configs[1].shells) )
-    if  NoElectrons != 1   ||   typeof(scField) == Basics.NuclearField   return( false )   end
-
-    sa = "SelfConsistent.performSCF(): a ONE-ELECTRON system was requested in $(nameof(typeof(scField))), " *
-         "which is built from the electron's OWN density, so the electron would be repelled by itself; " *
-         "solving in Basics.NuclearField() instead, where the one-electron problem is exact."
-    printstyled("\n>> " * sa * "\n", color=:light_red)
-    printstyled(">> This would not be a small error: on H(1s) it puts the two photoionization gauges, which are " *
-                "EQUAL\n>> for exact hydrogenic wavefunctions, in the ratio 1.24-1.30 rather than 1.000000.\n",
-                color=:light_red)
-    Defaults.warn(AddWarning(), sa)
-
-    return( true )
-end
-
-
-"""
-`SelfConsistent.checkShellSequenceIsHonoured(settings::AsfSettings)`
-    ... raises where `settings.shellSequenceScf` has been set, because NO SCF driver in this module reads it;
-        nothing is returned where it is empty, which is the default.
-
-        A SETTING THAT IS SILENTLY IGNORED IS WORSE THAN ONE THAT DOES NOT EXIST, which is why this raises
-        rather than warns.  `shellSequenceScf` is declared in `AsfSettings`, carries the docstring "Sequence of
-        subshells to be optimized", is printed by `Base.show`, is compared by the equality test -- and is read
-        by nothing at all:  checked over the whole of `src/` on 22-Nov-2026, its only other mention is a comment
-        in the plasma line saying it is deliberately excluded there.  Its NEIGHBOUR `frozenSubshells` IS
-        honoured, so the two sit side by side in the same struct, one working and one not.  The published user
-        guide meanwhile tells the reader that "the individual orbitals are improved due to the standard subshell
-        order (cf. `shellSequenceScf`)".  A user who sets it today gets the standard order and no indication.
-
-        WHY IT IS NOT SIMPLY IMPLEMENTED HERE.  The order in which subshells are refined is not cosmetic: the
-        same-kappa orthogonality is imposed SEQUENTIALLY, each orbital being projected against the
-        already-processed ones of its own kappa, so the order changes the result whenever two same-kappa
-        subshells carry unequal generalised occupations -- the same condition that makes the average-level
-        solution non-stationary in the mixing angle (see `GBL_AL_SAME_KAPPA_ROTATION`).  Honouring the field
-        therefore means choosing and validating a semantics in three different drivers, which is real work and
-        not a stub.  Raising says so at the one point every SCF passes through, instead of leaving a documented
-        promise unkept.
-"""
-function checkShellSequenceIsHonoured(settings::AsfSettings)
-    isempty(settings.shellSequenceScf)   &&   return( nothing )
-    error("\n\nSelfConsistent.performSCF(): AsfSettings.shellSequenceScf is set, and NO SCF driver in this "   *
-          "module reads it.\n"                                                                                 *
-          ">>> The subshells are refined in the order they appear in the many-electron basis, whatever this "    *
-          "field says.\n"                                                                                      *
-          ">>> Remove the keyword to get that standard order explicitly.  To hold particular subshells fixed, "  *
-          "use\n    frozenSubshells, which IS honoured.\n"                                                     *
-          ">>> The order is not cosmetic -- same-kappa orthogonality is imposed sequentially, so it changes the " *
-          "result where two\n    same-kappa subshells carry unequal occupations -- which is why this field is "  *
-          "refused rather than quietly ignored.\n")
-end
-
-
-"""
-`SelfConsistent.checkScFieldIsSupported(scField::Basics.AbstractScField)`
-    ... verifies that the given field is one that performSCF can actually iterate, and raises an explanatory
-        error if it is not. Several members of Basics.AbstractScField are POTENTIALS rather than fields: they
-        answer Basics.providesPotential but not Basics.providesScfDriver, and one of them is not
-        self-consistent even in principle. Checked HERE, before a grid, a set of primitives and a many-electron
-        basis have been built, so that an unsupported choice costs nothing and says what to do instead.
-        Nothing is returned.
-"""
-function checkScFieldIsSupported(scField::Basics.AbstractScField)
-    Basics.providesScfDriver(scField)   &&   return( nothing )
-    sa = "\n\nSelfConsistent.performSCF(): $(nameof(typeof(scField))) is not a self-consistent field that " *
-         "this driver can iterate.\n"
-    if      typeof(scField) == Basics.ThomasFermiField
-        sa = sa * ">>> It is not self-consistent even in principle: it needs the nuclear charge and the "     *
-                  "electron number only, and no\n    density at all. That is exactly what makes it useful "   *
-                  "as a STARTING potential -- use ManyElectron.StartFromThomasFermi,\n    or ask for the "    *
-                  "potential itself with Basics.computePotential.\n"
-    elseif  typeof(scField) in [Basics.AaDFSField, Basics.AaHSField]
-        sa = sa * ">>> It is an AVERAGE-ATOM potential for finite temperature: its Basics.computePotential "  *
-                  "takes a chemical potential\n    and a temperature, so it belongs to the plasma line "      *
-                  "rather than to this bound-state SCF. Use Plasma.AverageAtomScheme\n    (see "              *
-                  "examples/example-Ja.jl).\n"
-    else
-        sa = sa * ">>> It is a screened POTENTIAL, not a field: it owns a Basics.computePotential method but " *
-                  "no SCF driver of its own.\n    Use Basics.computePotential(...) to obtain it, or choose "  *
-                  "one of the fields listed below.\n"
-    end
-    sa = sa * ">>> The fields performSCF iterates are:  " * join(Basics.scfDriverFields(), ", ") *
-              "  (NuclearField with a hydrogenic start only).\n"
-    error(sa)
-end
-
-
-"""
-`SelfConsistent.averageLevelPrePass(basis::Basis, nm::Nuclear.Model, primitives::Bsplines.Primitives,
-                                    settings::AsfSettings; printout::Bool=true)`
-    ... prepares the starting basis for an optimized-level rotation, which is a LOCAL optimizer and therefore
-        depends on where it begins;  a `basis::Basis` is returned, either the one handed in or one refined by an
-        average-level pre-pass.
-
-        **WHY THIS IS NOT SIMPLY "SKIP IF THE CALLER HANDED IN ORBITALS" -- 11-Oct-2026, priority item 54.**  The
-        pre-pass exists because a rotation started from hydrogenic functions wastes its first iterations finding a
-        mean field, and a hydrogenic start has no reason to lie in the basin of the level one wants.  It was made
-        unconditional on `StartFromPrevious` on 06-Oct-2026, for a measured reason that still holds: it optimizes
-        the configuration AVERAGE, a different functional from the level energy, and moved every subshell not
-        named in `frozenSubshells`, so a caller who already had good orbitals had them silently replaced -- worth
-        36.1 mHa on a 43Ca+ second layer, which ended 2.8 mHa WORSE than its own reference.
-
-        **THE DEFECT WAS THAT IT DID NOT ASK WHETHER THE HANDED-IN SET COVERS THE BASIS.**  A restricted-active-space
-        layer hands in the orbitals of the PREVIOUS, SMALLER space, so the layer's own virtual subshells are not in
-        it and are taken hydrogenic;  skipping then denies exactly those orbitals the only mean field they would
-        ever see.  Measured on the Cf^17+ core-valence layer, where the handed-in set covered 1s-6p and 5f while
-        5g, 6d, 6f, 7s and 7p did not: the pre-pass is worth **0.046 Ha at the first iteration**, and a rotation
-        denied it does not recover the difference -- it descends at 0.028 mHa per iteration, so some 1500 further
-        iterations would be needed.  That single difference is the whole of the 9254 cm^-1 by which one block of
-        that layer came out above a run made before the skip existed.
-
-        **SO BOTH REQUIREMENTS ARE MET AT ONCE, rather than one being traded for the other:** where the handed-in
-        set covers the basis there is nothing to pre-pass and it is skipped;  where it does not, the pre-pass runs
-        with the handed-in subshells ADDED TO `frozenSubshells`, so they are kept at exactly the values handed in
-        -- `solveAverageLevelField` pins a frozen subshell at the value it was given (31-Aug-2026) -- while the
-        uncovered ones are given their mean field.
-"""
-function averageLevelPrePass(basis::Basis, nm::Nuclear.Model, primitives::Bsplines.Primitives,
-                             settings::AsfSettings; printout::Bool=true)
-    if  !(settings.startScfFrom isa ManyElectron.StartFromPrevious)
-        alSettings = AsfSettings(settings; scField = Basics.ALField())
-        return( SelfConsistent.solveAverageLevelField(basis, nm, primitives, alSettings; printout=printout) )
-    end
-
-    handed    = intersect( basis.subshells, collect(keys(settings.startScfFrom.orbitals)) )
-    uncovered = setdiff( basis.subshells, handed )
-    if  isempty(uncovered)
-        if  printout
-            println(">> [EOL] the average-level pre-pass is SKIPPED: startScfFrom = StartFromPrevious covers every " *
-                    "subshell of this basis, so the rotation begins from the orbitals handed in rather than from a " *
-                    "mean field re-derived here.")
-        end
-        return( basis )
-    end
-
-    # THE HANDED-IN ORBITALS ARE INSTALLED BEFORE THEY ARE FROZEN, and that order is not cosmetic: freezing pins
-    # a subshell at the value the BASIS carries, not at the value `startScfFrom` carries.  The basis a caller gets
-    # from this module's own start-orbital branch already holds them, so in the ordinary flow the two agree -- but
-    # relying on that would make this routine silently wrong for any caller whose basis does not, and "silently"
-    # is the whole difficulty of the defect this routine exists to fix.
-    orbitals = Dict{Subshell, Orbital}( sh => get(settings.startScfFrom.orbitals, sh, basis.orbitals[sh])
-                                        for sh in basis.subshells )
-    seeded   = Basis(basis.isDefined, basis.NoElectrons, basis.subshells, basis.csfs, basis.coreSubshells, orbitals)
-    keepFixed = unique( vcat(settings.frozenSubshells, handed) )
-    if  printout
-        println(">> [EOL] the average-level pre-pass runs for the " * string(length(uncovered)) * " subshell(s) the " *
-                "handed-in orbitals do NOT cover (" * join(string.(uncovered), ", ") * "), which would otherwise " *
-                "enter the rotation hydrogenic;  the " * string(length(handed)) * " handed-in subshell(s) are frozen " *
-                "at the values given.")
-    end
-    alSettings = AsfSettings(settings; scField = Basics.ALField(), frozenSubshells = keepFixed)
-
-    return( SelfConsistent.solveAverageLevelField(seeded, nm, primitives, alSettings; printout=printout) )
 end
 
 
@@ -681,6 +635,52 @@ function performSCF(basis::Basis, nm::Nuclear.Model, grid::Radial.Grid,
     end
 
     return( mp )
+end
+
+
+"""
+`SelfConsistent.setAlSameKappaRotation(flag::Bool)`  
+    ... sets the switch that optimizes the same-kappa rotation angles inside the average-level SCF, so that the
+        converged orbitals are stationary with respect to a mixing between two subshells of equal kappa and
+        unequal generalised occupation; nothing is returned.  It is OFF by default because switching it on
+        moves the eighth or ninth digit of every affected approved reference -- see the note at
+        `GBL_AL_SAME_KAPPA_ROTATION`.
+"""
+function setAlSameKappaRotation(flag::Bool)
+    global GBL_AL_SAME_KAPPA_ROTATION = flag
+    return( nothing )
+end
+
+
+"""
+`SelfConsistent.setEolUnscaledOffDiagonal(flag::Bool)`
+    ... sets the experimental switch that keeps the off-diagonal CSF-pair contributions OUT of the
+        (1/occ) scaling in the EOL Fock matrix; nothing is returned.
+"""
+function setEolUnscaledOffDiagonal(flag::Bool)
+    global GBL_EOL_UNSCALED_OFFDIAGONAL = flag
+    return( nothing )
+end
+
+
+"""
+`SelfConsistent.setScfAndersonDepth(depth::Int64)`
+    ... sets the Anderson-mixing depth of the mean-field SCF; 0 restores the plain iteration. Nothing is returned.
+"""
+function setScfAndersonDepth(depth::Int64)
+    global GBL_SCF_ANDERSON_DEPTH = depth
+    return( nothing )
+end
+
+
+"""
+`SelfConsistent.setScfReorthonormalize(flag::Bool)`  
+    ... sets the experimental switch that re-orthonormalizes same-kappa orbitals after the SCF damping
+        step; nothing is returned.
+"""
+function setScfReorthonormalize(flag::Bool)
+    global GBL_SCF_REORTHONORMALIZE = flag
+    return( nothing )
 end
 
 

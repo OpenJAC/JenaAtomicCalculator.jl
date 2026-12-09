@@ -1,5 +1,185 @@
 
 #################################################################################################################################
+"""
+`Empirical.checkCrossingRadius(Rj::Float64; RjRefuse::Float64=4.5, RjWarn::Float64=10.0, label::String="")`
+    ... to decide whether the ionic-covalent crossing at R_j (Empirical.nonadiabaticRadius) lies in the LONG-RANGE region
+        the Belyaev-Yakovleva model is built for.  The model assumes a single, isolated, diabatic crossing in the asymptotic
+        region where the two partners' charge clouds do not yet interpenetrate, and the Olson-Smith-Bauer coupling of
+        Eq. (12) is a long-range asymptotic formula;  nothing in the arithmetic itself says so, so a deeply bound final state
+        is answered for as confidently as a Rydberg one and returns a large, wholly spurious rate.  Three tiers are returned
+        as a Symbol: `:ok` above RjWarn, `:marginal` between RjWarn and RjRefuse (computed, with a warning -- these are the
+        small rates the paper's own Sec. 2.4 says the model does not target), and `:refuse` below RjRefuse, where the caller
+        should return a zero rather than a number.  A verdict::Symbol is returned.
+
+        THE TWO DEFAULTS ARE MEASURED, NOT CHOSEN, and the measurement is `tools/probeInelasticHCollisionGate.jl`:
+
+          +  FROM BELOW.  For O+ + H^- the three deeply bound terms O(2p^4 ^3P, ^1D, ^1S) sit at R_j = 2.12, 2.50 and
+             3.13 a_0, and BOTH published quantum treatments -- Barklem, A&A 610, A57 (2018), asymptotic LCAO plus
+             multichannel Landau-Zener, and Belyaev et al., MNRAS 487, 5097 (2019), MRCI plus quantum probability current --
+             give EXACTLY ZERO there, while this model gives 4.3e-10, 2.3e-10 and 8.7e-11 cm^3/s.
+          +  FROM ABOVE.  The deepest channel of Belyaev & Yakovleva's OWN Table 1, Ba^+(6s) at -10.0080 eV with Z = 1,
+             sits at R_j = 5.88 a_0 and is tabulated by the paper itself, so no gate may refuse it.
+
+        RjRefuse = 4.5 a_0 is the midpoint of the resulting window (3.13, 5.88), clear of both ends;  it is also about twice
+        the mean radius of H^-, i.e. the separation at which the two charge clouds begin to overlap.  RjWarn = 10.0 a_0 marks
+        where the paper's own small-rate channels begin (Ba^+(6s), (5d), (6p) at 5.88, 6.34, 8.24 a_0).
+"""
+function checkCrossingRadius(Rj::Float64; RjRefuse::Float64=4.5, RjWarn::Float64=10.0, label::String="")
+    sa = label == ""  ?  ""  :  " for $label"
+    if      Rj < RjRefuse
+        @warn "Empirical: the ionic-covalent crossing$sa lies at R_j = $(round(Rj, digits=2)) a_0, inside the " *
+              "short-range region where the Belyaev-Yakovleva model has no validity (both published quantum " *
+              "treatments of O + H give exactly zero below $(RjRefuse) a_0); a zero rate is returned instead of a number."
+        return( :refuse )
+    elseif  Rj < RjWarn
+        @warn "Empirical: the ionic-covalent crossing$sa lies at R_j = $(round(Rj, digits=2)) a_0, in the marginal " *
+              "region $(RjRefuse)-$(RjWarn) a_0 where the simplified model still runs but targets only the dominant, " *
+              "large rates (Belyaev & Yakovleva 2017, Sec. 2.4); treat the result as an order of magnitude."
+        return( :marginal )
+    end
+
+    return( :ok )
+end
+
+
+"""
+`Empirical.deExcitationCrossSection(E::Float64, Ei::Float64, Ef::Float64, EHminus::Float64, Z::Float64, mu::Float64;
+                                    printout::Bool=false)`
+    ... to compute the (three-channel-approximation) cross section for the de-excitation process
+        A^Z+(i) + H -> A^Z+(f) + H at collision energy E [a.u.] (Ei more deeply bound than Ef, i.e. Ei < Ef is NOT
+        required by this function -- the caller must ensure Ei corresponds to the higher-lying, i.e. less deeply
+        bound, initial state for a genuine de-excitation), by summing the two-crossing Landau-Zener transition
+        probability P^D_if(J,E) = 2 p_f (1-p_f) (1-p_i) (Eq. 17) over total angular momentum J,
+            sigma^D_if(E) = pi / (2 mu E) * sum_J (2J+1) P^D_if(J,E) ,
+        Eq. (16) of Belyaev & Yakovleva, A&A 608, A33 (2017), with the radial velocities at the two crossings from
+        Eqs. (18)-(19). A sigma::Float64 [a.u.] is returned.
+        Quantity: a cross section [a.u.] -- fold with a Maxwellian velocity distribution, or use
+            Empirical.deExcitationReducedRate, to obtain a (reduced) rate coefficient.
+
+        OPEN ISSUE, PAUSED (not resolved -- deliberately set aside, see project_inelastic_h_collisions.md for the
+        full trail): checked against Belyaev & Yakovleva (2017), Table 2, for the Ba+(7p) -> Ba+(6d) de-excitation
+        rate coefficient at T=6000 K, this formula (after multiplying the reduced rate by p_stat_i) gives
+        ~4.6e-10 cm^3/s vs. the paper's quoted 8.94e-10 cm^3/s -- a factor ~1.9 too small, growing to ~2.6 for
+        larger energy defects (checked across all 6 de-excitation pairs from the Ba+(7p) row of Table 2). Neither
+        dropping the (1-p_i) factor entirely nor removing the Jmax_i restriction resolves this (tested explicitly).
+        The likely ROOT CAUSE, identified via Belyaev, Phys. Rev. A 48, 4299 (1993)
+        [examples/papers/a93.pra-belyaev-charge-exchange.pdf]: this function treats de-excitation as an isolated
+        3-state (i, ionic, f) problem, ignoring that the ionic curve also crosses the OTHER covalent channels of
+        the same ion along the way -- that paper's Eq. (3.8) (a general multichannel Landau-Zener branching
+        formula) and its accompanying discussion explicitly warn that neglecting such channels can inflate the
+        result by a factor of 2 (bounded, for channels beyond the target) or more (unbounded, for channels between
+        the initial and target states) -- consistent in both magnitude and trend with what is observed here. A
+        properly re-derived attempt at the correct multichannel mapping (25-Jul-2026, see the memory file for the
+        full trail) still did NOT succeed -- the correction moved the result FURTHER from the literature value, and
+        a sanity check of Eq. (3.8) itself revealed an unresolved inconsistency in even the simplest nontrivial
+        case. By contrast, Empirical.neutralizationReducedRate agrees with the paper to 3 significant figures for
+        the same system. Treat de-excitation/excitation rates from this function as order-of-magnitude/qualitative-
+        trend estimates only; do not rely on them for a quantitative comparison.
+"""
+function deExcitationCrossSection(E::Float64, Ei::Float64, Ef::Float64, EHminus::Float64, Z::Float64, mu::Float64;
+                                  printout::Bool=false)
+    if  E <= 0.   return( 0.0 )   end
+    Ri = Empirical.nonadiabaticRadius(Ei, EHminus, Z);   Rf = Empirical.nonadiabaticRadius(Ef, EHminus, Z)
+    JmaxI = Empirical.maxOrbitalAngularMomentum(E, Ri, mu)
+    JmaxF = Empirical.maxOrbitalAngularMomentum(E + Ei - Ef, Rf, mu)
+    Jmax  = min(JmaxI, JmaxF)
+    sigma = 0.0
+    for  J = 0:Jmax
+        v2i = (2.0/mu) * ( E - J*(J+1)/(2.0*mu*Ri^2) )
+        v2f = (2.0/mu) * ( E + Ei - Ef - J*(J+1)/(2.0*mu*Rf^2) )
+        if  v2i <= 0.  ||  v2f <= 0.   continue   end
+        pi_ = Empirical.landauZenerProbability(Ei, EHminus, Z, sqrt(v2i))
+        pf  = Empirical.landauZenerProbability(Ef, EHminus, Z, sqrt(v2f))
+        sigma = sigma + (2J+1) * 2*pf*(1-pf)*(1-pi_)
+    end
+    sigma = pi / (2*mu*E) * sigma
+
+    if  printout
+        unCs = Defaults.getDefaults("unit: cross section");   unEnergy = Defaults.getDefaults("unit: energy")
+        Ex   = Defaults.convertUnits("energy: from atomic to " * unEnergy, E)
+        sigx = Defaults.convertUnits("cross section: from atomic to " * unCs, sigma)
+        println("\n* Estimate empirically (Belyaev-Yakovleva 2017 simplified model) the de-excitation cross section " *
+                "for A^($Z)+(i) + H -> A^($Z)+(f) + H: " *
+                "\n    + Collision energy [$unEnergy] = $Ex;  Ei [a.u.] = $Ei;  Ef [a.u.] = $Ef;  Z = $Z " *
+                "\n    + Cross section [$unCs] = $sigx " *
+                "\n    + Quantity: cross section [$unCs] -- fold with a Maxwellian distribution, or use " *
+                "Empirical.deExcitationReducedRate, for a (reduced) rate coefficient. \n")
+    end
+
+    return( sigma )
+end
+
+
+"""
+`Empirical.deExcitationReducedRate(T::Float64, Ei::Float64, Ef::Float64, EHminus::Float64, Z::Float64, mu::Float64;
+                                   printout::Bool=false, zerosGL::Int64=64, checkRadius::Bool=true)`
+    ... to compute the reduced rate coefficient D_if(T; Ei, Ef) for the de-excitation process A^Z+(i) + H ->
+        A^Z+(f) + H at temperature T [a.u.], by folding Empirical.deExcitationCrossSection with the Maxwell
+        distribution,
+            D_if(T; Ei, Ef) = sqrt(8/(pi mu (kT)^3)) int_0^infty sigma^D_if(E) E exp(-E/kT) dE ,
+        Eq. (15) of Belyaev & Yakovleva, A&A 608, A33 (2017), evaluated by Gauss-Legendre quadrature over
+        [0, 30 kT]. A value::Float64 [a.u.] is returned.
+        Quantity: a (reduced) rate coefficient [cm^3/s] -- multiply by the statistical probability p_stat of the
+            initial state i, Eq. (2), to obtain the actual rate coefficient K_if(T); cf.
+            Empirical.detailedBalanceRate for the inverse (excitation) process.
+"""
+function deExcitationReducedRate(T::Float64, Ei::Float64, Ef::Float64, EHminus::Float64, Z::Float64, mu::Float64;
+                                 printout::Bool=false, zerosGL::Int64=64, checkRadius::Bool=true)
+    # De-excitation proceeds through TWO crossings, so either one falling in the short-range region invalidates the path
+    if  checkRadius
+        vi = Empirical.checkCrossingRadius(Empirical.nonadiabaticRadius(Ei, EHminus, Z); label="Ei = $Ei a.u.")
+        vf = Empirical.checkCrossingRadius(Empirical.nonadiabaticRadius(Ef, EHminus, Z); label="Ef = $Ef a.u.")
+        if  vi == :refuse  ||  vf == :refuse   return( 0.0 )   end
+    end
+    gridGL = Radial.GridGL(Radial.GridGaussLegendreFinite(), 0., 30*T, zerosGL; printout=false)
+    s = 0.0
+    for  n = 1:gridGL.nt
+        E = gridGL.t[n]
+        s = s + Empirical.deExcitationCrossSection(E, Ei, Ef, EHminus, Z, mu) * E * exp(-E/T) * gridGL.wt[n]
+    end
+    D = sqrt( 8.0 / (pi * mu * T^3) ) * s
+
+    if  printout
+        unEnergy = Defaults.getDefaults("unit: energy")
+        Tx    = Defaults.convertUnits("temperature: from atomic to Kelvin", T)
+        Eix   = Defaults.convertUnits("energy: from atomic to " * unEnergy, Ei)
+        Efx   = Defaults.convertUnits("energy: from atomic to " * unEnergy, Ef)
+        factor = Defaults.convertUnits("length: from atomic to cm", 1.0)^3 / Defaults.convertUnits("time: from atomic to sec", 1.0)
+        Dx = factor * D
+        println("\n* Estimate empirically (Belyaev-Yakovleva 2017 simplified model) the de-excitation reduced rate " *
+                "coefficient for A^($Z)+(i) + H -> A^($Z)+(f) + H: " *
+                "\n    + Temperature T [K] = $Tx;  Ei [$unEnergy] = $Eix;  Ef [$unEnergy] = $Efx;  Z = $Z " *
+                "\n    + Reduced rate coefficient D_if [cm^3/s] = $Dx " *
+                "\n    + Quantity: multiply by the statistical probability of state i (Eq. 2) for the actual rate " *
+                "coefficient K_if(T); use Empirical.detailedBalanceRate for the inverse (excitation) rate. \n")
+    end
+
+    return( D )
+end
+
+
+"""
+`Empirical.detailedBalanceRate(Kjk::Float64, pstatJ::Float64, pstatK::Float64, deltaEjk::Float64, T::Float64)`
+    ... to compute the rate coefficient K_kj(T) for the endothermic inverse (ion-pair formation, or excitation)
+        process k -> j from the rate coefficient Kjk(T) of the exothermic direct (neutralization, or
+        de-excitation) process j -> k, by the detailed balance relation
+            K_kj(T) = Kjk(T) * (p_stat_k / p_stat_j) * exp( -deltaEjk / kT ) ,
+        Eq. (3) of Belyaev & Yakovleva, A&A 608, A33 (2017), where deltaEjk = Ej - Ek > 0 is the (positive) energy
+        defect of the exothermic j -> k process. A value::Float64 [same unit as Kjk] is returned.
+"""
+function detailedBalanceRate(Kjk::Float64, pstatJ::Float64, pstatK::Float64, deltaEjk::Float64, T::Float64)
+    if  deltaEjk < 0.   error("deltaEjk = $deltaEjk must be positive (Ej - Ek for the exothermic j -> k process).")   end
+    # pstatJ is the DIVISOR, and a state of zero statistical weight cannot be the initial state of the direct process
+    # at all;  returning 0 * (pstatK/0) = NaN here silently poisoned whole rate matrices, so it is refused instead
+    if  pstatJ <= 0.
+        error("pstatJ = $pstatJ must be positive: state j carries no statistical weight in this molecular symmetry, " *
+              "so there is no direct j -> k process to invert.  Its rate, and that of the inverse, are both zero; " *
+              "the caller should set them to zero rather than ask for a detailed-balance ratio.")
+    end
+    return( Kjk * (pstatK / pstatJ) * exp(-deltaEjk / T) )
+end
+
+
 ### Inelastic ion/atom -- hydrogen collisions (Belyaev-Yakovleva simplified model) ##############################################
 
 #  Rate coefficients for neutralization, ion-pair formation, excitation and de-excitation in low-energy collisions
@@ -57,62 +237,6 @@
 """
 function hydrogenAnionEnergy()
     return( Defaults.convertUnits("energy: from eV to atomic", -0.754) )
-end
-
-
-"""
-`Empirical.nonadiabaticRadius(Ej::Float64, EHminus::Float64, Z::Float64)`
-    ... to compute the internuclear distance R_j at which the ionic A^(Z+1)+ + H^- (Coulomb) diabatic potential
-        crosses the covalent A^Z+(j) + H (flat) diabatic potential,
-            R_j = (Z+1) / (E_H- - E_j) ,
-        Eq. (8) of Belyaev & Yakovleva, A&A 608, A33 (2017). Ej and EHminus are electronic bound energies [a.u.,
-        negative]. A value::Float64 [a.u.] is returned.
-"""
-function nonadiabaticRadius(Ej::Float64, EHminus::Float64, Z::Float64)
-    if  EHminus <= Ej   error("EHminus = $EHminus must be deeper bound (more negative) than Ej = $Ej.")   end
-    return( (Z + 1.0) / (EHminus - Ej) )
-end
-
-
-"""
-`Empirical.checkCrossingRadius(Rj::Float64; RjRefuse::Float64=4.5, RjWarn::Float64=10.0, label::String="")`
-    ... to decide whether the ionic-covalent crossing at R_j (Empirical.nonadiabaticRadius) lies in the LONG-RANGE region
-        the Belyaev-Yakovleva model is built for.  The model assumes a single, isolated, diabatic crossing in the asymptotic
-        region where the two partners' charge clouds do not yet interpenetrate, and the Olson-Smith-Bauer coupling of
-        Eq. (12) is a long-range asymptotic formula;  nothing in the arithmetic itself says so, so a deeply bound final state
-        is answered for as confidently as a Rydberg one and returns a large, wholly spurious rate.  Three tiers are returned
-        as a Symbol: `:ok` above RjWarn, `:marginal` between RjWarn and RjRefuse (computed, with a warning -- these are the
-        small rates the paper's own Sec. 2.4 says the model does not target), and `:refuse` below RjRefuse, where the caller
-        should return a zero rather than a number.  A verdict::Symbol is returned.
-
-        THE TWO DEFAULTS ARE MEASURED, NOT CHOSEN, and the measurement is `tools/probeInelasticHCollisionGate.jl`:
-
-          +  FROM BELOW.  For O+ + H^- the three deeply bound terms O(2p^4 ^3P, ^1D, ^1S) sit at R_j = 2.12, 2.50 and
-             3.13 a_0, and BOTH published quantum treatments -- Barklem, A&A 610, A57 (2018), asymptotic LCAO plus
-             multichannel Landau-Zener, and Belyaev et al., MNRAS 487, 5097 (2019), MRCI plus quantum probability current --
-             give EXACTLY ZERO there, while this model gives 4.3e-10, 2.3e-10 and 8.7e-11 cm^3/s.
-          +  FROM ABOVE.  The deepest channel of Belyaev & Yakovleva's OWN Table 1, Ba^+(6s) at -10.0080 eV with Z = 1,
-             sits at R_j = 5.88 a_0 and is tabulated by the paper itself, so no gate may refuse it.
-
-        RjRefuse = 4.5 a_0 is the midpoint of the resulting window (3.13, 5.88), clear of both ends;  it is also about twice
-        the mean radius of H^-, i.e. the separation at which the two charge clouds begin to overlap.  RjWarn = 10.0 a_0 marks
-        where the paper's own small-rate channels begin (Ba^+(6s), (5d), (6p) at 5.88, 6.34, 8.24 a_0).
-"""
-function checkCrossingRadius(Rj::Float64; RjRefuse::Float64=4.5, RjWarn::Float64=10.0, label::String="")
-    sa = label == ""  ?  ""  :  " for $label"
-    if      Rj < RjRefuse
-        @warn "Empirical: the ionic-covalent crossing$sa lies at R_j = $(round(Rj, digits=2)) a_0, inside the " *
-              "short-range region where the Belyaev-Yakovleva model has no validity (both published quantum " *
-              "treatments of O + H give exactly zero below $(RjRefuse) a_0); a zero rate is returned instead of a number."
-        return( :refuse )
-    elseif  Rj < RjWarn
-        @warn "Empirical: the ionic-covalent crossing$sa lies at R_j = $(round(Rj, digits=2)) a_0, in the marginal " *
-              "region $(RjRefuse)-$(RjWarn) a_0 where the simplified model still runs but targets only the dominant, " *
-              "large rates (Belyaev & Yakovleva 2017, Sec. 2.4); treat the result as an order of magnitude."
-        return( :marginal )
-    end
-
-    return( :ok )
 end
 
 
@@ -254,140 +378,16 @@ end
 
 
 """
-`Empirical.deExcitationCrossSection(E::Float64, Ei::Float64, Ef::Float64, EHminus::Float64, Z::Float64, mu::Float64;
-                                    printout::Bool=false)`
-    ... to compute the (three-channel-approximation) cross section for the de-excitation process
-        A^Z+(i) + H -> A^Z+(f) + H at collision energy E [a.u.] (Ei more deeply bound than Ef, i.e. Ei < Ef is NOT
-        required by this function -- the caller must ensure Ei corresponds to the higher-lying, i.e. less deeply
-        bound, initial state for a genuine de-excitation), by summing the two-crossing Landau-Zener transition
-        probability P^D_if(J,E) = 2 p_f (1-p_f) (1-p_i) (Eq. 17) over total angular momentum J,
-            sigma^D_if(E) = pi / (2 mu E) * sum_J (2J+1) P^D_if(J,E) ,
-        Eq. (16) of Belyaev & Yakovleva, A&A 608, A33 (2017), with the radial velocities at the two crossings from
-        Eqs. (18)-(19). A sigma::Float64 [a.u.] is returned.
-        Quantity: a cross section [a.u.] -- fold with a Maxwellian velocity distribution, or use
-            Empirical.deExcitationReducedRate, to obtain a (reduced) rate coefficient.
-
-        OPEN ISSUE, PAUSED (not resolved -- deliberately set aside, see project_inelastic_h_collisions.md for the
-        full trail): checked against Belyaev & Yakovleva (2017), Table 2, for the Ba+(7p) -> Ba+(6d) de-excitation
-        rate coefficient at T=6000 K, this formula (after multiplying the reduced rate by p_stat_i) gives
-        ~4.6e-10 cm^3/s vs. the paper's quoted 8.94e-10 cm^3/s -- a factor ~1.9 too small, growing to ~2.6 for
-        larger energy defects (checked across all 6 de-excitation pairs from the Ba+(7p) row of Table 2). Neither
-        dropping the (1-p_i) factor entirely nor removing the Jmax_i restriction resolves this (tested explicitly).
-        The likely ROOT CAUSE, identified via Belyaev, Phys. Rev. A 48, 4299 (1993)
-        [examples/papers/a93.pra-belyaev-charge-exchange.pdf]: this function treats de-excitation as an isolated
-        3-state (i, ionic, f) problem, ignoring that the ionic curve also crosses the OTHER covalent channels of
-        the same ion along the way -- that paper's Eq. (3.8) (a general multichannel Landau-Zener branching
-        formula) and its accompanying discussion explicitly warn that neglecting such channels can inflate the
-        result by a factor of 2 (bounded, for channels beyond the target) or more (unbounded, for channels between
-        the initial and target states) -- consistent in both magnitude and trend with what is observed here. A
-        properly re-derived attempt at the correct multichannel mapping (25-Jul-2026, see the memory file for the
-        full trail) still did NOT succeed -- the correction moved the result FURTHER from the literature value, and
-        a sanity check of Eq. (3.8) itself revealed an unresolved inconsistency in even the simplest nontrivial
-        case. By contrast, Empirical.neutralizationReducedRate agrees with the paper to 3 significant figures for
-        the same system. Treat de-excitation/excitation rates from this function as order-of-magnitude/qualitative-
-        trend estimates only; do not rely on them for a quantitative comparison.
+`Empirical.nonadiabaticRadius(Ej::Float64, EHminus::Float64, Z::Float64)`
+    ... to compute the internuclear distance R_j at which the ionic A^(Z+1)+ + H^- (Coulomb) diabatic potential
+        crosses the covalent A^Z+(j) + H (flat) diabatic potential,
+            R_j = (Z+1) / (E_H- - E_j) ,
+        Eq. (8) of Belyaev & Yakovleva, A&A 608, A33 (2017). Ej and EHminus are electronic bound energies [a.u.,
+        negative]. A value::Float64 [a.u.] is returned.
 """
-function deExcitationCrossSection(E::Float64, Ei::Float64, Ef::Float64, EHminus::Float64, Z::Float64, mu::Float64;
-                                  printout::Bool=false)
-    if  E <= 0.   return( 0.0 )   end
-    Ri = Empirical.nonadiabaticRadius(Ei, EHminus, Z);   Rf = Empirical.nonadiabaticRadius(Ef, EHminus, Z)
-    JmaxI = Empirical.maxOrbitalAngularMomentum(E, Ri, mu)
-    JmaxF = Empirical.maxOrbitalAngularMomentum(E + Ei - Ef, Rf, mu)
-    Jmax  = min(JmaxI, JmaxF)
-    sigma = 0.0
-    for  J = 0:Jmax
-        v2i = (2.0/mu) * ( E - J*(J+1)/(2.0*mu*Ri^2) )
-        v2f = (2.0/mu) * ( E + Ei - Ef - J*(J+1)/(2.0*mu*Rf^2) )
-        if  v2i <= 0.  ||  v2f <= 0.   continue   end
-        pi_ = Empirical.landauZenerProbability(Ei, EHminus, Z, sqrt(v2i))
-        pf  = Empirical.landauZenerProbability(Ef, EHminus, Z, sqrt(v2f))
-        sigma = sigma + (2J+1) * 2*pf*(1-pf)*(1-pi_)
-    end
-    sigma = pi / (2*mu*E) * sigma
-
-    if  printout
-        unCs = Defaults.getDefaults("unit: cross section");   unEnergy = Defaults.getDefaults("unit: energy")
-        Ex   = Defaults.convertUnits("energy: from atomic to " * unEnergy, E)
-        sigx = Defaults.convertUnits("cross section: from atomic to " * unCs, sigma)
-        println("\n* Estimate empirically (Belyaev-Yakovleva 2017 simplified model) the de-excitation cross section " *
-                "for A^($Z)+(i) + H -> A^($Z)+(f) + H: " *
-                "\n    + Collision energy [$unEnergy] = $Ex;  Ei [a.u.] = $Ei;  Ef [a.u.] = $Ef;  Z = $Z " *
-                "\n    + Cross section [$unCs] = $sigx " *
-                "\n    + Quantity: cross section [$unCs] -- fold with a Maxwellian distribution, or use " *
-                "Empirical.deExcitationReducedRate, for a (reduced) rate coefficient. \n")
-    end
-
-    return( sigma )
-end
-
-
-"""
-`Empirical.deExcitationReducedRate(T::Float64, Ei::Float64, Ef::Float64, EHminus::Float64, Z::Float64, mu::Float64;
-                                   printout::Bool=false, zerosGL::Int64=64, checkRadius::Bool=true)`
-    ... to compute the reduced rate coefficient D_if(T; Ei, Ef) for the de-excitation process A^Z+(i) + H ->
-        A^Z+(f) + H at temperature T [a.u.], by folding Empirical.deExcitationCrossSection with the Maxwell
-        distribution,
-            D_if(T; Ei, Ef) = sqrt(8/(pi mu (kT)^3)) int_0^infty sigma^D_if(E) E exp(-E/kT) dE ,
-        Eq. (15) of Belyaev & Yakovleva, A&A 608, A33 (2017), evaluated by Gauss-Legendre quadrature over
-        [0, 30 kT]. A value::Float64 [a.u.] is returned.
-        Quantity: a (reduced) rate coefficient [cm^3/s] -- multiply by the statistical probability p_stat of the
-            initial state i, Eq. (2), to obtain the actual rate coefficient K_if(T); cf.
-            Empirical.detailedBalanceRate for the inverse (excitation) process.
-"""
-function deExcitationReducedRate(T::Float64, Ei::Float64, Ef::Float64, EHminus::Float64, Z::Float64, mu::Float64;
-                                 printout::Bool=false, zerosGL::Int64=64, checkRadius::Bool=true)
-    # De-excitation proceeds through TWO crossings, so either one falling in the short-range region invalidates the path
-    if  checkRadius
-        vi = Empirical.checkCrossingRadius(Empirical.nonadiabaticRadius(Ei, EHminus, Z); label="Ei = $Ei a.u.")
-        vf = Empirical.checkCrossingRadius(Empirical.nonadiabaticRadius(Ef, EHminus, Z); label="Ef = $Ef a.u.")
-        if  vi == :refuse  ||  vf == :refuse   return( 0.0 )   end
-    end
-    gridGL = Radial.GridGL(Radial.GridGaussLegendreFinite(), 0., 30*T, zerosGL; printout=false)
-    s = 0.0
-    for  n = 1:gridGL.nt
-        E = gridGL.t[n]
-        s = s + Empirical.deExcitationCrossSection(E, Ei, Ef, EHminus, Z, mu) * E * exp(-E/T) * gridGL.wt[n]
-    end
-    D = sqrt( 8.0 / (pi * mu * T^3) ) * s
-
-    if  printout
-        unEnergy = Defaults.getDefaults("unit: energy")
-        Tx    = Defaults.convertUnits("temperature: from atomic to Kelvin", T)
-        Eix   = Defaults.convertUnits("energy: from atomic to " * unEnergy, Ei)
-        Efx   = Defaults.convertUnits("energy: from atomic to " * unEnergy, Ef)
-        factor = Defaults.convertUnits("length: from atomic to cm", 1.0)^3 / Defaults.convertUnits("time: from atomic to sec", 1.0)
-        Dx = factor * D
-        println("\n* Estimate empirically (Belyaev-Yakovleva 2017 simplified model) the de-excitation reduced rate " *
-                "coefficient for A^($Z)+(i) + H -> A^($Z)+(f) + H: " *
-                "\n    + Temperature T [K] = $Tx;  Ei [$unEnergy] = $Eix;  Ef [$unEnergy] = $Efx;  Z = $Z " *
-                "\n    + Reduced rate coefficient D_if [cm^3/s] = $Dx " *
-                "\n    + Quantity: multiply by the statistical probability of state i (Eq. 2) for the actual rate " *
-                "coefficient K_if(T); use Empirical.detailedBalanceRate for the inverse (excitation) rate. \n")
-    end
-
-    return( D )
-end
-
-
-"""
-`Empirical.detailedBalanceRate(Kjk::Float64, pstatJ::Float64, pstatK::Float64, deltaEjk::Float64, T::Float64)`
-    ... to compute the rate coefficient K_kj(T) for the endothermic inverse (ion-pair formation, or excitation)
-        process k -> j from the rate coefficient Kjk(T) of the exothermic direct (neutralization, or
-        de-excitation) process j -> k, by the detailed balance relation
-            K_kj(T) = Kjk(T) * (p_stat_k / p_stat_j) * exp( -deltaEjk / kT ) ,
-        Eq. (3) of Belyaev & Yakovleva, A&A 608, A33 (2017), where deltaEjk = Ej - Ek > 0 is the (positive) energy
-        defect of the exothermic j -> k process. A value::Float64 [same unit as Kjk] is returned.
-"""
-function detailedBalanceRate(Kjk::Float64, pstatJ::Float64, pstatK::Float64, deltaEjk::Float64, T::Float64)
-    if  deltaEjk < 0.   error("deltaEjk = $deltaEjk must be positive (Ej - Ek for the exothermic j -> k process).")   end
-    # pstatJ is the DIVISOR, and a state of zero statistical weight cannot be the initial state of the direct process
-    # at all;  returning 0 * (pstatK/0) = NaN here silently poisoned whole rate matrices, so it is refused instead
-    if  pstatJ <= 0.
-        error("pstatJ = $pstatJ must be positive: state j carries no statistical weight in this molecular symmetry, " *
-              "so there is no direct j -> k process to invert.  Its rate, and that of the inverse, are both zero; " *
-              "the caller should set them to zero rather than ask for a detailed-balance ratio.")
-    end
-    return( Kjk * (pstatK / pstatJ) * exp(-deltaEjk / T) )
+function nonadiabaticRadius(Ej::Float64, EHminus::Float64, Z::Float64)
+    if  EHminus <= Ej   error("EHminus = $EHminus must be deeper bound (more negative) than Ej = $Ej.")   end
+    return( (Z + 1.0) / (EHminus - Ej) )
 end
 
 

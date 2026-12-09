@@ -376,6 +376,127 @@ end
 
 
 """
+`Defaults.getDefaults(sa::String)`  
+    ... gives/supplies different information about the (present) framework of the computation or about some 
+        given data; cf. Defaults.setDefaults(). 
+
++ `("alpha")`  or  `("fine-structure constant alpha")`   
+    ... to get the (current) value::Float64 of the fine-structure constant alpha.
+
++ `("electron mass: kg")`  or  `("electron mass: amu")`  
+    ... to get the (current) value::Float64 of the electron mass in the specified unit.
+
++ `("framework")`  ... to give the (current) setting::String  of the overall framework.
+
++ `("electron rest energy")`  or  `("mc^2")`  ... to get the electron rest energy.
+
++ `("electron g-factor")`  ... to give the electron g-factor g_s = 2.00232.
+
++ `("nuclear: charge")`  or  `("nuclear: model")` 
+    ... to get the nuclear charge or model, if it has been set before.
+
++ `("unit: energy")`  or  `("unit: cross section")`  or  `("unit: rate")`  or  `("unit: strength")`  or  `("unit: time")`  
+    ... to get the corresponding (user-defined) unit::String for the current computations.
+
++ `("standard grid")`  
+    ... to get the (current standard) grid::Array{Float64,1} to which all radial orbital functions usually refer.
+
++ `("speed of light: c")`  ... to get the speed of light in atomic units.
++ `("mass: muon")`  ... to get the muon mass in atomic units, i.e. in units of the electron mass.
+
++ `("summary flag/stream")`  
+    ... to get the logical flag and stream for printing a summary file; a tupel (flag, iostream) is returned.
+"""
+function getDefaults(sa::String)
+    global GBL_FRAMEWORK, GBL_CONTINUUM, GBL_ENERGY_UNIT, GBL_CROSS_SECTION_UNIT, GBL_RATE_UNIT, GBL_STRENGTH_UNIT, GBL_TIME_UNIT
+    global ELECTRON_MASS_SI, ELECTRON_MASS_U, FINE_STRUCTURE_CONSTANT, GBL_STANDARD_GRID, 
+            GBL_DATA_IOSTREAM, GBL_DATAX_IOSTREAM, GBL_DATAY_IOSTREAM, GBL_SUMMARY_IOSTREAM, GBL_PRINT_SUMMARY, GBL_TEST_IOSTREAM, GBL_TEST_SUMMARY
+
+    if        sa in ["alpha", "fine-structure constant alpha"]          return (FINE_STRUCTURE_CONSTANT)   
+    elseif    sa == "electron mass: kg"                                 return (ELECTRON_MASS_SI)   
+    elseif    sa == "electron mass: amu"                                return (ELECTRON_MASS_U)   
+    elseif    sa == "electron g-factor"                                 return (2.00232)   
+    elseif    sa == "framework"                                         return (GBL_FRAMEWORK)
+    elseif    sa == "method: continuum"                                 return (GBL_CONTINUUM)
+    elseif    sa in ["electron rest energy", "mc^2"]                    return (1/(FINE_STRUCTURE_CONSTANT^2))   
+    elseif    sa == "nuclear: charge"                                   return (GBL_NUCLEAR_CHARGE)
+    elseif    sa == "nuclear: model"                                    return (GBL_NUCLEAR_MODEL)
+    elseif    sa == "unit: energy"                                      return (GBL_ENERGY_UNIT)
+    elseif    sa == "unit: cross section"                               return (GBL_CROSS_SECTION_UNIT)
+    elseif    sa == "unit: energy-diff. cross section"                  return (GBL_EDIFF_CROSS_SECTION_UNIT)
+    elseif    sa == "unit: rate"                                        return (GBL_RATE_UNIT)
+    elseif    sa == "unit: strength"                                    return (GBL_STRENGTH_UNIT)
+    elseif    sa == "unit: time"                                        return (GBL_TIME_UNIT)
+    elseif    sa == "standard grid"                                     return (GBL_STANDARD_GRID)
+    elseif    sa == "speed of light: c"                                 return (1.0/FINE_STRUCTURE_CONSTANT)
+    elseif    sa == "mass: muon"                                        return (MUON_ELECTRON_MASS_RATIO)
+    elseif    sa == "data flag/stream"                                  return ( (GBL_PRINT_DATA, GBL_DATA_IOSTREAM) )
+    elseif    sa == "data-X flag/stream"                                return ( (GBL_PRINT_DATAX, GBL_DATAX_IOSTREAM) )
+    elseif    sa == "data-Y flag/stream"                                return ( (GBL_PRINT_DATAY, GBL_DATAY_IOSTREAM) )
+    elseif    sa == "summary flag/stream"                               return ( (GBL_PRINT_SUMMARY, GBL_SUMMARY_IOSTREAM) )
+    elseif    sa == "test flag/stream"                                  return ( (GBL_PRINT_TEST,    JenaAtomicCalculator.JAC_TEST_IOSTREAM) )
+    else      error("Unsupported keystring:: $sa")
+    end
+end
+
+
+"""
+`Defaults.getDefaults(sa::String, n_max::Int64)`  
+    ... to give an ordered list of shells or subshells up to the (maximum) principal number n_max;  the keystring sa
+        selects which of the two, as below.
+
++ `("ordered shell list: non-relativistic", n_max::Int64)`
+    ... to give an ordered list of non-relativistic shells::Array{Shell,1} up to the (maximum) principal number n_max.
+        
++ `("ordered subshell list: relativistic", n_max::Int64)`   
+    ... to give an ordered list of relativistic subshells::Array{Subshell,1} up to the (maximum) principal number n_max.
+        An Array{Shell,1} or an Array{Subshell,1}, depending on the keystring, is returned.
+"""
+function getDefaults(sa::String, n_max::Int64)
+
+    !(1 <= n_max < 12)    &&    error("Unsupported value of n_max = $n_max")
+
+    if        sa == "ordered shell list: non-relativistic"
+        wa = Shell[]
+        for  n = 1:n_max
+        for  l = 0:n-1    push!(wa, Shell(n,l) )    end
+        end
+    elseif    sa == "ordered subshell list: relativistic"  
+        wa = Subshell[]
+        for  n = 1:n_max
+            for l = 0:n_max-1
+                if     l == 0   push!(wa, Subshell(n, -1) )
+                else   j2 = 2l - 1;    kappa = Int64(  (j2+1)/2 );   push!(wa, Subshell(n, kappa) )
+                    j2 = 2l + 1;    kappa = Int64( -(j2+1)/2 );   push!(wa, Subshell(n, kappa) )
+                end
+            end
+        end
+    else    error("Unsupported keystring:: $sa")
+    end
+    return( wa )
+end
+
+
+"""
+`Defaults.selectWignerMethod(name::Symbol)`
+    ... to switch how the Wigner symbols are evaluated, from the short name used by the `setDefaults` keystrings:
+        `:exact`, `:floating` or `:gsl`. The choice itself is DISPATCHED on a singleton type inside
+        `AngularMomentum`; this routine only turns a keystring into that type. Nothing is returned.
+"""
+function selectWignerMethod(name::Symbol)
+    AM = JenaAtomicCalculator.AngularMomentum
+    if        name == :exact      AM.setWignerMethod(AM.ExactWigner())
+    elseif    name == :floating   AM.setWignerMethod(AM.FloatingWigner())
+    elseif    name == :gsl        AM.setWignerMethod(AM.GslWigner())
+    else      error("Unsupported Wigner method:: $name")
+    end
+    nothing
+end
+
+
+
+
+"""
 `Defaults.setDefaults(sa::String)`  
     ... (re-) defines some 'standard' settings which are common to all the computations with the JAC module, and which can 
         be 'overwritten' by the user. --- An improper setting of some variable may lead to an error message, if recognized
@@ -451,25 +572,6 @@ function setDefaults(sa::String)
     end
     nothing
 end
-
-
-"""
-`Defaults.selectWignerMethod(name::Symbol)`
-    ... to switch how the Wigner symbols are evaluated, from the short name used by the `setDefaults` keystrings:
-        `:exact`, `:floating` or `:gsl`. The choice itself is DISPATCHED on a singleton type inside
-        `AngularMomentum`; this routine only turns a keystring into that type. Nothing is returned.
-"""
-function selectWignerMethod(name::Symbol)
-    AM = JenaAtomicCalculator.AngularMomentum
-    if        name == :exact      AM.setWignerMethod(AM.ExactWigner())
-    elseif    name == :floating   AM.setWignerMethod(AM.FloatingWigner())
-    elseif    name == :gsl        AM.setWignerMethod(AM.GslWigner())
-    else      error("Unsupported Wigner method:: $name")
-    end
-    nothing
-end
-
-
 
 
 """
@@ -622,30 +724,6 @@ end
 
 
 """
-`Defaults.setStandardSubshellList(subshells::Array{Subshell,1}; printout::Bool=true)`
-    ... sets the standard relativistic subshell list, which fixes the ORDER in which the subshells of a CSF are
-        named when one is printed. Nothing is returned.
-
-        THIS IS FOR DISPLAY ONLY, and it is internal. It is set in many places but read in exactly two, both of
-        which produce output: `Base.string(csf::CsfR)` and `Basics.display(stream, orbitals, grid)`. No
-        computation consults it -- every process module works from its own local subshell list, obtained from
-        `Basics.generate(OrderedSubshellList(), basisA, basisB)` and passed explicitly to whatever needs it.
-
-        IT IS NOT A USER SETTING, which is why it was demoted out of `Defaults.setDefaults` on 12-Aug-2026
-        (the string key still delegates here, so existing scripts keep working). The correspondence to a CSF is
-        POSITIONAL -- `csf.occupation[i]` belongs to `subshells[i]` -- and nothing validates the list against
-        the CSFs it will label. A list that does not match therefore mislabels every printed CSF silently. The
-        value is derived data with no physical content, so there is nothing a user answers by overriding it.
-"""
-function setStandardSubshellList(subshells::Array{Subshell,1}; printout::Bool=true)
-    if printout    println("(Re-) Define a new standard subshell list.")    end
-    global GBL_STANDARD_SUBSHELL_LIST = deepcopy(subshells)
-
-    nothing
-end
-
-
-"""
 `Defaults.setDefaults(sa::String, grid::Radial.Grid; printout::Bool=true)`  
     ... to (pre-) define internally the standard radial grid which is used to represent most orbitals;  the keystring is
         sa = "standard grid".  Nothing is returned;  the default is set internally.
@@ -708,104 +786,26 @@ end
     
     
 """
-`Defaults.getDefaults(sa::String)`  
-    ... gives/supplies different information about the (present) framework of the computation or about some 
-        given data; cf. Defaults.setDefaults(). 
+`Defaults.setStandardSubshellList(subshells::Array{Subshell,1}; printout::Bool=true)`
+    ... sets the standard relativistic subshell list, which fixes the ORDER in which the subshells of a CSF are
+        named when one is printed. Nothing is returned.
 
-+ `("alpha")`  or  `("fine-structure constant alpha")`   
-    ... to get the (current) value::Float64 of the fine-structure constant alpha.
+        THIS IS FOR DISPLAY ONLY, and it is internal. It is set in many places but read in exactly two, both of
+        which produce output: `Base.string(csf::CsfR)` and `Basics.display(stream, orbitals, grid)`. No
+        computation consults it -- every process module works from its own local subshell list, obtained from
+        `Basics.generate(OrderedSubshellList(), basisA, basisB)` and passed explicitly to whatever needs it.
 
-+ `("electron mass: kg")`  or  `("electron mass: amu")`  
-    ... to get the (current) value::Float64 of the electron mass in the specified unit.
-
-+ `("framework")`  ... to give the (current) setting::String  of the overall framework.
-
-+ `("electron rest energy")`  or  `("mc^2")`  ... to get the electron rest energy.
-
-+ `("electron g-factor")`  ... to give the electron g-factor g_s = 2.00232.
-
-+ `("nuclear: charge")`  or  `("nuclear: model")` 
-    ... to get the nuclear charge or model, if it has been set before.
-
-+ `("unit: energy")`  or  `("unit: cross section")`  or  `("unit: rate")`  or  `("unit: strength")`  or  `("unit: time")`  
-    ... to get the corresponding (user-defined) unit::String for the current computations.
-
-+ `("standard grid")`  
-    ... to get the (current standard) grid::Array{Float64,1} to which all radial orbital functions usually refer.
-
-+ `("speed of light: c")`  ... to get the speed of light in atomic units.
-+ `("mass: muon")`  ... to get the muon mass in atomic units, i.e. in units of the electron mass.
-
-+ `("summary flag/stream")`  
-    ... to get the logical flag and stream for printing a summary file; a tupel (flag, iostream) is returned.
+        IT IS NOT A USER SETTING, which is why it was demoted out of `Defaults.setDefaults` on 12-Aug-2026
+        (the string key still delegates here, so existing scripts keep working). The correspondence to a CSF is
+        POSITIONAL -- `csf.occupation[i]` belongs to `subshells[i]` -- and nothing validates the list against
+        the CSFs it will label. A list that does not match therefore mislabels every printed CSF silently. The
+        value is derived data with no physical content, so there is nothing a user answers by overriding it.
 """
-function getDefaults(sa::String)
-    global GBL_FRAMEWORK, GBL_CONTINUUM, GBL_ENERGY_UNIT, GBL_CROSS_SECTION_UNIT, GBL_RATE_UNIT, GBL_STRENGTH_UNIT, GBL_TIME_UNIT
-    global ELECTRON_MASS_SI, ELECTRON_MASS_U, FINE_STRUCTURE_CONSTANT, GBL_STANDARD_GRID, 
-            GBL_DATA_IOSTREAM, GBL_DATAX_IOSTREAM, GBL_DATAY_IOSTREAM, GBL_SUMMARY_IOSTREAM, GBL_PRINT_SUMMARY, GBL_TEST_IOSTREAM, GBL_TEST_SUMMARY
+function setStandardSubshellList(subshells::Array{Subshell,1}; printout::Bool=true)
+    if printout    println("(Re-) Define a new standard subshell list.")    end
+    global GBL_STANDARD_SUBSHELL_LIST = deepcopy(subshells)
 
-    if        sa in ["alpha", "fine-structure constant alpha"]          return (FINE_STRUCTURE_CONSTANT)   
-    elseif    sa == "electron mass: kg"                                 return (ELECTRON_MASS_SI)   
-    elseif    sa == "electron mass: amu"                                return (ELECTRON_MASS_U)   
-    elseif    sa == "electron g-factor"                                 return (2.00232)   
-    elseif    sa == "framework"                                         return (GBL_FRAMEWORK)
-    elseif    sa == "method: continuum"                                 return (GBL_CONTINUUM)
-    elseif    sa in ["electron rest energy", "mc^2"]                    return (1/(FINE_STRUCTURE_CONSTANT^2))   
-    elseif    sa == "nuclear: charge"                                   return (GBL_NUCLEAR_CHARGE)
-    elseif    sa == "nuclear: model"                                    return (GBL_NUCLEAR_MODEL)
-    elseif    sa == "unit: energy"                                      return (GBL_ENERGY_UNIT)
-    elseif    sa == "unit: cross section"                               return (GBL_CROSS_SECTION_UNIT)
-    elseif    sa == "unit: energy-diff. cross section"                  return (GBL_EDIFF_CROSS_SECTION_UNIT)
-    elseif    sa == "unit: rate"                                        return (GBL_RATE_UNIT)
-    elseif    sa == "unit: strength"                                    return (GBL_STRENGTH_UNIT)
-    elseif    sa == "unit: time"                                        return (GBL_TIME_UNIT)
-    elseif    sa == "standard grid"                                     return (GBL_STANDARD_GRID)
-    elseif    sa == "speed of light: c"                                 return (1.0/FINE_STRUCTURE_CONSTANT)
-    elseif    sa == "mass: muon"                                        return (MUON_ELECTRON_MASS_RATIO)
-    elseif    sa == "data flag/stream"                                  return ( (GBL_PRINT_DATA, GBL_DATA_IOSTREAM) )
-    elseif    sa == "data-X flag/stream"                                return ( (GBL_PRINT_DATAX, GBL_DATAX_IOSTREAM) )
-    elseif    sa == "data-Y flag/stream"                                return ( (GBL_PRINT_DATAY, GBL_DATAY_IOSTREAM) )
-    elseif    sa == "summary flag/stream"                               return ( (GBL_PRINT_SUMMARY, GBL_SUMMARY_IOSTREAM) )
-    elseif    sa == "test flag/stream"                                  return ( (GBL_PRINT_TEST,    JenaAtomicCalculator.JAC_TEST_IOSTREAM) )
-    else      error("Unsupported keystring:: $sa")
-    end
-end
-
-
-"""
-`Defaults.getDefaults(sa::String, n_max::Int64)`  
-    ... to give an ordered list of shells or subshells up to the (maximum) principal number n_max;  the keystring sa
-        selects which of the two, as below.
-
-+ `("ordered shell list: non-relativistic", n_max::Int64)`
-    ... to give an ordered list of non-relativistic shells::Array{Shell,1} up to the (maximum) principal number n_max.
-        
-+ `("ordered subshell list: relativistic", n_max::Int64)`   
-    ... to give an ordered list of relativistic subshells::Array{Subshell,1} up to the (maximum) principal number n_max.
-        An Array{Shell,1} or an Array{Subshell,1}, depending on the keystring, is returned.
-"""
-function getDefaults(sa::String, n_max::Int64)
-
-    !(1 <= n_max < 12)    &&    error("Unsupported value of n_max = $n_max")
-
-    if        sa == "ordered shell list: non-relativistic"
-        wa = Shell[]
-        for  n = 1:n_max
-        for  l = 0:n-1    push!(wa, Shell(n,l) )    end
-        end
-    elseif    sa == "ordered subshell list: relativistic"  
-        wa = Subshell[]
-        for  n = 1:n_max
-            for l = 0:n_max-1
-                if     l == 0   push!(wa, Subshell(n, -1) )
-                else   j2 = 2l - 1;    kappa = Int64(  (j2+1)/2 );   push!(wa, Subshell(n, kappa) )
-                    j2 = 2l + 1;    kappa = Int64( -(j2+1)/2 );   push!(wa, Subshell(n, kappa) )
-                end
-            end
-        end
-    else    error("Unsupported keystring:: $sa")
-    end
-    return( wa )
+    nothing
 end
 
 

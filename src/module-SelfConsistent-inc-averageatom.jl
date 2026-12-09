@@ -1,161 +1,5 @@
 
 
-# The finite-temperature AVERAGE-ATOM path. Not reached by SelfConsistent.performSCF -- it is driven
-# from Plasma.AverageAtomScheme (module-Plasma-inc-average-atom.jl), and kept here beside the other
-# SCF drivers because it iterates orbitals in the same way.
-
-"""
-`SelfConsistent.freeElectronDensity(mu::Float64, temp::Float64)`
-    ... returns the number density of a FREE (ideal, uniform) electron gas at chemical potential mu and temperature
-        temp, both in atomic units;  a value::Float64 [electrons per a_o^3] is returned.
-
-        `n = (2 temp)^(3/2) / (2 pi^2) F_(1/2)(mu/temp)` with the Fermi-Dirac integral
-        `F_(1/2)(eta) = int_0^inf sqrt(u) du / (1 + exp(u-eta))`.  This is the "exactly known free-particle
-        density" that the Blenski-Ishikawa prescription adds back after the free reference has been subtracted
-        from every partial wave.
-
-        **THE INTEGRAL IS TAKEN IN u = x^2 AND NOT IN u**, which costs nothing and buys five digits:  the
-        integrand carries a sqrt(u) whose DERIVATIVE is singular at the origin, so a quadrature in u converges
-        slowly and misleadingly -- measured 08-Oct-2026, Simpson in u reached only 1.3e-04 and QuadGK in u with
-        rtol = 1e-10 was itself wrong by 1.4e-05, i.e. it reported success.  In x the integrand is smooth and
-        twelve digits are stable.
-"""
-function freeElectronDensity(mu::Float64, temp::Float64)
-    eta  = mu / temp
-    xMax = sqrt( 60. + max(eta, 0.) )
-    wa,_ = QuadGK.quadgk(x -> 2x*x / (1. + exp(x*x - eta)), 0., xMax; rtol=1.0e-12)
-
-    return( (2temp)^1.5 / (2pi^2) * wa )
-end
-
-
-"""
-`SelfConsistent.averageAtomFreeWaveLimit(mu::Float64, temp::Float64, radiusBox::Float64; tolerance::Float64=1.0e-6,
-                                         lCap::Int64=160)`
-    ... returns the partial wave `lMaxFree::Int64` beyond which the free box states of the cell can no longer hold
-        `tolerance` electrons, so that the sum over partial waves may stop there.
-
-        The lowest state of partial wave l in a box of radius R lies at `eps_1 = j_(l,1)^2 / (2 R^2)` with
-        `j_(l,1)` the first zero of the spherical Bessel function j_l, taken here from McMahon's expansion --
-        accurate to 0.3 % for l >= 2 and 4 % at l = 0, far more than a stopping criterion needs.  The whole wave
-        can hold at most `(2l+2) f(eps_1, mu, temp)` electrons, and the sum stops where that falls below the
-        tolerance.
-
-        **THE LIMIT IS PHYSICAL AND CANNOT BE GUESSED FROM lMax**, which is why it is computed rather than
-        offered as a parameter with a default.  It scales as `k R` with the thermal momentum, so it is short for
-        a cold dense cell and long for a hot dilute one:  measured 08-Oct-2026 for silicon, solid density at
-        10 eV needs no free wave beyond l = 5, while 0.1 g/cm^3 at 100 eV was still gaining +0.09 electrons
-        between l = 25 and l = 30.  A fixed default would have been silently too small for exactly the
-        warm-dense conditions the model exists for.
-"""
-function averageAtomFreeWaveLimit(mu::Float64, temp::Float64, radiusBox::Float64; tolerance::Float64=1.0e-6,
-                                  lCap::Int64=160)
-    for  l = 0:lCap
-        nu = l + 0.5
-        jl = nu + 1.8557571 * nu^(1/3) + 1.0331500 * nu^(-1/3)
-        if  (2l + 2) * Basics.FermiDirac( jl^2 / (2 * radiusBox^2), mu, temp ) < tolerance    return( l )    end
-    end
-
-    return( lCap )
-end
-
-
-"""
-`SelfConsistent.averageAtomSpectra(pot::Radial.Potential, lMax::Int64, primitives::Bsplines.Primitives;
-                                   lMaxFree::Int64=lMax, freeSpectra::Union{Nothing,NamedTuple}=nothing)`
-    ... diagonalizes the one-electron problem of every kappa with l <= lMax in the given potential, and the
-        FREE-PARTICLE problem of every kappa with l <= lMaxFree in the same box, and returns the NamedTuple
-        `(kappas, kappasFree, lMax, lMaxFree, trueEigen, trueStart, freeEigen, freeStart)`:  the `Basics.Eigen`
-        of each problem, keyed by kappa, and the index at which its physical (electron-branch) states begin.
-
-        **THE WHOLE SPECTRUM OF EACH KAPPA IS KEPT, which is the point of this routine.**  The average-atom
-        density used to be built from `Basics.generateShellList(1, nMax, lMax)`, i.e. `nMax - l` states per l --
-        about SEVEN of the ~78 the B-spline basis offers for each kappa.  Johnson's continuum term is an integral
-        over eps which in a box becomes a plain sum over the box states, the energy normalisation cancelling the
-        level spacing, but ONLY if the sum runs over the WHOLE spectrum.
-
-        **THE FREE SPECTRA ARE WHAT MAKES THE PARTIAL-WAVE SUM CONVERGE**, and they are computed to a HIGHER
-        lMaxFree than the potential is solved to, deliberately.  A partial wave with l above lMax barely reaches
-        into the potential, so its states are those of a free particle in the same box and need no
-        diagonalization in the field;  the sum therefore runs over the true spectra up to lMax and over the free
-        ones from lMax+1 to lMaxFree, which is exact as both grow and converges in lMax as fast as the difference
-        `f(eps) - f(eps0)` falls away.  Measured 08-Oct-2026 on silicon, this is the whole difference between a
-        usable and an unusable l-sum:  the plain sum of true states alone still moved by +0.40 electrons between
-        lMax = 6 and 7 for a hot dilute plasma.
-
-        **THE IDEAL-GAS CLOSED FORM IS NOT USED, and that was measured rather than assumed.**  The textbook
-        Blenski-Ishikawa prescription subtracts the free partial waves WITHIN lMax and adds back `n_free(mu,T) V`
-        in closed form.  That is exact only where the box gas reproduces the uniform gas, and a Wigner-Seitz cell
-        is too small for it:  measured on silicon at four conditions, the cell's continuum holds 0.97, 0.82, 0.91
-        and 0.94 of an ideal gas at the same mu, temperature and volume -- the Dirichlet depletion at the cell
-        wall, 3 to 18 %, and NOT a small correction.  The closed form therefore converges in lMax to the wrong
-        number rather than slowly to the right one, which is the dangerous of the two failures:  for solid-density
-        silicon at 10 eV it gives Z* = 3.22 with 10.78 bound electrons, against 4.00 and 9.999 here, and 4.00 is
-        the answer the shell structure demands -- the L shell closed and the M shell gone.  Summing the free box
-        states instead costs one diagonalization per extra kappa and is right by construction.
-
-        **THE FREE SPECTRA ARE THE SAME AT EVERY SCF ITERATION**, the potential being zero, so a converged run
-        diagonalizes them once:  pass a previous call's result back as `freeSpectra` and only the true half is
-        redone.
-"""
-function averageAtomSpectra(pot::Radial.Potential, lMax::Int64, primitives::Bsplines.Primitives;
-                            lMaxFree::Int64=lMax, freeSpectra::Union{Nothing,NamedTuple}=nothing)
-    grid    = primitives.grid;      npoints = grid.NoPoints
-    nsL     = grid.nsL;             nsS     = grid.nsS
-    if  lMaxFree < lMax    error("SelfConsistent.averageAtomSpectra(): lMaxFree = $lMaxFree is below lMax = $lMax.")   end
-    storage = Dict{String,Array{Float64,2}}()
-    matrixB = zeros(nsL+nsS, nsL+nsS)
-    matrixB[1:nsL,1:nsL]                 = Bsplines.generateTTpMatrix!("LL-overlap", 0, primitives, storage)
-    matrixB[nsL+1:nsL+nsS,nsL+1:nsL+nsS] = Bsplines.generateTTpMatrix!("SS-overlap", 0, primitives, storage)
-    zeroPot = Radial.Potential("free particle", zeros(npoints), grid)
-    kappas    = Int64[];                      kappasFree = Int64[]
-    trueEigen = Dict{Int64,Basics.Eigen}();   trueStart  = Dict{Int64,Int64}()
-    freeEigen = Dict{Int64,Basics.Eigen}();   freeStart  = Dict{Int64,Int64}()
-    for  l = 0:lMaxFree,  kappa  in  (l == 0 ? (-1,) : (-l-1, l))
-        push!(kappasFree, kappa)
-        if  l <= lMax
-            push!(kappas, kappa)
-            wc = Bsplines.diagonalizeLocalMatrix(kappa, Bsplines.setupLocalMatrix(kappa, primitives, pot, storage),
-                                                 matrixB, primitives)
-            trueEigen[kappa] = wc;    trueStart[kappa] = Bsplines.findPositiveBranchStart(wc.values)
-        end
-        if  isnothing(freeSpectra)  ||  !haskey(freeSpectra.freeEigen, kappa)
-            w0 = Bsplines.diagonalizeLocalMatrix(kappa, Bsplines.setupLocalMatrix(kappa, primitives, zeroPot, storage),
-                                                 matrixB, primitives)
-            freeEigen[kappa] = w0
-            freeStart[kappa] = something( findfirst(e -> e > 0., w0.values), length(w0.values) + 1 )
-        else
-            freeEigen[kappa] = freeSpectra.freeEigen[kappa];    freeStart[kappa] = freeSpectra.freeStart[kappa]
-        end
-    end
-    # THE SPURIOUS kappa > 0 STATE.  The Dirac problem in a finite B-spline basis carries one unphysical state for
-    # each kappa > 0 -- the classical kinetic-balance artifact -- and for l >= 8 that state RISES ABOVE the
-    # negative-continuum threshold, so `Bsplines.findPositiveBranchStart` hands back ITS index as the first
-    # physical one.  Measured 08-Oct-2026 on a free-particle box of R = 3.218 a.u.:  kappa = -9 begins 8.0320,
-    # 13.5931, 19.9907 while its partner kappa = 8 reads 0.0000, 8.0317, 13.5926 -- the same spectrum with one
-    # extra state at zero energy prepended.  Counted as a state it is occupied with f(0) ~ 1/2, and the l-sum then
-    # JUMPS by six electrons between lMax = 7 and 8 instead of converging.
-    # It is found by the SPIN-ORBIT PARTNER rather than by a threshold:  kappa > 0 and kappa' = -(l+1) share the
-    # same l and therefore very nearly the same radial spectrum, and the partner carries no artifact, so whichever
-    # of the two leading states of kappa agrees with the partner's leading state is the physical one.  That test
-    # needs no tolerance to be chosen and works in a real potential as well as in a box.
-    for  (eigen, start)  in  ( (trueEigen, trueStart), (freeEigen, freeStart) )
-        for  kappa  in  sort( collect(keys(eigen)) )
-            if  kappa > 0  &&  haskey(start, -kappa-1)
-                i0 = start[kappa];    ep = eigen[-kappa-1].values[ start[-kappa-1] ]
-                if  i0 + 1 <= length(eigen[kappa].values)  &&
-                    abs(eigen[kappa].values[i0+1] - ep) < abs(eigen[kappa].values[i0] - ep)
-                    start[kappa] = i0 + 1
-                end
-            end
-        end
-    end
-
-    return( (kappas=kappas, kappasFree=kappasFree, lMax=lMax, lMaxFree=lMaxFree, trueEigen=trueEigen,
-             trueStart=trueStart, freeEigen=freeEigen, freeStart=freeStart) )
-end
-
-
 """
 `SelfConsistent.averageAtomCellNorms(spectra::NamedTuple, primitives::Bsplines.Primitives, iCell::Int64;
                                      energyCap::Float64=1.0e3, previous::Union{Nothing,NamedTuple}=nothing)`
@@ -209,42 +53,6 @@ function averageAtomCellNorms(spectra::NamedTuple, primitives::Bsplines.Primitiv
     end
 
     return( (trueNorm=trueNorm, freeNorm=freeNorm) )
-end
-
-
-"""
-`SelfConsistent.averageAtomElectronCount(mu::Float64, spectra::NamedTuple, norms::NamedTuple, temp::Float64)`
-    ... counts the electrons INSIDE the Wigner-Seitz cell at chemical potential mu;  a triple
-        `(nBound, nCont, nTotal)`::Tuple{Float64,Float64,Float64} is returned.
-
-        `n = sum_(l<=lMax) (2j+1) sum_n f(eps_n) w_n  +  sum_(lMax<l<=lMaxFree) (2j+1) sum_n f(eps0_n) w0_n`,
-        with `w_n` the part of state n lying inside the cell (`averageAtomCellNorms`):  the true box states where
-        the potential was solved, and the FREE box states of the same box above that -- the statement that a
-        partial wave of high l does not reach into the atom.  A state is split into `nBound` or `nCont` by the
-        sign of its energy, so `nCont` is Johnson's mean charge Z* and, at neutrality, `nBound = Z - Z*`.
-
-        This is what the `int d eps` of Johnson's continuum term reduces to in a B-spline box:  the energy
-        normalisation cancels the level spacing, leaving a plain sum over box states of the number each one puts
-        inside the cell.
-"""
-function averageAtomElectronCount(mu::Float64, spectra::NamedTuple, norms::NamedTuple, temp::Float64)
-    nBound = 0.;    nCont = 0.
-    for  kappa  in  spectra.kappas
-        occ = 2 * abs(kappa);    wc = spectra.trueEigen[kappa];    wn = norms.trueNorm[kappa]
-        for  i = spectra.trueStart[kappa]:length(wc.values)
-            wf = occ * Basics.FermiDirac(wc.values[i], mu, temp) * wn[i]
-            if  wc.values[i] < 0.   nBound = nBound + wf   else   nCont = nCont + wf   end
-        end
-    end
-    for  kappa  in  spectra.kappasFree
-        if  abs(kappa) <= spectra.lMax + 1  &&  haskey(spectra.trueEigen, kappa)    continue    end
-        occ = 2 * abs(kappa);    w0 = spectra.freeEigen[kappa];    wn = norms.freeNorm[kappa]
-        for  i = spectra.freeStart[kappa]:length(w0.values)
-            nCont = nCont + occ * Basics.FermiDirac(w0.values[i], mu, temp) * wn[i]
-        end
-    end
-
-    return( (nBound, nCont, nBound + nCont) )
 end
 
 
@@ -358,6 +166,73 @@ end
 
 
 """
+`SelfConsistent.averageAtomElectronCount(mu::Float64, spectra::NamedTuple, norms::NamedTuple, temp::Float64)`
+    ... counts the electrons INSIDE the Wigner-Seitz cell at chemical potential mu;  a triple
+        `(nBound, nCont, nTotal)`::Tuple{Float64,Float64,Float64} is returned.
+
+        `n = sum_(l<=lMax) (2j+1) sum_n f(eps_n) w_n  +  sum_(lMax<l<=lMaxFree) (2j+1) sum_n f(eps0_n) w0_n`,
+        with `w_n` the part of state n lying inside the cell (`averageAtomCellNorms`):  the true box states where
+        the potential was solved, and the FREE box states of the same box above that -- the statement that a
+        partial wave of high l does not reach into the atom.  A state is split into `nBound` or `nCont` by the
+        sign of its energy, so `nCont` is Johnson's mean charge Z* and, at neutrality, `nBound = Z - Z*`.
+
+        This is what the `int d eps` of Johnson's continuum term reduces to in a B-spline box:  the energy
+        normalisation cancels the level spacing, leaving a plain sum over box states of the number each one puts
+        inside the cell.
+"""
+function averageAtomElectronCount(mu::Float64, spectra::NamedTuple, norms::NamedTuple, temp::Float64)
+    nBound = 0.;    nCont = 0.
+    for  kappa  in  spectra.kappas
+        occ = 2 * abs(kappa);    wc = spectra.trueEigen[kappa];    wn = norms.trueNorm[kappa]
+        for  i = spectra.trueStart[kappa]:length(wc.values)
+            wf = occ * Basics.FermiDirac(wc.values[i], mu, temp) * wn[i]
+            if  wc.values[i] < 0.   nBound = nBound + wf   else   nCont = nCont + wf   end
+        end
+    end
+    for  kappa  in  spectra.kappasFree
+        if  abs(kappa) <= spectra.lMax + 1  &&  haskey(spectra.trueEigen, kappa)    continue    end
+        occ = 2 * abs(kappa);    w0 = spectra.freeEigen[kappa];    wn = norms.freeNorm[kappa]
+        for  i = spectra.freeStart[kappa]:length(w0.values)
+            nCont = nCont + occ * Basics.FermiDirac(w0.values[i], mu, temp) * wn[i]
+        end
+    end
+
+    return( (nBound, nCont, nBound + nCont) )
+end
+
+
+"""
+`SelfConsistent.averageAtomFreeWaveLimit(mu::Float64, temp::Float64, radiusBox::Float64; tolerance::Float64=1.0e-6,
+                                         lCap::Int64=160)`
+    ... returns the partial wave `lMaxFree::Int64` beyond which the free box states of the cell can no longer hold
+        `tolerance` electrons, so that the sum over partial waves may stop there.
+
+        The lowest state of partial wave l in a box of radius R lies at `eps_1 = j_(l,1)^2 / (2 R^2)` with
+        `j_(l,1)` the first zero of the spherical Bessel function j_l, taken here from McMahon's expansion --
+        accurate to 0.3 % for l >= 2 and 4 % at l = 0, far more than a stopping criterion needs.  The whole wave
+        can hold at most `(2l+2) f(eps_1, mu, temp)` electrons, and the sum stops where that falls below the
+        tolerance.
+
+        **THE LIMIT IS PHYSICAL AND CANNOT BE GUESSED FROM lMax**, which is why it is computed rather than
+        offered as a parameter with a default.  It scales as `k R` with the thermal momentum, so it is short for
+        a cold dense cell and long for a hot dilute one:  measured 08-Oct-2026 for silicon, solid density at
+        10 eV needs no free wave beyond l = 5, while 0.1 g/cm^3 at 100 eV was still gaining +0.09 electrons
+        between l = 25 and l = 30.  A fixed default would have been silently too small for exactly the
+        warm-dense conditions the model exists for.
+"""
+function averageAtomFreeWaveLimit(mu::Float64, temp::Float64, radiusBox::Float64; tolerance::Float64=1.0e-6,
+                                  lCap::Int64=160)
+    for  l = 0:lCap
+        nu = l + 0.5
+        jl = nu + 1.8557571 * nu^(1/3) + 1.0331500 * nu^(-1/3)
+        if  (2l + 2) * Basics.FermiDirac( jl^2 / (2 * radiusBox^2), mu, temp ) < tolerance    return( l )    end
+    end
+
+    return( lCap )
+end
+
+
+"""
 `SelfConsistent.averageAtomPotential(scField::Basics.AbstractScField, rhot::Array{Float64,1}, grid::Radial.Grid,
                                      iCell::Int64; backgroundDensity::Float64=0.)`
     ... builds the ELECTRONIC part of the average-atom potential from a given radial density rhot, and returns a
@@ -407,6 +282,102 @@ function averageAtomPotential(scField::Basics.AbstractScField, rhot::Array{Float
     for  i = 2:npoints    wb[i] = - wb[i] * grid.r[i]    end;    wb[1] = 0.
 
     return( Radial.Potential("average-atom (density space)", wb, grid) )
+end
+
+
+"""
+`SelfConsistent.averageAtomSpectra(pot::Radial.Potential, lMax::Int64, primitives::Bsplines.Primitives;
+                                   lMaxFree::Int64=lMax, freeSpectra::Union{Nothing,NamedTuple}=nothing)`
+    ... diagonalizes the one-electron problem of every kappa with l <= lMax in the given potential, and the
+        FREE-PARTICLE problem of every kappa with l <= lMaxFree in the same box, and returns the NamedTuple
+        `(kappas, kappasFree, lMax, lMaxFree, trueEigen, trueStart, freeEigen, freeStart)`:  the `Basics.Eigen`
+        of each problem, keyed by kappa, and the index at which its physical (electron-branch) states begin.
+
+        **THE WHOLE SPECTRUM OF EACH KAPPA IS KEPT, which is the point of this routine.**  The average-atom
+        density used to be built from `Basics.generateShellList(1, nMax, lMax)`, i.e. `nMax - l` states per l --
+        about SEVEN of the ~78 the B-spline basis offers for each kappa.  Johnson's continuum term is an integral
+        over eps which in a box becomes a plain sum over the box states, the energy normalisation cancelling the
+        level spacing, but ONLY if the sum runs over the WHOLE spectrum.
+
+        **THE FREE SPECTRA ARE WHAT MAKES THE PARTIAL-WAVE SUM CONVERGE**, and they are computed to a HIGHER
+        lMaxFree than the potential is solved to, deliberately.  A partial wave with l above lMax barely reaches
+        into the potential, so its states are those of a free particle in the same box and need no
+        diagonalization in the field;  the sum therefore runs over the true spectra up to lMax and over the free
+        ones from lMax+1 to lMaxFree, which is exact as both grow and converges in lMax as fast as the difference
+        `f(eps) - f(eps0)` falls away.  Measured 08-Oct-2026 on silicon, this is the whole difference between a
+        usable and an unusable l-sum:  the plain sum of true states alone still moved by +0.40 electrons between
+        lMax = 6 and 7 for a hot dilute plasma.
+
+        **THE IDEAL-GAS CLOSED FORM IS NOT USED, and that was measured rather than assumed.**  The textbook
+        Blenski-Ishikawa prescription subtracts the free partial waves WITHIN lMax and adds back `n_free(mu,T) V`
+        in closed form.  That is exact only where the box gas reproduces the uniform gas, and a Wigner-Seitz cell
+        is too small for it:  measured on silicon at four conditions, the cell's continuum holds 0.97, 0.82, 0.91
+        and 0.94 of an ideal gas at the same mu, temperature and volume -- the Dirichlet depletion at the cell
+        wall, 3 to 18 %, and NOT a small correction.  The closed form therefore converges in lMax to the wrong
+        number rather than slowly to the right one, which is the dangerous of the two failures:  for solid-density
+        silicon at 10 eV it gives Z* = 3.22 with 10.78 bound electrons, against 4.00 and 9.999 here, and 4.00 is
+        the answer the shell structure demands -- the L shell closed and the M shell gone.  Summing the free box
+        states instead costs one diagonalization per extra kappa and is right by construction.
+
+        **THE FREE SPECTRA ARE THE SAME AT EVERY SCF ITERATION**, the potential being zero, so a converged run
+        diagonalizes them once:  pass a previous call's result back as `freeSpectra` and only the true half is
+        redone.
+"""
+function averageAtomSpectra(pot::Radial.Potential, lMax::Int64, primitives::Bsplines.Primitives;
+                            lMaxFree::Int64=lMax, freeSpectra::Union{Nothing,NamedTuple}=nothing)
+    grid    = primitives.grid;      npoints = grid.NoPoints
+    nsL     = grid.nsL;             nsS     = grid.nsS
+    if  lMaxFree < lMax    error("SelfConsistent.averageAtomSpectra(): lMaxFree = $lMaxFree is below lMax = $lMax.")   end
+    storage = Dict{String,Array{Float64,2}}()
+    matrixB = zeros(nsL+nsS, nsL+nsS)
+    matrixB[1:nsL,1:nsL]                 = Bsplines.generateTTpMatrix!("LL-overlap", 0, primitives, storage)
+    matrixB[nsL+1:nsL+nsS,nsL+1:nsL+nsS] = Bsplines.generateTTpMatrix!("SS-overlap", 0, primitives, storage)
+    zeroPot = Radial.Potential("free particle", zeros(npoints), grid)
+    kappas    = Int64[];                      kappasFree = Int64[]
+    trueEigen = Dict{Int64,Basics.Eigen}();   trueStart  = Dict{Int64,Int64}()
+    freeEigen = Dict{Int64,Basics.Eigen}();   freeStart  = Dict{Int64,Int64}()
+    for  l = 0:lMaxFree,  kappa  in  (l == 0 ? (-1,) : (-l-1, l))
+        push!(kappasFree, kappa)
+        if  l <= lMax
+            push!(kappas, kappa)
+            wc = Bsplines.diagonalizeLocalMatrix(kappa, Bsplines.setupLocalMatrix(kappa, primitives, pot, storage),
+                                                 matrixB, primitives)
+            trueEigen[kappa] = wc;    trueStart[kappa] = Bsplines.findPositiveBranchStart(wc.values)
+        end
+        if  isnothing(freeSpectra)  ||  !haskey(freeSpectra.freeEigen, kappa)
+            w0 = Bsplines.diagonalizeLocalMatrix(kappa, Bsplines.setupLocalMatrix(kappa, primitives, zeroPot, storage),
+                                                 matrixB, primitives)
+            freeEigen[kappa] = w0
+            freeStart[kappa] = something( findfirst(e -> e > 0., w0.values), length(w0.values) + 1 )
+        else
+            freeEigen[kappa] = freeSpectra.freeEigen[kappa];    freeStart[kappa] = freeSpectra.freeStart[kappa]
+        end
+    end
+    # THE SPURIOUS kappa > 0 STATE.  The Dirac problem in a finite B-spline basis carries one unphysical state for
+    # each kappa > 0 -- the classical kinetic-balance artifact -- and for l >= 8 that state RISES ABOVE the
+    # negative-continuum threshold, so `Bsplines.findPositiveBranchStart` hands back ITS index as the first
+    # physical one.  Measured 08-Oct-2026 on a free-particle box of R = 3.218 a.u.:  kappa = -9 begins 8.0320,
+    # 13.5931, 19.9907 while its partner kappa = 8 reads 0.0000, 8.0317, 13.5926 -- the same spectrum with one
+    # extra state at zero energy prepended.  Counted as a state it is occupied with f(0) ~ 1/2, and the l-sum then
+    # JUMPS by six electrons between lMax = 7 and 8 instead of converging.
+    # It is found by the SPIN-ORBIT PARTNER rather than by a threshold:  kappa > 0 and kappa' = -(l+1) share the
+    # same l and therefore very nearly the same radial spectrum, and the partner carries no artifact, so whichever
+    # of the two leading states of kappa agrees with the partner's leading state is the physical one.  That test
+    # needs no tolerance to be chosen and works in a real potential as well as in a box.
+    for  (eigen, start)  in  ( (trueEigen, trueStart), (freeEigen, freeStart) )
+        for  kappa  in  sort( collect(keys(eigen)) )
+            if  kappa > 0  &&  haskey(start, -kappa-1)
+                i0 = start[kappa];    ep = eigen[-kappa-1].values[ start[-kappa-1] ]
+                if  i0 + 1 <= length(eigen[kappa].values)  &&
+                    abs(eigen[kappa].values[i0+1] - ep) < abs(eigen[kappa].values[i0] - ep)
+                    start[kappa] = i0 + 1
+                end
+            end
+        end
+    end
+
+    return( (kappas=kappas, kappasFree=kappasFree, lMax=lMax, lMaxFree=lMaxFree, trueEigen=trueEigen,
+             trueStart=trueStart, freeEigen=freeEigen, freeStart=freeStart) )
 end
 
 
@@ -492,6 +463,35 @@ function determineChemicalPotential(orbitals::Dict{Subshell, Orbital}, temp::Flo
             "the neutrality residual is " * @sprintf("%.2e", gNow) * " electrons.")
 
     return( chemMu )
+end
+
+
+# The finite-temperature AVERAGE-ATOM path. Not reached by SelfConsistent.performSCF -- it is driven
+# from Plasma.AverageAtomScheme (module-Plasma-inc-average-atom.jl), and kept here beside the other
+# SCF drivers because it iterates orbitals in the same way.
+
+"""
+`SelfConsistent.freeElectronDensity(mu::Float64, temp::Float64)`
+    ... returns the number density of a FREE (ideal, uniform) electron gas at chemical potential mu and temperature
+        temp, both in atomic units;  a value::Float64 [electrons per a_o^3] is returned.
+
+        `n = (2 temp)^(3/2) / (2 pi^2) F_(1/2)(mu/temp)` with the Fermi-Dirac integral
+        `F_(1/2)(eta) = int_0^inf sqrt(u) du / (1 + exp(u-eta))`.  This is the "exactly known free-particle
+        density" that the Blenski-Ishikawa prescription adds back after the free reference has been subtracted
+        from every partial wave.
+
+        **THE INTEGRAL IS TAKEN IN u = x^2 AND NOT IN u**, which costs nothing and buys five digits:  the
+        integrand carries a sqrt(u) whose DERIVATIVE is singular at the origin, so a quadrature in u converges
+        slowly and misleadingly -- measured 08-Oct-2026, Simpson in u reached only 1.3e-04 and QuadGK in u with
+        rtol = 1e-10 was itself wrong by 1.4e-05, i.e. it reported success.  In x the integrand is smooth and
+        twelve digits are stable.
+"""
+function freeElectronDensity(mu::Float64, temp::Float64)
+    eta  = mu / temp
+    xMax = sqrt( 60. + max(eta, 0.) )
+    wa,_ = QuadGK.quadgk(x -> 2x*x / (1. + exp(x*x - eta)), 0., xMax; rtol=1.0e-12)
+
+    return( (2temp)^1.5 / (2pi^2) * wa )
 end
 
 

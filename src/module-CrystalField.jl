@@ -314,26 +314,38 @@ end
 
 
 """
-`CrystalField.multipoleLatticeSum(lattice::CrystalField.Lattice, k::Int64, q::Int64)`
-    ... computes the purely geometric lattice-sum coefficient of rank k, component q,
+`CrystalField.characteristicSplitting(cfMultiplet::CrystalField.CfMultiplet)`
+    ... computes the "characteristic crystal-field splitting" (CXS) of Uldry, Vernay & Delley,
+        Phys. Rev. B 85, 125133 (2012), Sec. II F: a single scalar descriptor of the overall
+        strength of a crystal-field multiplet, defined there as the energy difference between the
+        barycenter of the group of Stark sublevels lying above the largest gap in the spectrum and
+        that of the group lying below it (their own examples use case-specific variants, e.g.
+        "two lowest vs. three highest" for Cu2+/CuO, or "highest negative vs. average of positive"
+        for Ti3+/LaTiO3; splitting the spectrum at its single largest gap generalizes both of these
+        into one algorithm, since that gap is exactly where their examples split it by hand).
+        A value::Float64 (in Hartree) is returned; 0.0 if cfMultiplet has fewer than 2 sublevels.
 
-            A_kq = sum_i  charge_i / rho_i^(k+1) * (-1)^(q+1) sqrt(4pi/(2k+1)) Y^k_{-q}(theta_i, phi_i)
-
-        summed over the ions of `lattice` (Eq. (1)-(2) of Gaigalas & Kato, CPC 261 (2021) 107772,
-        with the r<R branch of Eq. (2) since every lattice ion lies outside the electron shell of
-        the central atom/ion); independent of the atomic system. Uses AngularMomentum.sphericalYlm(...).
-        A value::ComplexF64 is returned.
-
-    + lattice   ::CrystalField.Lattice   ... the external point-charge lattice.
-    + k         ::Int64                 ... tensor rank of the multipole term.
-    + q         ::Int64                 ... tensor component, -k <= q <= k.
+    + cfMultiplet   ::CrystalField.CfMultiplet   ... the Stark sublevels of one crystal-field outcome.
 """
-function multipoleLatticeSum(lattice::Lattice, k::Int64, q::Int64)
-    wa = ComplexF64(0)
-    for  ion in lattice.ions
-        wa = wa + ion.charge / ion.rho^(k+1) * AngularMomentum.sphericalYlm(k, -q, ion.theta, ion.phi)
-    end
-    return  (-1.0)^(q+1) * sqrt(4pi/(2k+1)) * wa
+function characteristicSplitting(cfMultiplet::CfMultiplet)
+    energies = sort([ lev.energy  for lev in cfMultiplet.cfLevels ])
+    n = length(energies)
+    if  n < 2   return 0.0   end
+
+    gaps = [ energies[i+1] - energies[i]  for i = 1:n-1 ]
+    imax = argmax(gaps)
+    lowerGroup = energies[1:imax];   upperGroup = energies[imax+1:end]
+
+    return  sum(upperGroup)/length(upperGroup) - sum(lowerGroup)/length(lowerGroup)
+end
+
+
+"""
+`CrystalField.characteristicSplitting(outcome::CrystalField.Outcome)`
+    ... convenience method, equivalent to CrystalField.characteristicSplitting(outcome.cfMultiplet).
+"""
+function characteristicSplitting(outcome::Outcome)
+    return  characteristicSplitting(outcome.cfMultiplet)
 end
 
 
@@ -474,35 +486,6 @@ end
 
 
 """
-`CrystalField.computeRepresentation(levels::Array{Level,1}, lattice::CrystalField.Lattice, model::CrystalField.AbstractCrystalFieldModel,
-                                    grid::Radial.Grid, maxRank::Int64)`
-    ... builds the crystal-field representation for the given (possibly J-mixed) set of parent
-        levels: calls CrystalField.computeInteractionMatrix(...) to obtain the full (complex
-        Hermitian) Hamiltonian matrix over the M_J-resolved basis, diagonalizes it with
-        LinearAlgebra.eigen(Hermitian(matrix)) -- NOT Basics.diagonalize(MatrixWithLinearAlgebra(), ...),
-        which only accepts real matrices and is therefore unsuitable here, see the module docstring
-        note -- and repacks the eigenpairs into a CrystalField.CfMultiplet of CrystalField.CfLevel's.
-        Hermiticity guarantees real eigenvalues even though the matrix and eigenvectors are complex.
-        A cfMultiplet::CrystalField.CfMultiplet is returned.
-
-    + levels   ::Array{Level,1}                             ... the parent (unperturbed) levels to be diagonalized jointly.
-    + lattice  ::CrystalField.Lattice                        ... the external point-charge lattice.
-    + model    ::CrystalField.AbstractCrystalFieldModel      ... the crystal-field model to be applied.
-    + grid     ::Radial.Grid                                ... the radial grid.
-    + maxRank  ::Int64                                      ... maximum tensor rank k to be included.
-"""
-function computeRepresentation(levels::Array{Level,1}, lattice::Lattice, model::AbstractCrystalFieldModel, grid::Radial.Grid, maxRank::Int64)
-    matrix, cfBasis = computeInteractionMatrix(levels, lattice, model, grid, maxRank)
-    eigen = LinearAlgebra.eigen(LinearAlgebra.Hermitian(matrix))
-    cfLevels = CfLevel[]
-    for  ev = 1:length(eigen.values)
-        push!(cfLevels, CfLevel(real(eigen.values[ev]), cfBasis, eigen.vectors[:,ev]))
-    end
-    return  CfMultiplet("crystal-field", cfLevels)
-end
-
-
-"""
 `CrystalField.computeOutcomes(multiplet::Multiplet, lattice::CrystalField.Lattice, grid::Radial.Grid, settings::CrystalField.Settings)`
     ... the standard top-level driver of the module. Selects the levels of `multiplet` specified by
         settings.levelSelection (or just the lowest level if no selection is active) and computes
@@ -593,38 +576,62 @@ end
 
 
 """
-`CrystalField.characteristicSplitting(cfMultiplet::CrystalField.CfMultiplet)`
-    ... computes the "characteristic crystal-field splitting" (CXS) of Uldry, Vernay & Delley,
-        Phys. Rev. B 85, 125133 (2012), Sec. II F: a single scalar descriptor of the overall
-        strength of a crystal-field multiplet, defined there as the energy difference between the
-        barycenter of the group of Stark sublevels lying above the largest gap in the spectrum and
-        that of the group lying below it (their own examples use case-specific variants, e.g.
-        "two lowest vs. three highest" for Cu2+/CuO, or "highest negative vs. average of positive"
-        for Ti3+/LaTiO3; splitting the spectrum at its single largest gap generalizes both of these
-        into one algorithm, since that gap is exactly where their examples split it by hand).
-        A value::Float64 (in Hartree) is returned; 0.0 if cfMultiplet has fewer than 2 sublevels.
+`CrystalField.computeRepresentation(levels::Array{Level,1}, lattice::CrystalField.Lattice, model::CrystalField.AbstractCrystalFieldModel,
+                                    grid::Radial.Grid, maxRank::Int64)`
+    ... builds the crystal-field representation for the given (possibly J-mixed) set of parent
+        levels: calls CrystalField.computeInteractionMatrix(...) to obtain the full (complex
+        Hermitian) Hamiltonian matrix over the M_J-resolved basis, diagonalizes it with
+        LinearAlgebra.eigen(Hermitian(matrix)) -- NOT Basics.diagonalize(MatrixWithLinearAlgebra(), ...),
+        which only accepts real matrices and is therefore unsuitable here, see the module docstring
+        note -- and repacks the eigenpairs into a CrystalField.CfMultiplet of CrystalField.CfLevel's.
+        Hermiticity guarantees real eigenvalues even though the matrix and eigenvectors are complex.
+        A cfMultiplet::CrystalField.CfMultiplet is returned.
 
-    + cfMultiplet   ::CrystalField.CfMultiplet   ... the Stark sublevels of one crystal-field outcome.
+    + levels   ::Array{Level,1}                             ... the parent (unperturbed) levels to be diagonalized jointly.
+    + lattice  ::CrystalField.Lattice                        ... the external point-charge lattice.
+    + model    ::CrystalField.AbstractCrystalFieldModel      ... the crystal-field model to be applied.
+    + grid     ::Radial.Grid                                ... the radial grid.
+    + maxRank  ::Int64                                      ... maximum tensor rank k to be included.
 """
-function characteristicSplitting(cfMultiplet::CfMultiplet)
-    energies = sort([ lev.energy  for lev in cfMultiplet.cfLevels ])
-    n = length(energies)
-    if  n < 2   return 0.0   end
-
-    gaps = [ energies[i+1] - energies[i]  for i = 1:n-1 ]
-    imax = argmax(gaps)
-    lowerGroup = energies[1:imax];   upperGroup = energies[imax+1:end]
-
-    return  sum(upperGroup)/length(upperGroup) - sum(lowerGroup)/length(lowerGroup)
+function computeRepresentation(levels::Array{Level,1}, lattice::Lattice, model::AbstractCrystalFieldModel, grid::Radial.Grid, maxRank::Int64)
+    matrix, cfBasis = computeInteractionMatrix(levels, lattice, model, grid, maxRank)
+    eigen = LinearAlgebra.eigen(LinearAlgebra.Hermitian(matrix))
+    cfLevels = CfLevel[]
+    for  ev = 1:length(eigen.values)
+        push!(cfLevels, CfLevel(real(eigen.values[ev]), cfBasis, eigen.vectors[:,ev]))
+    end
+    return  CfMultiplet("crystal-field", cfLevels)
 end
 
 
 """
-`CrystalField.characteristicSplitting(outcome::CrystalField.Outcome)`
-    ... convenience method, equivalent to CrystalField.characteristicSplitting(outcome.cfMultiplet).
+`CrystalField.displayResults(stream::IO, outcomes::Array{CrystalField.Outcome,1})`
+    ... prints the crystal-field (Stark) splitting pattern for every outcome to `stream`, sorted by
+        increasing sublevel energy and given relative to the lowest sublevel of each outcome, both
+        in Hartree and in cm^-1 (directly comparable to Table 1 of Gaigalas & Kato), followed by the
+        characteristic crystal-field splitting (CXS) of Uldry, Vernay & Delley (Sec. II F). Nothing
+        is returned.
+
+    + stream     ::IO                              ... the output stream.
+    + outcomes   ::Array{CrystalField.Outcome,1}    ... the computed crystal-field outcomes.
 """
-function characteristicSplitting(outcome::Outcome)
-    return  characteristicSplitting(outcome.cfMultiplet)
+function displayResults(stream::IO, outcomes::Array{Outcome,1})
+    println(stream, "\n  Crystal-field (Stark) splitting:\n")
+    for  outcome in outcomes
+        println(stream, "  Parent level:  J = $(outcome.Jlevel.J), parity = $(outcome.Jlevel.parity), " *
+                          "energy = $(outcome.Jlevel.energy) Hartree")
+        sortedLevels = sort(outcome.cfMultiplet.cfLevels, by = lev -> lev.energy)
+        e0 = sortedLevels[1].energy
+        for  (i, lev)  in enumerate(sortedLevels)
+            enCm = Defaults.convertUnits("energy: from atomic to Kayser", lev.energy - e0)
+            @printf(stream, "    sublevel %3i:   E - E0 = %14.6f cm^-1   (%.10f Hartree)\n", i, enCm, lev.energy)
+        end
+        cxs      = characteristicSplitting(outcome)
+        cxsCm    = Defaults.convertUnits("energy: from atomic to Kayser", cxs)
+        @printf(stream, "    characteristic crystal-field splitting (CXS) = %.6f cm^-1  (%.10f Hartree)\n", cxsCm, cxs)
+        println(stream, "")
+    end
+    return  nothing
 end
 
 
@@ -678,33 +685,26 @@ end
 
 
 """
-`CrystalField.displayResults(stream::IO, outcomes::Array{CrystalField.Outcome,1})`
-    ... prints the crystal-field (Stark) splitting pattern for every outcome to `stream`, sorted by
-        increasing sublevel energy and given relative to the lowest sublevel of each outcome, both
-        in Hartree and in cm^-1 (directly comparable to Table 1 of Gaigalas & Kato), followed by the
-        characteristic crystal-field splitting (CXS) of Uldry, Vernay & Delley (Sec. II F). Nothing
-        is returned.
+`CrystalField.multipoleLatticeSum(lattice::CrystalField.Lattice, k::Int64, q::Int64)`
+    ... computes the purely geometric lattice-sum coefficient of rank k, component q,
 
-    + stream     ::IO                              ... the output stream.
-    + outcomes   ::Array{CrystalField.Outcome,1}    ... the computed crystal-field outcomes.
+            A_kq = sum_i  charge_i / rho_i^(k+1) * (-1)^(q+1) sqrt(4pi/(2k+1)) Y^k_{-q}(theta_i, phi_i)
+
+        summed over the ions of `lattice` (Eq. (1)-(2) of Gaigalas & Kato, CPC 261 (2021) 107772,
+        with the r<R branch of Eq. (2) since every lattice ion lies outside the electron shell of
+        the central atom/ion); independent of the atomic system. Uses AngularMomentum.sphericalYlm(...).
+        A value::ComplexF64 is returned.
+
+    + lattice   ::CrystalField.Lattice   ... the external point-charge lattice.
+    + k         ::Int64                 ... tensor rank of the multipole term.
+    + q         ::Int64                 ... tensor component, -k <= q <= k.
 """
-function displayResults(stream::IO, outcomes::Array{Outcome,1})
-    println(stream, "\n  Crystal-field (Stark) splitting:\n")
-    for  outcome in outcomes
-        println(stream, "  Parent level:  J = $(outcome.Jlevel.J), parity = $(outcome.Jlevel.parity), " *
-                          "energy = $(outcome.Jlevel.energy) Hartree")
-        sortedLevels = sort(outcome.cfMultiplet.cfLevels, by = lev -> lev.energy)
-        e0 = sortedLevels[1].energy
-        for  (i, lev)  in enumerate(sortedLevels)
-            enCm = Defaults.convertUnits("energy: from atomic to Kayser", lev.energy - e0)
-            @printf(stream, "    sublevel %3i:   E - E0 = %14.6f cm^-1   (%.10f Hartree)\n", i, enCm, lev.energy)
-        end
-        cxs      = characteristicSplitting(outcome)
-        cxsCm    = Defaults.convertUnits("energy: from atomic to Kayser", cxs)
-        @printf(stream, "    characteristic crystal-field splitting (CXS) = %.6f cm^-1  (%.10f Hartree)\n", cxsCm, cxs)
-        println(stream, "")
+function multipoleLatticeSum(lattice::Lattice, k::Int64, q::Int64)
+    wa = ComplexF64(0)
+    for  ion in lattice.ions
+        wa = wa + ion.charge / ion.rho^(k+1) * AngularMomentum.sphericalYlm(k, -q, ion.theta, ion.phi)
     end
-    return  nothing
+    return  (-1.0)^(q+1) * sqrt(4pi/(2k+1)) * wa
 end
 
 

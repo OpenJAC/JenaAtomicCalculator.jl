@@ -68,72 +68,6 @@ end
 
 
 """
-`SelfConsistent.sameKappaRotationPairs(coeffs1p::Array{Coefficient1p,1}, subshells::Array{Subshell,1},
-                                       frozenSubshells::Array{Subshell,1})`
-    ... selects the pairs of subshells between which the average-level functional has a genuine rotational
-        degree of freedom:  equal kappa, and UNEQUAL generalised occupation.  An `Array{Tuple{Subshell,Subshell},1}`
-        is returned, empty where the configuration has no such pair -- which is the case for every closed shell.
-
-        THE OCCUPATION IS READ OFF THE RANK-0 DIAGONAL COEFFICIENT, which in JAC's convention IS the generalised
-        occupation (see Rule 18:  the sqrt(2j+1) sits inside the coefficient, so a rank-0 diagonal coefficient is
-        literally the occupation number).  Verified on Li-like Z = 26 over two configurations, where the
-        coefficients give 1s = 2.000000, 2s = 0.333333, 2p_1/2 = 0.333333, 2p_3/2 = 0.333333 and the occupation
-        averaged over the CSFs gives the same to every digit.  No separate machinery is needed, and `coeffs1p` is
-        already in the caller's hand.
-
-        WHY UNEQUAL OCCUPATIONS ARE THE TEST.  With EQUAL occupations the functional is invariant under the
-        rotation -- the standard Hartree-Fock invariance within a symmetry block -- so the angle is not a degree
-        of freedom at all and optimizing it is both pointless and ill-conditioned, the second derivative being
-        zero.  Measured:  Be-like 1s^2 2s^2 gives dF/dtheta = 5.0e-07 Ha/rad against Li-like 1s^2 2s + 1s^2 2p's
-        -0.17, i.e. 340,000 times flatter.  A FROZEN subshell is excluded for the reason the caller excludes it
-        from Anderson acceleration:  the rotation would move an orbital the caller has pinned.
-"""
-function sameKappaRotationPairs(coeffs1p::Array{Coefficient1p,1}, subshells::Array{Subshell,1},
-                                frozenSubshells::Array{Subshell,1})
-    occupation = Dict{Subshell,Float64}()
-    for  cf  in  coeffs1p
-        if  cf.nu == 0  &&  cf.a == cf.b     occupation[cf.a] = cf.T     end
-    end
-
-    pairs = Tuple{Subshell,Subshell}[]
-    for  i = 1:length(subshells),  j = i+1:length(subshells)
-        sa = subshells[i];    sb = subshells[j]
-        sa.kappa == sb.kappa                             ||  continue
-        (sa in frozenSubshells  ||  sb in frozenSubshells)  &&  continue
-        (haskey(occupation, sa)  &&  haskey(occupation, sb))  ||  continue
-        abs( occupation[sa] - occupation[sb] ) > 1.0e-8   ||  continue
-        push!(pairs, (sa, sb))
-    end
-
-    return( pairs )
-end
-
-
-"""
-`SelfConsistent.rotateOrbitalPair(orbitals::Dict{Subshell, Orbital}, sa::Subshell, sb::Subshell, theta::Float64)`
-    ... returns a copy of `orbitals` in which the pair `(sa, sb)` has been rotated into each other by `theta`.
-        Orthonormality is preserved EXACTLY rather than approximately:  the Gram matrix of two orthonormal
-        orbitals is the identity, and a rotation leaves it so, which is what makes every trial angle feasible
-        and the search safe.  A `Dict{Subshell, Orbital}` is returned.
-"""
-function rotateOrbitalPair(orbitals::Dict{Subshell, Orbital}, sa::Subshell, sb::Subshell, theta::Float64)
-    a = orbitals[sa];    b = orbitals[sb];    c = cos(theta);    sn = sin(theta)
-    n = min(length(a.P), length(a.Q), length(b.P), length(b.Q))
-    newA = Radial.Orbital(a.subshell, a.isBound, a.useStandardGrid, a.energy,
-                          c*a.P[1:n]      .+ sn*b.P[1:n],      c*a.Q[1:n]      .+ sn*b.Q[1:n],
-                          c*a.Pprime[1:n] .+ sn*b.Pprime[1:n], c*a.Qprime[1:n] .+ sn*b.Qprime[1:n], a.grid)
-    newB = Radial.Orbital(b.subshell, b.isBound, b.useStandardGrid, b.energy,
-                          -sn*a.P[1:n]      .+ c*b.P[1:n],      -sn*a.Q[1:n]      .+ c*b.Q[1:n],
-                          -sn*a.Pprime[1:n] .+ c*b.Pprime[1:n], -sn*a.Qprime[1:n] .+ c*b.Qprime[1:n], b.grid)
-    out = Dict{Subshell,Orbital}()
-    for  (sh, orb)  in  orbitals     out[sh] = orb     end
-    out[sa] = newA;    out[sb] = newB
-
-    return( out )
-end
-
-
-"""
 `SelfConsistent.optimizeSameKappaRotation(orbitals::Dict{Subshell, Orbital}, basis::Basis,
                                           coeffs1p::Array{Coefficient1p,1}, coeffs2p::Array{Coefficient2p,1},
                                           grid::Radial.Grid, nucPot::Radial.Potential,
@@ -200,6 +134,72 @@ function optimizeSameKappaRotation(orbitals::Dict{Subshell, Orbital}, basis::Bas
     end
 
     return( newOrbitals )
+end
+
+
+"""
+`SelfConsistent.rotateOrbitalPair(orbitals::Dict{Subshell, Orbital}, sa::Subshell, sb::Subshell, theta::Float64)`
+    ... returns a copy of `orbitals` in which the pair `(sa, sb)` has been rotated into each other by `theta`.
+        Orthonormality is preserved EXACTLY rather than approximately:  the Gram matrix of two orthonormal
+        orbitals is the identity, and a rotation leaves it so, which is what makes every trial angle feasible
+        and the search safe.  A `Dict{Subshell, Orbital}` is returned.
+"""
+function rotateOrbitalPair(orbitals::Dict{Subshell, Orbital}, sa::Subshell, sb::Subshell, theta::Float64)
+    a = orbitals[sa];    b = orbitals[sb];    c = cos(theta);    sn = sin(theta)
+    n = min(length(a.P), length(a.Q), length(b.P), length(b.Q))
+    newA = Radial.Orbital(a.subshell, a.isBound, a.useStandardGrid, a.energy,
+                          c*a.P[1:n]      .+ sn*b.P[1:n],      c*a.Q[1:n]      .+ sn*b.Q[1:n],
+                          c*a.Pprime[1:n] .+ sn*b.Pprime[1:n], c*a.Qprime[1:n] .+ sn*b.Qprime[1:n], a.grid)
+    newB = Radial.Orbital(b.subshell, b.isBound, b.useStandardGrid, b.energy,
+                          -sn*a.P[1:n]      .+ c*b.P[1:n],      -sn*a.Q[1:n]      .+ c*b.Q[1:n],
+                          -sn*a.Pprime[1:n] .+ c*b.Pprime[1:n], -sn*a.Qprime[1:n] .+ c*b.Qprime[1:n], b.grid)
+    out = Dict{Subshell,Orbital}()
+    for  (sh, orb)  in  orbitals     out[sh] = orb     end
+    out[sa] = newA;    out[sb] = newB
+
+    return( out )
+end
+
+
+"""
+`SelfConsistent.sameKappaRotationPairs(coeffs1p::Array{Coefficient1p,1}, subshells::Array{Subshell,1},
+                                       frozenSubshells::Array{Subshell,1})`
+    ... selects the pairs of subshells between which the average-level functional has a genuine rotational
+        degree of freedom:  equal kappa, and UNEQUAL generalised occupation.  An `Array{Tuple{Subshell,Subshell},1}`
+        is returned, empty where the configuration has no such pair -- which is the case for every closed shell.
+
+        THE OCCUPATION IS READ OFF THE RANK-0 DIAGONAL COEFFICIENT, which in JAC's convention IS the generalised
+        occupation (see Rule 18:  the sqrt(2j+1) sits inside the coefficient, so a rank-0 diagonal coefficient is
+        literally the occupation number).  Verified on Li-like Z = 26 over two configurations, where the
+        coefficients give 1s = 2.000000, 2s = 0.333333, 2p_1/2 = 0.333333, 2p_3/2 = 0.333333 and the occupation
+        averaged over the CSFs gives the same to every digit.  No separate machinery is needed, and `coeffs1p` is
+        already in the caller's hand.
+
+        WHY UNEQUAL OCCUPATIONS ARE THE TEST.  With EQUAL occupations the functional is invariant under the
+        rotation -- the standard Hartree-Fock invariance within a symmetry block -- so the angle is not a degree
+        of freedom at all and optimizing it is both pointless and ill-conditioned, the second derivative being
+        zero.  Measured:  Be-like 1s^2 2s^2 gives dF/dtheta = 5.0e-07 Ha/rad against Li-like 1s^2 2s + 1s^2 2p's
+        -0.17, i.e. 340,000 times flatter.  A FROZEN subshell is excluded for the reason the caller excludes it
+        from Anderson acceleration:  the rotation would move an orbital the caller has pinned.
+"""
+function sameKappaRotationPairs(coeffs1p::Array{Coefficient1p,1}, subshells::Array{Subshell,1},
+                                frozenSubshells::Array{Subshell,1})
+    occupation = Dict{Subshell,Float64}()
+    for  cf  in  coeffs1p
+        if  cf.nu == 0  &&  cf.a == cf.b     occupation[cf.a] = cf.T     end
+    end
+
+    pairs = Tuple{Subshell,Subshell}[]
+    for  i = 1:length(subshells),  j = i+1:length(subshells)
+        sa = subshells[i];    sb = subshells[j]
+        sa.kappa == sb.kappa                             ||  continue
+        (sa in frozenSubshells  ||  sb in frozenSubshells)  &&  continue
+        (haskey(occupation, sa)  &&  haskey(occupation, sb))  ||  continue
+        abs( occupation[sa] - occupation[sb] ) > 1.0e-8   ||  continue
+        push!(pairs, (sa, sb))
+    end
+
+    return( pairs )
 end
 
 

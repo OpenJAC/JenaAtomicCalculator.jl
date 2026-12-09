@@ -145,29 +145,6 @@ end
 
 
 """
-`Empirical.chargeExchangePrintout(sa::String, q::Float64, Ip::Float64, velocity::Union{Nothing,Float64}, sigma::Float64)`
-    ... to print a common report about a charge-exchange cross-section estimate: the approximation and its regime
-        of validity (sa), the projectile charge and donor ionization potential, the relative velocity if given, and
-        the resulting cross section in the user-defined unit. Nothing is returned.
-"""
-function chargeExchangePrintout(sa::String, q::Float64, Ip::Float64, velocity::Union{Nothing,Float64}, sigma::Float64)
-    unCs   = Defaults.getDefaults("unit: cross section");   unEnergy = Defaults.getDefaults("unit: energy")
-    Ipx    = Defaults.convertUnits("energy: from atomic to " * unEnergy, Ip)
-    sigx   = Defaults.convertUnits("cross section: from atomic to " * unCs, sigma)
-    sb = "\n* Estimate empirically the single-electron-capture cross section for a slow ion-atom/ion-ion collision " *
-         "with the following assumptions/simplifications: " *
-         "\n    + Use " * sa * ". " *
-         "\n    + Projectile charge q = $q;  donor ionization potential Ip [$unEnergy] = $Ipx " *
-         (isnothing(velocity) ? "" : "\n    + Relative collision velocity [a.u.] = $velocity ") *
-         "\n    + Cross section [$unCs] = $sigx " *
-         "\n    + Quantity: cross section [$unCs] -- a property of the (q, Ip) pair alone, energy-independent within the slow-collision regime; fold with a relative-velocity distribution, or pass to Empirical.chargeExchangePlasmaAlpha, to obtain a rate. " * "\n"
-    println(sb)
-
-    return( nothing )
-end
-
-
-"""
 `Empirical.chargeExchangePlasmaAlpha(T::Float64, q::Float64, Ip::Float64, Mproj::Float64, Mtarget::Float64,
                                      approx::Empirical.AbstractEmpiricalApproximation; printout::Bool=false)`
     ... to estimate the charge-exchange plasma rate coefficient alpha^(CX) for a Maxwellian relative-velocity
@@ -233,6 +210,29 @@ function chargeExchangePlasmaAlpha(T::Float64, q::Float64, targetConf::Configura
                                    approx::Empirical.AbstractEmpiricalApproximation; printout::Bool=false)
     Ip = Empirical.ionizationPotential(round(Int64, targetZ), targetConf)
     return( Empirical.chargeExchangePlasmaAlpha(T, q, Ip, Mproj, Mtarget, approx; printout=printout) )
+end
+
+
+"""
+`Empirical.chargeExchangePrintout(sa::String, q::Float64, Ip::Float64, velocity::Union{Nothing,Float64}, sigma::Float64)`
+    ... to print a common report about a charge-exchange cross-section estimate: the approximation and its regime
+        of validity (sa), the projectile charge and donor ionization potential, the relative velocity if given, and
+        the resulting cross section in the user-defined unit. Nothing is returned.
+"""
+function chargeExchangePrintout(sa::String, q::Float64, Ip::Float64, velocity::Union{Nothing,Float64}, sigma::Float64)
+    unCs   = Defaults.getDefaults("unit: cross section");   unEnergy = Defaults.getDefaults("unit: energy")
+    Ipx    = Defaults.convertUnits("energy: from atomic to " * unEnergy, Ip)
+    sigx   = Defaults.convertUnits("cross section: from atomic to " * unCs, sigma)
+    sb = "\n* Estimate empirically the single-electron-capture cross section for a slow ion-atom/ion-ion collision " *
+         "with the following assumptions/simplifications: " *
+         "\n    + Use " * sa * ". " *
+         "\n    + Projectile charge q = $q;  donor ionization potential Ip [$unEnergy] = $Ipx " *
+         (isnothing(velocity) ? "" : "\n    + Relative collision velocity [a.u.] = $velocity ") *
+         "\n    + Cross section [$unCs] = $sigx " *
+         "\n    + Quantity: cross section [$unCs] -- a property of the (q, Ip) pair alone, energy-independent within the slow-collision regime; fold with a relative-velocity distribution, or pass to Empirical.chargeExchangePlasmaAlpha, to obtain a rate. " * "\n"
+    println(sb)
+
+    return( nothing )
 end
 
 

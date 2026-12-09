@@ -387,59 +387,74 @@ end
 
 
 """
-`Cascade.dumpGeant4Index(subsh::Subshell)`  
-    ... returns the (integer) index of subshell in the Geant4 convention; an i::Int64 is returned
+`Cascade.displayLevels(stream::IO, multiplets::Array{Multiplet,1}; sa::String="")`  
+    ... display on stream the initial configurations as well as the calculated levels for all initial multiplets.
+        A neat table is printed but nothing is returned otherwise.
 """
-function dumpGeant4Index(subsh::Subshell)
-    idx = 0
-    if      subsh == Subshell("1s_1/2")       idx = 1
-    elseif  subsh == Subshell("2s_1/2")       idx = 3
-    elseif  subsh == Subshell("2p_1/2")       idx = 5
-    elseif  subsh == Subshell("2p_3/2")       idx = 6
-        
-    elseif  subsh == Subshell("3s_1/2")       idx = 8
-    elseif  subsh == Subshell("3p_1/2")       idx = 10
-    elseif  subsh == Subshell("3p_3/2")       idx = 11
-    elseif  subsh == Subshell("3d_3/2")       idx = 13
-    elseif  subsh == Subshell("3d_5/2")       idx = 14
-        
-    elseif  subsh == Subshell("4s_1/2")       idx = 16
-    elseif  subsh == Subshell("4p_1/2")       idx = 18
-    elseif  subsh == Subshell("4p_3/2")       idx = 19
-    elseif  subsh == Subshell("4d_3/2")       idx = 21
-    elseif  subsh == Subshell("4d_5/2")       idx = 22
-    elseif  subsh == Subshell("4f_5/2")       idx = 24
-    elseif  subsh == Subshell("4f_7/2")       idx = 25
-        
-    elseif  subsh == Subshell("5s_1/2")       idx = 27
-    elseif  subsh == Subshell("5p_1/2")       idx = 29
-    elseif  subsh == Subshell("5p_3/2")       idx = 30
-    elseif  subsh == Subshell("5d_3/2")       idx = 32
-    elseif  subsh == Subshell("5d_5/2")       idx = 33
-    elseif  subsh == Subshell("5f_5/2")       idx = 35
-    elseif  subsh == Subshell("5f_7/2")       idx = 36
-    elseif  subsh == Subshell("5g_7/2")       idx = 38
-    elseif  subsh == Subshell("5g_9/2")       idx = 39
-        
-    elseif  subsh == Subshell("6s_1/2")       idx = 41
-    elseif  subsh == Subshell("6p_1/2")       idx = 43
-    elseif  subsh == Subshell("6p_3/2")       idx = 44
-    elseif  subsh == Subshell("6d_3/2")       idx = 46
-    elseif  subsh == Subshell("6d_5/2")       idx = 47
-    elseif  subsh == Subshell("6f_5/2")       idx = 49
-    elseif  subsh == Subshell("6f_7/2")       idx = 50
-    elseif  subsh == Subshell("6g_7/2")       idx = 52
-    elseif  subsh == Subshell("6g_9/2")       idx = 53
-    elseif  subsh == Subshell("6h_9/2")       idx = 55
-    elseif  subsh == Subshell("6h_11/2")      idx = 56
-        
-    elseif  subsh == Subshell("7s_1/2")       idx = 58
-    elseif  subsh == Subshell("7p_1/2")       idx = 60
-    elseif  subsh == Subshell("7p_3/2")       idx = 61
-    else    error("Cascade.dumpGeant4Index(): no Geant4 index is defined for the subshell $subsh.")
+function displayLevels(stream::IO, multiplets::Array{Multiplet,1}; sa::String="")
+    nx = 44
+    println(stream, " ")
+    println(stream, "* Configurations and levels for all given " * sa * "multiplets of the cascade, relative to the lowest:")
+    for  multiplet  in multiplets
+        println(stream, "  ")
+        confList = Basics.extractConfigurations(Basics.FromBasis(), multiplet.levels[1].basis)
+         for  conf in confList
+            println(stream, "  $conf")
+        end
+        println(stream, "  ", TableStrings.hLine(nx))
+        println(stream, "    Level  J Parity          Energy " * TableStrings.inUnits("energy") ) 
+        println(stream, "  ", TableStrings.hLine(nx))
+        for  i = 1:length(multiplet.levels)
+            lev = multiplet.levels[i]
+            en  = lev.energy - multiplet.levels[1].energy;    en_requested = Defaults.convertUnits("energy: from atomic", en)
+            sc  = "   "  * TableStrings.level(i) * "     " * string(LevelSymmetry(lev.J, lev.parity)) * "     "
+            @printf(stream, "%s %.15e %s", sc, en_requested, "\n")
+        end
+        println(stream, "  ", TableStrings.hLine(nx))
     end
-    
-    return( idx )
+    return( nothing )
+end
+
+
+"""
+`Cascade.displaySteps(stream::IO, steps::Array{Cascade.Step,1}; sa::String="")` 
+    ... displays all predefined steps in a neat table and supports to delete individual steps from the list.
+        sa::String can be used to display details about the given steps
+        A neat table is printed but nothing is returned otherwise.
+"""
+function displaySteps(stream::IO, steps::Array{Cascade.Step,1}; sa::String="")
+    nx = 170
+    println(stream, " ")
+    println(stream, "* Steps that are defined for the current " * sa * "cascade due to the given approach:")
+    println(stream, " ")
+    println(stream, "  ", TableStrings.hLine(nx))
+    sa = "  "
+    sa = sa * TableStrings.center( 9, "Step-No"; na=2)
+    sa = sa * TableStrings.flushleft(11, "Process"; na=1)
+    sa = sa * TableStrings.flushleft(55, "Initial:  No CSF, configuration(s)"; na=4)
+    sa = sa * TableStrings.flushleft(55, "Final:  No CSF, configuration(s)"; na=4)
+    sa = sa * TableStrings.flushleft(40, "Energies from ... to in " * TableStrings.inUnits("energy"); na=4)
+    println(stream, sa)
+    println(stream, "  ", TableStrings.hLine(nx))
+    for  i = 1:length(steps)
+        sa = " " * TableStrings.flushright( 7, string(i); na=5)
+        sa = sa  * TableStrings.flushleft( 11, string(steps[i].process); na=1)
+        sb = "";   for conf in steps[i].initialConfigs   sb = sb * string(conf,true) * ", "    end
+        sa = sa  * TableStrings.flushright( 5, string( length(steps[i].initialMultiplet.levels[1].basis.csfs) )*", "; na=0) 
+        sa = sa  * TableStrings.flushleft( 50, sb[1:end-2]; na=4)
+        sb = "";   for conf in steps[i].finalConfigs     sb = sb * string(conf,true) * ", "    end
+        sa = sa  * TableStrings.flushright( 5, string( length(steps[i].finalMultiplet.levels[1].basis.csfs) )*", "; na=0) 
+        sa = sa  * TableStrings.flushleft( 50, sb[1:end-2]; na=4)
+        minEn = 1000.;   maxEn = -1000.;
+        for  p = 1:length(steps[i].initialMultiplet.levels),  q = 1:length(steps[i].finalMultiplet.levels)
+            minEn = min(minEn, steps[i].initialMultiplet.levels[p].energy - steps[i].finalMultiplet.levels[q].energy)
+            maxEn = max(maxEn, steps[i].initialMultiplet.levels[p].energy - steps[i].finalMultiplet.levels[q].energy)
+        end
+        minEn = Defaults.convertUnits("energy: from atomic", minEn);   maxEn = Defaults.convertUnits("energy: from atomic", maxEn)
+        sa = sa * string( round(minEn)) * " ... " * string( round(maxEn))
+        println(stream, sa)
+    end
+    println(stream, "  ", TableStrings.hLine(nx))
 end
 
 
@@ -520,74 +535,59 @@ end
 
 
 """
-`Cascade.displayLevels(stream::IO, multiplets::Array{Multiplet,1}; sa::String="")`  
-    ... display on stream the initial configurations as well as the calculated levels for all initial multiplets.
-        A neat table is printed but nothing is returned otherwise.
+`Cascade.dumpGeant4Index(subsh::Subshell)`  
+    ... returns the (integer) index of subshell in the Geant4 convention; an i::Int64 is returned
 """
-function displayLevels(stream::IO, multiplets::Array{Multiplet,1}; sa::String="")
-    nx = 44
-    println(stream, " ")
-    println(stream, "* Configurations and levels for all given " * sa * "multiplets of the cascade, relative to the lowest:")
-    for  multiplet  in multiplets
-        println(stream, "  ")
-        confList = Basics.extractConfigurations(Basics.FromBasis(), multiplet.levels[1].basis)
-         for  conf in confList
-            println(stream, "  $conf")
-        end
-        println(stream, "  ", TableStrings.hLine(nx))
-        println(stream, "    Level  J Parity          Energy " * TableStrings.inUnits("energy") ) 
-        println(stream, "  ", TableStrings.hLine(nx))
-        for  i = 1:length(multiplet.levels)
-            lev = multiplet.levels[i]
-            en  = lev.energy - multiplet.levels[1].energy;    en_requested = Defaults.convertUnits("energy: from atomic", en)
-            sc  = "   "  * TableStrings.level(i) * "     " * string(LevelSymmetry(lev.J, lev.parity)) * "     "
-            @printf(stream, "%s %.15e %s", sc, en_requested, "\n")
-        end
-        println(stream, "  ", TableStrings.hLine(nx))
+function dumpGeant4Index(subsh::Subshell)
+    idx = 0
+    if      subsh == Subshell("1s_1/2")       idx = 1
+    elseif  subsh == Subshell("2s_1/2")       idx = 3
+    elseif  subsh == Subshell("2p_1/2")       idx = 5
+    elseif  subsh == Subshell("2p_3/2")       idx = 6
+        
+    elseif  subsh == Subshell("3s_1/2")       idx = 8
+    elseif  subsh == Subshell("3p_1/2")       idx = 10
+    elseif  subsh == Subshell("3p_3/2")       idx = 11
+    elseif  subsh == Subshell("3d_3/2")       idx = 13
+    elseif  subsh == Subshell("3d_5/2")       idx = 14
+        
+    elseif  subsh == Subshell("4s_1/2")       idx = 16
+    elseif  subsh == Subshell("4p_1/2")       idx = 18
+    elseif  subsh == Subshell("4p_3/2")       idx = 19
+    elseif  subsh == Subshell("4d_3/2")       idx = 21
+    elseif  subsh == Subshell("4d_5/2")       idx = 22
+    elseif  subsh == Subshell("4f_5/2")       idx = 24
+    elseif  subsh == Subshell("4f_7/2")       idx = 25
+        
+    elseif  subsh == Subshell("5s_1/2")       idx = 27
+    elseif  subsh == Subshell("5p_1/2")       idx = 29
+    elseif  subsh == Subshell("5p_3/2")       idx = 30
+    elseif  subsh == Subshell("5d_3/2")       idx = 32
+    elseif  subsh == Subshell("5d_5/2")       idx = 33
+    elseif  subsh == Subshell("5f_5/2")       idx = 35
+    elseif  subsh == Subshell("5f_7/2")       idx = 36
+    elseif  subsh == Subshell("5g_7/2")       idx = 38
+    elseif  subsh == Subshell("5g_9/2")       idx = 39
+        
+    elseif  subsh == Subshell("6s_1/2")       idx = 41
+    elseif  subsh == Subshell("6p_1/2")       idx = 43
+    elseif  subsh == Subshell("6p_3/2")       idx = 44
+    elseif  subsh == Subshell("6d_3/2")       idx = 46
+    elseif  subsh == Subshell("6d_5/2")       idx = 47
+    elseif  subsh == Subshell("6f_5/2")       idx = 49
+    elseif  subsh == Subshell("6f_7/2")       idx = 50
+    elseif  subsh == Subshell("6g_7/2")       idx = 52
+    elseif  subsh == Subshell("6g_9/2")       idx = 53
+    elseif  subsh == Subshell("6h_9/2")       idx = 55
+    elseif  subsh == Subshell("6h_11/2")      idx = 56
+        
+    elseif  subsh == Subshell("7s_1/2")       idx = 58
+    elseif  subsh == Subshell("7p_1/2")       idx = 60
+    elseif  subsh == Subshell("7p_3/2")       idx = 61
+    else    error("Cascade.dumpGeant4Index(): no Geant4 index is defined for the subshell $subsh.")
     end
-    return( nothing )
-end
-
-
-"""
-`Cascade.displaySteps(stream::IO, steps::Array{Cascade.Step,1}; sa::String="")` 
-    ... displays all predefined steps in a neat table and supports to delete individual steps from the list.
-        sa::String can be used to display details about the given steps
-        A neat table is printed but nothing is returned otherwise.
-"""
-function displaySteps(stream::IO, steps::Array{Cascade.Step,1}; sa::String="")
-    nx = 170
-    println(stream, " ")
-    println(stream, "* Steps that are defined for the current " * sa * "cascade due to the given approach:")
-    println(stream, " ")
-    println(stream, "  ", TableStrings.hLine(nx))
-    sa = "  "
-    sa = sa * TableStrings.center( 9, "Step-No"; na=2)
-    sa = sa * TableStrings.flushleft(11, "Process"; na=1)
-    sa = sa * TableStrings.flushleft(55, "Initial:  No CSF, configuration(s)"; na=4)
-    sa = sa * TableStrings.flushleft(55, "Final:  No CSF, configuration(s)"; na=4)
-    sa = sa * TableStrings.flushleft(40, "Energies from ... to in " * TableStrings.inUnits("energy"); na=4)
-    println(stream, sa)
-    println(stream, "  ", TableStrings.hLine(nx))
-    for  i = 1:length(steps)
-        sa = " " * TableStrings.flushright( 7, string(i); na=5)
-        sa = sa  * TableStrings.flushleft( 11, string(steps[i].process); na=1)
-        sb = "";   for conf in steps[i].initialConfigs   sb = sb * string(conf,true) * ", "    end
-        sa = sa  * TableStrings.flushright( 5, string( length(steps[i].initialMultiplet.levels[1].basis.csfs) )*", "; na=0) 
-        sa = sa  * TableStrings.flushleft( 50, sb[1:end-2]; na=4)
-        sb = "";   for conf in steps[i].finalConfigs     sb = sb * string(conf,true) * ", "    end
-        sa = sa  * TableStrings.flushright( 5, string( length(steps[i].finalMultiplet.levels[1].basis.csfs) )*", "; na=0) 
-        sa = sa  * TableStrings.flushleft( 50, sb[1:end-2]; na=4)
-        minEn = 1000.;   maxEn = -1000.;
-        for  p = 1:length(steps[i].initialMultiplet.levels),  q = 1:length(steps[i].finalMultiplet.levels)
-            minEn = min(minEn, steps[i].initialMultiplet.levels[p].energy - steps[i].finalMultiplet.levels[q].energy)
-            maxEn = max(maxEn, steps[i].initialMultiplet.levels[p].energy - steps[i].finalMultiplet.levels[q].energy)
-        end
-        minEn = Defaults.convertUnits("energy: from atomic", minEn);   maxEn = Defaults.convertUnits("energy: from atomic", maxEn)
-        sa = sa * string( round(minEn)) * " ... " * string( round(maxEn))
-        println(stream, sa)
-    end
-    println(stream, "  ", TableStrings.hLine(nx))
+    
+    return( idx )
 end
 
 

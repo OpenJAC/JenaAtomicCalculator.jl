@@ -1,5 +1,37 @@
 
 #################################################################################################################################
+"""
+`Empirical.adkAngularFactor(l::Int64, m::Int64)`
+    ... to provide the angular factor
+            f(l,m) = (2l+1) (l+|m|)! / ( 2^|m| |m|! (l-|m|)! )
+        of the ADK rate, which depends on the *actual* orbital and magnetic quantum numbers l and m of the initial
+        (bound) state -- in contrast to the coefficient C^2_(n*l*), which uses the *effective* quantum numbers n*
+        and l*. A wa::Float64 is returned.
+"""
+function adkAngularFactor(l::Int64, m::Int64)
+    if  abs(m) > l   error("Need |m| <= l; got l = $l, m = $m.")   end
+    return( (2l+1) * factorial(l+abs(m)) / (2.0^abs(m) * factorial(abs(m)) * factorial(l-abs(m))) )
+end
+
+
+"""
+`Empirical.adkCoefficient(nstar::Float64, lstar::Float64)`
+    ... to provide the squared ADK coefficient
+            C^2_(n* l*) = 2^(2n*) / ( n* Gamma(n*+l*+1) Gamma(n*-l*) ) ,
+        using the Gamma function so that n* and l* need not be integers, as appropriate for a real atom or ion (only
+        for a pure hydrogenic 1s state, Z = n* = 1 and l* = 0, are they integers by construction). For this
+        hydrogenic case, C^2_(1,0) = 4 exactly, and the full ADK rate below then reduces *exactly* to the classical
+        Landau tunneling formula for hydrogen [Bauer & Mulser, Eq. (8)] -- a useful, and here numerically verified,
+        cross check of the normalization. Many practical implementations instead use the quasiclassical (Stirling)
+        approximation C^2_(n*) = (2e/n*)^(2n*)/(2 pi n*), which drops the l*-dependence altogether and is accurate
+        only for n* >> 1; for n* = 1 it overestimates C^2 by 17.6%, and the Gamma-function form is used throughout
+        this module instead. A c2::Float64 is returned.
+"""
+function adkCoefficient(nstar::Float64, lstar::Float64)
+    return( 2.0^(2*nstar) / (nstar * SpecialFunctions.gamma(nstar+lstar+1) * SpecialFunctions.gamma(nstar-lstar)) )
+end
+
+
 ### Tunneling ionization (TI) ###################################################################################################
 
 #  The (quasiclassical) tunneling ionization rate of an atom or ion in a strong, quasi-static electric field, following
@@ -29,34 +61,14 @@ end
 
 
 """
-`Empirical.adkCoefficient(nstar::Float64, lstar::Float64)`
-    ... to provide the squared ADK coefficient
-            C^2_(n* l*) = 2^(2n*) / ( n* Gamma(n*+l*+1) Gamma(n*-l*) ) ,
-        using the Gamma function so that n* and l* need not be integers, as appropriate for a real atom or ion (only
-        for a pure hydrogenic 1s state, Z = n* = 1 and l* = 0, are they integers by construction). For this
-        hydrogenic case, C^2_(1,0) = 4 exactly, and the full ADK rate below then reduces *exactly* to the classical
-        Landau tunneling formula for hydrogen [Bauer & Mulser, Eq. (8)] -- a useful, and here numerically verified,
-        cross check of the normalization. Many practical implementations instead use the quasiclassical (Stirling)
-        approximation C^2_(n*) = (2e/n*)^(2n*)/(2 pi n*), which drops the l*-dependence altogether and is accurate
-        only for n* >> 1; for n* = 1 it overestimates C^2 by 17.6%, and the Gamma-function form is used throughout
-        this module instead. A c2::Float64 is returned.
+`Empirical.electricFieldFromIntensity(intensity::Float64)`
+    ... to convert a (peak) laser intensity [W/cm^2] to the corresponding (peak) electric field strength [a.u.], via
+        the standard atomic-unit relation intensity[a.u.] = field[a.u.]^2, i.e.
+            F [a.u.] = sqrt( intensity [W/cm^2] / 3.50944758e16 ) .
+        A field::Float64 [a.u.] is returned.
 """
-function adkCoefficient(nstar::Float64, lstar::Float64)
-    return( 2.0^(2*nstar) / (nstar * SpecialFunctions.gamma(nstar+lstar+1) * SpecialFunctions.gamma(nstar-lstar)) )
-end
-
-
-"""
-`Empirical.adkAngularFactor(l::Int64, m::Int64)`
-    ... to provide the angular factor
-            f(l,m) = (2l+1) (l+|m|)! / ( 2^|m| |m|! (l-|m|)! )
-        of the ADK rate, which depends on the *actual* orbital and magnetic quantum numbers l and m of the initial
-        (bound) state -- in contrast to the coefficient C^2_(n*l*), which uses the *effective* quantum numbers n*
-        and l*. A wa::Float64 is returned.
-"""
-function adkAngularFactor(l::Int64, m::Int64)
-    if  abs(m) > l   error("Need |m| <= l; got l = $l, m = $m.")   end
-    return( (2l+1) * factorial(l+abs(m)) / (2.0^abs(m) * factorial(abs(m)) * factorial(l-abs(m))) )
+function electricFieldFromIntensity(intensity::Float64)
+    return( sqrt( Defaults.convertUnits("intensity: from W/cm^2 to atomic", intensity) ) )
 end
 
 
@@ -194,16 +206,4 @@ function tunnelingIonizationRate(fields::Array{Float64,1}, iConf::Configuration,
     end
 
     return( rates )
-end
-
-
-"""
-`Empirical.electricFieldFromIntensity(intensity::Float64)`
-    ... to convert a (peak) laser intensity [W/cm^2] to the corresponding (peak) electric field strength [a.u.], via
-        the standard atomic-unit relation intensity[a.u.] = field[a.u.]^2, i.e.
-            F [a.u.] = sqrt( intensity [W/cm^2] / 3.50944758e16 ) .
-        A field::Float64 [a.u.] is returned.
-"""
-function electricFieldFromIntensity(intensity::Float64)
-    return( sqrt( Defaults.convertUnits("intensity: from W/cm^2 to atomic", intensity) ) )
 end

@@ -1326,51 +1326,6 @@ const GBL_CASCADE_DATA_FORMAT = 1
 
 
 """
-`Cascade.dataFormatStamp()`
-    ... returns a Dict{String,Any} identifying the writer of a cascade .jld file; it is merged into `results`
-        by Cascade.writeDataFile below, under the key "data format:".
-"""
-function dataFormatStamp()
-    return( Dict{String,Any}("format version" => Cascade.GBL_CASCADE_DATA_FORMAT,
-                             "JAC version"    => Cascade.jacVersion(),
-                             "written"        => string(Dates.now())) )
-end
-
-
-"""
-`Cascade.jacVersion()`
-    ... returns the version of the JenaAtomicCalculator package as a String, or "unknown" if it cannot be
-        determined; used only to stamp stored cascade data.
-"""
-function jacVersion()
-    try
-        wa = pkgversion(@__MODULE__)
-        return( isnothing(wa) ? "unknown" : string(wa) )
-    catch
-        return( "unknown" )
-    end
-end
-
-
-"""
-`Cascade.writeDataFile(filename::String, results::Dict{String,Any})`
-    ... stamps `results` with Cascade.dataFormatStamp() and writes it to `filename` with JLD2; nothing is
-        returned. Every cascade that stores its results goes through here, so that the stamp cannot be
-        forgotten at one of the fourteen call sites.
-"""
-function writeDataFile(filename::String, results::Dict{String,Any})
-    results = Base.merge( results, Dict("data format:" => Cascade.dataFormatStamp()) )
-    # jldopen rather than JLD2.save, which routes through FileIO and rejects the .jld extension; this is what
-    # the JLD2.@save macro these call sites used before expands to, so the file layout is unchanged -- one
-    # entry named "results".
-    JLD2.jldopen(filename, "w") do f
-        f["results"] = results
-    end
-    return( nothing )
-end
-
-
-"""
 `Cascade.checkDataFile(filename::String; stream::IO=stdout)`
     ... reports what a stored cascade .jld file contains and whether THIS JAC can read it; true is returned if
         the file loaded, false otherwise. Nothing is thrown: a file that cannot be read is the normal case this
@@ -1425,6 +1380,51 @@ function checkDataFile(filename::String; stream::IO=stdout)
     end
     println(stream, "  >>> loaded successfully.")
     return( true )
+end
+
+
+"""
+`Cascade.dataFormatStamp()`
+    ... returns a Dict{String,Any} identifying the writer of a cascade .jld file; it is merged into `results`
+        by Cascade.writeDataFile below, under the key "data format:".
+"""
+function dataFormatStamp()
+    return( Dict{String,Any}("format version" => Cascade.GBL_CASCADE_DATA_FORMAT,
+                             "JAC version"    => Cascade.jacVersion(),
+                             "written"        => string(Dates.now())) )
+end
+
+
+"""
+`Cascade.jacVersion()`
+    ... returns the version of the JenaAtomicCalculator package as a String, or "unknown" if it cannot be
+        determined; used only to stamp stored cascade data.
+"""
+function jacVersion()
+    try
+        wa = pkgversion(@__MODULE__)
+        return( isnothing(wa) ? "unknown" : string(wa) )
+    catch
+        return( "unknown" )
+    end
+end
+
+
+"""
+`Cascade.writeDataFile(filename::String, results::Dict{String,Any})`
+    ... stamps `results` with Cascade.dataFormatStamp() and writes it to `filename` with JLD2; nothing is
+        returned. Every cascade that stores its results goes through here, so that the stamp cannot be
+        forgotten at one of the fourteen call sites.
+"""
+function writeDataFile(filename::String, results::Dict{String,Any})
+    results = Base.merge( results, Dict("data format:" => Cascade.dataFormatStamp()) )
+    # jldopen rather than JLD2.save, which routes through FileIO and rejects the .jld extension; this is what
+    # the JLD2.@save macro these call sites used before expands to, so the file layout is unchanged -- one
+    # entry named "results".
+    JLD2.jldopen(filename, "w") do f
+        f["results"] = results
+    end
+    return( nothing )
 end
 
 #######################################################################################################################################

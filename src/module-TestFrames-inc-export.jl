@@ -220,65 +220,6 @@ end
 
 
 """
-`TestFrames.testModule_SpinAngularTables(; short::Bool=true)`
-    ... tests on module SpinAngularTables:  the quasispin projection and the quasispin itself, each against
-        a law that holds whatever sign convention the module uses, so that the test survives a convention
-        change and fails on a defect.  A `success::Bool` is returned.
-"""
-function testModule_SpinAngularTables(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-SpinAngularTables-new.sum")
-    printstyled("\n\nTest the module  SpinAngularTables  ... \n", color=:cyan)
-    success = true
-
-    # The module is mentioned in ONE comment in src/ and called from nowhere, so the suite is the only
-    # thing that executes it.  Two laws are checked, both convention-free:
-    #
-    #   the quasispin PROJECTION M_Q = (N - Omega)/2 is antisymmetric about half filling, so that
-    #   M_Q(N) = -M_Q(2 Omega - N) and M_Q = 0 at N = Omega;  and
-    #
-    #   the quasispin Q = (Omega - nu)/2 falls by 1/2 per unit of seniority and reaches 0 at nu = Omega,
-    #   where Omega = (2j+1)/2 is half the subshell's capacity.
-    #
-    # Neither law names a sign convention, so a change of convention keeps them while a wrong index, a
-    # wrong capacity or an off-by-one in the seniority breaks them.
-    for  j  in  [AngularJ64(1//2), AngularJ64(3//2), AngularJ64(5//2), AngularJ64(7//2), AngularJ64(9//2)]
-        capacity = Basics.twice(j) + 1
-        omega    = div(capacity + 1, 2)
-        for  N  in  0:capacity
-            mLeft  = SpinAngularTables.qshellTermM(j, N)
-            mRight = SpinAngularTables.qshellTermM(j, capacity - N)
-            if  Basics.twice(mLeft) != -Basics.twice(mRight)
-                success = false
-                println("** M_Q is not antisymmetric for j = $j, N = $N:  $mLeft against $mRight")      end
-        end
-        if  Basics.twice(SpinAngularTables.qshellTermM(j, omega)) != 0
-            success = false;   println("** M_Q is not zero at half filling for j = $j")                 end
-        qPrev = nothing
-        for  nu  in  0:omega
-            q = SpinAngularTables.qshellTermQ(j, nu)
-            if  !isnothing(qPrev)  &&  Basics.twice(qPrev) - Basics.twice(q) != 1
-                success = false
-                println("** Q does not fall by 1/2 per seniority for j = $j, nu = $nu")                 end
-            qPrev = q
-        end
-        if  Basics.twice(SpinAngularTables.qshellTermQ(j, omega)) != 0
-            success = false;   println("** Q is not zero at nu = Omega for j = $j")                      end
-        # THE TWO FUNCTIONS MUST AGREE WITH EACH OTHER at the closed shell: Q(nu = 0) = -M_Q(N = 0),
-        # since both equal Omega/2 in magnitude.  This is what catches a capacity used in one and not
-        # the other, which neither law above would see on its own.
-        if  Basics.twice(SpinAngularTables.qshellTermQ(j, 0)) != -Basics.twice(SpinAngularTables.qshellTermM(j, 0))
-            success = false;   println("** Q(nu=0) and M_Q(N=0) disagree in magnitude for j = $j")       end
-    end
-
-    Defaults.setDefaults("print summary: close", "")
-    printTest, iostream = Defaults.getDefaults("test flag/stream")
-    println(iostream, "Quasispin laws for SpinAngularTables; no coefficient of fractional parentage is compared.")
-    testPrint("testModule_SpinAngularTables()::", success)
-    return( success )
-end
-
-
-"""
 `TestFrames.testModule_InteractionStrengthQED(; short::Bool=true)`
     ... tests on module InteractionStrengthQED, whose two QED models were executed by NOTHING before this
         test existed:  all five call sites of `qedLocal` in `src/` are guarded by
@@ -418,5 +359,64 @@ function testModule_InteractionStrengthQED(; short::Bool=true)
     printTest, iostream = Defaults.getDefaults("test flag/stream")
     println(iostream, "Sign, ordering, Z-growth and occupation laws for both QED models; no absolute value is compared.")
     testPrint("testModule_InteractionStrengthQED()::", success)
+    return( success )
+end
+
+
+"""
+`TestFrames.testModule_SpinAngularTables(; short::Bool=true)`
+    ... tests on module SpinAngularTables:  the quasispin projection and the quasispin itself, each against
+        a law that holds whatever sign convention the module uses, so that the test survives a convention
+        change and fails on a defect.  A `success::Bool` is returned.
+"""
+function testModule_SpinAngularTables(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-SpinAngularTables-new.sum")
+    printstyled("\n\nTest the module  SpinAngularTables  ... \n", color=:cyan)
+    success = true
+
+    # The module is mentioned in ONE comment in src/ and called from nowhere, so the suite is the only
+    # thing that executes it.  Two laws are checked, both convention-free:
+    #
+    #   the quasispin PROJECTION M_Q = (N - Omega)/2 is antisymmetric about half filling, so that
+    #   M_Q(N) = -M_Q(2 Omega - N) and M_Q = 0 at N = Omega;  and
+    #
+    #   the quasispin Q = (Omega - nu)/2 falls by 1/2 per unit of seniority and reaches 0 at nu = Omega,
+    #   where Omega = (2j+1)/2 is half the subshell's capacity.
+    #
+    # Neither law names a sign convention, so a change of convention keeps them while a wrong index, a
+    # wrong capacity or an off-by-one in the seniority breaks them.
+    for  j  in  [AngularJ64(1//2), AngularJ64(3//2), AngularJ64(5//2), AngularJ64(7//2), AngularJ64(9//2)]
+        capacity = Basics.twice(j) + 1
+        omega    = div(capacity + 1, 2)
+        for  N  in  0:capacity
+            mLeft  = SpinAngularTables.qshellTermM(j, N)
+            mRight = SpinAngularTables.qshellTermM(j, capacity - N)
+            if  Basics.twice(mLeft) != -Basics.twice(mRight)
+                success = false
+                println("** M_Q is not antisymmetric for j = $j, N = $N:  $mLeft against $mRight")      end
+        end
+        if  Basics.twice(SpinAngularTables.qshellTermM(j, omega)) != 0
+            success = false;   println("** M_Q is not zero at half filling for j = $j")                 end
+        qPrev = nothing
+        for  nu  in  0:omega
+            q = SpinAngularTables.qshellTermQ(j, nu)
+            if  !isnothing(qPrev)  &&  Basics.twice(qPrev) - Basics.twice(q) != 1
+                success = false
+                println("** Q does not fall by 1/2 per seniority for j = $j, nu = $nu")                 end
+            qPrev = q
+        end
+        if  Basics.twice(SpinAngularTables.qshellTermQ(j, omega)) != 0
+            success = false;   println("** Q is not zero at nu = Omega for j = $j")                      end
+        # THE TWO FUNCTIONS MUST AGREE WITH EACH OTHER at the closed shell: Q(nu = 0) = -M_Q(N = 0),
+        # since both equal Omega/2 in magnitude.  This is what catches a capacity used in one and not
+        # the other, which neither law above would see on its own.
+        if  Basics.twice(SpinAngularTables.qshellTermQ(j, 0)) != -Basics.twice(SpinAngularTables.qshellTermM(j, 0))
+            success = false;   println("** Q(nu=0) and M_Q(N=0) disagree in magnitude for j = $j")       end
+    end
+
+    Defaults.setDefaults("print summary: close", "")
+    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    println(iostream, "Quasispin laws for SpinAngularTables; no coefficient of fractional parentage is compared.")
+    testPrint("testModule_SpinAngularTables()::", success)
     return( success )
 end

@@ -542,6 +542,31 @@ end
 
 
 """
+`Cascade.resonantExcitationRateCoefficient(strengths::Array{<:NamedTuple,1}, temp::Float64)`
+    ... converts the resonance strengths of Cascade.resonantExcitationStrengths into a plasma rate coefficient at the electron temperature
+        temp [K], in the isolated-resonance (delta-like) approximation and with the same prefactor that
+        DielectronicRecombination.computeRateCoefficient uses,
+
+            alpha(T) = 4/sqrt(2 pi) * T^(-3/2) * sum_d E_d * exp(-E_d/T) * S_d
+
+        An alpha::Float64 is returned in cm^3/s. Summing over all entries gives the total resonant contribution; filter the vector by
+        finalLevel first to obtain the contribution to one excitation channel.
+"""
+function resonantExcitationRateCoefficient(strengths::Array{<:NamedTuple,1}, temp::Float64)
+    temp_au = Defaults.convertUnits("temperature: from Kelvin to (Hartree) units", temp)
+    alpha   = 0.
+    for  s in strengths
+        alpha = alpha + 4 / sqrt(2pi) * temp_au^(-3/2) * s.energy * exp(-s.energy/temp_au) * s.strength
+    end
+    # atomic units -> cm^3/s, exactly as in DielectronicRecombination.computeRateCoefficient
+    factor = Defaults.convertUnits("length: from atomic to fm", 1.0)^3 * 1.0e-39 *
+             Defaults.convertUnits("rate: from atomic to 1/s", 1.0)
+
+    return( factor * alpha )
+end
+
+
+"""
 `Cascade.resonantExcitationStrengths(lines::Array{AutoIonization.Line,1}; totalPhotonRates::Dict{Int64,Float64}=Dict{Int64,Float64}())`
     ... assembles the RESONANT contribution to electron-impact excitation from the autoionization lines of a dielectronic-capture cascade,
         i.e. from the output of Cascade.perform(::Cascade.DielectronicCaptureScheme). Each doubly-excited resonance m is formed by capture
@@ -589,29 +614,4 @@ function resonantExcitationStrengths(lines::Array{AutoIonization.Line,1};
     end
 
     return( sort(strengths, by = x -> x.energy) )
-end
-
-
-"""
-`Cascade.resonantExcitationRateCoefficient(strengths::Array{<:NamedTuple,1}, temp::Float64)`
-    ... converts the resonance strengths of Cascade.resonantExcitationStrengths into a plasma rate coefficient at the electron temperature
-        temp [K], in the isolated-resonance (delta-like) approximation and with the same prefactor that
-        DielectronicRecombination.computeRateCoefficient uses,
-
-            alpha(T) = 4/sqrt(2 pi) * T^(-3/2) * sum_d E_d * exp(-E_d/T) * S_d
-
-        An alpha::Float64 is returned in cm^3/s. Summing over all entries gives the total resonant contribution; filter the vector by
-        finalLevel first to obtain the contribution to one excitation channel.
-"""
-function resonantExcitationRateCoefficient(strengths::Array{<:NamedTuple,1}, temp::Float64)
-    temp_au = Defaults.convertUnits("temperature: from Kelvin to (Hartree) units", temp)
-    alpha   = 0.
-    for  s in strengths
-        alpha = alpha + 4 / sqrt(2pi) * temp_au^(-3/2) * s.energy * exp(-s.energy/temp_au) * s.strength
-    end
-    # atomic units -> cm^3/s, exactly as in DielectronicRecombination.computeRateCoefficient
-    factor = Defaults.convertUnits("length: from atomic to fm", 1.0)^3 * 1.0e-39 *
-             Defaults.convertUnits("rate: from atomic to 1/s", 1.0)
-
-    return( factor * alpha )
 end

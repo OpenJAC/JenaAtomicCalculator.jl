@@ -127,53 +127,6 @@ function computeElectronNumberDensity(temp::Float64, isoClasses::Array{IsotopeCl
 end
 
 
-"""
-`Plasma.computeIsotopicPartitionFunction(temp::Float64, isoClass::IsotopeClass, chemMuE::Float64, dominantEnergy::Float64)`  
-    ... computes the (unnormalized) partition function of the given isotopic class in terms of a summation 
-        over all charge states and ionic levels of these class. A pf::Float64 is returned.
-"""
-function computeIsotopicPartitionFunction(temp::Float64, isoClass::IsotopeClass, chemMuE::Float64, dominantEnergy::Float64)
-    beta = 1 / temp;    pf = 0.
-    for  ionClass in isoClass.ionClasses
-        for level in ionClass.ionLevels
-            pf = pf + level.g * exp( -beta * (chemMuE * ionClass.q + level.energy - dominantEnergy) )
-        end
-    end
-
-    return ( pf )
-end
-
-
-"""
-`Plasma.computeIsotopicPartitionFunctionBound(temp::Float64, isoClass::IsotopeClass, chemMuE::Float64,
-                                                dominantEnergy::Float64, groundE::Dict{Int64,Float64},
-                                                deltaIp::Dict{Int64,Float64}, qMax::Int64)`
-    ... the IPD-aware sibling of `Plasma.computeIsotopicPartitionFunction`, needed once an ionization-
-        potential-depression model removes levels from the ensemble (item 97): sums over only the levels
-        that pass the SAME bound/unbound test `Plasma.solveSahaBoltzmannEquilibrium` applies before computing
-        each level's own number density --
-        `level.energy == 0. || ionClass.q == qMax || level.energy + deltaIp[ionClass.q] < groundE[ionClass.q+1]`.
-        A level the IPD model removes must also be removed from the normalizing sum every surviving level's
-        population is divided by, or the population it carried is destroyed rather than transferred to the
-        next charge state -- the half of item 97 that flipping `deltaIp`'s sign alone does not fix. A
-        pf::Float64 is returned.
-"""
-function computeIsotopicPartitionFunctionBound(temp::Float64, isoClass::IsotopeClass, chemMuE::Float64,
-                                                 dominantEnergy::Float64, groundE::Dict{Int64,Float64},
-                                                 deltaIp::Dict{Int64,Float64}, qMax::Int64)
-    beta = 1 / temp;    pf = 0.
-    for  ionClass in isoClass.ionClasses
-        for  level in ionClass.ionLevels
-            isBound = level.energy == 0.                                       ||
-                      ionClass.q    == qMax                                    ||
-                      level.energy + deltaIp[ionClass.q] < groundE[ionClass.q+1]
-            isBound   &&   ( pf = pf + level.g * exp( -beta * (chemMuE * ionClass.q + level.energy - dominantEnergy) ) )
-        end
-    end
-
-    return ( pf )
-end
-
 #==  DISABLED 20.7.24, kept as the record of an approach: an isotope-resolved number density for the
 ##   Saha-Boltzmann mixture.  Superseded in practice by the ion-class treatment used below; retained
 ##   because the isotopic route may be wanted again.  Labelled 13-Aug-2026.
@@ -224,6 +177,53 @@ function computeIonLevelNumberDensityTotal(isoClass::IsotopeClass)
     return ( nDensity )
 end
 
+"""
+`Plasma.computeIsotopicPartitionFunction(temp::Float64, isoClass::IsotopeClass, chemMuE::Float64, dominantEnergy::Float64)`  
+    ... computes the (unnormalized) partition function of the given isotopic class in terms of a summation 
+        over all charge states and ionic levels of these class. A pf::Float64 is returned.
+"""
+function computeIsotopicPartitionFunction(temp::Float64, isoClass::IsotopeClass, chemMuE::Float64, dominantEnergy::Float64)
+    beta = 1 / temp;    pf = 0.
+    for  ionClass in isoClass.ionClasses
+        for level in ionClass.ionLevels
+            pf = pf + level.g * exp( -beta * (chemMuE * ionClass.q + level.energy - dominantEnergy) )
+        end
+    end
+
+    return ( pf )
+end
+
+
+"""
+`Plasma.computeIsotopicPartitionFunctionBound(temp::Float64, isoClass::IsotopeClass, chemMuE::Float64,
+                                                dominantEnergy::Float64, groundE::Dict{Int64,Float64},
+                                                deltaIp::Dict{Int64,Float64}, qMax::Int64)`
+    ... the IPD-aware sibling of `Plasma.computeIsotopicPartitionFunction`, needed once an ionization-
+        potential-depression model removes levels from the ensemble (item 97): sums over only the levels
+        that pass the SAME bound/unbound test `Plasma.solveSahaBoltzmannEquilibrium` applies before computing
+        each level's own number density --
+        `level.energy == 0. || ionClass.q == qMax || level.energy + deltaIp[ionClass.q] < groundE[ionClass.q+1]`.
+        A level the IPD model removes must also be removed from the normalizing sum every surviving level's
+        population is divided by, or the population it carried is destroyed rather than transferred to the
+        next charge state -- the half of item 97 that flipping `deltaIp`'s sign alone does not fix. A
+        pf::Float64 is returned.
+"""
+function computeIsotopicPartitionFunctionBound(temp::Float64, isoClass::IsotopeClass, chemMuE::Float64,
+                                                 dominantEnergy::Float64, groundE::Dict{Int64,Float64},
+                                                 deltaIp::Dict{Int64,Float64}, qMax::Int64)
+    beta = 1 / temp;    pf = 0.
+    for  ionClass in isoClass.ionClasses
+        for  level in ionClass.ionLevels
+            isBound = level.energy == 0.                                       ||
+                      ionClass.q    == qMax                                    ||
+                      level.energy + deltaIp[ionClass.q] < groundE[ionClass.q+1]
+            isBound   &&   ( pf = pf + level.g * exp( -beta * (chemMuE * ionClass.q + level.energy - dominantEnergy) ) )
+        end
+    end
+
+    return ( pf )
+end
+
 
 """
 `Plasma.computeMeanIsotopeChargeState(isoClass::IsotopeClass)`  
@@ -236,69 +236,6 @@ function computeMeanIsotopeChargeState(isoClass::IsotopeClass)
     end
      
     return ( qnDensity / isoClass.isotopicDensity )
-end
-
-
-"""
-`Plasma.determineIsotopeClasses(scheme::Plasma.SahaBoltzmannScheme, temp::Float64)`  
-    ... determines which isotope classes which need to be considered for the given Saha-Boltzmann mixture;
-        it first normalizes all isotopic fractions to 1 and then selects the relevant charge states in the 
-        mixture due to the given temperature and the number of charge states involved the self-consistent 
-        treatment of the mixture. However, this procedure does neither determine the number nor the detailed 
-        properties of the ionic levels of these ion classes. These ionic levels and all further properties are 
-        first left out (empty) for later specification. A list of isoClasses::Array{Plasma.IsotopicClass,1}
-"""
-function determineIsotopeClasses(scheme::Plasma.SahaBoltzmannScheme, temp::Float64)
-    isoClasses = Plasma.IsotopeClass[];    wa = 0.
-    newIsoFractions = Basics.IsotopicFraction[]
-    # Re-normalize the ionic mixture to make sure the total ionic and isotopic densities agree
-    for  isoFraction in scheme.isotopicMixture    wa = wa + isoFraction.x     end   # Determine the normalization
-    for  isoFraction in scheme.isotopicMixture    
-        push!( newIsoFractions,  Basics.IsotopicFraction(isoFraction.Z, isoFraction.A, isoFraction.x/wa) )
-    end
-    
-    # Determine the relevant ionic classes for each isotope fraction of the mixture
-    for  isoFraction in newIsoFractions 
-        ionClasses = Plasma.determineIonicClasses(scheme, temp, isoFraction)
-        Lambda     = Plasma.thermalLength(temp, isoFraction)
-        push!(isoClasses, Plasma.IsotopeClass(0., Lambda, 0., isoFraction, ionClasses) )
-    end
-    
-    return ( isoClasses )
-end
-
-
-"""
-`Plasma.determineIonicClasses(scheme::Plasma.SahaBoltzmannScheme, temp::Float64, isoFraction::Basics.IsotopicFraction)`  
-    ... determines all relevant ionic classes of the given isotope with fraction x at temperature temp 
-        which (sufficiently) contribute to the ionic mixture. The procedure selects the relevant charge states 
-        but does neither determine the number nor the properties of the ionic levels of these ion classes. 
-        These levels need to be later initialized by either explicit computations or reading them from a file.
-        A list of ionClasses::Array{Plasma.IonicClass,1} is returned.
-"""
-function determineIonicClasses(scheme::Plasma.SahaBoltzmannScheme, temp::Float64, isoFraction::Basics.IsotopicFraction)
-    ionClasses = Plasma.IonicClass[];    nZ = round(Int, isoFraction.Z);    nA = round(Int, isoFraction.A);    
-    closestNe = 0;   deltaIp = 1.0e6     
-    # Determine the charge state with an ionization potential closest to kT; 
-    for  ne = 1:nZ
-        groundConf = Plasma.determineReferenceConfiguration(ne)
-        subshells  = Basics.extractRelativisticSubshellList([groundConf])
-        nMax = 0;    for  subsh in subshells    if  subsh.n  > nMax  nMax = subsh.n                                          end   end
-        kMax = 0;    for  subsh in subshells    if  subsh.n == nMax  &&  abs(subsh.kappa) > abs(kMax)   kMax = subsh.kappa   end   end
-        bindingEn  = Semiempirical.estimate(EstimateBindingEnergyLarkins1977(), nZ, Subshell(nMax,kMax))
-        if  abs(bindingEn - temp)  <  deltaIp   deltaIp = abs(bindingEn - temp);   closestNe = ne   end
-    end
-    
-    neMin = max(0, nZ-scheme.qRange.stop);   neMax = nZ-scheme.qRange.start
-    for  ne = neMin:neMax
-        if  ne > nZ   continue    end
-        push!(ionClasses, Plasma.IonicClass(nZ-ne, -1000., Plasma.IonicLevel[]) )
-    end
-    
-    println(">> Selected ionic charge states for isotope  I(Z=$nZ,A=$nA)^q+  with  q = $(scheme.qRange)  and  " * 
-            "ne = $(neMin:neMax)   ... number of electrons")
-    
-    return ( ionClasses )
 end
 
 
@@ -345,6 +282,40 @@ function determineInitialIonDensitiesPropterties(scheme::Plasma.SahaBoltzmannSch
     newIsoClass     = Plasma.IsotopeClass(isotopicDensity, Lambda, dominantEnergy, isoClass.isotopicFraction, newIonClasses)
         
     return( newIsoClass )
+end
+
+
+"""
+`Plasma.determineIonicClasses(scheme::Plasma.SahaBoltzmannScheme, temp::Float64, isoFraction::Basics.IsotopicFraction)`  
+    ... determines all relevant ionic classes of the given isotope with fraction x at temperature temp 
+        which (sufficiently) contribute to the ionic mixture. The procedure selects the relevant charge states 
+        but does neither determine the number nor the properties of the ionic levels of these ion classes. 
+        These levels need to be later initialized by either explicit computations or reading them from a file.
+        A list of ionClasses::Array{Plasma.IonicClass,1} is returned.
+"""
+function determineIonicClasses(scheme::Plasma.SahaBoltzmannScheme, temp::Float64, isoFraction::Basics.IsotopicFraction)
+    ionClasses = Plasma.IonicClass[];    nZ = round(Int, isoFraction.Z);    nA = round(Int, isoFraction.A);    
+    closestNe = 0;   deltaIp = 1.0e6     
+    # Determine the charge state with an ionization potential closest to kT; 
+    for  ne = 1:nZ
+        groundConf = Plasma.determineReferenceConfiguration(ne)
+        subshells  = Basics.extractRelativisticSubshellList([groundConf])
+        nMax = 0;    for  subsh in subshells    if  subsh.n  > nMax  nMax = subsh.n                                          end   end
+        kMax = 0;    for  subsh in subshells    if  subsh.n == nMax  &&  abs(subsh.kappa) > abs(kMax)   kMax = subsh.kappa   end   end
+        bindingEn  = Semiempirical.estimate(EstimateBindingEnergyLarkins1977(), nZ, Subshell(nMax,kMax))
+        if  abs(bindingEn - temp)  <  deltaIp   deltaIp = abs(bindingEn - temp);   closestNe = ne   end
+    end
+    
+    neMin = max(0, nZ-scheme.qRange.stop);   neMax = nZ-scheme.qRange.start
+    for  ne = neMin:neMax
+        if  ne > nZ   continue    end
+        push!(ionClasses, Plasma.IonicClass(nZ-ne, -1000., Plasma.IonicLevel[]) )
+    end
+    
+    println(">> Selected ionic charge states for isotope  I(Z=$nZ,A=$nA)^q+  with  q = $(scheme.qRange)  and  " * 
+            "ne = $(neMin:neMax)   ... number of electrons")
+    
+    return ( ionClasses )
 end
 
 
@@ -432,6 +403,35 @@ function determineIpShifts(pm::Basics.AbstractPlasmaModel, temp::Float64, ni::Fl
     end
         
     return( groundE, deltaIp )
+end
+
+
+"""
+`Plasma.determineIsotopeClasses(scheme::Plasma.SahaBoltzmannScheme, temp::Float64)`  
+    ... determines which isotope classes which need to be considered for the given Saha-Boltzmann mixture;
+        it first normalizes all isotopic fractions to 1 and then selects the relevant charge states in the 
+        mixture due to the given temperature and the number of charge states involved the self-consistent 
+        treatment of the mixture. However, this procedure does neither determine the number nor the detailed 
+        properties of the ionic levels of these ion classes. These ionic levels and all further properties are 
+        first left out (empty) for later specification. A list of isoClasses::Array{Plasma.IsotopicClass,1}
+"""
+function determineIsotopeClasses(scheme::Plasma.SahaBoltzmannScheme, temp::Float64)
+    isoClasses = Plasma.IsotopeClass[];    wa = 0.
+    newIsoFractions = Basics.IsotopicFraction[]
+    # Re-normalize the ionic mixture to make sure the total ionic and isotopic densities agree
+    for  isoFraction in scheme.isotopicMixture    wa = wa + isoFraction.x     end   # Determine the normalization
+    for  isoFraction in scheme.isotopicMixture    
+        push!( newIsoFractions,  Basics.IsotopicFraction(isoFraction.Z, isoFraction.A, isoFraction.x/wa) )
+    end
+    
+    # Determine the relevant ionic classes for each isotope fraction of the mixture
+    for  isoFraction in newIsoFractions 
+        ionClasses = Plasma.determineIonicClasses(scheme, temp, isoFraction)
+        Lambda     = Plasma.thermalLength(temp, isoFraction)
+        push!(isoClasses, Plasma.IsotopeClass(0., Lambda, 0., isoFraction, ionClasses) )
+    end
+    
+    return ( isoClasses )
 end
 
 

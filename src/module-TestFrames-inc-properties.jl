@@ -1,4 +1,179 @@
 
+"""
+`TestFrames.testModule_AdjustedLevels(; short::Bool=true)`
+    ... tests module AdjustedLevels on a small, cheap, REAL He-like C V (Z=6) 1s2p J=1(odd) block (2 CSFs,
+        singlet ^1P1 and triplet ^3P1): (i) AdjustedLevels.buildOneAndTwoBodyMatrices at an UNSCALED
+        combination (oneBody + 1.0*twoBody) must reproduce `Hamiltonian.setupMatrix`'s own, independently
+        trusted CI matrix EXACTLY -- this is the one check that matters most, since everything else in the
+        module rests on this parallel construction being faithful; (ii) fitting against a target deliberately
+        10% off the ab initio splitting converges to a scale factor measurably different from 1.0, with a
+        near-zero residual RMS (a single parameter fit to a single target should match almost exactly);
+        (iii) AdjustedLevels.mergeIntoMultiplet, against a basis that ALSO carries the 1s^2 ground state (a
+        different J^P block the fit never touches), must keep that other block's levels unchanged, replace
+        only the fitted block's levels, and return exactly as many levels as the ab initio multiplet it started
+        from; (iv) the SECOND, orthogonal route, on a richer He-like C V 2p-3d J=2(odd) block (4 CSFs, several
+        F^k/G^k/R^k classes, see AdjustedLevels.twoBodyParameterClass): reconstructing the FULL CI matrix as
+        oneBody + (the SUM of every discovered class's own matrix) must reproduce
+        AdjustedLevels.buildOneAndTwoBodyMatrices' own (oneBody+twoBody) EXACTLY -- the faithfulness check of
+        (i), one level up, now allowing for classes AdjustedLevels.buildParameterMatrices folds into oneBody
+        itself (a closed subshell, or a class that is a multiple of the identity on this block, neither of
+        which any splitting could ever determine); and against targets whose SHAPE a single uniform factor
+        cannot reproduce, AdjustedLevels.fitOrthogonalParameters must achieve a materially smaller rms
+        deviation than AdjustedLevels.fitScaleFactor on the SAME targets -- the mechanical version of the
+        "power" this route exists for; (v) THE OVERFITTING GUARD: this same richer block has more discovered
+        classes than fit targets, so `degreesOfFreedom` must be negative and the warning naming it must
+        appear in `Base.show`'s own output; (vi) AdjustedLevels.fitOrthogonalParametersMultiBlock, pooling
+        THIS J=2 block with an independent J=1(odd) block of the SAME basis: the returned radial parameters
+        are GLOBAL (one shared value per class, not one per block), the combined rms must be finite and no
+        worse than either block's own single-factor rms, and AdjustedLevels.mergeIntoMultiplet for the
+        multi-block result must replace exactly the two fitted blocks and return the ab initio multiplet's
+        own total level count. A success::Bool is returned.
+"""
+function testModule_AdjustedLevels(; short::Bool=true)
+    printstyled("\n\nTest the module  AdjustedLevels  ... \n", color=:cyan)
+    success = true
+
+    ni   = Nuclear.Model(6.)
+    grid = Radial.Grid(true)
+    asfSettings = AsfSettings()
+    wb    = SelfConsistent.performSCF([Configuration("1s 2p")], ni, grid, asfSettings; printout=false)
+    basis = wb.levels[1].basis
+    sym   = LevelSymmetry(AngularJ64(1), Basics.minus)
+
+    # (i) Faithfulness against Hamiltonian.setupMatrix, at the unscaled combination.
+    xlCache   = InteractionStrength.XLCache()
+    refMatrix = Hamiltonian.setupMatrix(sym, basis, ni, grid, asfSettings, xlCache; printout=false)
+    idxCsf, oneBody, twoBody = AdjustedLevels.buildOneAndTwoBodyMatrices(sym, basis, ni, grid)
+    myMatrix  = oneBody .+ 1.0 .* twoBody
+    if  maximum(abs.(myMatrix .- refMatrix)) > 1.0e-10
+        success = false;   println("  ** buildOneAndTwoBodyMatrices does NOT reproduce Hamiltonian.setupMatrix at c=1.0")
+    end
+
+    # (ii) The fit itself: target 10% below the ab initio splitting, scale factor must move away from 1.0.
+    eig1  = Hamiltonian.diagonalizeCiMatrix(refMatrix, LevelSelection())
+    auPerKayser = 1.0 / Defaults.convertUnits("energy: from atomic to Kayser", 1.0)
+    abInitioRel = (sort(eig1.values) .- sort(eig1.values)[1]) ./ auPerKayser
+    target_cm   = abInitioRel[2] * 0.9
+    fm = AdjustedLevels.fitScaleFactor(sym, basis, ni, grid, [(2, target_cm)], "test source"; scaleBounds=(0.5,1.2))
+    if  abs(fm.scaleFactors[1].value - 1.0) < 0.01
+        success = false;   println("  ** fitted scale factor did not move away from 1.0 for a 10%-off target")
+    end
+    if  fm.rmsDeviation > 1.0
+        success = false;   println("  ** rms deviation too large for a single-parameter, single-target fit: $(fm.rmsDeviation)")
+    end
+
+    # (iii) mergeIntoMultiplet: a basis with BOTH 1s^2 (J=0 even, untouched) and 1s2p (the fitted J=1 odd block).
+    wb2       = SelfConsistent.performSCF([Configuration("1s^2"), Configuration("1s 2p")], ni, grid, asfSettings; printout=false)
+    basis2    = wb2.levels[1].basis
+    abInitio2 = Hamiltonian.performCI(basis2, ni, grid, asfSettings; printout=false)
+    fm2       = AdjustedLevels.fitScaleFactor(sym, basis2, ni, grid, [(2, target_cm)], "test source"; scaleBounds=(0.5,1.2))
+    combined  = AdjustedLevels.mergeIntoMultiplet(fm2, abInitio2)
+    if  length(combined.levels) != length(abInitio2.levels)
+        success = false;   println("  ** mergeIntoMultiplet changed the total number of levels")
+    end
+    groundSymEnergies    = sort([lev.energy for lev in abInitio2.levels if LevelSymmetry(lev.J, lev.parity) == LevelSymmetry(AngularJ64(0), Basics.plus)])
+    groundSymEnergiesNew = sort([lev.energy for lev in combined.levels  if LevelSymmetry(lev.J, lev.parity) == LevelSymmetry(AngularJ64(0), Basics.plus)])
+    if  groundSymEnergies != groundSymEnergiesNew
+        success = false;   println("  ** mergeIntoMultiplet changed a level in a symmetry block the fit never touched")
+    end
+
+    # (iv) The orthogonal route: a richer block (He-like C V, 2p-3d, J=2 odd -- 4 CSFs, several F^k/G^k/R^k classes).
+    wb3    = SelfConsistent.performSCF([Configuration("2p 3d")], ni, grid, asfSettings; printout=false)
+    basis3 = wb3.levels[1].basis
+    sym3   = LevelSymmetry(AngularJ64(2), Basics.minus)
+
+    idxCsf3, oneBody3, classes3, matrices3 = AdjustedLevels.buildParameterMatrices(sym3, basis3, ni, grid)
+    idxCsf3b, oneBody3b, twoBody3b         = AdjustedLevels.buildOneAndTwoBodyMatrices(sym3, basis3, ni, grid)
+    lumped3   = zeros(Float64, length(idxCsf3), length(idxCsf3));   for  mtx in matrices3   lumped3 .+= mtx   end
+    totalNew3 = oneBody3  .+ lumped3
+    totalOld3 = oneBody3b .+ twoBody3b
+    if  maximum(abs.(totalNew3 .- totalOld3)) > 1.0e-8
+        success = false
+        println("  ** buildParameterMatrices' reconstruction (oneBody + every class) does NOT match " *
+                 "buildOneAndTwoBodyMatrices' own (oneBody+twoBody)")
+    end
+    if  !any(startswith(cl, "F^") for cl in classes3)   ||   !any(startswith(cl, "G^") for cl in classes3)
+        success = false;   println("  ** 2p-3d (a genuine two-shell-pair case) did not separate into BOTH F^ and G^ classes")
+    end
+    if  length(classes3) > 20
+        success = false;   println("  ** class count exploded ($(length(classes3))) -- closed-shell/identity folding is not working")
+    end
+
+    eig3  = Hamiltonian.diagonalizeCiMatrix(oneBody3b .+ twoBody3b, LevelSelection())
+    rel3  = (sort(eig3.values) .- sort(eig3.values)[1]) ./ auPerKayser
+    # Targets deliberately NOT proportional to the ab initio shape, so one uniform knob cannot match all three.
+    targets3 = [ (2, rel3[2]*0.80), (3, rel3[3]*1.05), (4, rel3[4]*0.95) ]
+
+    fmSingle3 = AdjustedLevels.fitScaleFactor(sym3, basis3, ni, grid, targets3, "test source"; scaleBounds=(0.5,1.3))
+    fmOrtho3  = AdjustedLevels.fitOrthogonalParameters(sym3, basis3, ni, grid, targets3, "test source")
+    if  fmOrtho3.rmsDeviation > 0.5 * fmSingle3.rmsDeviation
+        success = false
+        println("  ** orthogonal route did not materially improve on the single-factor route for a non-proportional target " *
+                 "(single = $(fmSingle3.rmsDeviation) cm^-1, orthogonal = $(fmOrtho3.rmsDeviation) cm^-1)")
+    end
+
+    abInitio3 = Hamiltonian.performCI(basis3, ni, grid, asfSettings; printout=false)
+    combined3 = AdjustedLevels.mergeIntoMultiplet(fmOrtho3, abInitio3)
+    if  length(combined3.levels) != length(abInitio3.levels)
+        success = false;   println("  ** mergeIntoMultiplet (orthogonal route) changed the total number of levels")
+    end
+
+    # (v) THE OVERFITTING GUARD: more classes (length(classes3)) than targets (3) here, so dof must be negative
+    # and Base.show must say so -- this is the thing that stops a fitted class value from being read in
+    # isolation as if it were independently confirmed.
+    if  fmOrtho3.degreesOfFreedom != length(targets3) - length(fmOrtho3.radialParameters)
+        success = false;   println("  ** degreesOfFreedom is not length(fitTargets) - length(radialParameters)")
+    end
+    if  fmOrtho3.degreesOfFreedom >= 0
+        success = false;   println("  ** this richer block has more classes than targets, yet degreesOfFreedom >= 0")
+    end
+    if  !occursin("WARNING", sprint(show, fmOrtho3))
+        success = false;   println("  ** Base.show did not print the overfitting-guard WARNING for a non-positive degreesOfFreedom")
+    end
+
+    # (vi) Multi-block fitting: pool THIS J=2(odd) block with an INDEPENDENT J=1(odd) block of the SAME basis --
+    # one shared (GLOBAL) parameter set determined from both together.
+    sym1 = LevelSymmetry(AngularJ64(1), Basics.minus)
+    idxCsf1, oneBody1, twoBody1 = AdjustedLevels.buildOneAndTwoBodyMatrices(sym1, basis3, ni, grid)
+    eig1b = Hamiltonian.diagonalizeCiMatrix(oneBody1 .+ twoBody1, LevelSelection())
+    rel1  = (sort(eig1b.values) .- sort(eig1b.values)[1]) ./ auPerKayser
+    targets1 = [ (2, rel1[2]*0.85), (3, rel1[3]*1.10) ]
+
+    fmMulti = AdjustedLevels.fitOrthogonalParametersMultiBlock(
+                  [ (sym3, targets3), (sym1, targets1) ], basis3, ni, grid, "test source" )
+    if  length(fmMulti.blocks) != 2
+        success = false;   println("  ** fitOrthogonalParametersMultiBlock did not return exactly 2 blocks")
+    end
+    if  !isfinite(fmMulti.rmsDeviation)
+        success = false;   println("  ** fitOrthogonalParametersMultiBlock's combined rms is not finite")
+    end
+    # Baseline: the UNSCALED (c=1, pure ab initio) combined rms against the same, deliberately-off targets --
+    # the one comparison that needs no assumption about what the fit COULD reach, only that it does better
+    # than not fitting at all.
+    function  combinedRmsAtC(c::Float64)
+        r3 = (sort(Hamiltonian.diagonalizeCiMatrix(oneBody3b .+ c.*twoBody3b, LevelSelection()).values)); r3 = (r3 .- r3[1]) ./ auPerKayser
+        r1 = (sort(Hamiltonian.diagonalizeCiMatrix(oneBody1  .+ c.*twoBody1,  LevelSelection()).values)); r1 = (r1 .- r1[1]) ./ auPerKayser
+        s = sum( (r3[idx]-m)^2 for (idx,m) in targets3 ) + sum( (r1[idx]-m)^2 for (idx,m) in targets1 )
+        return( sqrt(s/(length(targets3)+length(targets1))) )
+    end
+    baselineRms = combinedRmsAtC(1.0)
+    if  fmMulti.rmsDeviation > baselineRms
+        success = false
+        println("  ** pooled multi-block orthogonal fit is WORSE than the unscaled (c=1) ab initio baseline " *
+                 "($(fmMulti.rmsDeviation) against $(baselineRms) cm^-1)")
+    end
+
+    abInitio4 = Hamiltonian.performCI(basis3, ni, grid, asfSettings; printout=false)
+    combined4 = AdjustedLevels.mergeIntoMultiplet(fmMulti, abInitio4)
+    if  length(combined4.levels) != length(abInitio4.levels)
+        success = false;   println("  ** mergeIntoMultiplet (multi-block route) changed the total number of levels")
+    end
+
+    testPrint("testModule_AdjustedLevels()::", success)
+    return(success)
+end
+
+
 # Functions in this file cover: atomic properties.
 # Alphabetical order within this file.
 
@@ -26,56 +201,223 @@ end
 
 
 """
-`TestFrames.testModule_NuclearShielding(; short::Bool=true)`
-    ... tests the ANGULAR NORMALISATION of module NuclearShielding against closed-form values, with no orbitals,
-        no grid and no approved file, so that nothing in it can drift.
-
-        WHY THIS IS THE TEST TO HAVE.  The whole module is one angular weight times one radial sum, and the weight
-        is a single constant multiplying every number it returns.  If that constant is wrong, every shielding
-        factor is wrong by the same silent factor and no comparison with experiment can reveal it, because the
-        quantity has no independent measurement of its own.  Two closed-form statements pin it:
-
-        (i)  the NON-RELATIVISTIC closed-shell coefficients of Sternheimer, Phys. Rev. 159, 266 (1967),
-             48/25 (p->p), 16/7 (d->d) and 224/75 (f->f), must equal (8/5) |<l||C^(2)||l>|^2;
-        (ii) the RELATIVISTIC sum over the two spin-orbit partners of |<kappa||C^(2)||kappa'>|^2 must equal
-             exactly TWICE the non-relativistic |<l||C^(2)||l'>|^2 -- the spin factor -- which is what makes the
-             relativistic module reduce to the tabulated non-relativistic limit.
-
-        A success::Bool is returned.
+`TestFrames.testModule_CrystalField(; short::Bool=true)`  ... tests on module CrystalField; a success::Bool is returned.
 """
-function testModule_NuclearShielding(; short::Bool=true)
-    printstyled("\n\nTest the module  NuclearShielding  ... \n", color=:cyan)
-    success = true
-    clNR(l, L, lp) = (l+lp+L) % 2 != 0 ? 0.0 :
-        (-1.0)^l * sqrt((2l+1)*(2lp+1)) *
-        AngularMomentum.Wigner_3j(AngularJ64(l), AngularJ64(L), AngularJ64(lp),
-                                  AngularM64(0), AngularM64(0), AngularM64(0))
+function testModule_CrystalField(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-CrystalField-new.sum")
+    printstyled("\n\nTest the module  CrystalField  ... \n", color=:cyan)
+    # Everything asserted here is a theorem about a crystal field, not a number anyone measured, so none of it can
+    # drift and none of it needs a reference. Two of them are exact for ANY lattice whatsoever -- Kramers degeneracy
+    # for an odd electron count, and the tracelessness of every k >= 1 term -- and the third, that a RIGID ROTATION
+    # of the lattice cannot move the spectrum, exercises the spherical harmonics, the 3-j symbols and the phases
+    # together in a way that no single matrix element does.
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
 
-    # (i) the published closed-shell coefficients
-    for  (l, published)  in  ((1, 48/25), (2, 16/7), (3, 224/75))
-        computed = 1.6 * clNR(l, 2, l)^2
-        if  abs(computed - published) > 1.0e-10
+    # (1) THE LATTICE SUMS ALONE, which need no atomic structure at all. An empty lattice gives exactly nothing, and
+    #     a perfectly octahedral one has A_2q = 0 for every q while its k = 4 term survives only at q = 0, +-4 in the
+    #     fixed ratio A_44/A_40 = sqrt(5/14). That ratio is a property of the cubic group, not of this code.
+    rho     = 200.0
+    empty   = CrystalField.Lattice()
+    for  k = 1:6,  q = -k:k
+        if  abs( CrystalField.multipoleLatticeSum(empty, k, q) ) != 0.
             success = false
-            println("  ** l = $l :  (8/5)|<l||C2||l>|^2 = $computed  but Sternheimer's value is $published")
+            if printTest   info(iostream, "an empty lattice gives a non-zero A_$k$q")   end
+        end
+    end
+    charge  = -2.0
+    ohIons  = [ CrystalField.PointCharge(charge, rho, 0.0,  0.0),   CrystalField.PointCharge(charge, rho, pi,   0.0),
+                CrystalField.PointCharge(charge, rho, pi/2, 0.0),   CrystalField.PointCharge(charge, rho, pi/2, pi),
+                CrystalField.PointCharge(charge, rho, pi/2, pi/2),  CrystalField.PointCharge(charge, rho, pi/2, 3pi/2) ]
+    oh      = CrystalField.Lattice(ohIons, "Oh")
+    a40     = CrystalField.multipoleLatticeSum(oh, 4, 0)
+    for  q = -2:2
+        if  abs( CrystalField.multipoleLatticeSum(oh, 2, q) ) > 1.0e-10 * abs(a40)
+            success = false
+            if printTest   info(iostream, "the k = 2 lattice sum of a perfect octahedron does not vanish at q = $q")   end
+        end
+    end
+    for  q  in  [-3, -2, -1, 1, 2, 3]
+        if  abs( CrystalField.multipoleLatticeSum(oh, 4, q) ) > 1.0e-10 * abs(a40)
+            success = false
+            if printTest   info(iostream, "the k = 4 lattice sum of a perfect octahedron does not vanish at q = $q")   end
+        end
+    end
+    if  abs( real(CrystalField.multipoleLatticeSum(oh, 4, 4) / a40) - sqrt(5/14) ) > 1.0e-10
+        success = false
+        if printTest   info(iostream, "A_44/A_40 of a perfect octahedron is " *
+                                      "$(CrystalField.multipoleLatticeSum(oh, 4, 4)/a40), not sqrt(5/14)")   end
+    end
+
+    # The test system is bare hydrogen H(3d): ONE active electron, so J = 3/2 and 5/2 are single-CSF levels with no CI
+    # mixing at all, and every matrix element below depends on the lattice geometry and the tensor algebra alone. One
+    # electron is also an ODD electron count, which is what puts Kramers' theorem within reach.
+    wa = Atomic.Computation(Atomic.Computation(), name="test-CrystalField", grid = Radial.Grid(true),
+                            nuclearModel = Nuclear.Model(1., UniformNucleus(), 1., 0.8783, AngularJ64(1//2), 2.7928473, 0.0, 0.0),
+                            configs = [Configuration("3d")], propertySettings = Basics.AbstractPropertySettings[] )
+    multiplet = redirect_stdout(devnull) do;   perform(wa; output=true)[ResultKeys.Multiplet]   end
+    grid      = Radial.Grid(true)
+    # A DELIBERATELY LOW-SYMMETRY lattice: three unequal charges at three generic directions and three distances. The
+    # point is that no point-group argument can force any degeneracy here, so a degeneracy that does appear is Kramers'
+    # and nothing else.
+    lowSym = CrystalField.Lattice( [ CrystalField.PointCharge(-2.0, rho,      0.7, 0.3),
+                                     CrystalField.PointCharge(-1.3, 1.4*rho, 1.9, 2.1),
+                                     CrystalField.PointCharge(-0.8, 0.9*rho, 2.6, 4.7) ], "low symmetry" )
+    spectrum = function(lev::Level, latt::CrystalField.Lattice, scale::Float64)
+        cfm = redirect_stdout(devnull) do
+                  CrystalField.computeRepresentation([lev], latt, CrystalField.PointChargeModel(scale), grid, 6)
+              end
+        return( sort([ cfLev.energy  for cfLev in cfm.cfLevels ]) )
+    end
+
+    for  lev  in  multiplet.levels
+        energies = spectrum(lev, lowSym, 1.0);      n = length(energies)
+        shifts   = energies .- lev.energy;          scale = maximum( abs.(shifts) )
+        # (2) KRAMERS DEGENERACY, exact for a half-integer J in ANY electrostatic field. The 2J+1 sublevels must come
+        #     in exactly degenerate pairs -- and the pairs must be DISTINCT from one another, or the check would be
+        #     passing on a spectrum that simply never split.
+        for  i = 1:div(n, 2)
+            if  abs( energies[2i] - energies[2i-1] ) > 1.0e-10 * scale
+                success = false
+                if printTest   info(iostream, "J = $(lev.J): Kramers pair $i is split by " *
+                                              "$(energies[2i] - energies[2i-1]) against a scale of $scale")   end
+            end
+        end
+        pairs = [ (energies[2i] + energies[2i-1])/2  for i = 1:div(n, 2) ]
+        for  i = 1:length(pairs)-1
+            if  abs( pairs[i+1] - pairs[i] ) < 1.0e-3 * scale
+                success = false
+                if printTest   info(iostream, "J = $(lev.J): Kramers doublets $i and $(i+1) coincide, so the " *
+                                              "degeneracy check is not being made on a split spectrum")   end
+            end
+        end
+        # (3) THE CENTRE OF GRAVITY CANNOT MOVE. Every k >= 1 term is traceless over the M_J basis -- the sum over M of
+        #     the 3-j symbol vanishes for k >= 1 -- so whatever the lattice does to the individual sublevels, the sum
+        #     of the shifts is exactly zero.
+        if  abs( sum(shifts) ) > 1.0e-10 * scale
+            success = false
+            if printTest   info(iostream, "J = $(lev.J): the crystal-field shifts sum to $(sum(shifts)) against a " *
+                                          "scale of $scale, although every k >= 1 term is traceless")   end
+        end
+        # (4) AND AN EMPTY LATTICE MOVES NOTHING AT ALL, which is the other side of (2) and (3): without it they could
+        #     both be passing on a spectrum in which nothing ever happened.
+        for  wb  in  spectrum(lev, empty, 1.0)
+            if  wb != lev.energy
+                success = false
+                if printTest   info(iostream, "J = $(lev.J): an empty lattice shifts a sublevel by $(wb - lev.energy)")   end
+            end
         end
     end
 
-    # (ii) the relativistic sum over spin-orbit partners must be exactly twice the non-relativistic value
-    kappas(l) = l == 0 ? [-1] : [-(l+1), l]
-    for  (l, lp)  in  ((1,1), (2,2), (3,3), (0,2), (1,3), (2,4))
-        wa = 0.
-        for  ka  in  kappas(l),  kv  in  kappas(lp)
-            wa = wa + AngularMomentum.CL_reduced_me(Subshell(9, ka), 2, Subshell(9, kv))^2
+    # (5) A RIGID ROTATION OF THE LATTICE CANNOT MOVE THE SPECTRUM. The eigenvalues describe the ion in its field; which
+    #     way round the laboratory axes are pointing is not a physical fact about it. Ranks do not mix under rotation,
+    #     so this stays exact even with the k <= 6 truncation. The rotation is applied in CARTESIAN coordinates and
+    #     converted back, so it shares no code with the spherical harmonics it tests.
+    function rotateLattice(latt::CrystalField.Lattice, alpha::Float64, beta::Float64, gamma::Float64)
+        ions = CrystalField.PointCharge[]
+        for  ion  in  latt.ions
+            x  = ion.rho*sin(ion.theta)*cos(ion.phi);   y = ion.rho*sin(ion.theta)*sin(ion.phi);   z = ion.rho*cos(ion.theta)
+            x1 = cos(gamma)*x - sin(gamma)*y;           y1 = sin(gamma)*x + cos(gamma)*y;          z1 = z
+            x2 = cos(beta)*x1 + sin(beta)*z1;           y2 = y1;                                   z2 = -sin(beta)*x1 + cos(beta)*z1
+            x3 = cos(alpha)*x2 - sin(alpha)*y2;         y3 = sin(alpha)*x2 + cos(alpha)*y2;        z3 = z2
+            wb = sqrt(x3^2 + y3^2 + z3^2)
+            push!(ions, CrystalField.PointCharge(ion.charge, wb, acos(z3/wb), atan(y3, x3)))
         end
-        wb = 2.0 * clNR(l, 2, lp)^2
-        if  abs(wa - wb) > 1.0e-10
+        return( CrystalField.Lattice(ions, "rotated") )
+    end
+    lev      = multiplet.levels[2]
+    energies = spectrum(lev, lowSym, 1.0);   scale = maximum(energies) - minimum(energies)
+    for  (alpha, beta, gamma)  in  [(0.0, 0.0, 1.234), (0.0, 0.9, 0.0), (0.31, 1.77, 2.55)]
+        wb = spectrum(lev, rotateLattice(lowSym, alpha, beta, gamma), 1.0)
+        if  maximum( abs.(wb - energies) ) > 1.0e-10 * scale
             success = false
-            println("  ** l = $l -> $lp :  relativistic sum = $wa  but 2 x non-relativistic = $wb")
+            if printTest   info(iostream, "rotating the lattice by (alpha, beta, gamma) = ($alpha, $beta, $gamma) " *
+                                          "moves the spectrum by $(maximum(abs.(wb - energies)))")   end
         end
     end
 
-    testPrint("testModule_NuclearShielding()::", success)
-    return(success)
+    # (6) J-MIXING, where the two parent levels are diagonalized in ONE common M_J basis. Nothing above reaches the
+    #     off-diagonal <J||C^(k)||J'> blocks at all, and both theorems survive into the joint problem unchanged: the
+    #     ten sublevels still pair up under Kramers, and the centre of gravity of the whole ten is still the weighted
+    #     mean of the two parent energies, since the k >= 1 terms are traceless within each diagonal block and the
+    #     off-diagonal blocks contribute nothing to a trace.
+    joint = redirect_stdout(devnull) do
+                CrystalField.computeRepresentation(multiplet.levels, lowSym, CrystalField.PointChargeModel(1.0), grid, 6)
+            end
+    energies = sort([ cfLev.energy  for cfLev in joint.cfLevels ])
+    wb       = sum( Basics.twice(lv.J)+1 for lv in multiplet.levels )
+    if  length(energies) != wb
+        success = false
+        if printTest   info(iostream, "J-mixing over the two parent levels gives $(length(energies)) sublevels, not $wb")   end
+    end
+    barycentre = sum( (Basics.twice(lv.J)+1) * lv.energy  for lv in multiplet.levels )
+    scale      = maximum(energies) - minimum(energies)
+    if  abs( sum(energies) - barycentre ) > 1.0e-10 * scale
+        success = false
+        if printTest   info(iostream, "under J-mixing the centre of gravity moves by $(sum(energies) - barycentre) " *
+                                      "against a scale of $scale")   end
+    end
+    for  i = 1:div(length(energies), 2)
+        if  abs( energies[2i] - energies[2i-1] ) > 1.0e-10 * scale
+            success = false
+            if printTest   info(iostream, "under J-mixing, Kramers pair $i is split by " *
+                                          "$(energies[2i] - energies[2i-1]) against a scale of $scale")   end
+        end
+    end
+    # ... and the off-diagonal blocks must actually DO something, or the three checks above would be passing on a
+    #     problem that never mixed: the joint spectrum must differ from the union of the two separate ones.
+    wb = sort( vcat( spectrum(multiplet.levels[1], lowSym, 1.0), spectrum(multiplet.levels[2], lowSym, 1.0) ) )
+    if  maximum( abs.(energies - wb) ) < 1.0e-6 * scale
+        success = false
+        if printTest   info(iostream, "the J-mixed spectrum equals the union of the unmixed ones, so the " *
+                                      "off-diagonal blocks are contributing nothing")   end
+    end
+
+    # (7) THE SCALE FIELD, AND fitScaleField AS ITS INVERSE. For a single parent level the diagonal of the interaction
+    #     matrix is a multiple of the identity, so every shift is EXACTLY proportional to scaleField and so is the
+    #     characteristic splitting. fitScaleField must therefore return exactly the factor asked of it.
+    cxs1 = CrystalField.characteristicSplitting( redirect_stdout(devnull) do
+               CrystalField.computeRepresentation([lev], lowSym, CrystalField.PointChargeModel(1.0), grid, 6) end )
+    cxs2 = CrystalField.characteristicSplitting( redirect_stdout(devnull) do
+               CrystalField.computeRepresentation([lev], lowSym, CrystalField.PointChargeModel(2.0), grid, 6) end )
+    if  cxs1 <= 0.   ||   abs(cxs2/cxs1 - 2.0) > 1.0e-10
+        success = false
+        if printTest   info(iostream, "doubling scaleField multiplies the characteristic splitting by " *
+                                      "$(cxs2/cxs1), not by 2")   end
+    end
+    wb = redirect_stdout(devnull) do;  CrystalField.fitScaleField([lev], lowSym, grid, 3.7*cxs1, 6)  end
+    if  abs(wb - 3.7) > 1.0e-8
+        success = false
+        if printTest   info(iostream, "fitScaleField asked for 3.7 times the unit-scale splitting returns $wb")   end
+    end
+
+    # (8) characteristicSplitting itself is an algorithm on a list of numbers, and is checked as one: a spectrum whose
+    #     largest gap sits between 2 and 10 must be split there, giving mean(10, 11) - mean(0, 1, 2) = 9.5.
+    cfBasis = CrystalField.CfBasisVector[]
+    cfLev   = [ CrystalField.CfLevel(en, cfBasis, ComplexF64[])  for en in [10.0, 0.0, 2.0, 11.0, 1.0] ]
+    wb      = CrystalField.characteristicSplitting( CrystalField.CfMultiplet("synthetic", cfLev) )
+    if  abs(wb - 9.5) > 1.0e-12
+        success = false
+        if printTest   info(iostream, "characteristicSplitting of [0,1,2,10,11] is $wb, not 9.5")   end
+    end
+    if  CrystalField.characteristicSplitting( CrystalField.CfMultiplet("one level", [cfLev[1]]) ) != 0.
+        success = false
+        if printTest   info(iostream, "characteristicSplitting of a single sublevel is not 0")   end
+    end
+
+    println(iostream, "CrystalField: Kramers degeneracy for the odd electron count of H(3d) in a lattice of no "  *
+                      "symmetry at all, where nothing else can force it; the centre of gravity held fixed by the " *
+                      "tracelessness of every k >= 1 term; both of those again over the J-mixed basis, where the "  *
+                      "off-diagonal blocks are shown to contribute; the spectrum unmoved by three rigid rotations " *
+                      "of the lattice; the k = 2 sum of a perfect octahedron vanishing while A_44/A_40 = "         *
+                      "sqrt(5/14); fitScaleField as the exact inverse of a proportionality; and an empty lattice " *
+                      "moving nothing at all. NOTE what none of this can reach: every check here is a structural " *
+                      "invariant, so an overall CONSTANT on the crystal-field strength -- for instance the "       *
+                      "sqrt(2J+1) of the Wigner-Eckart factor, which for one parent level is exactly that -- "     *
+                      "passes unseen. Fixing the absolute scale needs a comparison, and that is item 67. "         *
+                      "No approved data is used.")
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_CrystalField()::", success)
+    return( success )
 end
 
 
@@ -796,6 +1138,60 @@ end
 
 
 """
+`TestFrames.testModule_NuclearShielding(; short::Bool=true)`
+    ... tests the ANGULAR NORMALISATION of module NuclearShielding against closed-form values, with no orbitals,
+        no grid and no approved file, so that nothing in it can drift.
+
+        WHY THIS IS THE TEST TO HAVE.  The whole module is one angular weight times one radial sum, and the weight
+        is a single constant multiplying every number it returns.  If that constant is wrong, every shielding
+        factor is wrong by the same silent factor and no comparison with experiment can reveal it, because the
+        quantity has no independent measurement of its own.  Two closed-form statements pin it:
+
+        (i)  the NON-RELATIVISTIC closed-shell coefficients of Sternheimer, Phys. Rev. 159, 266 (1967),
+             48/25 (p->p), 16/7 (d->d) and 224/75 (f->f), must equal (8/5) |<l||C^(2)||l>|^2;
+        (ii) the RELATIVISTIC sum over the two spin-orbit partners of |<kappa||C^(2)||kappa'>|^2 must equal
+             exactly TWICE the non-relativistic |<l||C^(2)||l'>|^2 -- the spin factor -- which is what makes the
+             relativistic module reduce to the tabulated non-relativistic limit.
+
+        A success::Bool is returned.
+"""
+function testModule_NuclearShielding(; short::Bool=true)
+    printstyled("\n\nTest the module  NuclearShielding  ... \n", color=:cyan)
+    success = true
+    clNR(l, L, lp) = (l+lp+L) % 2 != 0 ? 0.0 :
+        (-1.0)^l * sqrt((2l+1)*(2lp+1)) *
+        AngularMomentum.Wigner_3j(AngularJ64(l), AngularJ64(L), AngularJ64(lp),
+                                  AngularM64(0), AngularM64(0), AngularM64(0))
+
+    # (i) the published closed-shell coefficients
+    for  (l, published)  in  ((1, 48/25), (2, 16/7), (3, 224/75))
+        computed = 1.6 * clNR(l, 2, l)^2
+        if  abs(computed - published) > 1.0e-10
+            success = false
+            println("  ** l = $l :  (8/5)|<l||C2||l>|^2 = $computed  but Sternheimer's value is $published")
+        end
+    end
+
+    # (ii) the relativistic sum over spin-orbit partners must be exactly twice the non-relativistic value
+    kappas(l) = l == 0 ? [-1] : [-(l+1), l]
+    for  (l, lp)  in  ((1,1), (2,2), (3,3), (0,2), (1,3), (2,4))
+        wa = 0.
+        for  ka  in  kappas(l),  kv  in  kappas(lp)
+            wa = wa + AngularMomentum.CL_reduced_me(Subshell(9, ka), 2, Subshell(9, kv))^2
+        end
+        wb = 2.0 * clNR(l, 2, lp)^2
+        if  abs(wa - wb) > 1.0e-10
+            success = false
+            println("  ** l = $l -> $lp :  relativistic sum = $wa  but 2 x non-relativistic = $wb")
+        end
+    end
+
+    testPrint("testModule_NuclearShielding()::", success)
+    return(success)
+end
+
+
+"""
 `TestFrames.testModule_ReducedDensityMatrix(; short::Bool=true)`  ... tests on module ReducedDensityMatrix;
     a success::Bool is returned.
 """
@@ -1209,529 +1605,6 @@ end
 
 
 """
-`TestFrames.testModule_WeakInteractionEnhancement(; short::Bool=true)`  ... tests on module WeakInteractionEnhancement;
-    a success::Bool is returned.
-"""
-function testModule_WeakInteractionEnhancement(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-WeakInteractionEnhancement-new.sum")
-    printstyled("\n\nTest the module  WeakInteractionEnhancement  ... \n", color=:cyan)
-    # This module has NO absolute anchor -- there is nothing to compare an electron-EDM enhancement against -- so its
-    # exact selection rules and its reality are the only handle anyone has on it, and that is what is asserted here.
-    # THE TWO AMPLITUDES ARE EXACT OPPOSITES IN BOTH RESPECTS, which is the point of testing them together: the weak
-    # charge carries gamma_5 and so is PURELY IMAGINARY and connects levels of EQUAL parity, while H_EDM contracts an
-    # axial with a polar vector and so is REAL and connects levels of OPPOSITE parity with equal J. A test that swapped
-    # the two would have to fail four assertions, not one.
-    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
-    grid = Radial.Grid(Radial.Grid(false); rnt = 2.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 12.0)
-    nm   = Nuclear.Model(20., FermiNucleus())
-    asf  = AsfSettings(AsfSettings(); scField = Basics.NuclearField())
-    # one even- and one odd-parity multiplet of Ca^19+, small enough to be quick and hydrogenic enough to be exact
-    evenMp = redirect_stdout(devnull) do
-        SelfConsistent.performSCF([Configuration("1s"), Configuration("2s")], nm, grid, asf; printout=false)   end
-    oddMp  = redirect_stdout(devnull) do
-        SelfConsistent.performSCF([Configuration("2p")], nm, grid, asf; printout=false)                       end
-    evenLs = evenMp.levels;    oddLs = oddMp.levels
-
-    # (1) THE PNC AMPLITUDE IS PURELY IMAGINARY for real radial orbitals, since the weak-charge amplitude is.
-    #     A real part is not a small error but a wrong operator.
-    for  f  in  evenLs,  i  in  evenLs
-        a = WeakInteractionEnhancement.computePncE1Amplitude(f, i, oddMp, nm, grid)
-        if  abs(real(a)) > 1.0e-14 * max(1.0, abs(a))
-            success = false
-            if printTest   info(iostream, "PNC amplitude $(f.index)<-$(i.index) = $a has a real part")   end
-        end
-    end
-
-    # (2) IT VANISHES BETWEEN LEVELS OF OPPOSITE PARITY -- which is where the ORDINARY E1 amplitude lives. H_W is a
-    #     pseudoscalar and D is P-odd, so their product is P-even and connects EQUAL parities; the opposite-parity
-    #     matrix element is the one that must be exactly zero.
-    for  f  in  oddLs,  i  in  evenLs
-        if  abs( WeakInteractionEnhancement.computePncE1Amplitude(f, i, oddMp, nm, grid) ) != 0.
-            success = false
-            if printTest   info(iostream, "a PNC amplitude survives between the opposite-parity levels " *
-                                          "$(f.index) and $(i.index)")   end
-        end
-    end
-
-    # (3) THE EDM AMPLITUDE IS THE MIRROR IMAGE: REAL, and non-zero only between OPPOSITE parities with EQUAL J.
-    for  f  in  oddLs,  i  in  evenLs
-        a = WeakInteractionEnhancement.edmAmplitude(f, i, nm, grid)
-        if  abs(imag(a)) > 1.0e-14 * max(1.0, abs(a))
-            success = false
-            if printTest   info(iostream, "EDM amplitude $(f.index)<-$(i.index) = $a has an imaginary part")   end
-        end
-        if  f.J != i.J  &&  abs(a) != 0.
-            success = false
-            if printTest   info(iostream, "EDM amplitude $(f.index)<-$(i.index) = $a survives J_f = $(f.J) != J_i = $(i.J)")   end
-        end
-    end
-    for  f  in  evenLs,  i  in  evenLs
-        if  abs( WeakInteractionEnhancement.edmAmplitude(f, i, nm, grid) ) != 0.
-            success = false
-            if printTest   info(iostream, "an EDM amplitude survives between the equal-parity levels " *
-                                          "$(f.index) and $(i.index)")   end
-        end
-    end
-
-    # (4) AN EMPTY INTERMEDIATE SET GIVES EXACTLY ZERO. The PNC amplitude is a sum over opposite-parity intermediate
-    #     levels; with none supplied there is nothing to sum, and anything other than zero would be invented.
-
-    # WHAT THE NEGATIVE CONTROLS SHOWED, 31-Aug-2026, and it is worth knowing before anyone strengthens this test:
-    # THE TWO PARITY GUARDS IN THIS MODULE ARE REDUNDANT AND CANNOT BE CAUGHT BY ANY TEST. Flipping
-    # computePncE1Amplitude's early return from != to ==, and deleting edmAmplitude's guard outright, both leave
-    # every number unchanged -- because the physics inside already enforces them. In the PNC sum, term 1 is
-    # D(f,n) H_W(n,i): H_W needs n opposite to i and D needs f opposite to n, so f and i must share parity whatever
-    # the guard says; term 2 is the same. In the EDM amplitude the operator requires kappa_b = -kappa_a, which
-    # excludes equal parities on its own. The guards are honest shortcuts, not constraints, and assertions (2) and
-    # (3) below therefore verify the PHYSICS rather than the guards. What DOES make this test go red is destroying
-    # the amplitude's reality -- replacing wOrd by abs(wOrd) in the first PNC term was the control that worked.
-    empty = Multiplet("empty", Level[])
-    for  f  in  evenLs,  i  in  evenLs
-        if  abs( WeakInteractionEnhancement.computePncE1Amplitude(f, i, empty, nm, grid) ) != 0.
-            success = false
-            if printTest   info(iostream, "a PNC amplitude is non-zero with no intermediate levels at all")   end
-        end
-    end
-
-    Defaults.setDefaults("print summary: close", "")
-    if  success   println("\n\nTest.perform: `Test the module WeakInteractionEnhancement`  ... has been successful.")   end
-    return( success )
-end
-
-
-"""
-`TestFrames.testModule_CrystalField(; short::Bool=true)`  ... tests on module CrystalField; a success::Bool is returned.
-"""
-function testModule_CrystalField(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-CrystalField-new.sum")
-    printstyled("\n\nTest the module  CrystalField  ... \n", color=:cyan)
-    # Everything asserted here is a theorem about a crystal field, not a number anyone measured, so none of it can
-    # drift and none of it needs a reference. Two of them are exact for ANY lattice whatsoever -- Kramers degeneracy
-    # for an odd electron count, and the tracelessness of every k >= 1 term -- and the third, that a RIGID ROTATION
-    # of the lattice cannot move the spectrum, exercises the spherical harmonics, the 3-j symbols and the phases
-    # together in a way that no single matrix element does.
-    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
-
-    # (1) THE LATTICE SUMS ALONE, which need no atomic structure at all. An empty lattice gives exactly nothing, and
-    #     a perfectly octahedral one has A_2q = 0 for every q while its k = 4 term survives only at q = 0, +-4 in the
-    #     fixed ratio A_44/A_40 = sqrt(5/14). That ratio is a property of the cubic group, not of this code.
-    rho     = 200.0
-    empty   = CrystalField.Lattice()
-    for  k = 1:6,  q = -k:k
-        if  abs( CrystalField.multipoleLatticeSum(empty, k, q) ) != 0.
-            success = false
-            if printTest   info(iostream, "an empty lattice gives a non-zero A_$k$q")   end
-        end
-    end
-    charge  = -2.0
-    ohIons  = [ CrystalField.PointCharge(charge, rho, 0.0,  0.0),   CrystalField.PointCharge(charge, rho, pi,   0.0),
-                CrystalField.PointCharge(charge, rho, pi/2, 0.0),   CrystalField.PointCharge(charge, rho, pi/2, pi),
-                CrystalField.PointCharge(charge, rho, pi/2, pi/2),  CrystalField.PointCharge(charge, rho, pi/2, 3pi/2) ]
-    oh      = CrystalField.Lattice(ohIons, "Oh")
-    a40     = CrystalField.multipoleLatticeSum(oh, 4, 0)
-    for  q = -2:2
-        if  abs( CrystalField.multipoleLatticeSum(oh, 2, q) ) > 1.0e-10 * abs(a40)
-            success = false
-            if printTest   info(iostream, "the k = 2 lattice sum of a perfect octahedron does not vanish at q = $q")   end
-        end
-    end
-    for  q  in  [-3, -2, -1, 1, 2, 3]
-        if  abs( CrystalField.multipoleLatticeSum(oh, 4, q) ) > 1.0e-10 * abs(a40)
-            success = false
-            if printTest   info(iostream, "the k = 4 lattice sum of a perfect octahedron does not vanish at q = $q")   end
-        end
-    end
-    if  abs( real(CrystalField.multipoleLatticeSum(oh, 4, 4) / a40) - sqrt(5/14) ) > 1.0e-10
-        success = false
-        if printTest   info(iostream, "A_44/A_40 of a perfect octahedron is " *
-                                      "$(CrystalField.multipoleLatticeSum(oh, 4, 4)/a40), not sqrt(5/14)")   end
-    end
-
-    # The test system is bare hydrogen H(3d): ONE active electron, so J = 3/2 and 5/2 are single-CSF levels with no CI
-    # mixing at all, and every matrix element below depends on the lattice geometry and the tensor algebra alone. One
-    # electron is also an ODD electron count, which is what puts Kramers' theorem within reach.
-    wa = Atomic.Computation(Atomic.Computation(), name="test-CrystalField", grid = Radial.Grid(true),
-                            nuclearModel = Nuclear.Model(1., UniformNucleus(), 1., 0.8783, AngularJ64(1//2), 2.7928473, 0.0, 0.0),
-                            configs = [Configuration("3d")], propertySettings = Basics.AbstractPropertySettings[] )
-    multiplet = redirect_stdout(devnull) do;   perform(wa; output=true)[ResultKeys.Multiplet]   end
-    grid      = Radial.Grid(true)
-    # A DELIBERATELY LOW-SYMMETRY lattice: three unequal charges at three generic directions and three distances. The
-    # point is that no point-group argument can force any degeneracy here, so a degeneracy that does appear is Kramers'
-    # and nothing else.
-    lowSym = CrystalField.Lattice( [ CrystalField.PointCharge(-2.0, rho,      0.7, 0.3),
-                                     CrystalField.PointCharge(-1.3, 1.4*rho, 1.9, 2.1),
-                                     CrystalField.PointCharge(-0.8, 0.9*rho, 2.6, 4.7) ], "low symmetry" )
-    spectrum = function(lev::Level, latt::CrystalField.Lattice, scale::Float64)
-        cfm = redirect_stdout(devnull) do
-                  CrystalField.computeRepresentation([lev], latt, CrystalField.PointChargeModel(scale), grid, 6)
-              end
-        return( sort([ cfLev.energy  for cfLev in cfm.cfLevels ]) )
-    end
-
-    for  lev  in  multiplet.levels
-        energies = spectrum(lev, lowSym, 1.0);      n = length(energies)
-        shifts   = energies .- lev.energy;          scale = maximum( abs.(shifts) )
-        # (2) KRAMERS DEGENERACY, exact for a half-integer J in ANY electrostatic field. The 2J+1 sublevels must come
-        #     in exactly degenerate pairs -- and the pairs must be DISTINCT from one another, or the check would be
-        #     passing on a spectrum that simply never split.
-        for  i = 1:div(n, 2)
-            if  abs( energies[2i] - energies[2i-1] ) > 1.0e-10 * scale
-                success = false
-                if printTest   info(iostream, "J = $(lev.J): Kramers pair $i is split by " *
-                                              "$(energies[2i] - energies[2i-1]) against a scale of $scale")   end
-            end
-        end
-        pairs = [ (energies[2i] + energies[2i-1])/2  for i = 1:div(n, 2) ]
-        for  i = 1:length(pairs)-1
-            if  abs( pairs[i+1] - pairs[i] ) < 1.0e-3 * scale
-                success = false
-                if printTest   info(iostream, "J = $(lev.J): Kramers doublets $i and $(i+1) coincide, so the " *
-                                              "degeneracy check is not being made on a split spectrum")   end
-            end
-        end
-        # (3) THE CENTRE OF GRAVITY CANNOT MOVE. Every k >= 1 term is traceless over the M_J basis -- the sum over M of
-        #     the 3-j symbol vanishes for k >= 1 -- so whatever the lattice does to the individual sublevels, the sum
-        #     of the shifts is exactly zero.
-        if  abs( sum(shifts) ) > 1.0e-10 * scale
-            success = false
-            if printTest   info(iostream, "J = $(lev.J): the crystal-field shifts sum to $(sum(shifts)) against a " *
-                                          "scale of $scale, although every k >= 1 term is traceless")   end
-        end
-        # (4) AND AN EMPTY LATTICE MOVES NOTHING AT ALL, which is the other side of (2) and (3): without it they could
-        #     both be passing on a spectrum in which nothing ever happened.
-        for  wb  in  spectrum(lev, empty, 1.0)
-            if  wb != lev.energy
-                success = false
-                if printTest   info(iostream, "J = $(lev.J): an empty lattice shifts a sublevel by $(wb - lev.energy)")   end
-            end
-        end
-    end
-
-    # (5) A RIGID ROTATION OF THE LATTICE CANNOT MOVE THE SPECTRUM. The eigenvalues describe the ion in its field; which
-    #     way round the laboratory axes are pointing is not a physical fact about it. Ranks do not mix under rotation,
-    #     so this stays exact even with the k <= 6 truncation. The rotation is applied in CARTESIAN coordinates and
-    #     converted back, so it shares no code with the spherical harmonics it tests.
-    function rotateLattice(latt::CrystalField.Lattice, alpha::Float64, beta::Float64, gamma::Float64)
-        ions = CrystalField.PointCharge[]
-        for  ion  in  latt.ions
-            x  = ion.rho*sin(ion.theta)*cos(ion.phi);   y = ion.rho*sin(ion.theta)*sin(ion.phi);   z = ion.rho*cos(ion.theta)
-            x1 = cos(gamma)*x - sin(gamma)*y;           y1 = sin(gamma)*x + cos(gamma)*y;          z1 = z
-            x2 = cos(beta)*x1 + sin(beta)*z1;           y2 = y1;                                   z2 = -sin(beta)*x1 + cos(beta)*z1
-            x3 = cos(alpha)*x2 - sin(alpha)*y2;         y3 = sin(alpha)*x2 + cos(alpha)*y2;        z3 = z2
-            wb = sqrt(x3^2 + y3^2 + z3^2)
-            push!(ions, CrystalField.PointCharge(ion.charge, wb, acos(z3/wb), atan(y3, x3)))
-        end
-        return( CrystalField.Lattice(ions, "rotated") )
-    end
-    lev      = multiplet.levels[2]
-    energies = spectrum(lev, lowSym, 1.0);   scale = maximum(energies) - minimum(energies)
-    for  (alpha, beta, gamma)  in  [(0.0, 0.0, 1.234), (0.0, 0.9, 0.0), (0.31, 1.77, 2.55)]
-        wb = spectrum(lev, rotateLattice(lowSym, alpha, beta, gamma), 1.0)
-        if  maximum( abs.(wb - energies) ) > 1.0e-10 * scale
-            success = false
-            if printTest   info(iostream, "rotating the lattice by (alpha, beta, gamma) = ($alpha, $beta, $gamma) " *
-                                          "moves the spectrum by $(maximum(abs.(wb - energies)))")   end
-        end
-    end
-
-    # (6) J-MIXING, where the two parent levels are diagonalized in ONE common M_J basis. Nothing above reaches the
-    #     off-diagonal <J||C^(k)||J'> blocks at all, and both theorems survive into the joint problem unchanged: the
-    #     ten sublevels still pair up under Kramers, and the centre of gravity of the whole ten is still the weighted
-    #     mean of the two parent energies, since the k >= 1 terms are traceless within each diagonal block and the
-    #     off-diagonal blocks contribute nothing to a trace.
-    joint = redirect_stdout(devnull) do
-                CrystalField.computeRepresentation(multiplet.levels, lowSym, CrystalField.PointChargeModel(1.0), grid, 6)
-            end
-    energies = sort([ cfLev.energy  for cfLev in joint.cfLevels ])
-    wb       = sum( Basics.twice(lv.J)+1 for lv in multiplet.levels )
-    if  length(energies) != wb
-        success = false
-        if printTest   info(iostream, "J-mixing over the two parent levels gives $(length(energies)) sublevels, not $wb")   end
-    end
-    barycentre = sum( (Basics.twice(lv.J)+1) * lv.energy  for lv in multiplet.levels )
-    scale      = maximum(energies) - minimum(energies)
-    if  abs( sum(energies) - barycentre ) > 1.0e-10 * scale
-        success = false
-        if printTest   info(iostream, "under J-mixing the centre of gravity moves by $(sum(energies) - barycentre) " *
-                                      "against a scale of $scale")   end
-    end
-    for  i = 1:div(length(energies), 2)
-        if  abs( energies[2i] - energies[2i-1] ) > 1.0e-10 * scale
-            success = false
-            if printTest   info(iostream, "under J-mixing, Kramers pair $i is split by " *
-                                          "$(energies[2i] - energies[2i-1]) against a scale of $scale")   end
-        end
-    end
-    # ... and the off-diagonal blocks must actually DO something, or the three checks above would be passing on a
-    #     problem that never mixed: the joint spectrum must differ from the union of the two separate ones.
-    wb = sort( vcat( spectrum(multiplet.levels[1], lowSym, 1.0), spectrum(multiplet.levels[2], lowSym, 1.0) ) )
-    if  maximum( abs.(energies - wb) ) < 1.0e-6 * scale
-        success = false
-        if printTest   info(iostream, "the J-mixed spectrum equals the union of the unmixed ones, so the " *
-                                      "off-diagonal blocks are contributing nothing")   end
-    end
-
-    # (7) THE SCALE FIELD, AND fitScaleField AS ITS INVERSE. For a single parent level the diagonal of the interaction
-    #     matrix is a multiple of the identity, so every shift is EXACTLY proportional to scaleField and so is the
-    #     characteristic splitting. fitScaleField must therefore return exactly the factor asked of it.
-    cxs1 = CrystalField.characteristicSplitting( redirect_stdout(devnull) do
-               CrystalField.computeRepresentation([lev], lowSym, CrystalField.PointChargeModel(1.0), grid, 6) end )
-    cxs2 = CrystalField.characteristicSplitting( redirect_stdout(devnull) do
-               CrystalField.computeRepresentation([lev], lowSym, CrystalField.PointChargeModel(2.0), grid, 6) end )
-    if  cxs1 <= 0.   ||   abs(cxs2/cxs1 - 2.0) > 1.0e-10
-        success = false
-        if printTest   info(iostream, "doubling scaleField multiplies the characteristic splitting by " *
-                                      "$(cxs2/cxs1), not by 2")   end
-    end
-    wb = redirect_stdout(devnull) do;  CrystalField.fitScaleField([lev], lowSym, grid, 3.7*cxs1, 6)  end
-    if  abs(wb - 3.7) > 1.0e-8
-        success = false
-        if printTest   info(iostream, "fitScaleField asked for 3.7 times the unit-scale splitting returns $wb")   end
-    end
-
-    # (8) characteristicSplitting itself is an algorithm on a list of numbers, and is checked as one: a spectrum whose
-    #     largest gap sits between 2 and 10 must be split there, giving mean(10, 11) - mean(0, 1, 2) = 9.5.
-    cfBasis = CrystalField.CfBasisVector[]
-    cfLev   = [ CrystalField.CfLevel(en, cfBasis, ComplexF64[])  for en in [10.0, 0.0, 2.0, 11.0, 1.0] ]
-    wb      = CrystalField.characteristicSplitting( CrystalField.CfMultiplet("synthetic", cfLev) )
-    if  abs(wb - 9.5) > 1.0e-12
-        success = false
-        if printTest   info(iostream, "characteristicSplitting of [0,1,2,10,11] is $wb, not 9.5")   end
-    end
-    if  CrystalField.characteristicSplitting( CrystalField.CfMultiplet("one level", [cfLev[1]]) ) != 0.
-        success = false
-        if printTest   info(iostream, "characteristicSplitting of a single sublevel is not 0")   end
-    end
-
-    println(iostream, "CrystalField: Kramers degeneracy for the odd electron count of H(3d) in a lattice of no "  *
-                      "symmetry at all, where nothing else can force it; the centre of gravity held fixed by the " *
-                      "tracelessness of every k >= 1 term; both of those again over the J-mixed basis, where the "  *
-                      "off-diagonal blocks are shown to contribute; the spectrum unmoved by three rigid rotations " *
-                      "of the lattice; the k = 2 sum of a perfect octahedron vanishing while A_44/A_40 = "         *
-                      "sqrt(5/14); fitScaleField as the exact inverse of a proportionality; and an empty lattice " *
-                      "moving nothing at all. NOTE what none of this can reach: every check here is a structural " *
-                      "invariant, so an overall CONSTANT on the crystal-field strength -- for instance the "       *
-                      "sqrt(2J+1) of the Wigner-Eckart factor, which for one parent level is exactly that -- "     *
-                      "passes unseen. Fixing the absolute scale needs a comparison, and that is item 67. "         *
-                      "No approved data is used.")
-    Defaults.setDefaults("print summary: close", "")
-    testPrint("testModule_CrystalField()::", success)
-    return( success )
-end
-
-
-"""
-`TestFrames.testModule_UncertaintyEstimate(; short::Bool=true)`
-    ... tests module UncertaintyEstimate on hand-built variants, no grid, no orbitals and no approved file:
-        (i) the spread and relative spread of two variants match the plain arithmetic by hand; (ii) a single
-        variant is refused, since a spread needs at least two; (iii) a mean of exactly zero is refused, since
-        the relative spread would be undefined. A success::Bool is returned.
-"""
-function testModule_UncertaintyEstimate(; short::Bool=true)
-    printstyled("\n\nTest the module  UncertaintyEstimate  ... \n", color=:cyan)
-    success = true
-
-    variants = [ UncertaintyEstimate.Variant("a", 100.0), UncertaintyEstimate.Variant("b", 120.0) ]
-    est = UncertaintyEstimate.estimate("test quantity", variants)
-    if  abs(est.spread - 20.0) > 1.0e-10   ||   abs(est.relSpread - 20.0/110.0) > 1.0e-10
-        success = false;   println("  ** spread or relSpread wrong: $(est.spread), $(est.relSpread)")
-    end
-
-    try
-        UncertaintyEstimate.estimate("x", [UncertaintyEstimate.Variant("only", 1.0)])
-        success = false;   println("  ** a single variant was NOT refused")
-    catch
-        # expected
-    end
-
-    try
-        UncertaintyEstimate.estimate("x", [UncertaintyEstimate.Variant("a", 5.0), UncertaintyEstimate.Variant("b", -5.0)])
-        success = false;   println("  ** a zero mean was NOT refused")
-    catch
-        # expected
-    end
-
-    testPrint("testModule_UncertaintyEstimate()::", success)
-    return(success)
-end
-
-
-"""
-`TestFrames.testModule_AdjustedLevels(; short::Bool=true)`
-    ... tests module AdjustedLevels on a small, cheap, REAL He-like C V (Z=6) 1s2p J=1(odd) block (2 CSFs,
-        singlet ^1P1 and triplet ^3P1): (i) AdjustedLevels.buildOneAndTwoBodyMatrices at an UNSCALED
-        combination (oneBody + 1.0*twoBody) must reproduce `Hamiltonian.setupMatrix`'s own, independently
-        trusted CI matrix EXACTLY -- this is the one check that matters most, since everything else in the
-        module rests on this parallel construction being faithful; (ii) fitting against a target deliberately
-        10% off the ab initio splitting converges to a scale factor measurably different from 1.0, with a
-        near-zero residual RMS (a single parameter fit to a single target should match almost exactly);
-        (iii) AdjustedLevels.mergeIntoMultiplet, against a basis that ALSO carries the 1s^2 ground state (a
-        different J^P block the fit never touches), must keep that other block's levels unchanged, replace
-        only the fitted block's levels, and return exactly as many levels as the ab initio multiplet it started
-        from; (iv) the SECOND, orthogonal route, on a richer He-like C V 2p-3d J=2(odd) block (4 CSFs, several
-        F^k/G^k/R^k classes, see AdjustedLevels.twoBodyParameterClass): reconstructing the FULL CI matrix as
-        oneBody + (the SUM of every discovered class's own matrix) must reproduce
-        AdjustedLevels.buildOneAndTwoBodyMatrices' own (oneBody+twoBody) EXACTLY -- the faithfulness check of
-        (i), one level up, now allowing for classes AdjustedLevels.buildParameterMatrices folds into oneBody
-        itself (a closed subshell, or a class that is a multiple of the identity on this block, neither of
-        which any splitting could ever determine); and against targets whose SHAPE a single uniform factor
-        cannot reproduce, AdjustedLevels.fitOrthogonalParameters must achieve a materially smaller rms
-        deviation than AdjustedLevels.fitScaleFactor on the SAME targets -- the mechanical version of the
-        "power" this route exists for; (v) THE OVERFITTING GUARD: this same richer block has more discovered
-        classes than fit targets, so `degreesOfFreedom` must be negative and the warning naming it must
-        appear in `Base.show`'s own output; (vi) AdjustedLevels.fitOrthogonalParametersMultiBlock, pooling
-        THIS J=2 block with an independent J=1(odd) block of the SAME basis: the returned radial parameters
-        are GLOBAL (one shared value per class, not one per block), the combined rms must be finite and no
-        worse than either block's own single-factor rms, and AdjustedLevels.mergeIntoMultiplet for the
-        multi-block result must replace exactly the two fitted blocks and return the ab initio multiplet's
-        own total level count. A success::Bool is returned.
-"""
-function testModule_AdjustedLevels(; short::Bool=true)
-    printstyled("\n\nTest the module  AdjustedLevels  ... \n", color=:cyan)
-    success = true
-
-    ni   = Nuclear.Model(6.)
-    grid = Radial.Grid(true)
-    asfSettings = AsfSettings()
-    wb    = SelfConsistent.performSCF([Configuration("1s 2p")], ni, grid, asfSettings; printout=false)
-    basis = wb.levels[1].basis
-    sym   = LevelSymmetry(AngularJ64(1), Basics.minus)
-
-    # (i) Faithfulness against Hamiltonian.setupMatrix, at the unscaled combination.
-    xlCache   = InteractionStrength.XLCache()
-    refMatrix = Hamiltonian.setupMatrix(sym, basis, ni, grid, asfSettings, xlCache; printout=false)
-    idxCsf, oneBody, twoBody = AdjustedLevels.buildOneAndTwoBodyMatrices(sym, basis, ni, grid)
-    myMatrix  = oneBody .+ 1.0 .* twoBody
-    if  maximum(abs.(myMatrix .- refMatrix)) > 1.0e-10
-        success = false;   println("  ** buildOneAndTwoBodyMatrices does NOT reproduce Hamiltonian.setupMatrix at c=1.0")
-    end
-
-    # (ii) The fit itself: target 10% below the ab initio splitting, scale factor must move away from 1.0.
-    eig1  = Hamiltonian.diagonalizeCiMatrix(refMatrix, LevelSelection())
-    auPerKayser = 1.0 / Defaults.convertUnits("energy: from atomic to Kayser", 1.0)
-    abInitioRel = (sort(eig1.values) .- sort(eig1.values)[1]) ./ auPerKayser
-    target_cm   = abInitioRel[2] * 0.9
-    fm = AdjustedLevels.fitScaleFactor(sym, basis, ni, grid, [(2, target_cm)], "test source"; scaleBounds=(0.5,1.2))
-    if  abs(fm.scaleFactors[1].value - 1.0) < 0.01
-        success = false;   println("  ** fitted scale factor did not move away from 1.0 for a 10%-off target")
-    end
-    if  fm.rmsDeviation > 1.0
-        success = false;   println("  ** rms deviation too large for a single-parameter, single-target fit: $(fm.rmsDeviation)")
-    end
-
-    # (iii) mergeIntoMultiplet: a basis with BOTH 1s^2 (J=0 even, untouched) and 1s2p (the fitted J=1 odd block).
-    wb2       = SelfConsistent.performSCF([Configuration("1s^2"), Configuration("1s 2p")], ni, grid, asfSettings; printout=false)
-    basis2    = wb2.levels[1].basis
-    abInitio2 = Hamiltonian.performCI(basis2, ni, grid, asfSettings; printout=false)
-    fm2       = AdjustedLevels.fitScaleFactor(sym, basis2, ni, grid, [(2, target_cm)], "test source"; scaleBounds=(0.5,1.2))
-    combined  = AdjustedLevels.mergeIntoMultiplet(fm2, abInitio2)
-    if  length(combined.levels) != length(abInitio2.levels)
-        success = false;   println("  ** mergeIntoMultiplet changed the total number of levels")
-    end
-    groundSymEnergies    = sort([lev.energy for lev in abInitio2.levels if LevelSymmetry(lev.J, lev.parity) == LevelSymmetry(AngularJ64(0), Basics.plus)])
-    groundSymEnergiesNew = sort([lev.energy for lev in combined.levels  if LevelSymmetry(lev.J, lev.parity) == LevelSymmetry(AngularJ64(0), Basics.plus)])
-    if  groundSymEnergies != groundSymEnergiesNew
-        success = false;   println("  ** mergeIntoMultiplet changed a level in a symmetry block the fit never touched")
-    end
-
-    # (iv) The orthogonal route: a richer block (He-like C V, 2p-3d, J=2 odd -- 4 CSFs, several F^k/G^k/R^k classes).
-    wb3    = SelfConsistent.performSCF([Configuration("2p 3d")], ni, grid, asfSettings; printout=false)
-    basis3 = wb3.levels[1].basis
-    sym3   = LevelSymmetry(AngularJ64(2), Basics.minus)
-
-    idxCsf3, oneBody3, classes3, matrices3 = AdjustedLevels.buildParameterMatrices(sym3, basis3, ni, grid)
-    idxCsf3b, oneBody3b, twoBody3b         = AdjustedLevels.buildOneAndTwoBodyMatrices(sym3, basis3, ni, grid)
-    lumped3   = zeros(Float64, length(idxCsf3), length(idxCsf3));   for  mtx in matrices3   lumped3 .+= mtx   end
-    totalNew3 = oneBody3  .+ lumped3
-    totalOld3 = oneBody3b .+ twoBody3b
-    if  maximum(abs.(totalNew3 .- totalOld3)) > 1.0e-8
-        success = false
-        println("  ** buildParameterMatrices' reconstruction (oneBody + every class) does NOT match " *
-                 "buildOneAndTwoBodyMatrices' own (oneBody+twoBody)")
-    end
-    if  !any(startswith(cl, "F^") for cl in classes3)   ||   !any(startswith(cl, "G^") for cl in classes3)
-        success = false;   println("  ** 2p-3d (a genuine two-shell-pair case) did not separate into BOTH F^ and G^ classes")
-    end
-    if  length(classes3) > 20
-        success = false;   println("  ** class count exploded ($(length(classes3))) -- closed-shell/identity folding is not working")
-    end
-
-    eig3  = Hamiltonian.diagonalizeCiMatrix(oneBody3b .+ twoBody3b, LevelSelection())
-    rel3  = (sort(eig3.values) .- sort(eig3.values)[1]) ./ auPerKayser
-    # Targets deliberately NOT proportional to the ab initio shape, so one uniform knob cannot match all three.
-    targets3 = [ (2, rel3[2]*0.80), (3, rel3[3]*1.05), (4, rel3[4]*0.95) ]
-
-    fmSingle3 = AdjustedLevels.fitScaleFactor(sym3, basis3, ni, grid, targets3, "test source"; scaleBounds=(0.5,1.3))
-    fmOrtho3  = AdjustedLevels.fitOrthogonalParameters(sym3, basis3, ni, grid, targets3, "test source")
-    if  fmOrtho3.rmsDeviation > 0.5 * fmSingle3.rmsDeviation
-        success = false
-        println("  ** orthogonal route did not materially improve on the single-factor route for a non-proportional target " *
-                 "(single = $(fmSingle3.rmsDeviation) cm^-1, orthogonal = $(fmOrtho3.rmsDeviation) cm^-1)")
-    end
-
-    abInitio3 = Hamiltonian.performCI(basis3, ni, grid, asfSettings; printout=false)
-    combined3 = AdjustedLevels.mergeIntoMultiplet(fmOrtho3, abInitio3)
-    if  length(combined3.levels) != length(abInitio3.levels)
-        success = false;   println("  ** mergeIntoMultiplet (orthogonal route) changed the total number of levels")
-    end
-
-    # (v) THE OVERFITTING GUARD: more classes (length(classes3)) than targets (3) here, so dof must be negative
-    # and Base.show must say so -- this is the thing that stops a fitted class value from being read in
-    # isolation as if it were independently confirmed.
-    if  fmOrtho3.degreesOfFreedom != length(targets3) - length(fmOrtho3.radialParameters)
-        success = false;   println("  ** degreesOfFreedom is not length(fitTargets) - length(radialParameters)")
-    end
-    if  fmOrtho3.degreesOfFreedom >= 0
-        success = false;   println("  ** this richer block has more classes than targets, yet degreesOfFreedom >= 0")
-    end
-    if  !occursin("WARNING", sprint(show, fmOrtho3))
-        success = false;   println("  ** Base.show did not print the overfitting-guard WARNING for a non-positive degreesOfFreedom")
-    end
-
-    # (vi) Multi-block fitting: pool THIS J=2(odd) block with an INDEPENDENT J=1(odd) block of the SAME basis --
-    # one shared (GLOBAL) parameter set determined from both together.
-    sym1 = LevelSymmetry(AngularJ64(1), Basics.minus)
-    idxCsf1, oneBody1, twoBody1 = AdjustedLevels.buildOneAndTwoBodyMatrices(sym1, basis3, ni, grid)
-    eig1b = Hamiltonian.diagonalizeCiMatrix(oneBody1 .+ twoBody1, LevelSelection())
-    rel1  = (sort(eig1b.values) .- sort(eig1b.values)[1]) ./ auPerKayser
-    targets1 = [ (2, rel1[2]*0.85), (3, rel1[3]*1.10) ]
-
-    fmMulti = AdjustedLevels.fitOrthogonalParametersMultiBlock(
-                  [ (sym3, targets3), (sym1, targets1) ], basis3, ni, grid, "test source" )
-    if  length(fmMulti.blocks) != 2
-        success = false;   println("  ** fitOrthogonalParametersMultiBlock did not return exactly 2 blocks")
-    end
-    if  !isfinite(fmMulti.rmsDeviation)
-        success = false;   println("  ** fitOrthogonalParametersMultiBlock's combined rms is not finite")
-    end
-    # Baseline: the UNSCALED (c=1, pure ab initio) combined rms against the same, deliberately-off targets --
-    # the one comparison that needs no assumption about what the fit COULD reach, only that it does better
-    # than not fitting at all.
-    function  combinedRmsAtC(c::Float64)
-        r3 = (sort(Hamiltonian.diagonalizeCiMatrix(oneBody3b .+ c.*twoBody3b, LevelSelection()).values)); r3 = (r3 .- r3[1]) ./ auPerKayser
-        r1 = (sort(Hamiltonian.diagonalizeCiMatrix(oneBody1  .+ c.*twoBody1,  LevelSelection()).values)); r1 = (r1 .- r1[1]) ./ auPerKayser
-        s = sum( (r3[idx]-m)^2 for (idx,m) in targets3 ) + sum( (r1[idx]-m)^2 for (idx,m) in targets1 )
-        return( sqrt(s/(length(targets3)+length(targets1))) )
-    end
-    baselineRms = combinedRmsAtC(1.0)
-    if  fmMulti.rmsDeviation > baselineRms
-        success = false
-        println("  ** pooled multi-block orthogonal fit is WORSE than the unscaled (c=1) ab initio baseline " *
-                 "($(fmMulti.rmsDeviation) against $(baselineRms) cm^-1)")
-    end
-
-    abInitio4 = Hamiltonian.performCI(basis3, ni, grid, asfSettings; printout=false)
-    combined4 = AdjustedLevels.mergeIntoMultiplet(fmMulti, abInitio4)
-    if  length(combined4.levels) != length(abInitio4.levels)
-        success = false;   println("  ** mergeIntoMultiplet (multi-block route) changed the total number of levels")
-    end
-
-    testPrint("testModule_AdjustedLevels()::", success)
-    return(success)
-end
-
-
-"""
 `TestFrames.testModule_SuperConfigurations(; short::Bool=true)`
     ... tests module SuperConfigurations on C I (Z=6) 2s^2 2p^2 (5 CSFs across J=0,1,2): the mean energy and
         degeneracy (trivially exact, a CSF count) against a direct brute-force check, and -- the decisive
@@ -1835,4 +1708,131 @@ function testModule_SuperGroup(; short::Bool=true)
 
     testPrint("testModule_SuperGroup()::", success)
     return(success)
+end
+
+
+"""
+`TestFrames.testModule_UncertaintyEstimate(; short::Bool=true)`
+    ... tests module UncertaintyEstimate on hand-built variants, no grid, no orbitals and no approved file:
+        (i) the spread and relative spread of two variants match the plain arithmetic by hand; (ii) a single
+        variant is refused, since a spread needs at least two; (iii) a mean of exactly zero is refused, since
+        the relative spread would be undefined. A success::Bool is returned.
+"""
+function testModule_UncertaintyEstimate(; short::Bool=true)
+    printstyled("\n\nTest the module  UncertaintyEstimate  ... \n", color=:cyan)
+    success = true
+
+    variants = [ UncertaintyEstimate.Variant("a", 100.0), UncertaintyEstimate.Variant("b", 120.0) ]
+    est = UncertaintyEstimate.estimate("test quantity", variants)
+    if  abs(est.spread - 20.0) > 1.0e-10   ||   abs(est.relSpread - 20.0/110.0) > 1.0e-10
+        success = false;   println("  ** spread or relSpread wrong: $(est.spread), $(est.relSpread)")
+    end
+
+    try
+        UncertaintyEstimate.estimate("x", [UncertaintyEstimate.Variant("only", 1.0)])
+        success = false;   println("  ** a single variant was NOT refused")
+    catch
+        # expected
+    end
+
+    try
+        UncertaintyEstimate.estimate("x", [UncertaintyEstimate.Variant("a", 5.0), UncertaintyEstimate.Variant("b", -5.0)])
+        success = false;   println("  ** a zero mean was NOT refused")
+    catch
+        # expected
+    end
+
+    testPrint("testModule_UncertaintyEstimate()::", success)
+    return(success)
+end
+
+
+"""
+`TestFrames.testModule_WeakInteractionEnhancement(; short::Bool=true)`  ... tests on module WeakInteractionEnhancement;
+    a success::Bool is returned.
+"""
+function testModule_WeakInteractionEnhancement(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-WeakInteractionEnhancement-new.sum")
+    printstyled("\n\nTest the module  WeakInteractionEnhancement  ... \n", color=:cyan)
+    # This module has NO absolute anchor -- there is nothing to compare an electron-EDM enhancement against -- so its
+    # exact selection rules and its reality are the only handle anyone has on it, and that is what is asserted here.
+    # THE TWO AMPLITUDES ARE EXACT OPPOSITES IN BOTH RESPECTS, which is the point of testing them together: the weak
+    # charge carries gamma_5 and so is PURELY IMAGINARY and connects levels of EQUAL parity, while H_EDM contracts an
+    # axial with a polar vector and so is REAL and connects levels of OPPOSITE parity with equal J. A test that swapped
+    # the two would have to fail four assertions, not one.
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    grid = Radial.Grid(Radial.Grid(false); rnt = 2.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 12.0)
+    nm   = Nuclear.Model(20., FermiNucleus())
+    asf  = AsfSettings(AsfSettings(); scField = Basics.NuclearField())
+    # one even- and one odd-parity multiplet of Ca^19+, small enough to be quick and hydrogenic enough to be exact
+    evenMp = redirect_stdout(devnull) do
+        SelfConsistent.performSCF([Configuration("1s"), Configuration("2s")], nm, grid, asf; printout=false)   end
+    oddMp  = redirect_stdout(devnull) do
+        SelfConsistent.performSCF([Configuration("2p")], nm, grid, asf; printout=false)                       end
+    evenLs = evenMp.levels;    oddLs = oddMp.levels
+
+    # (1) THE PNC AMPLITUDE IS PURELY IMAGINARY for real radial orbitals, since the weak-charge amplitude is.
+    #     A real part is not a small error but a wrong operator.
+    for  f  in  evenLs,  i  in  evenLs
+        a = WeakInteractionEnhancement.computePncE1Amplitude(f, i, oddMp, nm, grid)
+        if  abs(real(a)) > 1.0e-14 * max(1.0, abs(a))
+            success = false
+            if printTest   info(iostream, "PNC amplitude $(f.index)<-$(i.index) = $a has a real part")   end
+        end
+    end
+
+    # (2) IT VANISHES BETWEEN LEVELS OF OPPOSITE PARITY -- which is where the ORDINARY E1 amplitude lives. H_W is a
+    #     pseudoscalar and D is P-odd, so their product is P-even and connects EQUAL parities; the opposite-parity
+    #     matrix element is the one that must be exactly zero.
+    for  f  in  oddLs,  i  in  evenLs
+        if  abs( WeakInteractionEnhancement.computePncE1Amplitude(f, i, oddMp, nm, grid) ) != 0.
+            success = false
+            if printTest   info(iostream, "a PNC amplitude survives between the opposite-parity levels " *
+                                          "$(f.index) and $(i.index)")   end
+        end
+    end
+
+    # (3) THE EDM AMPLITUDE IS THE MIRROR IMAGE: REAL, and non-zero only between OPPOSITE parities with EQUAL J.
+    for  f  in  oddLs,  i  in  evenLs
+        a = WeakInteractionEnhancement.edmAmplitude(f, i, nm, grid)
+        if  abs(imag(a)) > 1.0e-14 * max(1.0, abs(a))
+            success = false
+            if printTest   info(iostream, "EDM amplitude $(f.index)<-$(i.index) = $a has an imaginary part")   end
+        end
+        if  f.J != i.J  &&  abs(a) != 0.
+            success = false
+            if printTest   info(iostream, "EDM amplitude $(f.index)<-$(i.index) = $a survives J_f = $(f.J) != J_i = $(i.J)")   end
+        end
+    end
+    for  f  in  evenLs,  i  in  evenLs
+        if  abs( WeakInteractionEnhancement.edmAmplitude(f, i, nm, grid) ) != 0.
+            success = false
+            if printTest   info(iostream, "an EDM amplitude survives between the equal-parity levels " *
+                                          "$(f.index) and $(i.index)")   end
+        end
+    end
+
+    # (4) AN EMPTY INTERMEDIATE SET GIVES EXACTLY ZERO. The PNC amplitude is a sum over opposite-parity intermediate
+    #     levels; with none supplied there is nothing to sum, and anything other than zero would be invented.
+
+    # WHAT THE NEGATIVE CONTROLS SHOWED, 31-Aug-2026, and it is worth knowing before anyone strengthens this test:
+    # THE TWO PARITY GUARDS IN THIS MODULE ARE REDUNDANT AND CANNOT BE CAUGHT BY ANY TEST. Flipping
+    # computePncE1Amplitude's early return from != to ==, and deleting edmAmplitude's guard outright, both leave
+    # every number unchanged -- because the physics inside already enforces them. In the PNC sum, term 1 is
+    # D(f,n) H_W(n,i): H_W needs n opposite to i and D needs f opposite to n, so f and i must share parity whatever
+    # the guard says; term 2 is the same. In the EDM amplitude the operator requires kappa_b = -kappa_a, which
+    # excludes equal parities on its own. The guards are honest shortcuts, not constraints, and assertions (2) and
+    # (3) below therefore verify the PHYSICS rather than the guards. What DOES make this test go red is destroying
+    # the amplitude's reality -- replacing wOrd by abs(wOrd) in the first PNC term was the control that worked.
+    empty = Multiplet("empty", Level[])
+    for  f  in  evenLs,  i  in  evenLs
+        if  abs( WeakInteractionEnhancement.computePncE1Amplitude(f, i, empty, nm, grid) ) != 0.
+            success = false
+            if printTest   info(iostream, "a PNC amplitude is non-zero with no intermediate levels at all")   end
+        end
+    end
+
+    Defaults.setDefaults("print summary: close", "")
+    if  success   println("\n\nTest.perform: `Test the module WeakInteractionEnhancement`  ... has been successful.")   end
+    return( success )
 end

@@ -60,31 +60,6 @@ end
 
 
 """
-`Hamiltonian.projectHamiltonian(subshell::Subshell, matrix::Array{Float64,2}, matrixB::Array{Float64,2}, 
-                                bVectors::Dict{Subshell, Vector{Float64}})` 
-    ... projects the (single-electron DHF) Hamiltonian matrix of subshell with regard to the B-vectors of the same
-        symmetry. This projection is necessary to ensure orthogonality among the various orbitals.
-        A (nsL+nsS) x (nsL+nsS) matrix::Array{Float64,2} is returned.
-"""
-function projectHamiltonian(subshell::Subshell, matrix::Array{Float64,2}, matrixB::Array{Float64,2}, 
-                            bVectors::Dict{Subshell, Vector{Float64}})
-    nn = size(matrix, 1);   matrixP = deepcopy(matrix);           
-    
-    matrixI = zeros(nn, nn);   for i = 1:nn   matrixI[i,i] = 1.0   end
-    
-    for  (subsh, bVector)  in  bVectors
-        if  subsh != subshell  &&  subshell.kappa == subsh.kappa  &&  subshell.shape == subsh.shape
-            # println(">>> Project $subshell  upon $subsh  vectors")
-            bbtMatrix = bVector * transpose(bVector)
-            matrixP   = (matrixI - matrixB * bbtMatrix) * matrixP * (matrixI - bbtMatrix * matrixB)
-        end
-    end
-
-    return( matrixP )
-end
-
-
-"""
 `Hamiltonian.performCI(basis::Basis, nm::Nuclear.Model, grid::Radial.Grid, settings::AsfSettings; printout::Bool=false,
                    writeSummary::Bool=true)`  
     ... Computes and diagonalizes the Hamiltonian matrix for all CSF in the given basis. It also assigns the
@@ -219,6 +194,85 @@ end
 
 
 """
+`Hamiltonian.performCIKinkAware(basis::Basis, nm::Nuclear.Model, grid::Radial.Grid, settings::AsfSettings; printout::Bool=false)`  
+    ... computes and diagonalizes the same CI Hamiltonian matrix as performCI, but via setupMatrixKinkAware (kink-aware
+        two-electron Slater integral) instead of setupMatrix. Isolated from performCI; reached from
+        SelfConsistent.performSCF when settings.scField = Basics.ALField(), and directly from
+        SelfConsistent.solveOptimizedLevelField (EOLField), so that the FINAL reported level energies reflect
+        the same kink-aware integral used during SCF orbital optimization, not just the SCF's own internal
+        energy tracking. A  multiplet::Multiplet  is returned.
+"""
+function performCIKinkAware(basis::Basis, nm::Nuclear.Model, grid::Radial.Grid, settings::AsfSettings; printout::Bool=false)
+
+    # First determine the number of CSF in each J^P symmetry block
+    symmetries = Dict{LevelSymmetry,Int64}()
+    for  csf in basis.csfs
+        sym = LevelSymmetry(csf.J, csf.parity)
+        if     haskey(symmetries, sym)    symmetries[sym] = symmetries[sym] + 1
+        else                              symmetries[sym] = 1
+        end
+    end
+
+    # Test the total number of CSF
+    NoCsf = 0;   for (sym,v) in symmetries   NoCsf = NoCsf + v   end
+    if  NoCsf != length(basis.csfs)   error("stop b; NoCsf = $NoCsf ")   end
+
+    # One cache for the whole call, shared by every symmetry block; see performCI for why owning it here
+    # is what makes a key of rank + subshell labels legitimate.  All three routes share it, the route being
+    # part of the key.
+    xlCache = InteractionStrength.XLCache()
+
+    # Calculate for each symmetry block the corresponding CI matrix, diagonalize it and append a Multiplet for this block
+    multiplets = Multiplet[]
+    # Sorted rather than taken in Dict order.  The symmetry blocks are independent, so no NUMBER depends on
+    # this, but their order fixes both the progress messages and the order in which the levels below are
+    # appended -- and a Dict iterates differently from one process to the next, so two runs of one
+    # calculation could not be compared line by line.  The value v is not used in the loop.
+    for  sym  in  sort( collect(keys(symmetries)), by = s -> (Basics.twice(s.J), string(s.parity)) )
+        # Skip the symmetry block if it not selected
+        if  !Basics.selectSymmetry(sym, settings.levelSelectionCI)     continue    end
+        matrix = Hamiltonian.setupMatrixKinkAware(sym, basis, nm, grid, settings, xlCache; printout=printout)
+        eigen  = Hamiltonian.diagonalizeCiMatrix(matrix, settings.levelSelectionCI)
+
+        # Reassign state vectors to levels
+        levels = Level[]
+        for  ev = 1:length(eigen.values)
+            # Construct the eigenvector with regard to the given basis (not w.r.t the symmetry block)
+            evSym = eigen.vectors[ev];    vector = zeros( length(basis.csfs) );   ns = 0
+            for  r = 1:length(basis.csfs)
+                if LevelSymmetry(basis.csfs[r].J, basis.csfs[r].parity) == sym    ns = ns + 1;   vector[r] = evSym[ns]   end
+            end
+            newlevel = Level( sym.J, AngularM64(sym.J.num//sym.J.den), sym.parity, 0, eigen.values[ev], 0., true, basis, vector )
+            push!( levels, newlevel)
+        end
+        wa = Multiplet(string(sym) * "+", levels)
+        push!( multiplets, wa)
+    end
+
+    # Merge all multiplets into a single one
+    mp = Basics.merge(multiplets)
+    mp = Basics.sortByEnergy(mp)
+
+    # Determine the level list to be printed out
+    levelNos = Int64[]
+    for (ilev, level) in  enumerate(mp.levels)
+        if  Basics.selectLevel(level, settings.levelSelectionCI)    push!(levelNos, ilev)    end
+    end
+
+    # Display all level energies and energy splittings
+    if  printout
+        Basics.tabulate(stdout, mp, levelNos)
+    end
+    printSummary, iostream = Defaults.getDefaults("summary flag/stream")
+    if  printSummary
+        Basics.tabulate(iostream, mp, levelNos)
+    end
+
+    return( mp )
+end
+
+
+"""
 `Hamiltonian.performCIwithFrozenOrbitals(configs::Array{Configuration,1}, frozenOrbitals::Dict{Subshell, Orbital},
                                          nuclearModel::Nuclear.Model, grid::Radial.Grid, settings::AsfSettings; printout::Bool=true)`
     ... to generate, from the given frozen orbitals, the CI multiplet for the given configurations: the CSF basis
@@ -281,6 +335,31 @@ function performCIwithFrozenOrbitals(configs::Array{Configuration,1}, frozenOrbi
     return( mp )
 end
 
+
+
+"""
+`Hamiltonian.projectHamiltonian(subshell::Subshell, matrix::Array{Float64,2}, matrixB::Array{Float64,2}, 
+                                bVectors::Dict{Subshell, Vector{Float64}})` 
+    ... projects the (single-electron DHF) Hamiltonian matrix of subshell with regard to the B-vectors of the same
+        symmetry. This projection is necessary to ensure orthogonality among the various orbitals.
+        A (nsL+nsS) x (nsL+nsS) matrix::Array{Float64,2} is returned.
+"""
+function projectHamiltonian(subshell::Subshell, matrix::Array{Float64,2}, matrixB::Array{Float64,2}, 
+                            bVectors::Dict{Subshell, Vector{Float64}})
+    nn = size(matrix, 1);   matrixP = deepcopy(matrix);           
+    
+    matrixI = zeros(nn, nn);   for i = 1:nn   matrixI[i,i] = 1.0   end
+    
+    for  (subsh, bVector)  in  bVectors
+        if  subsh != subshell  &&  subshell.kappa == subsh.kappa  &&  subshell.shape == subsh.shape
+            # println(">>> Project $subshell  upon $subsh  vectors")
+            bbtMatrix = bVector * transpose(bVector)
+            matrixP   = (matrixI - matrixB * bbtMatrix) * matrixP * (matrixI - bbtMatrix * matrixB)
+        end
+    end
+
+    return( matrixP )
+end
 
 
 """
@@ -436,85 +515,6 @@ function setupMatrix(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Model, grid::
     if printout    println("   ... done.")    end
 
     return( matrix )
-end
-
-
-"""
-`Hamiltonian.performCIKinkAware(basis::Basis, nm::Nuclear.Model, grid::Radial.Grid, settings::AsfSettings; printout::Bool=false)`  
-    ... computes and diagonalizes the same CI Hamiltonian matrix as performCI, but via setupMatrixKinkAware (kink-aware
-        two-electron Slater integral) instead of setupMatrix. Isolated from performCI; reached from
-        SelfConsistent.performSCF when settings.scField = Basics.ALField(), and directly from
-        SelfConsistent.solveOptimizedLevelField (EOLField), so that the FINAL reported level energies reflect
-        the same kink-aware integral used during SCF orbital optimization, not just the SCF's own internal
-        energy tracking. A  multiplet::Multiplet  is returned.
-"""
-function performCIKinkAware(basis::Basis, nm::Nuclear.Model, grid::Radial.Grid, settings::AsfSettings; printout::Bool=false)
-
-    # First determine the number of CSF in each J^P symmetry block
-    symmetries = Dict{LevelSymmetry,Int64}()
-    for  csf in basis.csfs
-        sym = LevelSymmetry(csf.J, csf.parity)
-        if     haskey(symmetries, sym)    symmetries[sym] = symmetries[sym] + 1
-        else                              symmetries[sym] = 1
-        end
-    end
-
-    # Test the total number of CSF
-    NoCsf = 0;   for (sym,v) in symmetries   NoCsf = NoCsf + v   end
-    if  NoCsf != length(basis.csfs)   error("stop b; NoCsf = $NoCsf ")   end
-
-    # One cache for the whole call, shared by every symmetry block; see performCI for why owning it here
-    # is what makes a key of rank + subshell labels legitimate.  All three routes share it, the route being
-    # part of the key.
-    xlCache = InteractionStrength.XLCache()
-
-    # Calculate for each symmetry block the corresponding CI matrix, diagonalize it and append a Multiplet for this block
-    multiplets = Multiplet[]
-    # Sorted rather than taken in Dict order.  The symmetry blocks are independent, so no NUMBER depends on
-    # this, but their order fixes both the progress messages and the order in which the levels below are
-    # appended -- and a Dict iterates differently from one process to the next, so two runs of one
-    # calculation could not be compared line by line.  The value v is not used in the loop.
-    for  sym  in  sort( collect(keys(symmetries)), by = s -> (Basics.twice(s.J), string(s.parity)) )
-        # Skip the symmetry block if it not selected
-        if  !Basics.selectSymmetry(sym, settings.levelSelectionCI)     continue    end
-        matrix = Hamiltonian.setupMatrixKinkAware(sym, basis, nm, grid, settings, xlCache; printout=printout)
-        eigen  = Hamiltonian.diagonalizeCiMatrix(matrix, settings.levelSelectionCI)
-
-        # Reassign state vectors to levels
-        levels = Level[]
-        for  ev = 1:length(eigen.values)
-            # Construct the eigenvector with regard to the given basis (not w.r.t the symmetry block)
-            evSym = eigen.vectors[ev];    vector = zeros( length(basis.csfs) );   ns = 0
-            for  r = 1:length(basis.csfs)
-                if LevelSymmetry(basis.csfs[r].J, basis.csfs[r].parity) == sym    ns = ns + 1;   vector[r] = evSym[ns]   end
-            end
-            newlevel = Level( sym.J, AngularM64(sym.J.num//sym.J.den), sym.parity, 0, eigen.values[ev], 0., true, basis, vector )
-            push!( levels, newlevel)
-        end
-        wa = Multiplet(string(sym) * "+", levels)
-        push!( multiplets, wa)
-    end
-
-    # Merge all multiplets into a single one
-    mp = Basics.merge(multiplets)
-    mp = Basics.sortByEnergy(mp)
-
-    # Determine the level list to be printed out
-    levelNos = Int64[]
-    for (ilev, level) in  enumerate(mp.levels)
-        if  Basics.selectLevel(level, settings.levelSelectionCI)    push!(levelNos, ilev)    end
-    end
-
-    # Display all level energies and energy splittings
-    if  printout
-        Basics.tabulate(stdout, mp, levelNos)
-    end
-    printSummary, iostream = Defaults.getDefaults("summary flag/stream")
-    if  printSummary
-        Basics.tabulate(iostream, mp, levelNos)
-    end
-
-    return( mp )
 end
 
 

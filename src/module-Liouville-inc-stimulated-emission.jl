@@ -68,62 +68,6 @@ end
 
 
 """
-`Liouville.envelopeTimeStep(pulses::Vector{Pulse.AbstractPulse}, pointsPerFwhm::Int64)`
-    ... gives the largest time step that still places `pointsPerFwhm` points across the NARROWEST pulse envelope in the
-        sequence. A `dt::Float64` is returned, in atomic units.
-
-        THIS IS THE CONSTRAINT `Liouville.suggestTimeStep` ADMITS IT DOES NOT CARRY, AND IT IS NOT A THEORETICAL GAP.
-        That method resolves the fastest PHASE -- the detuning and the Rabi frequency -- and its own docstring says it
-        does not look at the pulse's rise time. In the rotating frame, on resonance, with one pair, the diagonal spread
-        is exactly zero and only the Rabi frequency is left: at a weak field that is a very slow scale, so the suggested
-        step can be longer than the entire pulse.
-
-        MEASURED, AND IT PRODUCED A NEGATIVE PROBABILITY. Driving Li 2s-2p at 1e-4 of a pi-area over a 5 fs pulse, the
-        phase-based step came out at 1.0335e+03 a.u. against a 2.067e+03 a.u. window -- TWO Runge-Kutta steps across the
-        whole Gaussian -- and the density matrix came back with a smallest eigenvalue of -3.41e-04. A negative
-        eigenvalue is a negative probability, so this is a decidable defect rather than a matter of taste, and
-        `Liouville.checkDensityMatrix` saw it at once. The scheme therefore takes the SMALLER of the two steps, and
-        reports which of them bound it.
-"""
-function envelopeTimeStep(pulses::Vector{Pulse.AbstractPulse}, pointsPerFwhm::Int64)
-    pointsPerFwhm >= 1  ||  error("Liouville.envelopeTimeStep(): pointsPerFwhm = $pointsPerFwhm must be at least 1.")
-    fwhms = [ getproperty(p, :fwhm)  for p in pulses  if hasproperty(p, :fwhm) ]
-    isempty(fwhms)  &&  error("Liouville.envelopeTimeStep(): no pulse in the sequence carries an fwhm, so the envelope "  *
-                              "sets no constraint on the step. Pulse.convertPulse turns an experimental pulse into a "   *
-                              "computational one.")
-    all(fwhms .> 0.)  ||  error("Liouville.envelopeTimeStep(): a pulse has fwhm = $(minimum(fwhms)) <= 0, which is not "  *
-                                "an envelope the evolution can be stepped across.")
-
-    return( minimum(fwhms) / pointsPerFwhm )
-end
-
-
-"""
-`Liouville.silencePulses(pulses::Vector{Pulse.AbstractPulse})`
-    ... gives the same pulse sequence with every amplitude set to zero and every other property untouched. A
-        `pulses::Vector{Pulse.AbstractPulse}` is returned.
-
-        THE CARRIER IS KEPT, WHICH IS THE WHOLE POINT OF DOING IT THIS WAY. The control run of a
-        `Liouville.StimulatedEmissionScheme` has to be the same problem with the light removed, and that means the same
-        rotating frame, the same level space, the same window and the same step -- only A0 = 0. Dropping the pulses
-        instead would leave no carrier for `Liouville.buildRotatingFrame`, so the control would run in a different frame
-        from the thing it is controlling, and the two sets of numbers would not be comparable.
-"""
-function silencePulses(pulses::Vector{Pulse.AbstractPulse})
-    quiet = Pulse.AbstractPulse[]
-    for  pulse  in  pulses
-        if    typeof(pulse) == Pulse.GaussianSimplified
-              push!( quiet, Pulse.GaussianSimplified(pulse.omega, 0., pulse.fwhm, pulse.timeDelay, pulse.energySpread) )
-        else  error("Liouville.silencePulses(): the pulse $pulse is not of a computational type this method knows. "  *
-                    "Pulse.GaussianSimplified is the only shape implemented.")
-        end
-    end
-
-    return( quiet )
-end
-
-
-"""
 `Liouville.displayStimulatedYields(stream::IO, space::Liouville.LevelSpace, relax::Liouville.Relaxation,
                                    onResult::Liouville.EvolutionResult, offResult::Liouville.EvolutionResult,
                                    onPhotons::Array{Float64,1}, offPhotons::Array{Float64,1})`
@@ -176,6 +120,37 @@ function displayStimulatedYields(stream::IO, space::Liouville.LevelSpace, relax:
     end
 
     return( nothing )
+end
+
+
+"""
+`Liouville.envelopeTimeStep(pulses::Vector{Pulse.AbstractPulse}, pointsPerFwhm::Int64)`
+    ... gives the largest time step that still places `pointsPerFwhm` points across the NARROWEST pulse envelope in the
+        sequence. A `dt::Float64` is returned, in atomic units.
+
+        THIS IS THE CONSTRAINT `Liouville.suggestTimeStep` ADMITS IT DOES NOT CARRY, AND IT IS NOT A THEORETICAL GAP.
+        That method resolves the fastest PHASE -- the detuning and the Rabi frequency -- and its own docstring says it
+        does not look at the pulse's rise time. In the rotating frame, on resonance, with one pair, the diagonal spread
+        is exactly zero and only the Rabi frequency is left: at a weak field that is a very slow scale, so the suggested
+        step can be longer than the entire pulse.
+
+        MEASURED, AND IT PRODUCED A NEGATIVE PROBABILITY. Driving Li 2s-2p at 1e-4 of a pi-area over a 5 fs pulse, the
+        phase-based step came out at 1.0335e+03 a.u. against a 2.067e+03 a.u. window -- TWO Runge-Kutta steps across the
+        whole Gaussian -- and the density matrix came back with a smallest eigenvalue of -3.41e-04. A negative
+        eigenvalue is a negative probability, so this is a decidable defect rather than a matter of taste, and
+        `Liouville.checkDensityMatrix` saw it at once. The scheme therefore takes the SMALLER of the two steps, and
+        reports which of them bound it.
+"""
+function envelopeTimeStep(pulses::Vector{Pulse.AbstractPulse}, pointsPerFwhm::Int64)
+    pointsPerFwhm >= 1  ||  error("Liouville.envelopeTimeStep(): pointsPerFwhm = $pointsPerFwhm must be at least 1.")
+    fwhms = [ getproperty(p, :fwhm)  for p in pulses  if hasproperty(p, :fwhm) ]
+    isempty(fwhms)  &&  error("Liouville.envelopeTimeStep(): no pulse in the sequence carries an fwhm, so the envelope "  *
+                              "sets no constraint on the step. Pulse.convertPulse turns an experimental pulse into a "   *
+                              "computational one.")
+    all(fwhms .> 0.)  ||  error("Liouville.envelopeTimeStep(): a pulse has fwhm = $(minimum(fwhms)) <= 0, which is not "  *
+                                "an envelope the evolution can be stepped across.")
+
+    return( minimum(fwhms) / pointsPerFwhm )
 end
 
 
@@ -307,4 +282,29 @@ function  perform(scheme::Liouville.StimulatedEmissionScheme, computation::Liouv
     Defaults.warn(ResetWarnings())
 
     return( results )
+end
+
+
+"""
+`Liouville.silencePulses(pulses::Vector{Pulse.AbstractPulse})`
+    ... gives the same pulse sequence with every amplitude set to zero and every other property untouched. A
+        `pulses::Vector{Pulse.AbstractPulse}` is returned.
+
+        THE CARRIER IS KEPT, WHICH IS THE WHOLE POINT OF DOING IT THIS WAY. The control run of a
+        `Liouville.StimulatedEmissionScheme` has to be the same problem with the light removed, and that means the same
+        rotating frame, the same level space, the same window and the same step -- only A0 = 0. Dropping the pulses
+        instead would leave no carrier for `Liouville.buildRotatingFrame`, so the control would run in a different frame
+        from the thing it is controlling, and the two sets of numbers would not be comparable.
+"""
+function silencePulses(pulses::Vector{Pulse.AbstractPulse})
+    quiet = Pulse.AbstractPulse[]
+    for  pulse  in  pulses
+        if    typeof(pulse) == Pulse.GaussianSimplified
+              push!( quiet, Pulse.GaussianSimplified(pulse.omega, 0., pulse.fwhm, pulse.timeDelay, pulse.energySpread) )
+        else  error("Liouville.silencePulses(): the pulse $pulse is not of a computational type this method knows. "  *
+                    "Pulse.GaussianSimplified is the only shape implemented.")
+        end
+    end
+
+    return( quiet )
 end

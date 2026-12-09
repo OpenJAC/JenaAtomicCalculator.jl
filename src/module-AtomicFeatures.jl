@@ -108,64 +108,6 @@ end
 
 #################################################################################################################################
 #################################################################################################################################
-# Feature-extraction primitives: each returns a fixed-length Vector{Float64} for a given, fixed shell/subshell list, so that
-# every configuration/level built from the same AtomicModel produces an x-vector of the same total length.
-
-
-"""
-`AtomicFeatures.extractShellOccupations(shells::Array{Shell,1}, conf::Configuration)`
-    ... returns, for each shell in the fixed `shells` list, the occupation number of that shell in `conf`
-        (0.0 if the shell does not occur in conf). A Vector{Float64} of length(shells) is returned.
-"""
-function extractShellOccupations(shells::Array{Shell,1}, conf::Configuration)
-    x = zeros(Float64, length(shells))
-    for  (i, shell)  in  enumerate(shells)
-        if  haskey(conf.shells, shell)   x[i] = Float64(conf.shells[shell])   end
-    end
-    return  x
-end
-
-
-"""
-`AtomicFeatures.extractMeanOccupationNumbers(subshells::Array{Subshell,1}, level::Level)`
-    ... returns, for each subshell in the fixed `subshells` list, its mean occupation number for the given
-        level, obtained by averaging the occupation of each CSF in level.basis over the CI mixture (weight
-        |level.mc[r]|^2). A Vector{Float64} of length(subshells) is returned.
-"""
-function extractMeanOccupationNumbers(subshells::Array{Subshell,1}, level::Level)
-    x = zeros(Float64, length(subshells))
-    basisIndex = Dict{Subshell,Int64}( s => k  for (k,s) in enumerate(level.basis.subshells) )
-    for  r = 1:length(level.basis.csfs)
-        w = abs(level.mc[r])^2;   csf = level.basis.csfs[r]
-        for  (i, subshell)  in  enumerate(subshells)
-            if  haskey(basisIndex, subshell)   x[i] = x[i] + w * csf.occupation[ basisIndex[subshell] ]   end
-        end
-    end
-    return  x
-end
-
-
-"""
-`AtomicFeatures.extractRkExpectation(subshells::Array{Subshell,1}, k::Int64, orbitals::Dict{Subshell,Orbital}, grid::Radial.Grid)`
-    ... returns <r^k> for the orbital of each subshell in the fixed `subshells` list, using
-        RadialIntegrals.rkDiagonal(k, orb, orb, grid). Subshells not present in `orbitals` get 0.0.
-        `grid` must be passed explicitly (the atomic model's grid) rather than relied upon via an
-        orbital's own `.grid` field, which is not reliably populated for mean-field-generated
-        orbitals -- the same convention every other JAC process module already follows.
-        A Vector{Float64} of length(subshells) is returned.
-"""
-function extractRkExpectation(subshells::Array{Subshell,1}, k::Int64, orbitals::Dict{Subshell,Orbital}, grid::Radial.Grid)
-    x = zeros(Float64, length(subshells))
-    for  (i, subshell)  in  enumerate(subshells)
-        if  haskey(orbitals, subshell)
-            orb   = orbitals[subshell]
-            x[i]  = RadialIntegrals.rkDiagonal(k, orb, orb, grid)
-        end
-    end
-    return  x
-end
-
-
 """
 `AtomicFeatures.extractFkIntegrals(subshells::Array{Subshell,1}, k::Int64, orbitals::Dict{Subshell,Orbital}, grid::Radial.Grid)`
     ... returns the direct Slater integral F^k(a,b) = R^k(abab) for every unique pair (a,b) with a<=b (by
@@ -235,6 +177,64 @@ function extractIntermediateQN(nLeading::Int64, level::Level)
         x[4*(p-1)+2] = seniority
         x[4*(p-1)+3] = J
         x[4*(p-1)+4] = X
+    end
+    return  x
+end
+
+
+"""
+`AtomicFeatures.extractMeanOccupationNumbers(subshells::Array{Subshell,1}, level::Level)`
+    ... returns, for each subshell in the fixed `subshells` list, its mean occupation number for the given
+        level, obtained by averaging the occupation of each CSF in level.basis over the CI mixture (weight
+        |level.mc[r]|^2). A Vector{Float64} of length(subshells) is returned.
+"""
+function extractMeanOccupationNumbers(subshells::Array{Subshell,1}, level::Level)
+    x = zeros(Float64, length(subshells))
+    basisIndex = Dict{Subshell,Int64}( s => k  for (k,s) in enumerate(level.basis.subshells) )
+    for  r = 1:length(level.basis.csfs)
+        w = abs(level.mc[r])^2;   csf = level.basis.csfs[r]
+        for  (i, subshell)  in  enumerate(subshells)
+            if  haskey(basisIndex, subshell)   x[i] = x[i] + w * csf.occupation[ basisIndex[subshell] ]   end
+        end
+    end
+    return  x
+end
+
+
+"""
+`AtomicFeatures.extractRkExpectation(subshells::Array{Subshell,1}, k::Int64, orbitals::Dict{Subshell,Orbital}, grid::Radial.Grid)`
+    ... returns <r^k> for the orbital of each subshell in the fixed `subshells` list, using
+        RadialIntegrals.rkDiagonal(k, orb, orb, grid). Subshells not present in `orbitals` get 0.0.
+        `grid` must be passed explicitly (the atomic model's grid) rather than relied upon via an
+        orbital's own `.grid` field, which is not reliably populated for mean-field-generated
+        orbitals -- the same convention every other JAC process module already follows.
+        A Vector{Float64} of length(subshells) is returned.
+"""
+function extractRkExpectation(subshells::Array{Subshell,1}, k::Int64, orbitals::Dict{Subshell,Orbital}, grid::Radial.Grid)
+    x = zeros(Float64, length(subshells))
+    for  (i, subshell)  in  enumerate(subshells)
+        if  haskey(orbitals, subshell)
+            orb   = orbitals[subshell]
+            x[i]  = RadialIntegrals.rkDiagonal(k, orb, orb, grid)
+        end
+    end
+    return  x
+end
+
+
+# Feature-extraction primitives: each returns a fixed-length Vector{Float64} for a given, fixed shell/subshell list, so that
+# every configuration/level built from the same AtomicModel produces an x-vector of the same total length.
+
+
+"""
+`AtomicFeatures.extractShellOccupations(shells::Array{Shell,1}, conf::Configuration)`
+    ... returns, for each shell in the fixed `shells` list, the occupation number of that shell in `conf`
+        (0.0 if the shell does not occur in conf). A Vector{Float64} of length(shells) is returned.
+"""
+function extractShellOccupations(shells::Array{Shell,1}, conf::Configuration)
+    x = zeros(Float64, length(shells))
+    for  (i, shell)  in  enumerate(shells)
+        if  haskey(conf.shells, shell)   x[i] = Float64(conf.shells[shell])   end
     end
     return  x
 end

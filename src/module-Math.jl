@@ -11,6 +11,42 @@ using JenaAtomicCalculator, ..Radial
 
 
 """
+`Math.derivative(input::Array{Float64}, i::Int64)`  
+    ... computes the derivative of a given input array at position i; a Float64 is returned. An equally spaced grid is 
+        assumed, the result must be multiplied by the inverse lattice spacing h manually. If an exponential grid is 
+        used, the transformation must be applied too.
+"""
+function derivative(input::Array{Float64}, i::Int64) :: Float64
+    
+    n = JenaAtomicCalculator.Defaults.FINITE_DIFFERENCE_NPOINTS
+    result ::Float64 = 0.
+    
+    if i <= n
+    
+        for j = 1:2*n + 1
+            result += JenaAtomicCalculator.Defaults.weights[i, j] * input[j]
+        end
+        return result
+    end
+    
+    if size(input, 1) - i < n
+    
+        for j = 1:2*n + 1
+            result += JenaAtomicCalculator.Defaults.weights[2*n + 1 + i - size(input, 1), j] * input[size(input, 1) - 2*n - 1 + j]
+        end
+    
+        return result
+    end
+    
+    for j = i - n:i+n
+        result += JenaAtomicCalculator.Defaults.weights[n + 1, j - i + n + 1] * input[j]
+    end
+    
+    return result
+end
+
+
+"""
 `Math.finiteDifferenceWeights(position, npoints; order=1)`  
     ... computes the weights for a n-point finite-difference approximation. position=0 corresponds to the centered stencil, 
         while positive and negative values refer to the non-symmetric stencils, respecitvely. The order specifies for which 
@@ -48,42 +84,6 @@ function finiteDifferenceWeights(position, npoints; order=1)
     end
 
     return( c )
-end
-
-
-"""
-`Math.derivative(input::Array{Float64}, i::Int64)`  
-    ... computes the derivative of a given input array at position i; a Float64 is returned. An equally spaced grid is 
-        assumed, the result must be multiplied by the inverse lattice spacing h manually. If an exponential grid is 
-        used, the transformation must be applied too.
-"""
-function derivative(input::Array{Float64}, i::Int64) :: Float64
-    
-    n = JenaAtomicCalculator.Defaults.FINITE_DIFFERENCE_NPOINTS
-    result ::Float64 = 0.
-    
-    if i <= n
-    
-        for j = 1:2*n + 1
-            result += JenaAtomicCalculator.Defaults.weights[i, j] * input[j]
-        end
-        return result
-    end
-    
-    if size(input, 1) - i < n
-    
-        for j = 1:2*n + 1
-            result += JenaAtomicCalculator.Defaults.weights[2*n + 1 + i - size(input, 1), j] * input[size(input, 1) - 2*n - 1 + j]
-        end
-    
-        return result
-    end
-    
-    for j = i - n:i+n
-        result += JenaAtomicCalculator.Defaults.weights[n + 1, j - i + n + 1] * input[j]
-    end
-    
-    return result
 end
 
 

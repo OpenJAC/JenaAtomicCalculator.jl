@@ -204,57 +204,131 @@ end
 
 
 """
-`TestFrames.testModule_SuperConfigurationOpacity(; short::Bool=true)`
-    ... tests `Plasma.SuperConfigurationOpacityScheme` (STAGE 1: population weighting only, see that
-        struct's own docstring) on C I (Z=6), three configurations of `2s^2 2p^2`'s own complex:
-        `2s^2 2p^2`, `2s 2p^3`, `2p^4`. Checks: each group's degeneracy against the EXACT, independently
-        known CSF/microstate count (C(2,2)*C(6,2)=15, 2*C(6,3)=40, C(6,4)=15); the returned populations sum
-        to 1; and, the real physics check, that in the T -> 0 limit the population concentrates entirely on
-        whichever group has the LOWEST mean energy -- the defining property of a Boltzmann distribution, not
-        a number borrowed from elsewhere. A success::Bool is returned.
+`TestFrames.testModule_KineticChargeBalance(; short::Bool=true)`
+    ... tests `Plasma.KineticChargeBalanceScheme` on a 3-stage carbon chain (C^3+/C^4+/C^5+), restricted to
+        `Plasma.EmpiricalTreatment` for every leg so the test stays fast (no SCF/CI). Checks: the scheme runs
+        through the generic `perform()` route; the returned (Coulomb, Babushkin) population vectors are
+        non-negative and sum to 1; at T_e = 1e4 K the lowest-charge stage's ground slot holds essentially all
+        the population (carbon's ionization potentials vastly exceed kT there); the `nStages < 2` guard raises;
+        and -- the regression this test exists for -- the global "nuclear: charge" default is restored to
+        whatever it was BEFORE the call, not left at the scheme's own nuclearModel.Z (Empirical's plasma-rate
+        functions read that global default rather than taking Z as an argument; a run that leaves it changed
+        would silently corrupt whatever the caller computes next in the same session). A SECOND, minimal case
+        then exercises the part of the scheme the carbon chain above never touches: a GENERAL (non-classic)
+        `Plasma.ChargeStage` -- one carrying a single configuration with 2 retained CI levels -- paired with
+        `Plasma.StructureBasedTreatment` on every leg, checking it completes with non-negative, sum-to-1
+        populations; and `Plasma.validateKineticChargeBalanceSupport`'s own loud guard, checking it RAISES when
+        that same general stage is instead paired with `Plasma.EmpiricalTreatment` on `peTreatment`. A
+        success::Bool is returned.
 """
-function testModule_SuperConfigurationOpacity(; short::Bool=true)
-    printstyled("\n\nTest the module  Plasma (SuperConfigurationOpacityScheme)  ... \n", color=:cyan)
+function testModule_KineticChargeBalance(; short::Bool=true)
+    printstyled("\n\nTest the module  Plasma (KineticChargeBalanceScheme)  ... \n", color=:cyan)
     success = true
 
     ni   = Nuclear.Model(6.)
     grid = Radial.Grid(true)
-    asfSettings = AsfSettings()
-    refConfigs  = [Configuration("2s^2 2p^2"), Configuration("2s 2p^3"), Configuration("2p^4")]
 
-    scheme   = Plasma.SuperConfigurationOpacityScheme(refConfigs)
-    settings = Plasma.Settings(1.0, 1.0e22, false)
-    wa = Plasma.Computation(Plasma.Computation(); scheme=scheme, nuclearModel=ni, grid=grid,
-                              refConfigs=refConfigs, asfSettings=asfSettings, settings=settings)
-    wb = perform(wa; output=true)
+    stages = [ Plasma.ChargeStage(Configuration("1s^2 2s^1"), Configuration("1s^2 2p^1")),
+               Plasma.ChargeStage(Configuration("1s^2"),      Configuration("1s^1 2p^1")),
+               Plasma.ChargeStage(Configuration("1s^1"),      Configuration("2p^1"))      ]
+    scheme = Plasma.KineticChargeBalanceScheme(Plasma.KineticChargeBalanceScheme(); chargeStages=stages, electronTemperatures=[1.0e4])
+    comp   = Plasma.Computation(Plasma.Computation(); scheme=scheme, nuclearModel=ni, grid=grid,
+                                settings=Plasma.Settings(0., 1.0e10, true))
 
-    groups      = wb[ResultKeys.SuperConfigurationGroups]
-    populations = wb[ResultKeys.SuperConfigurationPopulations]
+    oldZ = Defaults.getDefaults("nuclear: charge");   Defaults.setDefaults("nuclear: charge", 99.0)
+    wb = redirect_stdout(devnull) do
+             perform(comp; output=true)
+         end
+    if  Defaults.getDefaults("nuclear: charge") != 99.0
+        success = false
+        println("  ** the global \"nuclear: charge\" default was left at $(Defaults.getDefaults("nuclear: charge")) " *
+                 "instead of being restored to 99.0")
+    end
+    Defaults.setDefaults("nuclear: charge", oldZ)
 
-    expectedDegeneracies = [15.0, 40.0, 15.0]
-    for  (group, expected) in zip(groups, expectedDegeneracies)
-        if  group.degeneracy != expected
+    popVectors = wb["populations:"]
+    pv = popVectors[1.0e4]
+    for  (label, pop)  in  (("Coulomb", pv.Coulomb), ("Babushkin", pv.Babushkin))
+        if  any(pop .< 0.)
+            success = false;   println("  ** $label populations contain a negative entry: $pop")
+        end
+        if  abs(sum(pop) - 1.0) > 1.0e-8
+            success = false;   println("  ** $label populations do not sum to 1: $(sum(pop))")
+        end
+        if  pop[1] < 0.999999
             success = false
-            println("  ** degeneracy for $(group.conf) is $(group.degeneracy), expected $expected")
+            println("  ** at T_e = 1e4 K the lowest-charge stage's ground slot should hold essentially all the " *
+                     "population, got $label = $(pop[1])")
         end
     end
-    if  abs(sum(populations) - 1.0) > 1.0e-10
-        success = false;   println("  ** populations do not sum to 1: $(sum(populations))")
+
+    oneStageScheme = Plasma.KineticChargeBalanceScheme(scheme; chargeStages=[stages[1]])
+    oneStageComp   = Plasma.Computation(comp; scheme=oneStageScheme)
+    try
+        redirect_stdout(devnull) do
+            perform(oneStageComp; output=true)
+        end
+        success = false;   println("  ** a 1-stage KineticChargeBalanceScheme should raise, but did not")
+    catch  ex
+        if  ex isa UndefVarError || ex isa MethodError
+            success = false;   println("  ** the 1-stage guard raised the wrong kind of error: $(typeof(ex))")
+        end
     end
 
-    # T -> 0: population must concentrate on the lowest-mean-energy group.
-    coldSettings = Plasma.Settings(1.0e-6, 1.0e22, false)
-    waCold = Plasma.Computation(wa; settings=coldSettings)
-    wbCold = perform(waCold; output=true)
-    coldPopulations = wbCold[ResultKeys.SuperConfigurationPopulations]
-    groundIdx = argmin( [group.meanEnergy for group in groups] )
-    if  coldPopulations[groundIdx] < 0.999999
-        success = false
-        println("  ** at T -> 0 the lowest-energy group should carry essentially all the population, got " *
-                 "$(coldPopulations[groundIdx])")
+    # A GENERAL (non-classic) stage pair, minimal: the higher-charge stage carries TWO ionization-product
+    # configurations -- "1s^2" (remove the 2s electron) and "1s^1 2s^1" (remove a 1s electron instead), the
+    # second with 2 retained CI levels (J=0/J=1, same occupation) -- against a single-configuration lower-charge
+    # neighbour, every leg StructureBasedTreatment. This is the one shape the carbon-chain case above never
+    # exercises, cf. Plasma.ChargeStage, and the two product configurations are chosen so every (level, level)
+    # pair against the neighbour is a genuine single-electron ionization (cf. ThreeBodyRecombination.capturedSubshell):
+    # a general stage whose extra levels instead came from splitting ONE shell's own j (e.g. "1s^0 2p^1" with
+    # nLevels=2 giving 2p_1/2 and 2p_3/2) was tried first and correctly REJECTED by capturedSubshell -- pairing its
+    # 2p_3/2 level against a neighbour fixed at 2p_1/2 is not a single capture, it also silently changes the
+    # spectator electron's own j, and this is exactly the "user's own responsibility" caveat in Plasma.ChargeStage's
+    # own docstring, not a bug to route around here.
+    generalStages = [ Plasma.ChargeStage([Configuration("1s^2 2s^1")]; nLevels=[1]),
+                      Plasma.ChargeStage([Configuration("1s^2"), Configuration("1s^1 2s^1")]; nLevels=[1,2]) ]
+    generalScheme = Plasma.KineticChargeBalanceScheme(Plasma.KineticChargeBalanceScheme();
+                        chargeStages=generalStages, electronTemperatures=[1.0e4],
+                        peTreatment =Plasma.StructureBasedTreatment(), ieTreatment=Plasma.StructureBasedTreatment(),
+                        eiiTreatment=Plasma.StructureBasedTreatment(), rrTreatment=Plasma.StructureBasedTreatment(),
+                        tbrTreatment=Plasma.StructureBasedTreatment())
+    # ImpactExcitation/PhotoRecombination need a continuum, which needs a grid with an explicit hp (cf. Rule 12);
+    # the carbon-chain grid above has none, since the EmpiricalTreatment legs it tests never touch a continuum.
+    # This box is deliberately NOT tuned against the orbitals (that is a job for /test Mx on a real example, not a
+    # mechanism-only scaffold test): it may print ImpactExcitation's own "slowest continuum electron does not fit
+    # inside the box" warning at the lowest mesh energy, which is expected here and does not affect what this test
+    # actually checks (non-negativity, sum-to-1, and the guard), cf. testModule_Liouville's own "NO physics is
+    # compared against approved data" disclaimer for the same kind of scaffold test.
+    generalGrid   = Radial.Grid(Radial.Grid(true), rnt=4.0e-6, h=5.0e-2, hp=1.0e-2, rbox=30.0)
+    generalComp   = Plasma.Computation(Plasma.Computation(); scheme=generalScheme, nuclearModel=ni, grid=generalGrid,
+                                       settings=Plasma.Settings(0., 1.0e10, true))
+    wg = redirect_stdout(devnull) do
+             perform(generalComp; output=true)
+         end
+    popG = wg["populations:"][1.0e4]
+    for  (label, pop)  in  (("Coulomb", popG.Coulomb), ("Babushkin", popG.Babushkin))
+        if  any(pop .< 0.)
+            success = false;   println("  ** general-stage $label populations contain a negative entry: $pop")
+        end
+        if  abs(sum(pop) - 1.0) > 1.0e-8
+            success = false;   println("  ** general-stage $label populations do not sum to 1: $(sum(pop))")
+        end
     end
 
-    testPrint("testModule_SuperConfigurationOpacity()::", success)
+    # The SAME general stages, but with peTreatment left at Plasma.EmpiricalTreatment() -- a stage/treatment
+    # combination Plasma.validateKineticChargeBalanceSupport must refuse rather than guess at.
+    badScheme = Plasma.KineticChargeBalanceScheme(generalScheme; peTreatment=Plasma.EmpiricalTreatment(Empirical.ScaledHydrogenic()))
+    try
+        Plasma.validateKineticChargeBalanceSupport(badScheme)
+        success = false;   println("  ** a general stage with peTreatment = EmpiricalTreatment should raise, but did not")
+    catch  ex
+        if  !(ex isa ErrorException)
+            success = false;   println("  ** the general-stage guard raised the wrong kind of error: $(typeof(ex))")
+        end
+    end
+
+    testPrint("testModule_KineticChargeBalance()::", success)
     return( success )
 end
 
@@ -631,131 +705,57 @@ end
 
 
 """
-`TestFrames.testModule_KineticChargeBalance(; short::Bool=true)`
-    ... tests `Plasma.KineticChargeBalanceScheme` on a 3-stage carbon chain (C^3+/C^4+/C^5+), restricted to
-        `Plasma.EmpiricalTreatment` for every leg so the test stays fast (no SCF/CI). Checks: the scheme runs
-        through the generic `perform()` route; the returned (Coulomb, Babushkin) population vectors are
-        non-negative and sum to 1; at T_e = 1e4 K the lowest-charge stage's ground slot holds essentially all
-        the population (carbon's ionization potentials vastly exceed kT there); the `nStages < 2` guard raises;
-        and -- the regression this test exists for -- the global "nuclear: charge" default is restored to
-        whatever it was BEFORE the call, not left at the scheme's own nuclearModel.Z (Empirical's plasma-rate
-        functions read that global default rather than taking Z as an argument; a run that leaves it changed
-        would silently corrupt whatever the caller computes next in the same session). A SECOND, minimal case
-        then exercises the part of the scheme the carbon chain above never touches: a GENERAL (non-classic)
-        `Plasma.ChargeStage` -- one carrying a single configuration with 2 retained CI levels -- paired with
-        `Plasma.StructureBasedTreatment` on every leg, checking it completes with non-negative, sum-to-1
-        populations; and `Plasma.validateKineticChargeBalanceSupport`'s own loud guard, checking it RAISES when
-        that same general stage is instead paired with `Plasma.EmpiricalTreatment` on `peTreatment`. A
-        success::Bool is returned.
+`TestFrames.testModule_SuperConfigurationOpacity(; short::Bool=true)`
+    ... tests `Plasma.SuperConfigurationOpacityScheme` (STAGE 1: population weighting only, see that
+        struct's own docstring) on C I (Z=6), three configurations of `2s^2 2p^2`'s own complex:
+        `2s^2 2p^2`, `2s 2p^3`, `2p^4`. Checks: each group's degeneracy against the EXACT, independently
+        known CSF/microstate count (C(2,2)*C(6,2)=15, 2*C(6,3)=40, C(6,4)=15); the returned populations sum
+        to 1; and, the real physics check, that in the T -> 0 limit the population concentrates entirely on
+        whichever group has the LOWEST mean energy -- the defining property of a Boltzmann distribution, not
+        a number borrowed from elsewhere. A success::Bool is returned.
 """
-function testModule_KineticChargeBalance(; short::Bool=true)
-    printstyled("\n\nTest the module  Plasma (KineticChargeBalanceScheme)  ... \n", color=:cyan)
+function testModule_SuperConfigurationOpacity(; short::Bool=true)
+    printstyled("\n\nTest the module  Plasma (SuperConfigurationOpacityScheme)  ... \n", color=:cyan)
     success = true
 
     ni   = Nuclear.Model(6.)
     grid = Radial.Grid(true)
+    asfSettings = AsfSettings()
+    refConfigs  = [Configuration("2s^2 2p^2"), Configuration("2s 2p^3"), Configuration("2p^4")]
 
-    stages = [ Plasma.ChargeStage(Configuration("1s^2 2s^1"), Configuration("1s^2 2p^1")),
-               Plasma.ChargeStage(Configuration("1s^2"),      Configuration("1s^1 2p^1")),
-               Plasma.ChargeStage(Configuration("1s^1"),      Configuration("2p^1"))      ]
-    scheme = Plasma.KineticChargeBalanceScheme(Plasma.KineticChargeBalanceScheme(); chargeStages=stages, electronTemperatures=[1.0e4])
-    comp   = Plasma.Computation(Plasma.Computation(); scheme=scheme, nuclearModel=ni, grid=grid,
-                                settings=Plasma.Settings(0., 1.0e10, true))
+    scheme   = Plasma.SuperConfigurationOpacityScheme(refConfigs)
+    settings = Plasma.Settings(1.0, 1.0e22, false)
+    wa = Plasma.Computation(Plasma.Computation(); scheme=scheme, nuclearModel=ni, grid=grid,
+                              refConfigs=refConfigs, asfSettings=asfSettings, settings=settings)
+    wb = perform(wa; output=true)
 
-    oldZ = Defaults.getDefaults("nuclear: charge");   Defaults.setDefaults("nuclear: charge", 99.0)
-    wb = redirect_stdout(devnull) do
-             perform(comp; output=true)
-         end
-    if  Defaults.getDefaults("nuclear: charge") != 99.0
-        success = false
-        println("  ** the global \"nuclear: charge\" default was left at $(Defaults.getDefaults("nuclear: charge")) " *
-                 "instead of being restored to 99.0")
-    end
-    Defaults.setDefaults("nuclear: charge", oldZ)
+    groups      = wb[ResultKeys.SuperConfigurationGroups]
+    populations = wb[ResultKeys.SuperConfigurationPopulations]
 
-    popVectors = wb["populations:"]
-    pv = popVectors[1.0e4]
-    for  (label, pop)  in  (("Coulomb", pv.Coulomb), ("Babushkin", pv.Babushkin))
-        if  any(pop .< 0.)
-            success = false;   println("  ** $label populations contain a negative entry: $pop")
-        end
-        if  abs(sum(pop) - 1.0) > 1.0e-8
-            success = false;   println("  ** $label populations do not sum to 1: $(sum(pop))")
-        end
-        if  pop[1] < 0.999999
+    expectedDegeneracies = [15.0, 40.0, 15.0]
+    for  (group, expected) in zip(groups, expectedDegeneracies)
+        if  group.degeneracy != expected
             success = false
-            println("  ** at T_e = 1e4 K the lowest-charge stage's ground slot should hold essentially all the " *
-                     "population, got $label = $(pop[1])")
+            println("  ** degeneracy for $(group.conf) is $(group.degeneracy), expected $expected")
         end
     end
-
-    oneStageScheme = Plasma.KineticChargeBalanceScheme(scheme; chargeStages=[stages[1]])
-    oneStageComp   = Plasma.Computation(comp; scheme=oneStageScheme)
-    try
-        redirect_stdout(devnull) do
-            perform(oneStageComp; output=true)
-        end
-        success = false;   println("  ** a 1-stage KineticChargeBalanceScheme should raise, but did not")
-    catch  ex
-        if  ex isa UndefVarError || ex isa MethodError
-            success = false;   println("  ** the 1-stage guard raised the wrong kind of error: $(typeof(ex))")
-        end
+    if  abs(sum(populations) - 1.0) > 1.0e-10
+        success = false;   println("  ** populations do not sum to 1: $(sum(populations))")
     end
 
-    # A GENERAL (non-classic) stage pair, minimal: the higher-charge stage carries TWO ionization-product
-    # configurations -- "1s^2" (remove the 2s electron) and "1s^1 2s^1" (remove a 1s electron instead), the
-    # second with 2 retained CI levels (J=0/J=1, same occupation) -- against a single-configuration lower-charge
-    # neighbour, every leg StructureBasedTreatment. This is the one shape the carbon-chain case above never
-    # exercises, cf. Plasma.ChargeStage, and the two product configurations are chosen so every (level, level)
-    # pair against the neighbour is a genuine single-electron ionization (cf. ThreeBodyRecombination.capturedSubshell):
-    # a general stage whose extra levels instead came from splitting ONE shell's own j (e.g. "1s^0 2p^1" with
-    # nLevels=2 giving 2p_1/2 and 2p_3/2) was tried first and correctly REJECTED by capturedSubshell -- pairing its
-    # 2p_3/2 level against a neighbour fixed at 2p_1/2 is not a single capture, it also silently changes the
-    # spectator electron's own j, and this is exactly the "user's own responsibility" caveat in Plasma.ChargeStage's
-    # own docstring, not a bug to route around here.
-    generalStages = [ Plasma.ChargeStage([Configuration("1s^2 2s^1")]; nLevels=[1]),
-                      Plasma.ChargeStage([Configuration("1s^2"), Configuration("1s^1 2s^1")]; nLevels=[1,2]) ]
-    generalScheme = Plasma.KineticChargeBalanceScheme(Plasma.KineticChargeBalanceScheme();
-                        chargeStages=generalStages, electronTemperatures=[1.0e4],
-                        peTreatment =Plasma.StructureBasedTreatment(), ieTreatment=Plasma.StructureBasedTreatment(),
-                        eiiTreatment=Plasma.StructureBasedTreatment(), rrTreatment=Plasma.StructureBasedTreatment(),
-                        tbrTreatment=Plasma.StructureBasedTreatment())
-    # ImpactExcitation/PhotoRecombination need a continuum, which needs a grid with an explicit hp (cf. Rule 12);
-    # the carbon-chain grid above has none, since the EmpiricalTreatment legs it tests never touch a continuum.
-    # This box is deliberately NOT tuned against the orbitals (that is a job for /test Mx on a real example, not a
-    # mechanism-only scaffold test): it may print ImpactExcitation's own "slowest continuum electron does not fit
-    # inside the box" warning at the lowest mesh energy, which is expected here and does not affect what this test
-    # actually checks (non-negativity, sum-to-1, and the guard), cf. testModule_Liouville's own "NO physics is
-    # compared against approved data" disclaimer for the same kind of scaffold test.
-    generalGrid   = Radial.Grid(Radial.Grid(true), rnt=4.0e-6, h=5.0e-2, hp=1.0e-2, rbox=30.0)
-    generalComp   = Plasma.Computation(Plasma.Computation(); scheme=generalScheme, nuclearModel=ni, grid=generalGrid,
-                                       settings=Plasma.Settings(0., 1.0e10, true))
-    wg = redirect_stdout(devnull) do
-             perform(generalComp; output=true)
-         end
-    popG = wg["populations:"][1.0e4]
-    for  (label, pop)  in  (("Coulomb", popG.Coulomb), ("Babushkin", popG.Babushkin))
-        if  any(pop .< 0.)
-            success = false;   println("  ** general-stage $label populations contain a negative entry: $pop")
-        end
-        if  abs(sum(pop) - 1.0) > 1.0e-8
-            success = false;   println("  ** general-stage $label populations do not sum to 1: $(sum(pop))")
-        end
+    # T -> 0: population must concentrate on the lowest-mean-energy group.
+    coldSettings = Plasma.Settings(1.0e-6, 1.0e22, false)
+    waCold = Plasma.Computation(wa; settings=coldSettings)
+    wbCold = perform(waCold; output=true)
+    coldPopulations = wbCold[ResultKeys.SuperConfigurationPopulations]
+    groundIdx = argmin( [group.meanEnergy for group in groups] )
+    if  coldPopulations[groundIdx] < 0.999999
+        success = false
+        println("  ** at T -> 0 the lowest-energy group should carry essentially all the population, got " *
+                 "$(coldPopulations[groundIdx])")
     end
 
-    # The SAME general stages, but with peTreatment left at Plasma.EmpiricalTreatment() -- a stage/treatment
-    # combination Plasma.validateKineticChargeBalanceSupport must refuse rather than guess at.
-    badScheme = Plasma.KineticChargeBalanceScheme(generalScheme; peTreatment=Plasma.EmpiricalTreatment(Empirical.ScaledHydrogenic()))
-    try
-        Plasma.validateKineticChargeBalanceSupport(badScheme)
-        success = false;   println("  ** a general stage with peTreatment = EmpiricalTreatment should raise, but did not")
-    catch  ex
-        if  !(ex isa ErrorException)
-            success = false;   println("  ** the general-stage guard raised the wrong kind of error: $(typeof(ex))")
-        end
-    end
-
-    testPrint("testModule_KineticChargeBalance()::", success)
+    testPrint("testModule_SuperConfigurationOpacity()::", success)
     return( success )
 end
 

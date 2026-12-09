@@ -182,91 +182,6 @@ end
 
 
 """
-`CoulombExcitation.computeKjYme(finalLevel::Level, L::AngularJ64, initialLevel::Level, q::Float64, grid::Radial.Grid)`
-    ... computes the (many-electron) reduced matrix element <alpha_f J_f || Sum_i j_L(q r_i) Y_L(n_i) || alpha_i J_i>,
-        following Eq. (8) of Surzhykov, Jentschura, Stohlker, Gumberidze, Fritzsche, Phys. Rev. A 77, 042722 (2008);
-        a me::ComplexF64 is returned.
-"""
-function  computeKjYme(finalLevel::Level, L::AngularJ64, initialLevel::Level, q::Float64, grid::Radial.Grid)
-    if  initialLevel.basis.subshells == finalLevel.basis.subshells
-        iLevel = initialLevel;   fLevel = finalLevel
-    else
-        subshells = Basics.merge(initialLevel.basis.subshells, finalLevel.basis.subshells)
-        iLevel    = Level(initialLevel, subshells)
-        fLevel    = Level(finalLevel, subshells)
-    end
-
-    Lint = Int64( AngularMomentum.oneJ(L) )
-    nf   = length(fLevel.basis.csfs);    ni = length(iLevel.basis.csfs)
-    matrix = zeros(ComplexF64, nf, ni)
-
-    for  r = 1:nf
-        if  fLevel.basis.csfs[r].J != fLevel.J  ||  fLevel.basis.csfs[r].parity != fLevel.parity    continue    end
-        for  s = 1:ni
-            if  iLevel.basis.csfs[s].J != iLevel.J  ||  iLevel.basis.csfs[s].parity != iLevel.parity    continue    end
-            subshellList = fLevel.basis.subshells
-            opa = SpinAngular.OneParticleOperator(Lint, Basics.multipoleParity(EmMultipole(Lint, true)))
-            wa  = SpinAngular.computeCoefficients(opa, fLevel.basis.csfs[r], iLevel.basis.csfs[s], subshellList)
-            me  = 0.
-            for  coeff in wa
-                orbf = fLevel.basis.orbitals[coeff.a];   orbi = iLevel.basis.orbitals[coeff.b]
-                ja   = Basics.subshell_2j(orbf.subshell)
-                kernel = sqrt( (2Lint+1) / (4pi) ) * AngularMomentum.CL_reduced_me(orbf.subshell, Lint, orbi.subshell) *
-                         RadialIntegrals.GrantJL(Lint, q, orbf, orbi, grid) / sqrt(ja + 1)
-                me = me + coeff.T * kernel * sqrt( Basics.twice(fLevel.J) + 1 )
-            end
-            matrix[r,s] = me
-        end
-    end
-    amplitude = transpose(fLevel.mc) * matrix * iLevel.mc
-    return( amplitude )
-end
-
-
-"""
-`CoulombExcitation.computeKjTme(finalLevel::Level, t::AngularJ64, L::AngularJ64, initialLevel::Level, q::Float64, grid::Radial.Grid)`
-    ... computes the (many-electron) reduced matrix element <alpha_f J_f || Sum_i j_L(q r_i) alpha_i . T_tL(n_i) || alpha_i J_i>,
-        following Eq. (8) of Surzhykov, Jentschura, Stohlker, Gumberidze, Fritzsche, Phys. Rev. A 77, 042722 (2008);
-        a me::ComplexF64 is returned.
-"""
-function  computeKjTme(finalLevel::Level, t::AngularJ64, L::AngularJ64, initialLevel::Level, q::Float64, grid::Radial.Grid)
-    if  initialLevel.basis.subshells == finalLevel.basis.subshells
-        iLevel = initialLevel;   fLevel = finalLevel
-    else
-        subshells = Basics.merge(initialLevel.basis.subshells, finalLevel.basis.subshells)
-        iLevel    = Level(initialLevel, subshells)
-        fLevel    = Level(finalLevel, subshells)
-    end
-
-    Lint = Int64( AngularMomentum.oneJ(L) );    tint = Int64( AngularMomentum.oneJ(t) )
-    nf   = length(fLevel.basis.csfs);    ni = length(iLevel.basis.csfs)
-    matrix = zeros(ComplexF64, nf, ni)
-
-    for  r = 1:nf
-        if  fLevel.basis.csfs[r].J != fLevel.J  ||  fLevel.basis.csfs[r].parity != fLevel.parity    continue    end
-        for  s = 1:ni
-            if  iLevel.basis.csfs[s].J != iLevel.J  ||  iLevel.basis.csfs[s].parity != iLevel.parity    continue    end
-            subshellList = fLevel.basis.subshells
-            opa = SpinAngular.OneParticleOperator(tint, Basics.multipoleParity(EmMultipole(Lint, false)))
-            wa  = SpinAngular.computeCoefficients(opa, fLevel.basis.csfs[r], iLevel.basis.csfs[s], subshellList)
-            me  = 0.
-            for  coeff in wa
-                orbf = fLevel.basis.orbitals[coeff.a];   orbi = iLevel.basis.orbitals[coeff.b]
-                kapa = orbf.subshell.kappa;   kapb = orbi.subshell.kappa
-                ja   = Basics.subshell_2j(orbf.subshell)
-                kernel = ( AngularMomentum.sigma_TtL_reduced_me(-kapa, Lint, tint,  kapb) * RadialIntegrals.GrantIL0(Lint, q, orbi, orbf, grid)  -
-                           AngularMomentum.sigma_TtL_reduced_me( kapa, Lint, tint, -kapb) * RadialIntegrals.GrantIL0(Lint, q, orbf, orbi, grid) ) / sqrt(ja + 1)
-                me = me + coeff.T * kernel * sqrt( Basics.twice(fLevel.J) + 1 )
-            end
-            matrix[r,s] = me
-        end
-    end
-    amplitude = transpose(fLevel.mc) * matrix * iLevel.mc
-    return( amplitude )
-end
-
-
-"""
 `CoulombExcitation.computeAmplitude(channel::CoulombExcitation.Channel, Mi::AngularM64, Mf::AngularM64, 
                                     line::CoulombExcitation.Line, grid::Radial.Grid, 
                                     settings::CoulombExcitation.Settings; printout::Bool=true)`  
@@ -388,6 +303,91 @@ end
 
 
 """
+`CoulombExcitation.computeKjTme(finalLevel::Level, t::AngularJ64, L::AngularJ64, initialLevel::Level, q::Float64, grid::Radial.Grid)`
+    ... computes the (many-electron) reduced matrix element <alpha_f J_f || Sum_i j_L(q r_i) alpha_i . T_tL(n_i) || alpha_i J_i>,
+        following Eq. (8) of Surzhykov, Jentschura, Stohlker, Gumberidze, Fritzsche, Phys. Rev. A 77, 042722 (2008);
+        a me::ComplexF64 is returned.
+"""
+function  computeKjTme(finalLevel::Level, t::AngularJ64, L::AngularJ64, initialLevel::Level, q::Float64, grid::Radial.Grid)
+    if  initialLevel.basis.subshells == finalLevel.basis.subshells
+        iLevel = initialLevel;   fLevel = finalLevel
+    else
+        subshells = Basics.merge(initialLevel.basis.subshells, finalLevel.basis.subshells)
+        iLevel    = Level(initialLevel, subshells)
+        fLevel    = Level(finalLevel, subshells)
+    end
+
+    Lint = Int64( AngularMomentum.oneJ(L) );    tint = Int64( AngularMomentum.oneJ(t) )
+    nf   = length(fLevel.basis.csfs);    ni = length(iLevel.basis.csfs)
+    matrix = zeros(ComplexF64, nf, ni)
+
+    for  r = 1:nf
+        if  fLevel.basis.csfs[r].J != fLevel.J  ||  fLevel.basis.csfs[r].parity != fLevel.parity    continue    end
+        for  s = 1:ni
+            if  iLevel.basis.csfs[s].J != iLevel.J  ||  iLevel.basis.csfs[s].parity != iLevel.parity    continue    end
+            subshellList = fLevel.basis.subshells
+            opa = SpinAngular.OneParticleOperator(tint, Basics.multipoleParity(EmMultipole(Lint, false)))
+            wa  = SpinAngular.computeCoefficients(opa, fLevel.basis.csfs[r], iLevel.basis.csfs[s], subshellList)
+            me  = 0.
+            for  coeff in wa
+                orbf = fLevel.basis.orbitals[coeff.a];   orbi = iLevel.basis.orbitals[coeff.b]
+                kapa = orbf.subshell.kappa;   kapb = orbi.subshell.kappa
+                ja   = Basics.subshell_2j(orbf.subshell)
+                kernel = ( AngularMomentum.sigma_TtL_reduced_me(-kapa, Lint, tint,  kapb) * RadialIntegrals.GrantIL0(Lint, q, orbi, orbf, grid)  -
+                           AngularMomentum.sigma_TtL_reduced_me( kapa, Lint, tint, -kapb) * RadialIntegrals.GrantIL0(Lint, q, orbf, orbi, grid) ) / sqrt(ja + 1)
+                me = me + coeff.T * kernel * sqrt( Basics.twice(fLevel.J) + 1 )
+            end
+            matrix[r,s] = me
+        end
+    end
+    amplitude = transpose(fLevel.mc) * matrix * iLevel.mc
+    return( amplitude )
+end
+
+
+"""
+`CoulombExcitation.computeKjYme(finalLevel::Level, L::AngularJ64, initialLevel::Level, q::Float64, grid::Radial.Grid)`
+    ... computes the (many-electron) reduced matrix element <alpha_f J_f || Sum_i j_L(q r_i) Y_L(n_i) || alpha_i J_i>,
+        following Eq. (8) of Surzhykov, Jentschura, Stohlker, Gumberidze, Fritzsche, Phys. Rev. A 77, 042722 (2008);
+        a me::ComplexF64 is returned.
+"""
+function  computeKjYme(finalLevel::Level, L::AngularJ64, initialLevel::Level, q::Float64, grid::Radial.Grid)
+    if  initialLevel.basis.subshells == finalLevel.basis.subshells
+        iLevel = initialLevel;   fLevel = finalLevel
+    else
+        subshells = Basics.merge(initialLevel.basis.subshells, finalLevel.basis.subshells)
+        iLevel    = Level(initialLevel, subshells)
+        fLevel    = Level(finalLevel, subshells)
+    end
+
+    Lint = Int64( AngularMomentum.oneJ(L) )
+    nf   = length(fLevel.basis.csfs);    ni = length(iLevel.basis.csfs)
+    matrix = zeros(ComplexF64, nf, ni)
+
+    for  r = 1:nf
+        if  fLevel.basis.csfs[r].J != fLevel.J  ||  fLevel.basis.csfs[r].parity != fLevel.parity    continue    end
+        for  s = 1:ni
+            if  iLevel.basis.csfs[s].J != iLevel.J  ||  iLevel.basis.csfs[s].parity != iLevel.parity    continue    end
+            subshellList = fLevel.basis.subshells
+            opa = SpinAngular.OneParticleOperator(Lint, Basics.multipoleParity(EmMultipole(Lint, true)))
+            wa  = SpinAngular.computeCoefficients(opa, fLevel.basis.csfs[r], iLevel.basis.csfs[s], subshellList)
+            me  = 0.
+            for  coeff in wa
+                orbf = fLevel.basis.orbitals[coeff.a];   orbi = iLevel.basis.orbitals[coeff.b]
+                ja   = Basics.subshell_2j(orbf.subshell)
+                kernel = sqrt( (2Lint+1) / (4pi) ) * AngularMomentum.CL_reduced_me(orbf.subshell, Lint, orbi.subshell) *
+                         RadialIntegrals.GrantJL(Lint, q, orbf, orbi, grid) / sqrt(ja + 1)
+                me = me + coeff.T * kernel * sqrt( Basics.twice(fLevel.J) + 1 )
+            end
+            matrix[r,s] = me
+        end
+    end
+    amplitude = transpose(fLevel.mc) * matrix * iLevel.mc
+    return( amplitude )
+end
+
+
+"""
 `CoulombExcitation.computeLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, grid::Radial.Grid, 
                                 settings::CoulombExcitation.Settings; output=true)`  
     ... to compute the Coulomb excitation amplitudes and all properties as requested by the given settings. A list of 
@@ -444,27 +444,6 @@ end
 
 
 """
-`CoulombExcitation.determineMagneticLines(finalLevel::Level, initialLevel::Level, q0::Float64, settings::CoulombExcitation.Settings)`  
-    ... to determine a list of CoulombExcitation.MagneticLine's for line from the initial to final level 
-        and by taking into account the particular settings of for this computation; an Array{CoulombExcitation.Channel,1} 
-        is returned.
-"""
-function determineMagneticLines(finalLevel::Level, initialLevel::Level, q0::Float64, settings::CoulombExcitation.Settings)
-    mLines = CoulombExcitation.MagneticLine[]
-    
-    for  Mi in AngularMomentum.m_values(initialLevel.J)
-        for  Mf in AngularMomentum.m_values(finalLevel.J)
-            channels = CoulombExcitation.determineChannels(finalLevel, initialLevel, q0, settings)
-            if   length(channels) == 0   continue   end
-            push!( mLines, CoulombExcitation.MagneticLine(Mi, Mf, 0., channels) )
-        end
-    end
-
-    return( mLines )  
-end
-
-
-"""
 `CoulombExcitation.determineLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, settings::CoulombExcitation.Settings)`  
     ... to determine a list of Coulomb-excitation Line's for transitions between the levels from the given initial- and 
         final-state multiplets and by taking into account the particular selections and settings for this computation; 
@@ -490,6 +469,27 @@ function  determineLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet,
     end
     
     return( lines )
+end
+
+
+"""
+`CoulombExcitation.determineMagneticLines(finalLevel::Level, initialLevel::Level, q0::Float64, settings::CoulombExcitation.Settings)`  
+    ... to determine a list of CoulombExcitation.MagneticLine's for line from the initial to final level 
+        and by taking into account the particular settings of for this computation; an Array{CoulombExcitation.Channel,1} 
+        is returned.
+"""
+function determineMagneticLines(finalLevel::Level, initialLevel::Level, q0::Float64, settings::CoulombExcitation.Settings)
+    mLines = CoulombExcitation.MagneticLine[]
+    
+    for  Mi in AngularMomentum.m_values(initialLevel.J)
+        for  Mf in AngularMomentum.m_values(finalLevel.J)
+            channels = CoulombExcitation.determineChannels(finalLevel, initialLevel, q0, settings)
+            if   length(channels) == 0   continue   end
+            push!( mLines, CoulombExcitation.MagneticLine(Mi, Mf, 0., channels) )
+        end
+    end
+
+    return( mLines )  
 end
 
 

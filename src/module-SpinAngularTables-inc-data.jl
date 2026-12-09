@@ -1,44 +1,4 @@
 
-# This file has mainly been contributed by Gediminas Gaigalas (gediminas.gaigalas@tfai.vu.lt)
-
-
-"""
-`SpinAngularTables.completlyReducedCfpByIndices(aIndex::Int64, bIndex::Int64)`  
-    ... returns the (completely) reduced coefficient of fractional parentage 
-
-        (j alpha Q J||| a^(qj)||| j alpha' Q' J')
-        for j = 1/2, 3/2, 5/2, 7/2, and j=9/2 subshell states. A coeff::Float64 is returned.
-
-        aIndex - is the state number of the bra subshell in quasispin representation;
-        bIndex - is the state number of the ket subshell in quasispin representation.
-"""
-function completlyReducedCfpByIndices(aIndex::Int64, bIndex::Int64)
-
-    wa = [0, 1, 1]
-    if aIndex <= bIndex   aIndexN = aIndex;    bIndexN = bIndex
-    else                  aIndexN = bIndex;    bIndexN = aIndex
-    end
-    # Distinguish due to different j-values
-    if       aIndexN == 1  &&  bIndexN == 2   wa = reducedCfp1half[aIndexN,bIndexN-1]
-    elseif   aIndexN == 3  &&  bIndexN  > 3   &&  bIndexN  < 6
-        wa = reducedCfp3half[aIndexN-2,bIndexN-3]
-    elseif   aIndexN > 5   &&  aIndexN < 9   &&  bIndexN  > 8   &&  bIndexN  < 12
-        wa = reducedCfp5half[aIndexN-5,bIndexN-8]
-    elseif   aIndexN > 11  &&  aIndexN < 18  &&  bIndexN  > 17  &&  bIndexN  < 26
-        wa = reducedCfp7half[aIndexN-11,bIndexN-17]
-    elseif   aIndexN > 25  &&  aIndexN < 46  &&  bIndexN  > 45  &&  bIndexN  < 64
-        wa = reducedCfp9half[aIndexN-25,bIndexN-45]
-    end
-    wb = wa[1] * sqrt(wa[2]/wa[3])
-    if wa[1] != 0  &&  aIndex >= bIndex
-        aT = qspaceTerms(aIndex);  bT = qspaceTerms(bIndex)
-        wb = (-1)^Int64((Basics.twice(aT.Q)-Basics.twice(bT.Q)+Basics.twice(aT.J)-Basics.twice(bT.J)+Basics.twice(bT.j)-1)/2) *
-                wb
-    end
-    return( wb )
-end
-
-
 """
 `SpinAngularTables.completelyReducedWkk(aIndex::Int64, bIndex::Int64, kq::Int64, kj::Int64)`
     ... returns the (completely) reduced coefficient of fractional parentage 
@@ -191,6 +151,46 @@ function completelyReducedWkk_calculate(aIndex::Int64, bIndex::Int64, kq::Int64,
         end
         wb = (-1)^Int64((Basics.twice(aT.Q)+Basics.twice(aT.J)+Basics.twice(bT.Q)+Basics.twice(bT.J)+
                             Basics.twice(kq)+Basics.twice(kj))/2) * coeff * sqrt((2*kq+1.0) * (2*kj+1.0))
+    end
+    return( wb )
+end
+
+
+# This file has mainly been contributed by Gediminas Gaigalas (gediminas.gaigalas@tfai.vu.lt)
+
+
+"""
+`SpinAngularTables.completlyReducedCfpByIndices(aIndex::Int64, bIndex::Int64)`  
+    ... returns the (completely) reduced coefficient of fractional parentage 
+
+        (j alpha Q J||| a^(qj)||| j alpha' Q' J')
+        for j = 1/2, 3/2, 5/2, 7/2, and j=9/2 subshell states. A coeff::Float64 is returned.
+
+        aIndex - is the state number of the bra subshell in quasispin representation;
+        bIndex - is the state number of the ket subshell in quasispin representation.
+"""
+function completlyReducedCfpByIndices(aIndex::Int64, bIndex::Int64)
+
+    wa = [0, 1, 1]
+    if aIndex <= bIndex   aIndexN = aIndex;    bIndexN = bIndex
+    else                  aIndexN = bIndex;    bIndexN = aIndex
+    end
+    # Distinguish due to different j-values
+    if       aIndexN == 1  &&  bIndexN == 2   wa = reducedCfp1half[aIndexN,bIndexN-1]
+    elseif   aIndexN == 3  &&  bIndexN  > 3   &&  bIndexN  < 6
+        wa = reducedCfp3half[aIndexN-2,bIndexN-3]
+    elseif   aIndexN > 5   &&  aIndexN < 9   &&  bIndexN  > 8   &&  bIndexN  < 12
+        wa = reducedCfp5half[aIndexN-5,bIndexN-8]
+    elseif   aIndexN > 11  &&  aIndexN < 18  &&  bIndexN  > 17  &&  bIndexN  < 26
+        wa = reducedCfp7half[aIndexN-11,bIndexN-17]
+    elseif   aIndexN > 25  &&  aIndexN < 46  &&  bIndexN  > 45  &&  bIndexN  < 64
+        wa = reducedCfp9half[aIndexN-25,bIndexN-45]
+    end
+    wb = wa[1] * sqrt(wa[2]/wa[3])
+    if wa[1] != 0  &&  aIndex >= bIndex
+        aT = qspaceTerms(aIndex);  bT = qspaceTerms(bIndex)
+        wb = (-1)^Int64((Basics.twice(aT.Q)-Basics.twice(bT.Q)+Basics.twice(aT.J)-Basics.twice(bT.J)+Basics.twice(bT.j)-1)/2) *
+                wb
     end
     return( wb )
 end

@@ -131,19 +131,6 @@ end
 
 
 """
-`DeepLearning.computeMultiplet(conf::Configuration, am::AtomicFeatures.AtomicModel)`
-    ... computes the level multiplet as associated with the given configuration, (frozen) set of orbitals and asfSettings;
-        these settings just control the CI computations for the levels of a single configuration.
-"""
-function computeMultiplet(conf::Configuration, am::AtomicFeatures.AtomicModel)
-    orbitals  = DeepLearning.extractOrbitals(conf, am)
-    multiplet = Hamiltonian.performCIwithFrozenOrbitals([conf], orbitals, am.nuclearModel, am.grid, am.asfSettings;
-                                                        printout=true)
-    return( multiplet )
-end
-
-
-"""
 `DeepLearning.computeLSjjMultiplet(multiplet::Multiplet)`
     ... computes the jj-to-LS expansion of all levels in `multiplet`, composed from LSjj's own (exported)
         building blocks -- LSjj.generateNonrelativisticCsfList, LSjj.BasisNR, LSjj.expandCsfRintoNonrelativisticBasis,
@@ -183,6 +170,55 @@ function computeLSjjMultiplet(multiplet::Multiplet)
     end
 
     return( LSjj.MultipletNR("LS-expanded " * multiplet.name, levelsNR) )
+end
+
+
+"""
+`DeepLearning.computeMultiplet(conf::Configuration, am::AtomicFeatures.AtomicModel)`
+    ... computes the level multiplet as associated with the given configuration, (frozen) set of orbitals and asfSettings;
+        these settings just control the CI computations for the levels of a single configuration.
+"""
+function computeMultiplet(conf::Configuration, am::AtomicFeatures.AtomicModel)
+    orbitals  = DeepLearning.extractOrbitals(conf, am)
+    multiplet = Hamiltonian.performCIwithFrozenOrbitals([conf], orbitals, am.nuclearModel, am.grid, am.asfSettings;
+                                                        printout=true)
+    return( multiplet )
+end
+
+
+"""
+`DeepLearning.displayLsjLevels(conf::Configuration, lsjLevels::Array{LsjLevel,1})`
+    ... displays (and lists) all given LsjLevels in a neat format; nothing is returned.
+"""
+function displayLsjLevels(conf::Configuration, lsjLevels::Array{LsjLevel,1})
+    nx = 105
+    println(" ")
+    println("  Comparison of calculated/predicted (excitation) energies with NIST energies for $conf:")
+    println(" ")
+    println("  ", TableStrings.hLine(nx))
+    sa = "  ";   sb = "  "
+    sa = sa * TableStrings.center(14, "level  "       ; na=0);          sb = sb * TableStrings.hBlank(14)
+    sa = sa * TableStrings.center(18, "^(2S+1) L_J^P" ; na=2);          sb = sb * TableStrings.hBlank(20)
+    sa = sa * TableStrings.center(10, "This energy"   ; na=3);
+    sb = sb * TableStrings.center(10, "eV"            ; na=3)
+    sa = sa * TableStrings.center(10, "NIST energy"   ; na=3)
+    sb = sb * TableStrings.center(10, "eV"            ; na=2)
+    println(sa);    println(sb);    println("  ", TableStrings.hLine(nx))
+
+    for  (i, level) in enumerate(lsjLevels)
+        sym = LevelSymmetry( level.J, level.parity)
+        sm  = round(Int64, Basics.twice(level.S)+1)
+        sL  = round(Int64, Basics.twice(level.L)/2.)
+        si  = "    " * string(i)
+        sy  = string(sym) * "         "
+        sa  = "   " * si[end-4:end] * "   " * "^" * string(sm) * " " * string(sL) * "_" * sy[1:8]
+        sa = sa * @sprintf("%.4e", Defaults.convertUnits("energy: from atomic", level.thisEnergy))    * "   "
+        sa = sa * @sprintf("%.4e", Defaults.convertUnits("energy: from atomic", level.nistEnergy))    * "   "
+        println( sa )
+    end
+    println("  ", TableStrings.hLine(nx), "\n")
+
+    return( nothing )
 end
 
 
@@ -274,42 +310,6 @@ end
 
 
 """
-`DeepLearning.displayLsjLevels(conf::Configuration, lsjLevels::Array{LsjLevel,1})`
-    ... displays (and lists) all given LsjLevels in a neat format; nothing is returned.
-"""
-function displayLsjLevels(conf::Configuration, lsjLevels::Array{LsjLevel,1})
-    nx = 105
-    println(" ")
-    println("  Comparison of calculated/predicted (excitation) energies with NIST energies for $conf:")
-    println(" ")
-    println("  ", TableStrings.hLine(nx))
-    sa = "  ";   sb = "  "
-    sa = sa * TableStrings.center(14, "level  "       ; na=0);          sb = sb * TableStrings.hBlank(14)
-    sa = sa * TableStrings.center(18, "^(2S+1) L_J^P" ; na=2);          sb = sb * TableStrings.hBlank(20)
-    sa = sa * TableStrings.center(10, "This energy"   ; na=3);
-    sb = sb * TableStrings.center(10, "eV"            ; na=3)
-    sa = sa * TableStrings.center(10, "NIST energy"   ; na=3)
-    sb = sb * TableStrings.center(10, "eV"            ; na=2)
-    println(sa);    println(sb);    println("  ", TableStrings.hLine(nx))
-
-    for  (i, level) in enumerate(lsjLevels)
-        sym = LevelSymmetry( level.J, level.parity)
-        sm  = round(Int64, Basics.twice(level.S)+1)
-        sL  = round(Int64, Basics.twice(level.L)/2.)
-        si  = "    " * string(i)
-        sy  = string(sym) * "         "
-        sa  = "   " * si[end-4:end] * "   " * "^" * string(sm) * " " * string(sL) * "_" * sy[1:8]
-        sa = sa * @sprintf("%.4e", Defaults.convertUnits("energy: from atomic", level.thisEnergy))    * "   "
-        sa = sa * @sprintf("%.4e", Defaults.convertUnits("energy: from atomic", level.nistEnergy))    * "   "
-        println( sa )
-    end
-    println("  ", TableStrings.hLine(nx), "\n")
-
-    return( nothing )
-end
-
-
-"""
 `DeepLearning.extractNistConfigurations(nistLevels::Array{NistLevel,1})`
     ... extracts all configurations that are defined by the given list of NIST levels.
 """
@@ -320,42 +320,6 @@ function extractNistConfigurations(nistLevels::Array{NistLevel,1})
     configs = unique(configs)
 
     return( configs )
-end
-
-
-"""
-`DeepLearning.parseNistConfiguration(sa::AbstractString, coreConfig::String="")`
-    ... converts a dot-separated NIST-style configuration string, such as "3s2.3p5", into a proper
-        JAC Configuration. Each dot-separated token is a shell followed by its occupation (e.g. "3p5"
-        means shell 3p with occupation 5); a token without a trailing digit (e.g. "3s") means
-        occupation 1. Some NIST strings additionally include a parenthesized PARENT-TERM annotation
-        between shells (e.g. "3s2.3p3.(4S).3d", the "(4S)" indicating the ⁴S parent term of the 3p^3
-        core coupled to the added 3d electron) -- such tokens are skipped, since a plain Configuration
-        carries occupations only, not parent-coupling terms; this is a deliberate Stage-1
-        simplification (occasionally two parent-coupling variants of the same configuration could
-        share the same overall (L,S,J), which this parser cannot distinguish). NIST configuration
-        strings only ever list the VALENCE shells, never the closed inner core -- if `coreConfig` is
-        given (e.g. "[Ne]"), it is prepended so the returned Configuration matches the FULL
-        configuration used in an actual atomic-structure computation (needed so that NIST levels can
-        later be matched against computed levels by Configuration equality). A conf::Configuration
-        is returned.
-"""
-function parseNistConfiguration(sa::AbstractString, coreConfig::String="")
-    tokens = split(strip(sa), '.');   parts = String[]
-
-    for  tok in tokens
-        if  startswith(tok, '(')  &&  endswith(tok, ')')   continue    end
-        m = match(r"^(\d+)([a-zA-Z])(\d*)$", tok)
-        if  m === nothing   error("DeepLearning.parseNistConfiguration(): cannot parse shell token '$tok' in '$sa'.")   end
-        n = m.captures[1];   l = lowercase(m.captures[2]);   occStr = m.captures[3]
-        occ = occStr == "" ? 1 : parse(Int64, occStr)
-        push!(parts, "$n$l^$occ")
-    end
-
-    valencePart = join(parts, " ")
-    fullPart    = coreConfig == "" ? valencePart : coreConfig * " " * valencePart
-
-    return( Configuration(fullPart) )
 end
 
 
@@ -561,6 +525,42 @@ function generateFeatureVectors(conf::Configuration, am::AtomicFeatures.AtomicMo
     println(">> $(length(xyVectors)) feature vectors have been generated for configuration $conf ")
 
     return( xyVectors )
+end
+
+
+"""
+`DeepLearning.parseNistConfiguration(sa::AbstractString, coreConfig::String="")`
+    ... converts a dot-separated NIST-style configuration string, such as "3s2.3p5", into a proper
+        JAC Configuration. Each dot-separated token is a shell followed by its occupation (e.g. "3p5"
+        means shell 3p with occupation 5); a token without a trailing digit (e.g. "3s") means
+        occupation 1. Some NIST strings additionally include a parenthesized PARENT-TERM annotation
+        between shells (e.g. "3s2.3p3.(4S).3d", the "(4S)" indicating the ⁴S parent term of the 3p^3
+        core coupled to the added 3d electron) -- such tokens are skipped, since a plain Configuration
+        carries occupations only, not parent-coupling terms; this is a deliberate Stage-1
+        simplification (occasionally two parent-coupling variants of the same configuration could
+        share the same overall (L,S,J), which this parser cannot distinguish). NIST configuration
+        strings only ever list the VALENCE shells, never the closed inner core -- if `coreConfig` is
+        given (e.g. "[Ne]"), it is prepended so the returned Configuration matches the FULL
+        configuration used in an actual atomic-structure computation (needed so that NIST levels can
+        later be matched against computed levels by Configuration equality). A conf::Configuration
+        is returned.
+"""
+function parseNistConfiguration(sa::AbstractString, coreConfig::String="")
+    tokens = split(strip(sa), '.');   parts = String[]
+
+    for  tok in tokens
+        if  startswith(tok, '(')  &&  endswith(tok, ')')   continue    end
+        m = match(r"^(\d+)([a-zA-Z])(\d*)$", tok)
+        if  m === nothing   error("DeepLearning.parseNistConfiguration(): cannot parse shell token '$tok' in '$sa'.")   end
+        n = m.captures[1];   l = lowercase(m.captures[2]);   occStr = m.captures[3]
+        occ = occStr == "" ? 1 : parse(Int64, occStr)
+        push!(parts, "$n$l^$occ")
+    end
+
+    valencePart = join(parts, " ")
+    fullPart    = coreConfig == "" ? valencePart : coreConfig * " " * valencePart
+
+    return( Configuration(fullPart) )
 end
 
 

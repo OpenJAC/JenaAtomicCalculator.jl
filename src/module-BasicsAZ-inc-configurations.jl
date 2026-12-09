@@ -169,18 +169,6 @@ end
 
 
 """
-`Basics.displayConfigurations(stream::IO, theme::Basics.HundsRules, config::Configuration; string::String="..")`  
-    ... displays ... the generated list of configurations in a compact form; nothing is returned in this case.
-    ... with the  occupation numbers
-"""
-function  Basics.displayConfigurations(stream::IO, theme::Basics.HundsRules, config::Configuration; string::String="..")
-    error("Not yet implemented")
-    
-    return( nothing )
-end
-
-
-"""
 `Basics.displayConfiguration(stream::IO, theme::Basics.MeanConfiguration, confs::Array{Configuration,1}; details::String="")`  
     ... displays a mean configuration for all given configurations confs, i.e. an electron configuration with mean occuation 
         numbers. The procedure terminates if configurations with a different number of electrons are given. Nothing is returned.
@@ -217,6 +205,18 @@ function  Basics.displayConfiguration(stream::IO, theme::Basics.MeanConfiguratio
     
     return( nothing )
 end   
+
+
+"""
+`Basics.displayConfigurations(stream::IO, theme::Basics.HundsRules, config::Configuration; string::String="..")`  
+    ... displays ... the generated list of configurations in a compact form; nothing is returned in this case.
+    ... with the  occupation numbers
+"""
+function  Basics.displayConfigurations(stream::IO, theme::Basics.HundsRules, config::Configuration; string::String="..")
+    error("Not yet implemented")
+    
+    return( nothing )
+end
 
 
 #################################################################################################################################

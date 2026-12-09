@@ -4,6 +4,30 @@ export  generate
 
 
 """
+`BasicsAZ.assertNoDualShapeLabel(subshells::Array{Subshell,1})`
+    ... raises if `subshells` carries two entries that share the same (n, kappa) label -- which would let a
+        single CSF occupy both the `Basics.SCFShape` and `Basics.CoreValenceCorrelationShape` realization of
+        one label at once, breaking the antisymmetrization the CSF formalism assumes. This is a backstop, not
+        a limiter: a shape-crossing RAS step (`BasicsAZ.retagShapedSubshells`, below) builds its Q space as its
+        own separate `Basis` precisely so this cannot arise from retagging alone -- it exists against a FUTURE
+        caller that merges two shapes into one basis by mistake. `nothing` is returned when the check passes.
+"""
+function assertNoDualShapeLabel(subshells::Array{Subshell,1})
+    labels = [ (sh.n, sh.kappa)  for sh in subshells ]
+    for  lbl  in  unique(labels)
+        if  count(==(lbl), labels) > 1
+            error("BasicsAZ.assertNoDualShapeLabel(): two subshells share the label (n=$(lbl[1]), " *
+                  "kappa=$(lbl[2])) -- a single CSF could then occupy both the SCFShape and " *
+                  "CoreValenceCorrelationShape realization of this label at once, which breaks the " *
+                  "antisymmetrization the CSF formalism assumes.")
+        end
+    end
+
+    return( nothing )
+end
+
+
+"""
 `Basics.generate(representation::AtomicState.Representation; output::Bool=false)`
     ... to generate an atomic representation as specified by the representation.repType::AbstractRepresentationType; all relevant
         intermediate and final results are printed to screen (stdout). With output = false, nothing is returned. With output = true,
@@ -17,48 +41,6 @@ function Basics.generate(representation::AtomicState.Representation; output::Boo
     Defaults.warn(ResetWarnings())
     println(" ")
     return( results isa Dict{String,Any} ? Basics.PerformResults(results) : results )
-end
-
-
-"""
-`BasicsAZ.representationOrbitals(rep::AtomicState.Representation, repTypeName::String)`
-    ... resolves `rep.orbitalSource` for a generator that CAN be put on an orbital set the caller already holds.  `nothing` is
-        returned for `Basics.SeparateOrbitals()`, which means the generator runs its own SCF exactly as it always has, and the
-        orbital dictionary is returned for `Basics.GivenOrbitals(orbitals)`, which means the generator instead builds every
-        multiplet as a CI on that set.  Any other source RAISES, naming the two that mean something for a representation.  An
-        `orbitals::Union{Nothing,Dict{Subshell,Orbital}}` is returned.
-"""
-function representationOrbitals(rep::AtomicState.Representation, repTypeName::String)
-    source = rep.orbitalSource
-    if      source isa Basics.SeparateOrbitals    orbitals = nothing
-    elseif  source isa Basics.GivenOrbitals       orbitals = source.orbitals
-    else
-        error("Basics.generate(): rep.orbitalSource is $(source), which a representation cannot honour -- a $repTypeName has "   *
-              "no initial/final pair for Basics.InitialStateOrbitals() or Basics.FinalStateOrbitals() to refer to.  The two "    *
-              "values that mean something here are Basics.SeparateOrbitals(), where the generator runs its own SCF on "         *
-              "refConfigs, and Basics.GivenOrbitals(orbitals), where every multiplet becomes a CI on the set you hand it.  "    *
-              "See Basics.AbstractOrbitalSource.")
-    end
-
-    return( orbitals )
-end
-
-
-"""
-`BasicsAZ.requireSeparateOrbitals(rep::AtomicState.Representation, repTypeName::String, why::String)`
-    ... guards a generator that CANNOT be put on a caller-supplied orbital set, and raises an error quoting `why` whenever
-        `rep.orbitalSource` asks for one;  `nothing` is returned.  It exists so that `orbitalSource` is never a SILENT no-op:
-        a field that some generators honour and others ignore without saying so is worse than no field at all, because the
-        calculation then runs on the orbitals the user believes they replaced.
-"""
-function requireSeparateOrbitals(rep::AtomicState.Representation, repTypeName::String, why::String)
-    if  !(rep.orbitalSource isa Basics.SeparateOrbitals)
-        error("Basics.generate(): rep.orbitalSource is $(rep.orbitalSource), but a $repTypeName cannot be generated on a "  *
-              "caller-supplied orbital set -- " * why * ".  Leave rep.orbitalSource at its default "                        *
-              "Basics.SeparateOrbitals();  see Basics.AbstractOrbitalSource.")
-    end
-
-    return( nothing )
 end
 
 
@@ -264,132 +246,6 @@ function Basics.generate(repType::AtomicState.CiExpansion, rep::AtomicState.Repr
     if output    results = Base.merge( results, Dict("CI multiplet" => Multiplet("CI multiplet:", multiplet.levels)) )              end
     
     return( results isa Dict{String,Any} ? Basics.PerformResults(results) : results )
-end
-
-
-
-"""
-`Basics.printRasStepDiagnostic(istep::Int64, multiplet::Multiplet, basis::Basis, refConfigs::Array{Configuration,1},`
-                              `frozenShells::Array{Shell,1}, grid::Radial.Grid)`
-    ... prints, for one step of a RAS expansion, the two numbers that say what the layer actually did: the weight
-        of each of the lowest levels on the REFERENCE CSFs, and the mean radius of every subshell the step newly
-        introduced. Nothing is returned. See priority item 25 for why a step that prints only its multiplet is
-        not enough.
-"""
-function Basics.printRasStepDiagnostic(istep::Int64, multiplet::Multiplet, basis::Basis,
-                                       refConfigs::Array{Configuration,1}, frozenShells::Array{Shell,1},
-                                       grid::Radial.Grid)
-    levels = sort(multiplet.levels, by = l -> l.energy)
-    isempty(levels)  &&  return( nothing )
-    refIdx = SelfConsistent.referenceCsfIndices(levels[1].basis, refConfigs)
-    println("\n>> [RAS step $istep] what this layer did:")
-    if  isempty(refIdx)
-        println(">>   NO CSF of this basis belongs to the reference configurations -- the reference space does " *
-                "not describe this step, and every weight below would be zero.")
-    else
-        for  (i, level)  in  enumerate(levels[1:min(5, end)])
-            w = sum( level.mc[r]^2  for r in refIdx )
-            println(">>   level $i   J^P = " * string(LevelSymmetry(level.J, level.parity)) *
-                    "   E = " * @sprintf("%.8f", level.energy) * " Ha   weight on the reference CSFs = " *
-                    @sprintf("%.5f", w) * (w < 0.5 ? "   <-- NOT a reference level" : ""))
-        end
-    end
-    # THE SHELLS THIS STEP ACTUALLY VARIED are the ones it did NOT freeze, which is the same rule the driver
-    # uses to build AsfSettings.frozenSubshells.  Taking it from the frozen list rather than from a "new
-    # shells" field keeps this correct for any RasStep, however its excitation lists are written.
-    orbitals = levels[1].basis.orbitals
-    for  subsh  in  sort(collect(keys(orbitals)), by = t -> (t.n, abs(t.kappa)))
-        isFrozen = any(sh -> sh.n == subsh.n  &&  Basics.subshell_l(subsh) == sh.l, frozenShells)
-        if  !isFrozen  &&  length(orbitals[subsh].P) > 1
-            r0 = RadialIntegrals.rkDiagonal(0, orbitals[subsh], orbitals[subsh], grid)
-            r1 = RadialIntegrals.rkDiagonal(1, orbitals[subsh], orbitals[subsh], grid)
-            println(">>   varied subshell " * string(subsh) * "   <r> = " * @sprintf("%.4f", r1/r0) *
-                    " a.u.   norm = " * @sprintf("%.6f", r0))
-        end
-    end
-    return( nothing )
-end
-
-
-"""
-`BasicsAZ.assertNoDualShapeLabel(subshells::Array{Subshell,1})`
-    ... raises if `subshells` carries two entries that share the same (n, kappa) label -- which would let a
-        single CSF occupy both the `Basics.SCFShape` and `Basics.CoreValenceCorrelationShape` realization of
-        one label at once, breaking the antisymmetrization the CSF formalism assumes. This is a backstop, not
-        a limiter: a shape-crossing RAS step (`BasicsAZ.retagShapedSubshells`, below) builds its Q space as its
-        own separate `Basis` precisely so this cannot arise from retagging alone -- it exists against a FUTURE
-        caller that merges two shapes into one basis by mistake. `nothing` is returned when the check passes.
-"""
-function assertNoDualShapeLabel(subshells::Array{Subshell,1})
-    labels = [ (sh.n, sh.kappa)  for sh in subshells ]
-    for  lbl  in  unique(labels)
-        if  count(==(lbl), labels) > 1
-            error("BasicsAZ.assertNoDualShapeLabel(): two subshells share the label (n=$(lbl[1]), " *
-                  "kappa=$(lbl[2])) -- a single CSF could then occupy both the SCFShape and " *
-                  "CoreValenceCorrelationShape realization of this label at once, which breaks the " *
-                  "antisymmetrization the CSF formalism assumes.")
-        end
-    end
-
-    return( nothing )
-end
-
-
-"""
-`BasicsAZ.retagShapedSubshells(basis::Basis, shapedShells::Array{Shell,1})`
-    ... returns a new Basis, identical to `basis` except that every subshell whose (n, l) matches one of
-        `shapedShells` is retagged `Basics.CoreValenceCorrelationShape` instead of the default `Basics.SCFShape`.
-        `basis.csfs` is untouched: a CSF's occupation is indexed by POSITION in `basis.subshells`, not by the
-        Subshell value itself, so relabeling one entry in place changes no CSF. `basis.orbitals` comes back
-        empty, since the retagged subshells are new Dict KEYS (`Basics.Subshell`'s `==` compares shape, though
-        its `hash` deliberately does not) that the caller must still fill in -- see
-        `BasicsAZ.generateOrbitalsForShapedBasis`. `BasicsAZ.assertNoDualShapeLabel` is applied to the result
-        before it is returned. A basis::Basis is returned.
-"""
-function retagShapedSubshells(basis::Basis, shapedShells::Array{Shell,1})
-    retag(sh) = any(s -> s.n == sh.n  &&  Basics.subshell_l(sh) == s.l, shapedShells) ?
-                Subshell(sh.n, sh.kappa, Basics.CoreValenceCorrelationShape) : sh
-    newSubshells     = [ retag(sh)  for sh in basis.subshells ]
-    newCoreSubshells = [ retag(sh)  for sh in basis.coreSubshells ]
-    BasicsAZ.assertNoDualShapeLabel(newSubshells)
-
-    return( Basis(basis.isDefined, basis.NoElectrons, newSubshells, basis.csfs, newCoreSubshells, Dict{Subshell,Orbital}()) )
-end
-
-
-"""
-`BasicsAZ.generateOrbitalsForShapedBasis(basis::Basis, frozenShells::Array{Shell,1}, priorBasis::Basis,`
-                `startOrbitals::Dict{Subshell,Orbital}, nm::Nuclear.Model, grid::Radial.Grid)`
-    ... generates the orbitals dict for a basis returned by `BasicsAZ.retagShapedSubshells`. Every ORDINARY
-        (SCFShape) subshell is handled exactly as `Basics.generateOrbitalsForBasis` always has -- reused from
-        `priorBasis` where frozen or already present, from `startOrbitals` otherwise -- since those keys are
-        unchanged by the retagging. The newly CoreValenceCorrelationShape-tagged subshell(s) are a label
-        `priorBasis` and `startOrbitals` were never built to serve (their keys all carry `Basics.SCFShape`), so
-        each is instead given a fresh hydrogenic/warm start, generated here in the same mean potential
-        `Basics.generate(::AtomicState.RasExpansion, ...)` builds its own `startOrbitals` from -- cheap, since
-        it is one or a few orbitals, not a whole spectrum. A orbitals::Dict{Subshell,Orbital} is returned.
-"""
-function generateOrbitalsForShapedBasis(basis::Basis, frozenShells::Array{Shell,1}, priorBasis::Basis,
-                                         startOrbitals::Dict{Subshell,Orbital}, nm::Nuclear.Model, grid::Radial.Grid)
-    isShaped(sh)      = sh.shape == Basics.CoreValenceCorrelationShape
-    ordinarySubshells = Subshell[ sh  for sh in basis.subshells  if  !isShaped(sh) ]
-    shapedSubshells   = Subshell[ sh  for sh in basis.subshells  if   isShaped(sh) ]
-
-    ordinaryBasis = Basis(basis.isDefined, basis.NoElectrons, ordinarySubshells, CsfR[], Subshell[], Dict{Subshell,Orbital}())
-    orbitals      = Basics.generateOrbitalsForBasis(ordinaryBasis, frozenShells, priorBasis, startOrbitals)
-
-    if  !isempty(shapedSubshells)
-        nuclearPot    = Nuclear.nuclearPotential(nm, grid)
-        electronicPot = Basics.computePotential(Basics.DFSField(1.0), grid, priorBasis)
-        meanPot       = Basics.add(nuclearPot, electronicPot)
-        primitives    = Bsplines.generatePrimitives(grid)
-        println(">> [RAS] generating the fresh CoreValenceCorrelationShape start orbital(s) " *
-                join(string.(shapedSubshells), ", ") * " in the mean potential of the prior basis.")
-        shapedStart   = Bsplines.generateOrbitals(shapedSubshells, meanPot, nm, primitives; printout=false)
-        orbitals      = Base.merge(orbitals, shapedStart)
-    end
-
-    return( orbitals )
 end
 
 
@@ -1232,51 +1088,6 @@ function Basics.generate(::ConfigurationListNRFromConfiguration, refConf::Config
 end
 
 
-"""
-`Basics.generateCsfRs(conf::ConfigurationR, subshellList::Array{Subshell,1})` 
-    ... to construct from a given (relativistic) configuration all possible CSF with regard to the subshell order as specified 
-        by subshellList; a list::Array{CsfR,1} is returned.
-"""
-function Basics.generateCsfRs(conf::ConfigurationR, subshellList::Array{Subshell,1})
-    parity  = Basics.extractFromConfiguration(Basics.GetParity(), conf)
-    csfList = CsfR[];   useStandardSubshells = true;    first = true;    previousCsfs = CsfR[]
-    # subhshellList = Subshell[];   
-    for  subsh in subshellList
-        if   subsh in keys(conf.subshells)    occ = conf.subshells[subsh]    else    occ = 0    end
-        if   first
-            stateList   = ManyElectron.provideSubshellStates(subsh, occ)
-            currentCsfs = CsfR[]
-            for  state in stateList
-                push!( currentCsfs, CsfR( true, AngularJ64(state.Jsub2//2), parity, [state.occ], [state.nu],
-                                            [AngularJ64(state.Jsub2//2)], [AngularJ64(state.Jsub2//2)], Subshell[]) )
-            end
-            previousCsfs = copy(currentCsfs)
-            first        = false
-        else
-            # Now support also all couplings of the subshell states with the CSFs that were built-up so far
-            stateList   = ManyElectron.provideSubshellStates(subsh, occ)
-            currentCsfs = CsfR[]
-            for  csf in  previousCsfs
-                for  state in stateList
-                    occupation = deepcopy(csf.occupation);    seniorityNr = deepcopy(csf.seniorityNr);    
-                    subshellJ  = deepcopy(csf.subshellJ);     subshells = deepcopy(csf.subshells)
-                    push!(occupation, state.occ);   push!(seniorityNr, state.nu);   push!(subshellJ, AngularJ64(state.Jsub2//2) ) 
-                    push!(subshells, subsh)
-                    newXList = oplus( csf.subshellX[end], AngularJ64(state.Jsub2//2) )
-                    for  newX in newXList
-                        subshellX = deepcopy(csf.subshellX);   push!(subshellX, newX) 
-                        push!( currentCsfs, CsfR( true, subshellX[end], parity, occupation, seniorityNr, subshellJ, subshellX, Subshell[]) ) 
-                    end
-                end
-            end
-            previousCsfs = copy(currentCsfs)
-        end
-    end
-    
-    return( previousCsfs )
-end
-    
-
 
 """
 `Basics.generate(::OrderedShellList, confs::Array{Configuration,1})`
@@ -1297,25 +1108,6 @@ function Basics.generate(::OrderedShellList, confs::Array{Configuration,1})
 
     return( shells )
 end
-
-
-"""
-`Basics.generateSubshellList(confs::Array{ConfigurationR,1})`  
-    ... to generate for confs, i.e. all the given (relativistic) configurations, common and ordered subshell list; 
-        a list::Array{Subshell,1} is returned.
-"""
-function Basics.generateSubshellList(confs::Array{ConfigurationR,1})
-    subshells = Subshell[]   
-
-    for  conf in confs
-        for  subsh in keys(conf.subshells)      push!(subshells, subsh)     end
-    end
-    subshells = Base.unique(subshells)
-    subshells = Base.sort( subshells, lt=Base.isless)
-
-    return( subshells )
-end
-
 
 
 """
@@ -1398,7 +1190,6 @@ function Basics.generate(::SlaterTypeSpectrumPositive, N::Int64, potential::Radi
     error("Not yet implemented !")
     return( nothing )
 end
-
 
 
 """
@@ -1599,7 +1390,6 @@ function Basics.generateConfigurations(refConfigs::Array{Configuration,1}, fromS
 end
 
 
-
 """
 `Basics.generateConfigurationsForExcitationScheme(confs::Array{Configuration,1}, exScheme::Basics.NoExcitationScheme, 
                                                     nMax::Int64, lValues::Array{Int64,1})`  
@@ -1722,6 +1512,52 @@ end
 
 
 """
+`Basics.generateCsfRs(conf::ConfigurationR, subshellList::Array{Subshell,1})` 
+    ... to construct from a given (relativistic) configuration all possible CSF with regard to the subshell order as specified 
+        by subshellList; a list::Array{CsfR,1} is returned.
+"""
+function Basics.generateCsfRs(conf::ConfigurationR, subshellList::Array{Subshell,1})
+    parity  = Basics.extractFromConfiguration(Basics.GetParity(), conf)
+    csfList = CsfR[];   useStandardSubshells = true;    first = true;    previousCsfs = CsfR[]
+    # subhshellList = Subshell[];   
+    for  subsh in subshellList
+        if   subsh in keys(conf.subshells)    occ = conf.subshells[subsh]    else    occ = 0    end
+        if   first
+            stateList   = ManyElectron.provideSubshellStates(subsh, occ)
+            currentCsfs = CsfR[]
+            for  state in stateList
+                push!( currentCsfs, CsfR( true, AngularJ64(state.Jsub2//2), parity, [state.occ], [state.nu],
+                                            [AngularJ64(state.Jsub2//2)], [AngularJ64(state.Jsub2//2)], Subshell[]) )
+            end
+            previousCsfs = copy(currentCsfs)
+            first        = false
+        else
+            # Now support also all couplings of the subshell states with the CSFs that were built-up so far
+            stateList   = ManyElectron.provideSubshellStates(subsh, occ)
+            currentCsfs = CsfR[]
+            for  csf in  previousCsfs
+                for  state in stateList
+                    occupation = deepcopy(csf.occupation);    seniorityNr = deepcopy(csf.seniorityNr);    
+                    subshellJ  = deepcopy(csf.subshellJ);     subshells = deepcopy(csf.subshells)
+                    push!(occupation, state.occ);   push!(seniorityNr, state.nu);   push!(subshellJ, AngularJ64(state.Jsub2//2) ) 
+                    push!(subshells, subsh)
+                    newXList = oplus( csf.subshellX[end], AngularJ64(state.Jsub2//2) )
+                    for  newX in newXList
+                        subshellX = deepcopy(csf.subshellX);   push!(subshellX, newX) 
+                        push!( currentCsfs, CsfR( true, subshellX[end], parity, occupation, seniorityNr, subshellJ, subshellX, Subshell[]) ) 
+                    end
+                end
+            end
+            previousCsfs = copy(currentCsfs)
+        end
+    end
+    
+    return( previousCsfs )
+end
+    
+
+
+"""
 `Basics.generateFieldCoordinates(mesh::Basics.AbstractMesh)`  
     ... generates a list of field values of proper type due to the specification by the given mesh; 
         this specification determines both, the number and kind of coordinates as well as the type of the array.
@@ -1750,7 +1586,6 @@ function Basics.generateFieldCoordinates(mesh::Basics.AbstractMesh)
     
     return( fValues )
 end
-        
 
 
 """
@@ -1788,6 +1623,93 @@ function Basics.generateLevelWithExtraElectron(newOrbital::Orbital, symt::LevelS
                     true, newBasis, level.mc)
     return( newLevel )
 end
+
+
+
+"""
+`Basics.generateLevelWithExtraSubshell(sh::Subshell, level::Level)`  
+    ... generates a (new) level with one extra subshell sh but with the same overall symmetry as before. The function assumes that the 
+        new subshell is not yet part of the basis; it terminates with an error if one of this assumptions is violated. 
+        A newLevel::Level with the same symmetry, number of CSF, energy and the same representation (eigenvector) as the given 
+        level is returned. 
+"""
+function Basics.generateLevelWithExtraSubshell(sh::Subshell, level::Level)
+    basis = level.basis;    newSubshells = copy(basis.subshells);    newCsfs = CsfR[];   J = level.J;   parity = level.parity
+    newOrbitals = copy(basis.orbitals)
+
+    push!(newSubshells, sh)
+    newOrbitals = Base.merge( newOrbitals, Dict( sh => Orbital(sh, -10000.) ))
+    Defaults.setDefaults("relativistic subshell list", newSubshells; printout=false)
+
+    for  i = 1:length(basis.csfs)
+        stateList   = ManyElectron.provideSubshellStates(sh, 0)
+        if  length(stateList) != 1                                        error("Improper number of subshell states.")   end
+        substate   = stateList[1]
+        occupation = copy(basis.csfs[i].occupation);    push!(occupation, substate.occ)
+        seniorityNr  = copy(basis.csfs[i].seniorityNr);     push!(seniorityNr,  substate.nu)
+        subshellJ  = copy(basis.csfs[i].subshellJ);     push!(subshellJ,  AngularJ64(substate.Jsub2//2) )
+        subshellX  = copy(basis.csfs[i].subshellX);     push!(subshellX,  subshellX[end])
+        push!(newCsfs, CsfR(true, basis.csfs[i].J, basis.csfs[i].parity, occupation, seniorityNr, subshellJ, subshellX, Subshell[] ) )
+    end
+
+    newBasis = Basis(true, basis.NoElectrons, newSubshells, newCsfs, copy(basis.coreSubshells), newOrbitals)
+    newLevel = Level(level.J, level.M, level.parity, level.index, level.energy, level.relativeOcc, true, newBasis, level.mc)
+    return( newLevel )
+end
+
+
+
+"""
+`Basics.generateLevelWithExtraSubshell(sh::Subshell, level::Level, ns::Int64)`  
+    ... generates a (new) level with one extra subshell sh but with the same overall symmetry as before. The function assumes that the 
+        new subshell is not yet part of the basis and terminates if this assumptions is not fulfilled. 
+        It builts the subshell sh at position ns and moves all other subshells further.
+        A newLevel::Level with the same symmetry, number of CSF, energy and the same representation (eigenvector) as the given 
+        level is returned. 
+"""
+function Basics.generateLevelWithExtraSubshell(sh::Subshell, level::Level, ns::Int64)
+    basis = level.basis;    newCsfs = CsfR[];   J = level.J;   parity = level.parity
+    newOrbitals = copy(basis.orbitals)
+    
+    # Build the new subshell list and add the associated orbital
+    newSubshells = basis.subshells[1:ns-1];   push!(newSubshells, sh);    append!(newSubshells, basis.subshells[ns:end])
+    newOrbitals = Base.merge( newOrbitals, Dict( sh => Orbital(sh, -10000.) ))
+    Defaults.setDefaults("relativistic subshell list", newSubshells; printout=false)
+
+    for  i = 1:length(basis.csfs)
+        stateList   = ManyElectron.provideSubshellStates(sh, 0)
+        if    length(stateList) != 1        error("Improper number of subshell states.")   
+        else                                substate = stateList[1]
+        end
+        
+        occupation  = copy(basis.csfs[i].occupation[1:ns-1]);  push!(occupation, substate.occ);    append!(occupation, basis.csfs[i].occupation[ns:end]) 
+        seniorityNr = copy(basis.csfs[i].seniorityNr[1:ns-1]); push!(seniorityNr,  substate.nu);   append!(seniorityNr, basis.csfs[i].seniorityNr[ns:end]) 
+        subshellJ   = copy(basis.csfs[i].subshellJ[1:ns-1]);   push!(subshellJ,  AngularJ64(substate.Jsub2//2) );  append!(subshellJ, basis.csfs[i].subshellJ[ns:end]) 
+        if  ns  > 1    subshellX   = copy(basis.csfs[i].subshellX[1:ns-1]);    push!(subshellX,  subshellX[ns-1])
+        else           subshellX   = AngularJ64[AngularJ64(0)]                           
+        end
+        append!(subshellX, basis.csfs[i].subshellX[ns:end])
+        push!(newCsfs, CsfR(true, basis.csfs[i].J, basis.csfs[i].parity, occupation, seniorityNr, subshellJ, subshellX, Subshell[] ) )
+    end
+
+    newBasis = Basis(true, basis.NoElectrons, newSubshells, newCsfs, copy(basis.coreSubshells), newOrbitals)
+    newLevel = Level(level.J, level.M, level.parity, level.index, level.energy, level.relativeOcc, true, newBasis, level.mc)
+    return( newLevel )
+end
+
+
+"""
+`Basics.generateLevelWithExtraSubshells(subshells::Array{Subshell,1}, level::Level)`  
+    ... generates a (new) level with one or several extra subshells but with the same overall symmetry as before. 
+        The function assumes that the new subshell is not yet part of the basis. A newLevel::Level with the same symmetry, 
+        number of CSF, energy and the same representation (eigenvector) as the given level is returned. 
+"""
+function Basics.generateLevelWithExtraSubshells(subshells::Array{Subshell,1}, level::Level)
+    newLevel = deepcopy(level)
+    for  sh in subshells    newLevel = Basics.generateLevelWithExtraSubshell(sh::Subshell, newLevel::Level)    end
+    return( newLevel )
+end
+
 
 
 """
@@ -1829,90 +1751,6 @@ function Basics.generateLevelWithExtraTwoElectrons(orb1::Orbital, symx::LevelSym
     newBasis = Basis(true, basis.NoElectrons+2, newSubshells, newCsfs, copy(basis.coreSubshells), newOrbitals)
     newLevel = Level(symt.J, AngularM64(symt.J), symt.parity, level.index, level.energy+orb1.energy+orb2.energy, level.relativeOcc, 
                     true, newBasis, level.mc)
-    return( newLevel )
-end
-
-
-"""
-`Basics.generateLevelWithExtraSubshell(sh::Subshell, level::Level)`  
-    ... generates a (new) level with one extra subshell sh but with the same overall symmetry as before. The function assumes that the 
-        new subshell is not yet part of the basis; it terminates with an error if one of this assumptions is violated. 
-        A newLevel::Level with the same symmetry, number of CSF, energy and the same representation (eigenvector) as the given 
-        level is returned. 
-"""
-function Basics.generateLevelWithExtraSubshell(sh::Subshell, level::Level)
-    basis = level.basis;    newSubshells = copy(basis.subshells);    newCsfs = CsfR[];   J = level.J;   parity = level.parity
-    newOrbitals = copy(basis.orbitals)
-
-    push!(newSubshells, sh)
-    newOrbitals = Base.merge( newOrbitals, Dict( sh => Orbital(sh, -10000.) ))
-    Defaults.setDefaults("relativistic subshell list", newSubshells; printout=false)
-
-    for  i = 1:length(basis.csfs)
-        stateList   = ManyElectron.provideSubshellStates(sh, 0)
-        if  length(stateList) != 1                                        error("Improper number of subshell states.")   end
-        substate   = stateList[1]
-        occupation = copy(basis.csfs[i].occupation);    push!(occupation, substate.occ)
-        seniorityNr  = copy(basis.csfs[i].seniorityNr);     push!(seniorityNr,  substate.nu)
-        subshellJ  = copy(basis.csfs[i].subshellJ);     push!(subshellJ,  AngularJ64(substate.Jsub2//2) )
-        subshellX  = copy(basis.csfs[i].subshellX);     push!(subshellX,  subshellX[end])
-        push!(newCsfs, CsfR(true, basis.csfs[i].J, basis.csfs[i].parity, occupation, seniorityNr, subshellJ, subshellX, Subshell[] ) )
-    end
-
-    newBasis = Basis(true, basis.NoElectrons, newSubshells, newCsfs, copy(basis.coreSubshells), newOrbitals)
-    newLevel = Level(level.J, level.M, level.parity, level.index, level.energy, level.relativeOcc, true, newBasis, level.mc)
-    return( newLevel )
-end
-
-
-"""
-`Basics.generateLevelWithExtraSubshells(subshells::Array{Subshell,1}, level::Level)`  
-    ... generates a (new) level with one or several extra subshells but with the same overall symmetry as before. 
-        The function assumes that the new subshell is not yet part of the basis. A newLevel::Level with the same symmetry, 
-        number of CSF, energy and the same representation (eigenvector) as the given level is returned. 
-"""
-function Basics.generateLevelWithExtraSubshells(subshells::Array{Subshell,1}, level::Level)
-    newLevel = deepcopy(level)
-    for  sh in subshells    newLevel = Basics.generateLevelWithExtraSubshell(sh::Subshell, newLevel::Level)    end
-    return( newLevel )
-end
-
-
-"""
-`Basics.generateLevelWithExtraSubshell(sh::Subshell, level::Level, ns::Int64)`  
-    ... generates a (new) level with one extra subshell sh but with the same overall symmetry as before. The function assumes that the 
-        new subshell is not yet part of the basis and terminates if this assumptions is not fulfilled. 
-        It builts the subshell sh at position ns and moves all other subshells further.
-        A newLevel::Level with the same symmetry, number of CSF, energy and the same representation (eigenvector) as the given 
-        level is returned. 
-"""
-function Basics.generateLevelWithExtraSubshell(sh::Subshell, level::Level, ns::Int64)
-    basis = level.basis;    newCsfs = CsfR[];   J = level.J;   parity = level.parity
-    newOrbitals = copy(basis.orbitals)
-    
-    # Build the new subshell list and add the associated orbital
-    newSubshells = basis.subshells[1:ns-1];   push!(newSubshells, sh);    append!(newSubshells, basis.subshells[ns:end])
-    newOrbitals = Base.merge( newOrbitals, Dict( sh => Orbital(sh, -10000.) ))
-    Defaults.setDefaults("relativistic subshell list", newSubshells; printout=false)
-
-    for  i = 1:length(basis.csfs)
-        stateList   = ManyElectron.provideSubshellStates(sh, 0)
-        if    length(stateList) != 1        error("Improper number of subshell states.")   
-        else                                substate = stateList[1]
-        end
-        
-        occupation  = copy(basis.csfs[i].occupation[1:ns-1]);  push!(occupation, substate.occ);    append!(occupation, basis.csfs[i].occupation[ns:end]) 
-        seniorityNr = copy(basis.csfs[i].seniorityNr[1:ns-1]); push!(seniorityNr,  substate.nu);   append!(seniorityNr, basis.csfs[i].seniorityNr[ns:end]) 
-        subshellJ   = copy(basis.csfs[i].subshellJ[1:ns-1]);   push!(subshellJ,  AngularJ64(substate.Jsub2//2) );  append!(subshellJ, basis.csfs[i].subshellJ[ns:end]) 
-        if  ns  > 1    subshellX   = copy(basis.csfs[i].subshellX[1:ns-1]);    push!(subshellX,  subshellX[ns-1])
-        else           subshellX   = AngularJ64[AngularJ64(0)]                           
-        end
-        append!(subshellX, basis.csfs[i].subshellX[ns:end])
-        push!(newCsfs, CsfR(true, basis.csfs[i].J, basis.csfs[i].parity, occupation, seniorityNr, subshellJ, subshellX, Subshell[] ) )
-    end
-
-    newBasis = Basis(true, basis.NoElectrons, newSubshells, newCsfs, copy(basis.coreSubshells), newOrbitals)
-    newLevel = Level(level.J, level.M, level.parity, level.index, level.energy, level.relativeOcc, true, newBasis, level.mc)
     return( newLevel )
 end
 
@@ -1962,6 +1800,7 @@ function Basics.generateLevelWithSymmetryReducedBasis(level::Level, subshells::A
     newLevel = Level(nLevel.J, nLevel.M, nLevel.parity, nLevel.index, nLevel.energy, nLevel.relativeOcc, true, newBasis, newMc)
     return( newLevel )
 end
+        
 
 
 """
@@ -2024,6 +1863,41 @@ function Basics.generateOrbitalsForBasis(basis::Basis, frozenShells::Array{Shell
     return( orbitals )
 end
 
+
+"""
+`BasicsAZ.generateOrbitalsForShapedBasis(basis::Basis, frozenShells::Array{Shell,1}, priorBasis::Basis,`
+                `startOrbitals::Dict{Subshell,Orbital}, nm::Nuclear.Model, grid::Radial.Grid)`
+    ... generates the orbitals dict for a basis returned by `BasicsAZ.retagShapedSubshells`. Every ORDINARY
+        (SCFShape) subshell is handled exactly as `Basics.generateOrbitalsForBasis` always has -- reused from
+        `priorBasis` where frozen or already present, from `startOrbitals` otherwise -- since those keys are
+        unchanged by the retagging. The newly CoreValenceCorrelationShape-tagged subshell(s) are a label
+        `priorBasis` and `startOrbitals` were never built to serve (their keys all carry `Basics.SCFShape`), so
+        each is instead given a fresh hydrogenic/warm start, generated here in the same mean potential
+        `Basics.generate(::AtomicState.RasExpansion, ...)` builds its own `startOrbitals` from -- cheap, since
+        it is one or a few orbitals, not a whole spectrum. A orbitals::Dict{Subshell,Orbital} is returned.
+"""
+function generateOrbitalsForShapedBasis(basis::Basis, frozenShells::Array{Shell,1}, priorBasis::Basis,
+                                         startOrbitals::Dict{Subshell,Orbital}, nm::Nuclear.Model, grid::Radial.Grid)
+    isShaped(sh)      = sh.shape == Basics.CoreValenceCorrelationShape
+    ordinarySubshells = Subshell[ sh  for sh in basis.subshells  if  !isShaped(sh) ]
+    shapedSubshells   = Subshell[ sh  for sh in basis.subshells  if   isShaped(sh) ]
+
+    ordinaryBasis = Basis(basis.isDefined, basis.NoElectrons, ordinarySubshells, CsfR[], Subshell[], Dict{Subshell,Orbital}())
+    orbitals      = Basics.generateOrbitalsForBasis(ordinaryBasis, frozenShells, priorBasis, startOrbitals)
+
+    if  !isempty(shapedSubshells)
+        nuclearPot    = Nuclear.nuclearPotential(nm, grid)
+        electronicPot = Basics.computePotential(Basics.DFSField(1.0), grid, priorBasis)
+        meanPot       = Basics.add(nuclearPot, electronicPot)
+        primitives    = Bsplines.generatePrimitives(grid)
+        println(">> [RAS] generating the fresh CoreValenceCorrelationShape start orbital(s) " *
+                join(string.(shapedSubshells), ", ") * " in the mean potential of the prior basis.")
+        shapedStart   = Bsplines.generateOrbitals(shapedSubshells, meanPot, nm, primitives; printout=false)
+        orbitals      = Base.merge(orbitals, shapedStart)
+    end
+
+    return( orbitals )
+end
 
 
 """
@@ -2164,24 +2038,6 @@ end
 
 
 """
-`Basics.generateSubshellList(shells::Array{Shell,1})`  
-    ... generates a list of relativistic subshells from the given shell list, and by keeping the same order.
-        A subshellList::Array{Subshell,1} is returned.
-"""
-function Basics.generateSubshellList(shells::Array{Shell,1})
-    subshellList = Subshell[]
-    for  sh in shells
-        if  sh.l == 0   push!(subshellList, Subshell(sh.n, -1))
-        else            push!(subshellList, Subshell(sh.n, sh.l))
-                        push!(subshellList, Subshell(sh.n, -sh.l - 1))
-        end
-    end
-        
-    return( subshellList )
-end
-
-
-"""
 `Basics.generateSpectrumLorentzian(xIntensities::Array{Tuple{Float64,Float64},1}, widths::Float64; 
                                     energyShift::Float64=0., resolution::Int64=500)`  
     ... to generate the Lorentzian spectrum for the given intensities (x-position, y-intensity) and the (constant) width.
@@ -2211,6 +2067,150 @@ function Basics.generateSpectrumLorentzian(xIntensities::Array{Tuple{Float64,Flo
     end
     
     return(x,y)
+end
+
+
+"""
+`Basics.generateSubshellList(confs::Array{ConfigurationR,1})`  
+    ... to generate for confs, i.e. all the given (relativistic) configurations, common and ordered subshell list; 
+        a list::Array{Subshell,1} is returned.
+"""
+function Basics.generateSubshellList(confs::Array{ConfigurationR,1})
+    subshells = Subshell[]   
+
+    for  conf in confs
+        for  subsh in keys(conf.subshells)      push!(subshells, subsh)     end
+    end
+    subshells = Base.unique(subshells)
+    subshells = Base.sort( subshells, lt=Base.isless)
+
+    return( subshells )
+end
+
+
+"""
+`Basics.generateSubshellList(shells::Array{Shell,1})`  
+    ... generates a list of relativistic subshells from the given shell list, and by keeping the same order.
+        A subshellList::Array{Subshell,1} is returned.
+"""
+function Basics.generateSubshellList(shells::Array{Shell,1})
+    subshellList = Subshell[]
+    for  sh in shells
+        if  sh.l == 0   push!(subshellList, Subshell(sh.n, -1))
+        else            push!(subshellList, Subshell(sh.n, sh.l))
+                        push!(subshellList, Subshell(sh.n, -sh.l - 1))
+        end
+    end
+        
+    return( subshellList )
+end
+
+
+
+"""
+`Basics.printRasStepDiagnostic(istep::Int64, multiplet::Multiplet, basis::Basis, refConfigs::Array{Configuration,1},`
+                              `frozenShells::Array{Shell,1}, grid::Radial.Grid)`
+    ... prints, for one step of a RAS expansion, the two numbers that say what the layer actually did: the weight
+        of each of the lowest levels on the REFERENCE CSFs, and the mean radius of every subshell the step newly
+        introduced. Nothing is returned. See priority item 25 for why a step that prints only its multiplet is
+        not enough.
+"""
+function Basics.printRasStepDiagnostic(istep::Int64, multiplet::Multiplet, basis::Basis,
+                                       refConfigs::Array{Configuration,1}, frozenShells::Array{Shell,1},
+                                       grid::Radial.Grid)
+    levels = sort(multiplet.levels, by = l -> l.energy)
+    isempty(levels)  &&  return( nothing )
+    refIdx = SelfConsistent.referenceCsfIndices(levels[1].basis, refConfigs)
+    println("\n>> [RAS step $istep] what this layer did:")
+    if  isempty(refIdx)
+        println(">>   NO CSF of this basis belongs to the reference configurations -- the reference space does " *
+                "not describe this step, and every weight below would be zero.")
+    else
+        for  (i, level)  in  enumerate(levels[1:min(5, end)])
+            w = sum( level.mc[r]^2  for r in refIdx )
+            println(">>   level $i   J^P = " * string(LevelSymmetry(level.J, level.parity)) *
+                    "   E = " * @sprintf("%.8f", level.energy) * " Ha   weight on the reference CSFs = " *
+                    @sprintf("%.5f", w) * (w < 0.5 ? "   <-- NOT a reference level" : ""))
+        end
+    end
+    # THE SHELLS THIS STEP ACTUALLY VARIED are the ones it did NOT freeze, which is the same rule the driver
+    # uses to build AsfSettings.frozenSubshells.  Taking it from the frozen list rather than from a "new
+    # shells" field keeps this correct for any RasStep, however its excitation lists are written.
+    orbitals = levels[1].basis.orbitals
+    for  subsh  in  sort(collect(keys(orbitals)), by = t -> (t.n, abs(t.kappa)))
+        isFrozen = any(sh -> sh.n == subsh.n  &&  Basics.subshell_l(subsh) == sh.l, frozenShells)
+        if  !isFrozen  &&  length(orbitals[subsh].P) > 1
+            r0 = RadialIntegrals.rkDiagonal(0, orbitals[subsh], orbitals[subsh], grid)
+            r1 = RadialIntegrals.rkDiagonal(1, orbitals[subsh], orbitals[subsh], grid)
+            println(">>   varied subshell " * string(subsh) * "   <r> = " * @sprintf("%.4f", r1/r0) *
+                    " a.u.   norm = " * @sprintf("%.6f", r0))
+        end
+    end
+    return( nothing )
+end
+
+
+"""
+`BasicsAZ.representationOrbitals(rep::AtomicState.Representation, repTypeName::String)`
+    ... resolves `rep.orbitalSource` for a generator that CAN be put on an orbital set the caller already holds.  `nothing` is
+        returned for `Basics.SeparateOrbitals()`, which means the generator runs its own SCF exactly as it always has, and the
+        orbital dictionary is returned for `Basics.GivenOrbitals(orbitals)`, which means the generator instead builds every
+        multiplet as a CI on that set.  Any other source RAISES, naming the two that mean something for a representation.  An
+        `orbitals::Union{Nothing,Dict{Subshell,Orbital}}` is returned.
+"""
+function representationOrbitals(rep::AtomicState.Representation, repTypeName::String)
+    source = rep.orbitalSource
+    if      source isa Basics.SeparateOrbitals    orbitals = nothing
+    elseif  source isa Basics.GivenOrbitals       orbitals = source.orbitals
+    else
+        error("Basics.generate(): rep.orbitalSource is $(source), which a representation cannot honour -- a $repTypeName has "   *
+              "no initial/final pair for Basics.InitialStateOrbitals() or Basics.FinalStateOrbitals() to refer to.  The two "    *
+              "values that mean something here are Basics.SeparateOrbitals(), where the generator runs its own SCF on "         *
+              "refConfigs, and Basics.GivenOrbitals(orbitals), where every multiplet becomes a CI on the set you hand it.  "    *
+              "See Basics.AbstractOrbitalSource.")
+    end
+
+    return( orbitals )
+end
+
+
+"""
+`BasicsAZ.requireSeparateOrbitals(rep::AtomicState.Representation, repTypeName::String, why::String)`
+    ... guards a generator that CANNOT be put on a caller-supplied orbital set, and raises an error quoting `why` whenever
+        `rep.orbitalSource` asks for one;  `nothing` is returned.  It exists so that `orbitalSource` is never a SILENT no-op:
+        a field that some generators honour and others ignore without saying so is worse than no field at all, because the
+        calculation then runs on the orbitals the user believes they replaced.
+"""
+function requireSeparateOrbitals(rep::AtomicState.Representation, repTypeName::String, why::String)
+    if  !(rep.orbitalSource isa Basics.SeparateOrbitals)
+        error("Basics.generate(): rep.orbitalSource is $(rep.orbitalSource), but a $repTypeName cannot be generated on a "  *
+              "caller-supplied orbital set -- " * why * ".  Leave rep.orbitalSource at its default "                        *
+              "Basics.SeparateOrbitals();  see Basics.AbstractOrbitalSource.")
+    end
+
+    return( nothing )
+end
+
+
+"""
+`BasicsAZ.retagShapedSubshells(basis::Basis, shapedShells::Array{Shell,1})`
+    ... returns a new Basis, identical to `basis` except that every subshell whose (n, l) matches one of
+        `shapedShells` is retagged `Basics.CoreValenceCorrelationShape` instead of the default `Basics.SCFShape`.
+        `basis.csfs` is untouched: a CSF's occupation is indexed by POSITION in `basis.subshells`, not by the
+        Subshell value itself, so relabeling one entry in place changes no CSF. `basis.orbitals` comes back
+        empty, since the retagged subshells are new Dict KEYS (`Basics.Subshell`'s `==` compares shape, though
+        its `hash` deliberately does not) that the caller must still fill in -- see
+        `BasicsAZ.generateOrbitalsForShapedBasis`. `BasicsAZ.assertNoDualShapeLabel` is applied to the result
+        before it is returned. A basis::Basis is returned.
+"""
+function retagShapedSubshells(basis::Basis, shapedShells::Array{Shell,1})
+    retag(sh) = any(s -> s.n == sh.n  &&  Basics.subshell_l(sh) == s.l, shapedShells) ?
+                Subshell(sh.n, sh.kappa, Basics.CoreValenceCorrelationShape) : sh
+    newSubshells     = [ retag(sh)  for sh in basis.subshells ]
+    newCoreSubshells = [ retag(sh)  for sh in basis.coreSubshells ]
+    BasicsAZ.assertNoDualShapeLabel(newSubshells)
+
+    return( Basis(basis.isDefined, basis.NoElectrons, newSubshells, basis.csfs, newCoreSubshells, Dict{Subshell,Orbital}()) )
 end
 
 
