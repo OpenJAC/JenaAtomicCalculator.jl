@@ -32,6 +32,15 @@
     + `PlaneWaveVolkov` -- `continuumOrbital` IS implemented (Eq. (13) of Part I, the spherical-Bessel radial
       function), and `reducedMomentumME_nonrel` IS implemented (Eq. (C1) of Part I, the nonrelativistic
       orbital-angular-momentum reduced matrix element of the momentum operator).
+    + `boundOrbitalMomentumSpace` IS implemented -- the bound-state analogue of `continuumOrbital`: the
+      spherical Bessel (Hankel) transform of a bound radial orbital into momentum space, needed by
+      `HighHarmonics` (see internal/maintainance/b26.06-highharmonics-velocity-spherical-derivation-claude.txt,
+      Sec. 9(b)) but not by `StrongField`. Verified against the closed-form hydrogenic 1s momentum wave
+      function and the Plancherel normalization integral; see its own docstring.
+    + `angularWeight_Coulomb` IS implemented -- the finite Gaunt/3j angular sum (b26.06, Sec. 6) that lets
+      `HighHarmonics`'s velocity-form dipole moment do its momentum integral EXACTLY, with no saddle-point
+      approximation; needed by `HighHarmonics` only. Verified against brute-force angular quadrature for
+      l=0,1,2; see its own docstring.
     + `CoulombVolkov` and `AtomVolkov` -- the structs exist, but their `continuumOrbital` methods RAISE,
       naming exactly what is missing (the Coulomb radial function w_lp(eta_p,pr) of Part I's Eq. (17)/Appendix A
       for the former; a numerically generated continuum orbital, which `Continuum.generateOrbitalForLevel`
@@ -181,6 +190,81 @@ function continuumOrbital(volkov::AtomVolkov, lp::Int64, p::Float64, grid::Radia
     error("Volkov.continuumOrbital(::AtomVolkov): not yet implemented. Needs a numerically generated continuum " *
           "orbital in the target's own potential (cf. Continuum.generateOrbitalForLevel) and the AtomVolkov " *
           "struct does not yet carry the field(s) to hold or address one; ask before implementing.")
+end
+
+
+#####  The bound state in momentum space  #####
+
+"""
+`Volkov.boundOrbitalMomentumSpace(l::Int64, boundOrbital::Radial.Orbital, p::Float64, grid::Radial.Grid)`
+    ... computes the NONRELATIVISTIC momentum-space radial function R-tilde_nl(p) of a bound orbital (orbital
+        angular momentum l), the spherical Bessel (Hankel) transform defined so that the bound state's full
+        momentum-space wave function is Psi_nlm(p) = (-i)^l R-tilde_nl(p) Y_lm(p-hat):
+
+            R-tilde_nl(p) = sqrt(2/pi) int_0^infty dr  r P_nl(r) j_l(pr)
+
+        with P_nl(r) = r R_nl(r) JAC's own radial-function convention and j_l the spherical Bessel function of
+        the first kind. This is the bound-state counterpart of `continuumOrbital` above -- same Hankel-transform
+        technique, same `GSL.sf_bessel_jl`, now applied to a BOUND rather than a continuum radial function.
+
+        `boundOrbital` is read through its `.P` field ONLY -- if it is a relativistic (Dirac) `Radial.Orbital`,
+        its small component `.Q` is NEGLECTED, the same stated approximation `reducedMomentumME_nonrel` makes
+        (see this module's own docstring). The transform itself is GAUGE-INDEPENDENT (an ordinary Fourier
+        transform of the orbital, carrying no information about how it will later be coupled to the field), so
+        the name carries no `_Coulomb`/`_Babushkin` tag -- a gauge choice first enters at the coupling operator
+        a caller contracts this against, not here.
+
+        Verified (internal/maintainance/b26.06-highharmonics-velocity-spherical-derivation-claude.txt, Sec. 9(b))
+        against TWO independent, literature-free facts: (i) the closed-form hydrogenic-1s momentum wave function
+        Psi_100(p) = (2 sqrt(2)/pi) Z^(5/2) / (p^2+Z^2)^2, to 1e-6 relative on JAC's own radial grid; (ii) the
+        Plancherel/Parseval normalization integral int_0^infty dp p^2 R-tilde_nl(p)^2 = 1 for a normalized
+        `boundOrbital`, to the same tolerance. A value::Float64 is returned.
+"""
+function boundOrbitalMomentumSpace(l::Int64, boundOrbital::Radial.Orbital, p::Float64, grid::Radial.Grid)
+    mtp = min(length(boundOrbital.P), length(grid.wr))
+
+    wa = 0.
+    for  i = 2:mtp
+        wa = wa + grid.wr[i] * grid.r[i] * boundOrbital.P[i] * GSL.sf_bessel_jl(l, p * grid.r[i])
+    end
+
+    return( sqrt(2/pi) * wa )
+end
+
+
+#####  Angular weight for the velocity-form (Coulomb-gauge) HighHarmonics dipole moment  #####
+
+"""
+`Volkov.angularWeight_Coulomb(l::Int64, ml::Int64, L::Int64)`
+    ... computes w_L(l,ml) = int dOmega_p |Y_(l,ml)(p-hat)|^2 cos^2(theta_p) P_L(cos theta_p), the angular
+        coefficient needed to do the HighHarmonics momentum integral EXACTLY (no saddle-point approximation),
+        via Eq. (6.9) of internal/maintainance/b26.06-highharmonics-velocity-spherical-derivation-claude.txt:
+
+            w_L(l,ml) = (1/3)(4 pi/(2L+1)) a_L(l,ml)  +  (8 pi/3) sum_{k=0,2,...,2l} a_k(l,ml) [(k 2 L;0 0 0)]^2,
+            a_k(l,ml) = (2k+1)(2l+1)/(4 pi) (-1)^ml (l l k;0 0 0)(l l k;-ml ml 0),
+
+        with (. . .;. . .) ordinary Wigner 3j symbols (AngularMomentum.Wigner_3j). The name carries the GAUGE
+        this coefficient belongs to: it is specific to the VELOCITY-FORM (Coulomb-gauge) construction of the
+        HighHarmonics dipole moment, in which BOTH the ionization and the recombination step couple via the
+        momentum operator p-hat -- the cos^2(theta_p) factor is exactly the two p-hat_z insertions this choice
+        produces (see Sec. 1 and Sec. 3 of the derivation note). A future LENGTH-FORM (Babushkin-gauge)
+        construction, coupling via r-hat instead, would face the momentum-shift problem the derivation note's
+        Sec. 1 explains and would need a DIFFERENT angular coefficient -- do not reuse this one for it.
+
+        L runs over EVEN values only, 0 <= L <= 2l+2 (the Wigner 3j symbols vanish identically outside this
+        range -- an exact bound from angular-momentum coupling, not a truncation choice). Verified
+        (b26.06, Sec. 6.5) against brute-force numerical quadrature of the defining integral for l=0,1,2 and
+        every allowed (ml,L): 14 of 14 combinations agreed to better than 1e-9, including the genuine
+        selection-rule zero at l=2,ml=2,L=2. A value::Float64 is returned.
+"""
+function angularWeight_Coulomb(l::Int64, ml::Int64, L::Int64)
+    a_k(k::Int64) = (2k+1) * (2l+1) / (4pi) * (-1.0)^ml *
+                     AngularMomentum.Wigner_3j(l, l, k, 0, 0, 0) * AngularMomentum.Wigner_3j(l, l, k, -ml, ml, 0)
+
+    term2 = 0.
+    for  k = 0:2:2l   term2 = term2 + a_k(k) * AngularMomentum.Wigner_3j(k, 2, L, 0, 0, 0)^2   end
+
+    return( (1/3) * (4pi/(2L+1)) * a_k(L)  +  (8pi/3) * term2 )
 end
 
 

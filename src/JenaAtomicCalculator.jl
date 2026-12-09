@@ -114,7 +114,7 @@ export AbstractComputeTheme, AbstractConfigurationRestriction, AbstractConfigura
        FromMultiplet,
        GeneralizedConfigurations, GeneralizedOscillatorStrength, generate, generateConfigurations, getDefaults, GetParity,
        GreenChannel, GreenExpansion, GreenSettings, GroundConfiguration,
-       Hamiltonian, HarmonicQuantizationAxis, Hfs, HfsPaschenBack, HundsRules, HydrogenicIon, HyperfineInduced,
+       Hamiltonian, HarmonicQuantizationAxis, Hfs, HfsPaschenBack, HighHarmonics, HundsRules, HydrogenicIon, HyperfineInduced,
        HyperfineStructure,
        ZeemanStructure,
        ImpactExc, ImpactExcAuto, ImpactExcitation, ImpactIonization, IncrementBelow, IncrementRatioBelow,
@@ -283,6 +283,9 @@ end
 if incStrongField
 # Functions/methods for the computation of atomic responses to strong laser fields
 include("module-StrongField.jl");       using ..StrongField
+# High-harmonic generation -- the recombination/photon-emission sibling of StrongField, sharing Volkov's
+# continuum-state infrastructure and reusing StrongField's own pulse-envelope/Volkov-phase helpers
+include("module-HighHarmonics.jl");     using ..HighHarmonics
 end
 
 

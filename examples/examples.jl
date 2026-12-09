@@ -178,10 +178,13 @@ elseif  char == 'I'
     println("-----------------------------------------------------------------")
     # The old StrongField module and its Ia/Ib/Ic/Id examples were RETIRED 08-Dec-2026; those four letters are
     # retired identifiers and are not reused. StrongField is being rebuilt on the SFA formulated in partial
-    # waves (Boening & Fritzsche); HighHarmonics, the sibling module, has not been started yet.
+    # waves (Boening & Fritzsche); HighHarmonics, the sibling (recombination/photon-emission) module, followed.
     println("Ie) Apply & test the StrongField module's AboveThresholdIonizationScheme: the ATI comb away from threshold.")
     println("If) Apply & test the StrongField module's AboveThresholdIonizationScheme: the OPEN near-threshold question.")
     println("Ig) Apply & test the StrongField module's AboveThresholdIonizationScheme on a REAL many-electron orbital.")
+    println("Ih) Apply & test the HighHarmonics module's HighHarmonicGenerationScheme: a hydrogen-like sanity check.")
+    println("Ii) Apply & test the HighHarmonics module's HighHarmonicGenerationScheme: a second intensity.")
+    println("Ij) Apply & test the HighHarmonics module's HighHarmonicGenerationScheme on a REAL many-electron orbital.")
     #
 elseif  char == 'J'
     println("J)  Examples, tests & development of plasma computations")

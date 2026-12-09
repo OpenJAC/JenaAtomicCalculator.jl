@@ -74,10 +74,13 @@ struct   AboveThresholdIonizationScheme  <: AbstractStrongFieldScheme   end
             presently supported -- length gauge (UseBabushkin) is explicitly left as future work by the
             theory's own source paper ("we will therefore focus on the SFA in velocity gauge and leave the
             reformulation in length gauge ... a future task") and RAISES rather than silently no-op'ing.
-    + volkov              ::Volkov.AbstractVolkovState    ... Representation of the outgoing photoelectron's continuum state.
+    + volkov              ::Volkov.AbstractVolkovState
+        ... Representation of the outgoing photoelectron's continuum state. ONLY `Volkov.PlaneWaveVolkov()` is
+            presently wired into `pulseShapeIntegral1`/`pulseShapeIntegral2` -- those functions take `volkov`
+            as a concrete, dispatched argument with no other method defined, so a `CoulombVolkov`/`AtomVolkov`
+            choice RAISES Julia's own `MethodError` rather than silently reusing the plane-wave Volkov phase.
     + lambda              ::Int64                         ... Helicity of the driving pulse, +-1 (cf. Volkov module docstring).
     + epsilon             ::Float64                       ... Ellipticity of the driving pulse, 0 (linear) to 1 (circular).
-    + cep                 ::Float64                       ... Carrier-envelope phase of the driving pulse [rad].
     + thetas              ::Array{Float64,1}               ... Polar detector angles [rad] at which the spectrum is evaluated.
     + phis                ::Array{Float64,1}               ... Azimuthal detector angles [rad] at which the spectrum is evaluated.
     + energies            ::Array{Float64,1}               ... Photoelectron energies [a.u.] at which the spectrum is evaluated.
@@ -90,7 +93,6 @@ struct Settings
     volkov                ::Volkov.AbstractVolkovState
     lambda                ::Int64
     epsilon               ::Float64
-    cep                   ::Float64
     thetas                ::Array{Float64,1}
     phis                  ::Array{Float64,1}
     energies              ::Array{Float64,1}
@@ -104,12 +106,12 @@ end
         A `settings::StrongField.Settings` is returned.
 """
 function Settings()
-    Settings( [Basics.E1], [Basics.UseCoulomb], Volkov.PlaneWaveVolkov(), 1, 1.0, 0.0, [pi/2], [0.0], Float64[], 15, false )
+    Settings( [Basics.E1], [Basics.UseCoulomb], Volkov.PlaneWaveVolkov(), 1, 1.0, [pi/2], [0.0], Float64[], 15, false )
 end
 
 
 """
-`StrongField.Settings(set::StrongField.Settings; multipoles=.., gauges=.., volkov=.., lambda=.., epsilon=.., cep=..,
+`StrongField.Settings(set::StrongField.Settings; multipoles=.., gauges=.., volkov=.., lambda=.., epsilon=..,
                                                   thetas=.., phis=.., energies=.., lpMax=.., printBefore=..)`
     ... constructor for modifying the given StrongField.Settings by 'overwriting' the previously selected parameters.
         A settings::StrongField.Settings is returned.
@@ -117,7 +119,7 @@ end
 function Settings(set::StrongField.Settings;
     multipoles::Union{Nothing,Array{Basics.EmMultipole,1}}=nothing,   gauges::Union{Nothing,Array{Basics.UseGauge,1}}=nothing,
     volkov::Union{Nothing,Volkov.AbstractVolkovState}=nothing,        lambda::Union{Nothing,Int64}=nothing,
-    epsilon::Union{Nothing,Float64}=nothing,                          cep::Union{Nothing,Float64}=nothing,
+    epsilon::Union{Nothing,Float64}=nothing,
     thetas::Union{Nothing,Array{Float64,1}}=nothing,                  phis::Union{Nothing,Array{Float64,1}}=nothing,
     energies::Union{Nothing,Array{Float64,1}}=nothing,                lpMax::Union{Nothing,Int64}=nothing,
     printBefore::Union{Nothing,Bool}=nothing)
@@ -127,14 +129,13 @@ function Settings(set::StrongField.Settings;
     if  isnothing(volkov)        volkovx     = set.volkov        else   volkovx     = volkov         end
     if  isnothing(lambda)        lambdax     = set.lambda        else   lambdax     = lambda         end
     if  isnothing(epsilon)       epsilonx    = set.epsilon       else   epsilonx    = epsilon        end
-    if  isnothing(cep)           cepx        = set.cep           else   cepx        = cep            end
     if  isnothing(thetas)        thetasx     = set.thetas        else   thetasx     = thetas         end
     if  isnothing(phis)          phisx       = set.phis          else   phisx       = phis           end
     if  isnothing(energies)      energiesx   = set.energies      else   energiesx   = energies       end
     if  isnothing(lpMax)         lpMaxx      = set.lpMax         else   lpMaxx      = lpMax          end
     if  isnothing(printBefore)   printBeforex= set.printBefore   else   printBeforex= printBefore    end
 
-    Settings( multipolesx, gaugesx, volkovx, lambdax, epsilonx, cepx, thetasx, phisx, energiesx, lpMaxx, printBeforex )
+    Settings( multipolesx, gaugesx, volkovx, lambdax, epsilonx, thetasx, phisx, energiesx, lpMaxx, printBeforex )
 end
 
 
@@ -144,7 +145,6 @@ function Base.show(io::IO, settings::StrongField.Settings)
     println(io, "volkov:             $(settings.volkov)  ")
     println(io, "lambda:             $(settings.lambda)  ")
     println(io, "epsilon:            $(settings.epsilon)  ")
-    println(io, "cep:                $(settings.cep)  ")
     println(io, "thetas:             $(settings.thetas)  ")
     println(io, "phis:               $(settings.phis)  ")
     println(io, "energies:           $(settings.energies)  ")

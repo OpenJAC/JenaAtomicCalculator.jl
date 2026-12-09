@@ -63,7 +63,7 @@ if  false
             Defaults.convertUnits("energy: from atomic to eV", beamIe.A0^2/4))
     #
     energiesIe = [ k*0.17*omega  for k = 18:47 ]     # eps_p/omega ~ 3.0 .. 8.0
-    setIe  = StrongField.Settings(StrongField.Settings(); lambda=1, epsilon=1.0, cep=Float64(pi),
+    setIe  = StrongField.Settings(StrongField.Settings(); lambda=1, epsilon=1.0,
                         thetas=[pi/2], phis=[0.0], energies=energiesIe, lpMax=1)
     compIe = StrongField.Computation(StrongField.AboveThresholdIonizationScheme(), Nuclear.Model(Zeff, Nuclear.PointNucleus()),
                         grid, orbIe, beamIe, envIe, setIe)

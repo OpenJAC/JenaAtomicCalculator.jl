@@ -53,7 +53,7 @@ if  false
     envIf  = Pulse.SinSquaredEnvelope(2)
     #
     energiesIf = [ k*0.17*omega  for k = 1:13 ]     # eps_p/omega ~ 0.17 .. 2.21, the near-threshold window
-    setIf  = StrongField.Settings(StrongField.Settings(); lambda=1, epsilon=1.0, cep=Float64(pi),
+    setIf  = StrongField.Settings(StrongField.Settings(); lambda=1, epsilon=1.0,
                         thetas=[pi/2], phis=[0.0], energies=energiesIf, lpMax=1)
     compIf = StrongField.Computation(StrongField.AboveThresholdIonizationScheme(), Nuclear.Model(Zeff, Nuclear.PointNucleus()),
                         grid, orbIf, beamIf, envIf, setIf)

@@ -57,7 +57,7 @@ if  false
             beamIg.A0, beamIg.A0^2/4, orbIg.energy/omega, (orbIg.energy + beamIg.A0^2/4)/omega)
     #
     energiesIg = [ k*0.17*omega  for k = 12:35 ]     # eps_p/omega ~ 2.0 .. 6.0
-    setIg  = StrongField.Settings(StrongField.Settings(); lambda=1, epsilon=1.0, cep=Float64(pi),
+    setIg  = StrongField.Settings(StrongField.Settings(); lambda=1, epsilon=1.0,
                         thetas=[pi/2], phis=[0.0], energies=energiesIg, lpMax=2)
     # lpMax = 2 here, NOT 1: l = 1 (4p) allows l_p = 0 AND l_p = 2, both needed.
     compIg = StrongField.Computation(StrongField.AboveThresholdIonizationScheme(), nmIg, gridIg, orbIg, beamIg, envIg, setIg)

@@ -114,21 +114,31 @@ end
 
 """
 `StrongField.volkovPhase(t::Float64, p::Float64, thetap::Float64, phip::Float64, beam::Pulse.AbstractBeam,
-                                        envelope::Pulse.AbstractEnvelope, lambda::Int64, epsilon::Float64, cep::Float64)`
+                                        envelope::Pulse.AbstractEnvelope, lambda::Int64, epsilon::Float64)`
     ... the Volkov phase S_V(t) = (1/2) int_0^t dtau (p+A(tau))^2 of a photoelectron with asymptotic momentum p
         (polar angle thetap, azimuthal angle phip) in the given elliptically polarized pulse, evaluated by
         direct numerical quadrature of Eq. (B1): S_V(t) = eps_p*t + (A0 p sin(thetap)/sqrt(2)) int_0^t
-        dtau f(tau)cos(omega*tau+xi) + (A0^2/4) int_0^t dtau f(tau)^2, with xi = cep - lambda*phip and
+        dtau f(tau)cos(omega*tau+xi) + (A0^2/4) int_0^t dtau f(tau)^2, with xi = beam.cep - lambda*phip and
         eps_p = p^2/2. CHECKED against the known closed form for a RECTANGULAR pulse (f=1 on [0,Tp]), Eq. (B1):
         the quadrature reproduces (eps_p+Up)t + a*[sin(omega*t+xi)-sin(xi)], Up=A0^2/4,
         a=A0*p*sin(thetap)/(sqrt(2)*omega), to 1e-16 (machine precision) over several (p,thetap,t) combinations
         -- NOT the continuous-beam (InfiniteEnvelope) closed form, which this file's own `envelopeValue` cannot
         even evaluate (it raises); an earlier version of this docstring wrongly claimed the continuous-beam
         check had been run. A value::Float64 is returned.
+
+        DELIBERATELY NOT DISPATCHED ON `volkov::Volkov.AbstractVolkovState`, and this is a decision rather than
+        an oversight: S_V above IS the free-particle Volkov phase, the one closed form that exists only because
+        the photoion's potential is neglected entirely. A `CoulombVolkov`/`AtomVolkov` treatment would not
+        generalize this formula -- it would need either a different closed form (a long-range Coulomb-phase
+        correction, the literature's "Coulomb-Volkov approximation") or no closed form at all (a numerically
+        propagated action for `AtomVolkov`), which are different COMPUTATIONAL STRATEGIES, not different
+        parameter values of this one. So `volkovPhase` stays a single, concretely-scoped function; the
+        dispatch on `volkov` lives one level up, at `pulseShapeIntegral1`/`pulseShapeIntegral2`, which is the
+        natural seam where a genuinely different formula -- not just a different phase -- would be needed.
 """
 function volkovPhase(t::Float64, p::Float64, thetap::Float64, phip::Float64, beam::Pulse.AbstractBeam,
-                                        envelope::Pulse.AbstractEnvelope, lambda::Int64, epsilon::Float64, cep::Float64)
-    xi   = cep - lambda*phip
+                                        envelope::Pulse.AbstractEnvelope, lambda::Int64, epsilon::Float64)
+    xi   = beam.cep - lambda*phip
     epsp = p^2 / 2
     t0   = min(0.0, t);   t1 = max(0.0, t);   sign = t >= 0.0 ? 1.0 : -1.0
 
@@ -141,8 +151,8 @@ end
 
 """
 `StrongField.pulseShapeIntegral1(sign::Int64, epsi::Float64, p::Float64, thetap::Float64, phip::Float64,
-                                        beam::Pulse.AbstractBeam, envelope::Pulse.AbstractEnvelope, lambda::Int64,
-                                        epsilon::Float64, cep::Float64)`
+                                        beam::Pulse.AbstractBeam, envelope::Pulse.AbstractEnvelope,
+                                        volkov::Volkov.PlaneWaveVolkov, lambda::Int64, epsilon::Float64)`
     ... the pulse-shape integral F_1[sign*omega;f;p] of Eq. (24a), F_1[+-omega;f;p] = A0 e^(-+i*cep) int dtau
         f(tau) e^(-i(eps_i +- omega)tau + i S_V(tau)), by direct numerical quadrature over the envelope's
         support (`pulseSupport`). `sign` is +1 for F_1[+omega;...], -1 for F_1[-omega;...]; `epsi` is the BOUND
@@ -151,39 +161,49 @@ end
         +eps_p*tau term already inside S_V(tau) (Eq. 11), erasing the only tau-linear phase term that survives
         in the correct formula and with it the entire ATI comb (eps_p enters S_V correctly already; using it a
         SECOND time here was the error). A value::ComplexF64 is returned.
+
+        `volkov` IS DISPATCHED ON, DELIBERATELY, AND ONLY THIS ONE METHOD EXISTS: S_V(tau) inside is the
+        free-particle Volkov phase (see `volkovPhase`'s own docstring for why that function itself is not
+        dispatched), so this formula is specific to `PlaneWaveVolkov`. Calling with `CoulombVolkov`/`AtomVolkov`
+        therefore raises Julia's own `MethodError` naming this function -- the correct behaviour until a
+        Coulomb-Volkov/atom-Volkov version of this INTEGRAL (not merely of the phase) is derived and added as
+        a further method.
 """
 function pulseShapeIntegral1(sign::Int64, epsi::Float64, p::Float64, thetap::Float64, phip::Float64,
-                                        beam::Pulse.AbstractBeam, envelope::Pulse.AbstractEnvelope, lambda::Int64,
-                                        epsilon::Float64, cep::Float64)
+                                        beam::Pulse.AbstractBeam, envelope::Pulse.AbstractEnvelope,
+                                        volkov::Volkov.PlaneWaveVolkov, lambda::Int64, epsilon::Float64)
     (t0, t1) = pulseSupport(envelope, beam.omega)
 
     integrand(tau) = envelopeValue(envelope, tau, beam.omega) *
-                      cis( -(epsi + sign*beam.omega)*tau + volkovPhase(tau, p, thetap, phip, beam, envelope, lambda, epsilon, cep) )
+                      cis( -(epsi + sign*beam.omega)*tau + volkovPhase(tau, p, thetap, phip, beam, envelope, lambda, epsilon) )
     I = QuadGK.quadgk(integrand, t0, t1)[1]
 
-    return( beam.A0 * cis(-sign*cep) * I )
+    return( beam.A0 * cis(-sign*beam.cep) * I )
 end
 
 
 """
 `StrongField.pulseShapeIntegral2(epsi::Float64, p::Float64, thetap::Float64, phip::Float64, beam::Pulse.AbstractBeam,
-                                        envelope::Pulse.AbstractEnvelope, lambda::Int64, epsilon::Float64, cep::Float64)`
+                                        envelope::Pulse.AbstractEnvelope, volkov::Volkov.PlaneWaveVolkov,
+                                        lambda::Int64, epsilon::Float64)`
     ... the pulse-shape integral F_2[f;p] of Eq. (24b), F_2[f;p] = int dtau A^2(tau) e^(-i eps_i tau + i S_V(tau)),
-        with A^2(tau) = A0^2 f(tau)^2 (cos^2(psi) + epsilon^2 sin^2(psi)) / (1+epsilon^2), psi = omega*tau+cep,
+        with A^2(tau) = A0^2 f(tau)^2 (cos^2(psi) + epsilon^2 sin^2(psi)) / (1+epsilon^2), psi = omega*tau+beam.cep,
         the magnitude-squared of the (real) elliptically polarized vector potential (derived from Eq. (20)-(21)
         and cross-checked: at epsilon=1 it is constant, A0^2 f(tau)^2/2, consistent with the circular-beam
         ponderomotive energy Up=A0^2/4 appearing in Appendix B). `epsi` is the bound orbital's own (negative)
         energy -- see `pulseShapeIntegral1`'s docstring for the eps_i-vs-eps_p bug this function shared and was
-        fixed for, 08-Dec-2026. A value::ComplexF64 is returned.
+        fixed for, 08-Dec-2026, and for why `volkov` is dispatched here with only a `PlaneWaveVolkov` method.
+        A value::ComplexF64 is returned.
 """
 function pulseShapeIntegral2(epsi::Float64, p::Float64, thetap::Float64, phip::Float64, beam::Pulse.AbstractBeam,
-                                        envelope::Pulse.AbstractEnvelope, lambda::Int64, epsilon::Float64, cep::Float64)
+                                        envelope::Pulse.AbstractEnvelope, volkov::Volkov.PlaneWaveVolkov,
+                                        lambda::Int64, epsilon::Float64)
     (t0, t1) = pulseSupport(envelope, beam.omega)
 
     function integrand(tau)
-        psi  = beam.omega*tau + cep
+        psi  = beam.omega*tau + beam.cep
         A2   = beam.A0^2 * envelopeValue(envelope, tau, beam.omega)^2 * (cos(psi)^2 + epsilon^2*sin(psi)^2) / (1+epsilon^2)
-        return( A2 * cis( -epsi*tau + volkovPhase(tau, p, thetap, phip, beam, envelope, lambda, epsilon, cep) ) )
+        return( A2 * cis( -epsi*tau + volkovPhase(tau, p, thetap, phip, beam, envelope, lambda, epsilon) ) )
     end
 
     return( QuadGK.quadgk(integrand, t0, t1)[1] )
@@ -194,9 +214,14 @@ end
 `StrongField.computeAmplitude(p::Float64, thetap::Float64, phip::Float64, mj::AngularM64, mjPrime::AngularM64,
                                         l::Int64, j::AngularJ64, nonrelME::Function, overlap::Function,
                                         comp::StrongField.Computation)`
-    ... the direct SFA transition amplitude T_0(p,mj,mj') of Eq. (15) [II], for a PlaneWaveVolkov continuum
-        (the F_2 term of Eq. (15) applies only when the bound and continuum states do not share a Hamiltonian,
-        which holds for PlaneWaveVolkov/CoulombVolkov but not AtomVolkov). `nonrelME(lp,p)` must return the
+    ... the direct SFA transition amplitude T_0(p,mj,mj') of Eq. (15) [II]. The function itself is written
+        generically against `comp.settings.volkov`, but today enforces `PlaneWaveVolkov` structurally: it
+        calls `pulseShapeIntegral1`/`pulseShapeIntegral2`, which are dispatched on `volkov` with only that one
+        method defined, so any other choice raises `MethodError` rather than silently running (the F_2 term
+        of Eq. (15) applies only when the bound and continuum states do not share a Hamiltonian, which holds
+        for PlaneWaveVolkov/CoulombVolkov but not AtomVolkov -- so even a future CoulombVolkov method of
+        `pulseShapeIntegral1`/`2` would keep this same F_2 structure; only AtomVolkov needs a different Eq.
+        (15) altogether). `nonrelME(lp,p)` must return the
         nonrelativistic reduced matrix element <eps_p,lp||p-hat||n,l> (a ComplexF64, cf.
         `Volkov.reducedMomentumME_nonrel`); `overlap(p)` must return the plain radial overlap <eps_p,l|n,l>
         needed by the F_2 term. A value::ComplexF64 is returned. See this file's own header comment for this
@@ -212,9 +237,9 @@ function computeAmplitude(p::Float64, thetap::Float64, phip::Float64, mj::Angula
     # F1[+omega], F1[-omega] and F2 depend only on (p,thetap,phip) and the pulse -- NOT on q, lp, jp, mj or
     # mjPrime -- so each is computed once here rather than once per inner-loop iteration (a real cost: each
     # is its own nested quadrature). Hoisted 08-Dec-2026 alongside the eps_i-vs-eps_p fix.
-    F1p = pulseShapeIntegral1( 1, epsi, p, thetap, phip, beam, env, set.lambda, set.epsilon, set.cep)
-    F1m = pulseShapeIntegral1(-1, epsi, p, thetap, phip, beam, env, set.lambda, set.epsilon, set.cep)
-    F2  = pulseShapeIntegral2(   epsi, p, thetap, phip, beam, env, set.lambda, set.epsilon, set.cep)
+    F1p = pulseShapeIntegral1( 1, epsi, p, thetap, phip, beam, env, set.volkov, set.lambda, set.epsilon)
+    F1m = pulseShapeIntegral1(-1, epsi, p, thetap, phip, beam, env, set.volkov, set.lambda, set.epsilon)
+    F2  = pulseShapeIntegral2(   epsi, p, thetap, phip, beam, env, set.volkov, set.lambda, set.epsilon)
 
     wa = 0.0 * im
     for  q = -1:1
