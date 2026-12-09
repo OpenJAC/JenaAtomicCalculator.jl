@@ -308,6 +308,30 @@ untrustworthy numbers, raise instead, following the `corePolarization.doApply` p
 `module-PhotoEmission.jl`: an error that explains, rather than a wrong result or a crash at a random
 undefined name.
 
+**AND THE SET OF PARKED MODULES IS DERIVED FROM `src/`, NEVER COPIED INTO A LIST** -- added 09-Dec-2026, after the
+copy went stale. Somebody asking "what is being held open?" deserves an answer, and for three months that answer was
+a four-row table kept outside the code. It was wrong in both directions: it still called `InternalConversion` PAUSED
+seven weeks after that module had been repaired and put back into service, and it never named several other modules
+that had been set aside meanwhile. The table is retired, and the answer is one command:
+
+    grep -n '^[[:space:]#]*STATUS, ' src/module-*.jl
+
+**READ THE STATUS LINES IT PRINTS; DO NOT COUNT THE HITS.** Measured 09-Dec-2026: **21 files carry a Rule 13 `STATUS`
+block and only 8 of them are set aside.** The other thirteen are under construction, newly built, or back in service
+-- one of them records a parking that was LIFTED -- so the hit count overstates the parked set by a factor of 2.6 and
+is not the quantity anybody wants. Clause 1 above is what makes the reading quick: the block's own opening words are
+the classifier, `PARKED`, `POSTPONED BY THE MAINTAINER`, `MEASURED AND SET ASIDE`, `TO BE RETIRED LATER` or
+`SUPERSEDED ... AND KEPT DELIBERATELY` against `UNDER CONSTRUCTION`, `UNDER DEVELOPMENT` and `THE PARKING IS LIFTED`.
+
+**THE ANCHOR IN THAT PATTERN IS NOT DECORATION:** a bare `grep "STATUS, "` also matches the `VERIFICATION STATUS,`
+blocks that some modules carry to record what has and has not been checked. Those are a different thing entirely,
+three of them exist, and not one is a parking.
+
+**AND WHAT THE COMMAND CANNOT SEE, stated because a detector owes this sentence: a module set aside WITHOUT a
+`STATUS` block.** Nothing enforces this rule, so the grep measures compliance with it rather than the true set of
+parked modules. A module quietly set aside by a session that never wrote the block is invisible here -- which is an
+argument for clause 1 and not against the command.
+
 ## This file is public: nothing private leaks out (Rule 14)
 
 `CLAUDE.md` is tracked and published with the repository. Anything written here reaches everyone who
