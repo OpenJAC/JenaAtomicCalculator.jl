@@ -6,7 +6,7 @@
 module TestFrames
 
 
-using  Printf, SymEngine, JLD2, JenaAtomicCalculator,
+using  Printf, SymEngine, JLD2, QuadGK, JenaAtomicCalculator,
        ..AngularMomentum, ..Basics, ..Continuum, ..Defaults, ..ManyElectron, ..Math, ..Nuclear, ..Radial,
        ..TableStrings, ..ResultKeys
 

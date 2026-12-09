@@ -232,6 +232,12 @@ end
                                                              ## symmetry and the quadrature -- NOT the scale, which
                                                              ## is parked under Rule 13
                                                         ## for the reversed pair, plus the alignment selection rules
+        @test TestFrames.testModule_StrongField()   ## added 09-Dec-2026; closed forms, the 08-Dec eps_i-vs-eps_p
+                                                    ## regression pinned directly, the CoulombVolkov/AtomVolkov
+                                                    ## MethodError guard, and the ATI comb's one-photon spacing
+        @test TestFrames.testModule_HighHarmonics()   ## added 09-Dec-2026; the four explicit guards
+                                                      ## (multipoles/gauges/volkov/epsilon) and the half-cycle
+                                                      ## antisymmetry v(t+T/2) = -v(t), one pair, loose tolerance
     end
 
     @testset "JAC cascades" begin

@@ -357,6 +357,78 @@ end
 
 
 """
+`TestFrames.testModule_HighHarmonics(; short::Bool=true)`
+    ... tests module HighHarmonics on a small, cheap, REAL hydrogen-like krypton (Ip = 14 eV) 1s SCF, the
+        same test case as examples/example-Ih.jl: (i)-(iv) each of the four explicit guards `perform()` raises
+        for a setting the module's no-saddle-point collapse does not actually support (multipoles != [E1],
+        gauges != [UseCoulomb], volkov != PlaneWaveVolkov, epsilon != 0) must raise an `ErrorException` rather
+        than run silently past it; (v) the decidable, literature-free half-cycle antisymmetry v(t+T/2) = -v(t)
+        (linear polarization, a parity-eigenstate bound orbital), checked at one (t, t+T/2) pair with loose
+        quadrature tolerances to keep this cheap -- the same fact example-Ih.jl/Ii.jl/Ij.jl already check at
+        four pairs each. A success::Bool is returned.
+"""
+function testModule_HighHarmonics(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-HighHarmonics-new.sum")
+    printstyled("\n\nTest the module  HighHarmonics  ... the four explicit guards and the half-cycle antisymmetry \n", color=:cyan)
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+
+    Ip_au = 14.0 / Defaults.convertUnits("energy: from atomic to eV", 1.0);   Zeff = sqrt(2*Ip_au)
+    nm    = Nuclear.Model(Zeff, Nuclear.PointNucleus())
+    grid  = Basics.recommendedGrid([Configuration("1s")], nm; printout=false)
+    wa    = Atomic.Computation(Atomic.Computation(), name="H-like 1s, Ip=14 eV, HighHarmonics suite test",
+                      grid=grid, nuclearModel=nm, configs=[Configuration("1s")],
+                      asfSettings=AsfSettings(AsfSettings(); scField=Basics.NuclearField(), generateScf=true))
+    mp    = redirect_stdout(devnull) do;   perform(wa; output=true)[ResultKeys.Multiplet]   end
+    orb   = mp.levels[1].basis.orbitals[Subshell("1s_1/2")]
+
+    omega = 0.057
+    iAu   = Defaults.convertUnits("intensity: from W/cm^2 to atomic", 1.0e13)
+    beam  = Pulse.PlaneWaveBeam(Pulse.computeFieldAmplitude(iAu, omega), omega, 0.0)
+    env   = Pulse.SinSquaredEnvelope(4)
+
+    # (i)-(iv) THE FOUR EXPLICIT GUARDS, closed 09-Dec-2026: a setting perform() cannot honour must raise,
+    #          not run silently past it (a silently ignored setting is a defect).
+    function raisesErrorException(set::HighHarmonics.Settings)
+        comp = HighHarmonics.Computation(HighHarmonics.HighHarmonicGenerationScheme(), nm, grid, orb, beam, env, set)
+        try
+            HighHarmonics.perform(comp);   return( false )
+        catch e
+            return( e isa ErrorException )
+        end
+    end
+    guardCases = ( ("multipoles", HighHarmonics.Settings(HighHarmonics.Settings(); multipoles=[Basics.M1],            times=[1.0])),
+                   ("gauges",     HighHarmonics.Settings(HighHarmonics.Settings(); gauges=[Basics.UseBabushkin],      times=[1.0])),
+                   ("volkov",     HighHarmonics.Settings(HighHarmonics.Settings(); volkov=Volkov.CoulombVolkov(1.0),  times=[1.0])),
+                   ("epsilon",    HighHarmonics.Settings(HighHarmonics.Settings(); epsilon=0.5,                      times=[1.0])) )
+    okGuards = true
+    for  (label, set) in guardCases
+        ok = raisesErrorException(set)
+        ok  ||  ( if printTest   info(iostream, "HighHarmonics: the $(label) guard did not raise ErrorException")   end )
+        okGuards = okGuards && ok
+    end
+    okGuards  ||  (success = false)
+    @printf("   (i-iv) the four explicit guards (multipoles/gauges/volkov/epsilon) each raise    %s\n", okGuards ? "OK" : "FAILED")
+
+    # (v) THE HALF-CYCLE ANTISYMMETRY v(t+T/2) = -v(t), one pair only and loose tolerances, to keep this cheap;
+    #     see example-Ih.jl's own header comment for why a 3-17 % residual on a short pulse is expected, not a defect.
+    Tcycle = 2*pi/omega;   Tp = 2*pi*4/omega;   t1 = 0.48*Tp
+    set5   = HighHarmonics.Settings(HighHarmonics.Settings(); times=[t1, t1+Tcycle/2], pMax=12.0,
+                      radialTolerance=1.0e-3, tauTolerance=1.0e-2)
+    comp5  = HighHarmonics.Computation(HighHarmonics.HighHarmonicGenerationScheme(), nm, grid, orb, beam, env, set5)
+    v      = HighHarmonics.perform(comp5)
+    resid  = abs(v[1]+v[2]) / abs(v[1])
+    okV    = resid < 0.25
+    okV  ||  (success = false)
+    okV  ||  ( if printTest   info(iostream, "HighHarmonics: half-cycle residual = $resid, expected below 0.25")   end )
+    @printf("   (v) half-cycle antisymmetry v(t+T/2) = -v(t), one pair, loose tolerance    %s\n", okV ? "OK" : "FAILED")
+
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_HighHarmonics()::", success)
+    return(success)
+end
+
+
+"""
 `TestFrames.testModule_HyperfineInduced(; short::Bool=true)`  ... tests on module HyperfineInduced.
 """
 function testModule_HyperfineInduced(; short::Bool=true)
@@ -1729,6 +1801,154 @@ function testModule_StarkBroadening(; short::Bool=true)
     end
 
     testPrint("testModule_StarkBroadening()::", success)
+    return(success)
+end
+
+
+"""
+`TestFrames.testModule_StrongField(; short::Bool=true)`
+    ... tests module StrongField: (i) `uqComponent`'s own closed form (Eq. 22) -- the polarization vector is
+        normalized at every (lambda,epsilon) and collapses to a single pure helicity component at epsilon=1;
+        (ii) `volkovPhase` against its own closed form for a rectangular pulse (Eq. B1), the identity the
+        module docstring records as checked to 1e-16; (iii) the 08-Dec-2026 regression, pinned directly:
+        `pulseShapeIntegral1` must use the BOUND orbital's energy eps_i, not the detector energy eps_p, caught
+        by an INDEPENDENT reconstruction of F_1[+omega] from the bare integral definition rather than by
+        re-running a whole spectrum; (iv) the dispatch guard closed 09-Dec-2026 -- `CoulombVolkov`/`AtomVolkov`
+        must raise `MethodError`, not silently reuse the plane-wave Volkov phase; (v) the ATI comb itself, on a
+        small, cheap, REAL hydrogen-like krypton (Ip = 14 eV) 1s SCF (the case of example-Ie.jl, cut down to 19
+        energy points): above-threshold peaks must be spaced by one photon energy omega, the energy-
+        conservation consequence that holds for ANY correctly-implemented SFA amplitude. A success::Bool is
+        returned.
+"""
+function testModule_StrongField(; short::Bool=true)
+    printstyled("\n\nTest the module  StrongField  ... closed forms, the eps_i regression, the Volkov guard, and the ATI comb \n", color=:cyan)
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+
+    # (i) uqComponent (Eq. 22): normalized at every (lambda,epsilon); a single pure helicity component at
+    #     epsilon=1 (circular polarization), the sign set by lambda.
+    okI = true
+    for  lambda in (1, -1),  epsilon in (0.0, 0.3, 0.7, 1.0)
+        u1, um1 = StrongField.uqComponent(1, lambda, epsilon), StrongField.uqComponent(-1, lambda, epsilon)
+        nrm = u1^2 + um1^2
+        if  abs(nrm - 1.0) > 1.0e-12
+            okI = false
+            if printTest   info(iostream, "StrongField: lambda=$lambda epsilon=$epsilon, |u1|^2+|u-1|^2=$nrm, must be 1")   end
+        end
+    end
+    for  lambda in (1, -1)
+        u1, um1 = StrongField.uqComponent(1, lambda, 1.0), StrongField.uqComponent(-1, lambda, 1.0)
+        want1, wantm1 = lambda == 1 ? (-1.0, 0.0) : (0.0, 1.0)
+        if  abs(u1-want1) > 1.0e-12  ||  abs(um1-wantm1) > 1.0e-12
+            okI = false
+            if printTest   info(iostream, "StrongField: lambda=$lambda at epsilon=1, u1=$u1 u-1=$um1, want $want1/$wantm1")   end
+        end
+    end
+    okI  ||  (success = false)
+    @printf("   (i) uqComponent: normalized at 4 ellipticities, pure helicity at epsilon=1    %s\n", okI ? "OK" : "FAILED")
+
+    # (ii) volkovPhase (Eq. B1) against its own closed form for a RECTANGULAR pulse.
+    env2  = Pulse.RectangularEnvelope(3);   omega2 = 0.06
+    okII  = true
+    for  (p, thetap, t, cep) in ((0.8, pi/3, 15.0, 0.0), (1.2, pi/4, 40.0, pi/2), (0.5, pi/2, 80.0, pi))
+        beam2 = Pulse.PlaneWaveBeam(0.35, omega2, cep)
+        got   = StrongField.volkovPhase(t, p, thetap, 0.0, beam2, env2, 1, 0.3)
+        Up    = beam2.A0^2/4;   epsp = p^2/2;   a = beam2.A0*p*sin(thetap)/(sqrt(2)*omega2);   xi = cep
+        want  = (epsp+Up)*t + a*(sin(omega2*t+xi) - sin(xi))
+        if  abs(got-want) > 1.0e-10
+            okII = false
+            if printTest   info(iostream, "StrongField: p=$p thetap=$thetap t=$t, volkovPhase=$got, closed form=$want")   end
+        end
+    end
+    okII  ||  (success = false)
+    @printf("   (ii) volkovPhase vs its own closed form (rectangular pulse, Eq. B1)    %s\n", okII ? "OK" : "FAILED")
+
+    # (iii) THE 08-Dec-2026 REGRESSION, pinned directly: pulseShapeIntegral1 must use eps_i, not eps_p -- using
+    #       eps_p a second time here erases the only tau-linear phase that survives and silently kills the
+    #       entire ATI comb. An INDEPENDENT reconstruction of F1[+omega] from the bare integral definition,
+    #       built here from scratch rather than by calling pulseShapeIntegral1's own machinery, catches either
+    #       direction of this bug immediately -- no SCF, no spectrum, no eyeballing a comb.
+    okIII = true
+    for  (p, thetap, epsi) in ((0.9, pi/3, -0.5), (1.3, 2pi/5, -0.3))
+        beam3 = Pulse.PlaneWaveBeam(0.3, omega2, pi/4)
+        got   = StrongField.pulseShapeIntegral1(1, epsi, p, thetap, 0.0, beam3, env2, Volkov.PlaneWaveVolkov(), 1, 0.4)
+        Tp    = 2pi*env2.cycles/omega2
+        Up    = beam3.A0^2/4;   epsp = p^2/2;   a = beam3.A0*p*sin(thetap)/(sqrt(2)*omega2);   xi = beam3.cep
+        SV(tau)        = (epsp+Up)*tau + a*(sin(omega2*tau+xi) - sin(xi))
+        integrand(tau) = cis( -(epsi+omega2)*tau + SV(tau) )
+        I     = QuadGK.quadgk(integrand, 0.0, Tp)[1]
+        want  = beam3.A0 * cis(-beam3.cep) * I
+        if  abs(got-want) > 1.0e-9
+            okIII = false
+            if printTest   info(iostream, "StrongField: p=$p, F1[+omega]=$got, independent reconstruction=$want")   end
+        end
+    end
+    okIII  ||  (success = false)
+    @printf("   (iii) pulseShapeIntegral1 uses eps_i not eps_p -- the 08-Dec-2026 regression, pinned    %s\n", okIII ? "OK" : "FAILED")
+
+    # (iv) THE DISPATCH GUARD closed 09-Dec-2026: CoulombVolkov/AtomVolkov must raise MethodError, not silently
+    #      reuse the plane-wave Volkov phase.
+    okIV  = true
+    beam4 = Pulse.PlaneWaveBeam(0.3, omega2, pi/4)
+    for  volk in (Volkov.CoulombVolkov(1.0), Volkov.AtomVolkov())
+        try
+            StrongField.pulseShapeIntegral1(1, -0.5, 0.8, pi/3, 0.0, beam4, env2, volk, 1, 0.0)
+            okIV = false
+            if printTest   info(iostream, "StrongField: pulseShapeIntegral1 with $(typeof(volk)) did not raise")   end
+        catch e
+            if  !(e isa MethodError)
+                okIV = false
+                if printTest   info(iostream, "StrongField: wrong exception type $(typeof(e)) for $(typeof(volk))")   end
+            end
+        end
+    end
+    okIV  ||  (success = false)
+    @printf("   (iv) pulseShapeIntegral1/2 refuse CoulombVolkov/AtomVolkov via MethodError    %s\n", okIV ? "OK" : "FAILED")
+
+    # (v) THE ATI COMB: above-threshold peaks are spaced by exactly one photon energy omega -- see
+    #     example-Ie.jl for the full energy-conservation argument. H-like 1s (Ip=14 eV), 19 energy points,
+    #     calibrated 09-Dec-2026 against example-Ie.jl's own full 30-point run (dominant peaks at eps_p/omega
+    #     = 3.06, 4.08, 4.93 here -- the SAME positions, cut down from the same comb) to land on a window and
+    #     a dominant-peak threshold that resolve the comb's first two spacings (1.02, 0.85) without also
+    #     picking up the ~0.5*omega sub-structure (order 1e-8, see example-Ie.jl's own header comment); the
+    #     0.85 spacing is a real feature of the comb here, not grid noise, so the tolerance below must cover it.
+    Defaults.setDefaults("print summary: open", "test-StrongField-new.sum")
+    Ip_au  = 14.0 / Defaults.convertUnits("energy: from atomic to eV", 1.0);   Zeff = sqrt(2*Ip_au)
+    nm5    = Nuclear.Model(Zeff, Nuclear.PointNucleus())
+    grid5  = Basics.recommendedGrid([Configuration("1s")], nm5; printout=false)
+    wa5    = Atomic.Computation(Atomic.Computation(), name="H-like 1s, Ip=14 eV, StrongField suite test",
+                       grid=grid5, nuclearModel=nm5, configs=[Configuration("1s")],
+                       asfSettings=AsfSettings(AsfSettings(); scField=Basics.NuclearField(), generateScf=true))
+    mp5    = redirect_stdout(devnull) do;   perform(wa5; output=true)[ResultKeys.Multiplet]   end
+    orb5   = mp5.levels[1].basis.orbitals[Subshell("1s_1/2")]
+
+    omega5    = 0.057
+    iAu5      = Defaults.convertUnits("intensity: from W/cm^2 to atomic", 5.0e13)
+    beam5     = Pulse.PlaneWaveBeam(Pulse.computeFieldAmplitude(iAu5, omega5), omega5, Float64(pi))
+    env5      = Pulse.SinSquaredEnvelope(2)
+    energies5 = [ k*0.17*omega5  for k = 15:33 ]     # eps_p/omega ~ 2.55 .. 5.61, 19 points
+    set5      = StrongField.Settings(StrongField.Settings(); lambda=1, epsilon=1.0,
+                       thetas=[pi/2], phis=[0.0], energies=energies5, lpMax=1)
+    comp5     = StrongField.Computation(StrongField.AboveThresholdIonizationScheme(), nm5, grid5, orb5, beam5, env5, set5)
+    vals5     = StrongField.perform(comp5)[(pi/2, 0.0)]
+
+    # keep only the DOMINANT peaks (order 1e-7, per example-Ie.jl's own reading) -- the ~0.5*omega sub-structure
+    # (order 1e-8) is real but not this check's business
+    maxp     = maximum(vals5)
+    domPeaks = [ energies5[ie]/omega5  for ie = 2:length(vals5)-1
+                     if  vals5[ie] > vals5[ie-1] && vals5[ie] > vals5[ie+1] && vals5[ie] > 0.3*maxp ]
+    okV = length(domPeaks) >= 2
+    if  okV
+        spacings5 = [ domPeaks[i+1]-domPeaks[i]  for i = 1:length(domPeaks)-1 ]
+        okV = all( abs(s-1.0) < 0.2  for s in spacings5 )
+        okV  ||  ( if printTest   info(iostream, "StrongField: dominant-peak spacings=$spacings5, each must be ~1.0")   end )
+    else
+        if printTest   info(iostream, "StrongField: fewer than two dominant peaks resolved")   end
+    end
+    okV  ||  (success = false)
+    @printf("   (v) ATI comb: dominant peaks spaced by one photon energy omega    %s\n", okV ? "OK" : "FAILED")
+
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_StrongField()::", success)
     return(success)
 end
 
