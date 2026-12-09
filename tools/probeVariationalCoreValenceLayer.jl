@@ -40,6 +40,19 @@ using JenaAtomicCalculator, Printf
 # whatever set of levels is named.  So the shape-crossing capture is re-measured here on J = 3/2 alone, and the
 # saturation trend is compared against THAT, not against the published five-level numbers.
 #
+# THE TARGET, MEASURED 09-Dec-2026 BY THE `target` RUN BELOW, so a later reader need not re-run it:
+#   842 genuinely new Q-CSFs (835 promoted into a joint diagonalization), 3 reference-dominated levels of
+#   J = 3/2 (4S, 2D, 2P), 310.9 s at -t 8:
+#
+#       P level 1   deltaE = -3.9571 mHa    (diagonalized -3.9256)
+#       P level 2   deltaE = -4.1666 mHa    (diagonalized -4.1182)
+#       P level 3   deltaE = -4.1973 mHa    (diagonalized -4.1326)
+#       spread 0.240 mHa,  mean -4.107 mHa
+#
+#   This REPRODUCES branch (g)'s five-level spread of 0.24 mHa on three symmetries, so the one-symmetry
+#   reduction is sound for a saturation trend even though the individual energies differ (EOL averages over
+#   whichever levels are named).  The saturation runs are compared against THIS, not against branch (g).
+#
 # WHAT THIS PROBE WOULD MISS.  It measures the ENERGY captured, not the SPREAD across levels, on a case whose
 # spread is already healthy -- so a fresh set that reaches the target here is NOT thereby shown to fix Ti III's
 # 151.21 mHa spread.  What it can decide is the opposite and that is why it is worth running first: if the
