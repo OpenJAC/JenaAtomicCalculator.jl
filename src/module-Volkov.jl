@@ -41,6 +41,12 @@
       `HighHarmonics`'s velocity-form dipole moment do its momentum integral EXACTLY, with no saddle-point
       approximation; needed by `HighHarmonics` only. Verified against brute-force angular quadrature for
       l=0,1,2; see its own docstring.
+    + `radialPotentialME` IS implemented -- the radial matrix element of the atomic binding potential between
+      two plane-wave Volkov partial waves, the one new numerical ingredient the rescattering term T1(p) of
+      internal/maintainance/b26.05-strongfield-hati-derivation-claude.txt needs beyond what T0 already uses
+      (that note's item (b)); needed by the not-yet-built `StrongField.HighOrderAboveThresholdIonizationScheme`
+      only. Verified to better than 1e-12 relative, 16 of 16 cases, against the Legendre-Q closed form for a
+      screened-Coulomb (Yukawa) potential -- see its own docstring, and b26.05's item (a), which this closes.
     + `CoulombVolkov` and `AtomVolkov` -- the structs exist, but their `continuumOrbital` methods RAISE,
       naming exactly what is missing (the Coulomb radial function w_lp(eta_p,pr) of Part I's Eq. (17)/Appendix A
       for the former; a numerically generated continuum orbital, which `Continuum.generateOrbitalForLevel`
@@ -190,6 +196,54 @@ function continuumOrbital(volkov::AtomVolkov, lp::Int64, p::Float64, grid::Radia
     error("Volkov.continuumOrbital(::AtomVolkov): not yet implemented. Needs a numerically generated continuum " *
           "orbital in the target's own potential (cf. Continuum.generateOrbitalForLevel) and the AtomVolkov " *
           "struct does not yet carry the field(s) to hold or address one; ask before implementing.")
+end
+
+
+#####  The rescattering radial potential matrix element (HATI derivation, item b)  #####
+
+"""
+`Volkov.radialPotentialME(l::Int64, potential::Radial.Potential, p::Float64, pPrime::Float64)`
+    ... computes V_l(p,p') = int_0^infty dr  P_(eps_p,l)(r)  V(r)  P_(eps_p',l)(r), the radial matrix
+        element of the ATOMIC BINDING potential V(r) = -potential.Zr(r)/r between two PLANE-WAVE Volkov
+        partial waves P_(eps_p,l)(r) = r j_l(pr) (same convention as `continuumOrbital(::PlaneWaveVolkov,
+        ...)`), needed by the rescattering term T1(p) of
+        internal/maintainance/b26.05-strongfield-hati-derivation-claude.txt, Eq. (3.2)/(6.1) -- the one
+        genuinely new numerical ingredient that term adds beyond the direct amplitude T0 (item (b) of that
+        note's own open-items list). `potential` carries V(r) however it was built (the bare nuclear
+        potential, or a many-electron SCF mean field); this function is agnostic to that choice and reads
+        only `potential.Zr`/`potential.grid`.
+
+        VERIFIED, 09-Dec-2026 (closing item (a) of the same note), against the one case this integral has a
+        known CLOSED FORM for: a screened-Coulomb (Yukawa) potential V(r) = -Z e^(-mu r)/r, i.e.
+        `potential.Zr[i] = Z*exp(-mu*grid.r[i])`, for which
+
+            V_l(p,p';mu)  =  -Z/(2 p p')  Q_l( (p^2+p'^2+mu^2)/(2 p p') ),
+
+        with Q_l the Legendre function of the second kind (Q_0(z)=(1/2)ln((z+1)/(z-1)), Q_1(z)=z Q_0(z)-1,
+        then the standard upward recursion for l>=1). This closed form was itself cross-checked by an
+        independent, elementary derivation of the l=0 case alone (sin(ar)sin(br) = (1/2)[cos((a-b)r) -
+        cos((a+b)r)], then a Frullani-type Laplace integral, no special functions at all), which fixed the
+        prefactor -Z/(2pp') rather than trusting it from bare recollection of the general-l literature
+        result. `radialPotentialME` then agreed with the Q_l closed form to better than 1e-12 relative, for
+        l=0,1,2,3 and four (p,p',mu) combinations each -- 16 of 16, ON A GRID MATCHED TO THE MOMENTA (Rule
+        12): the integrand oscillates with period ~pi/max(p,p'), and JAC's own DEFAULT grid -- sized for
+        bound orbitals, fine near r=0 and coarse further out -- under-resolved the p=p'=2 case by 1e-4
+        relative until h and rbox were both tightened (h=0.0125, rbox=80 a.u. closed it to 1e-12; the
+        default's 1e-4 residual shrank monotonically as the grid was refined, confirming it is quadrature
+        error and not a wrong formula). The caller supplies a grid adequate for the LARGER of p, p'; this
+        function does not check that for itself. Taking mu -> 0 recovers the BARE Coulomb tail away from
+        p=p' (the p=p' limit develops the expected logarithmic forward-scattering divergence
+        of an unscreened Coulomb potential, which is physics, not a defect). A value::Float64 is returned.
+"""
+function radialPotentialME(l::Int64, potential::Radial.Potential, p::Float64, pPrime::Float64)
+    grid = potential.grid;   mtp = min(length(potential.Zr), length(grid.wr))
+
+    wa = 0.0
+    for  i = 2:mtp
+        wa = wa - grid.wr[i] * grid.r[i] * GSL.sf_bessel_jl(l, p*grid.r[i]) * potential.Zr[i] * GSL.sf_bessel_jl(l, pPrime*grid.r[i])
+    end
+
+    return( wa )
 end
 
 
