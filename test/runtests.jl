@@ -89,6 +89,10 @@ end
     @testset "JAC structs" begin
         @test TestFrames.testStructConstructors()
         @test TestFrames.testMethod_SettingsCopyConstructors()
+        @test TestFrames.testMethod_ZeroArgConstructors()   # added 08-Dec-2026 (item 3, clause d); typeof(T()) === T
+                                                            # over every EXPORTED type, the one scope that both covers
+                                                            # the promised surface and sees Basics.LinearMesh, whose
+                                                            # () form returned a GLegenreMesh until 07-Nov-2026
     end
 
     @testset "JAC evaluations" begin

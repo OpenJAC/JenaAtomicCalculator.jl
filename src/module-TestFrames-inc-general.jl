@@ -804,6 +804,84 @@ end
 
 
 """
+`TestFrames.testMethod_ZeroArgConstructors(; short::Bool=true)`
+    ... calls the zero-argument constructor of every type exported by JAC or by one of its submodules, and asserts the
+        decidable invariant `typeof(T()) === T`; returns success::Bool.
+"""
+function testMethod_ZeroArgConstructors(; short::Bool=true)
+    printstyled("\n\nTest the zero-argument constructor of every exported type  ... \n", color=:cyan)
+    # WHY THIS TEST EXISTS (added 08-Dec-2026). On 07-Nov-2026 two zero-argument constructors in the tree returned a
+    # SIBLING type -- a default constructor copy-pasted from a neighbour with the type name left behind. Basics.LinearMesh()
+    # RAN and returned a GLegenreMesh: the two structs share a field shape, two Float64 and an Int64, so there was no error,
+    # no warning and no wrong number -- only a different mesh than the one asked for. Neither constructor was called
+    # anywhere in src/, examples/ or test/, so nothing failed and nothing could; they were found by READING docstrings.
+    # This test is the standing form of that reading.
+    #
+    # THE INVARIANT IS DECIDABLE, so no physics judgement enters and nothing here can go stale: typeof(T()) === T. It is
+    # also the right SHAPE for this class, where the quiet failure is a wrong type that constructs successfully -- which no
+    # does-it-run test and no stored reference can see. Reflection is deliberate, as in testMethod_SettingsCopyConstructors:
+    # a hand-written list of types would miss the next one added.
+    #
+    # WHAT THIS TEST WOULD MISS, since a check that does not say so invites being read as a verdict:
+    #   * a DEFAULT VALUE that is wrong but of the right type. A LinearMesh() with a wrong node count passes here and is a
+    #     real defect; the invariant covers the IDENTITY of the type and nothing else.
+    #   * a type with no zero-argument form, which is most of them -- 168 of the 412 exported types on 08-Dec-2026.
+    #   * a type that is NOT exported. The second defect of 07-Nov-2026, Pulse.GaussianSimplified(), was such a type, and it
+    #     is out of scope here on purpose: widening the scope to every internal name reaches six further zero-argument forms
+    #     that cannot construct at all -- one of them by StackOverflowError, which would corrupt the run -- and those are
+    #     findings in their own right rather than something a test should decide.
+    success = true
+    JAC     = JenaAtomicCalculator
+    # THE SCOPE IS EVERY EXPORTED TYPE, and not the package's own export list alone: LinearMesh is exported by Basics and
+    # is not re-exported by the package, so the package surface would not have seen the 07-Nov defect that calibrated this.
+    mods = Module[JAC]
+    function collectModules(M::Module)
+        for  nm in names(M, all=true, imported=false)
+            isdefined(M, nm) || continue
+            val = getfield(M, nm)
+            if  val isa Module  &&  val !== M  &&  !(val in mods)    push!(mods, val);   collectModules(val)    end
+        end
+    end
+    collectModules(JAC)
+    seen = Set{Any}();    types = Tuple{String,Any}[]
+    for  M in mods,  nm in names(M)
+        isdefined(M, nm) || continue
+        val = getfield(M, nm)
+        if  val isa Type  &&  !(val in seen)    push!(seen, val);   push!(types, (string(nm), val))    end
+    end
+    # THE ONE NAME ALLOWED TO REFUSE, with its reason. A raise is NOT accepted wholesale: the other defect of 07-Nov-2026
+    # was a zero-argument constructor that could never construct at all, and a test treating every error as acceptable
+    # would pass on exactly that.
+    mayRefuse = ["DeformedFermiNucleus"]     # asks for either beta2 or axisRatio; a deformation has no sensible default
+    nTested = 0
+    for  (name, T) in sort(types, by=first)
+        hasmethod(T, Tuple{}) || continue
+        try
+            x = Base.invokelatest(T)
+            nTested = nTested + 1
+            if  typeof(x) !== T
+                success = false
+                println("** $name() returned a $(typeof(x)) -- a sibling's constructor with the name left behind")
+            end
+        catch e
+            if  !(name in mayRefuse)
+                success = false
+                println("** $name() raises: " * first(split(sprint(showerror, e), "\n")))
+            end
+        end
+    end
+    # a floor, so that a refactor which silently stops finding the types cannot pass unnoticed
+    if  nTested < 200
+        success = false;   println("** only $nTested zero-argument constructors were called; expected at least 200")
+    end
+    println("    ... $nTested zero-argument constructors called, $(length(mayRefuse)) allowed to refuse.")
+
+    testPrint("testMethod_ZeroArgConstructors()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testStructConstructors(; short::Bool=true)`
     ... tests that all major struct constructors and Base.show methods work without error.
         This fast structural test catches breakage caused by adding or removing struct fields
