@@ -46,6 +46,10 @@
 #   quadrature that module-Levin.jl's own derivation note (Section 11) found was paid again at every outer
 #   collocation point when volkovPhase was fed to a Levin solver as its Sfun -- the actual motivation for
 #   this change, not merely speed for its own sake.
+# + 10-Dec-2026, SAME DAY: pulseShapeIntegral1/2's own outer tau-integral is now Levin.integrate rather than
+#   QuadGK.quadgk, using the new volkovPhaseDerivative for S'(t). Checked against the pre-existing
+#   independent QuadGK reconstruction in testModule_StrongField part (iii) (unchanged tolerance, 1e-9) and
+#   the full ATI-comb regression in part (v); see the session record for the timing comparison.
 
 
 """
@@ -247,12 +251,37 @@ end
 
 
 """
+`StrongField.volkovPhaseDerivative(tau::Float64, p::Float64, thetap::Float64, phip::Float64, beam::Pulse.AbstractBeam,
+                                        envelope::Pulse.AbstractEnvelope, lambda::Int64, epsilon::Float64)`
+    ... the derivative S_V'(tau) = (1/2)(p+A(tau))^2 of `volkovPhase`, in closed form: it is `volkovPhase`'s own
+        I1/I2 integrand, evaluated pointwise rather than accumulated, so it costs one `envelopeValue` call and
+        no quadrature of its own. This is exactly the S'(t) `Levin.integrate` needs for
+        `pulseShapeIntegral1`/`pulseShapeIntegral2`'s own outer tau-integral, now that `volkovPhase` itself is
+        cheap enough (this file's VERIFICATION STATUS note, 10-Dec-2026) for S(t) to be evaluated at every
+        collocation point without paying a quadrature there too. A value::Float64 is returned.
+"""
+function volkovPhaseDerivative(tau::Float64, p::Float64, thetap::Float64, phip::Float64, beam::Pulse.AbstractBeam,
+                                        envelope::Pulse.AbstractEnvelope, lambda::Int64, epsilon::Float64)
+    xi = beam.cep - lambda*phip
+    f  = envelopeValue(envelope, tau, beam.omega)
+
+    return( p^2/2 + (beam.A0*p*sin(thetap)/sqrt(2)) * f * cos(beam.omega*tau + xi) + (beam.A0^2/4) * f^2 )
+end
+
+
+"""
 `StrongField.pulseShapeIntegral1(sign::Int64, epsi::Float64, p::Float64, thetap::Float64, phip::Float64,
                                         beam::Pulse.AbstractBeam, envelope::Pulse.AbstractEnvelope,
                                         volkov::Volkov.PlaneWaveVolkov, lambda::Int64, epsilon::Float64)`
     ... the pulse-shape integral F_1[sign*omega;f;p] of Eq. (24a), F_1[+-omega;f;p] = A0 e^(-+i*cep) int dtau
-        f(tau) e^(-i(eps_i +- omega)tau + i S_V(tau)), by direct numerical quadrature over the envelope's
-        support (`pulseSupport`). `sign` is +1 for F_1[+omega;...], -1 for F_1[-omega;...]; `epsi` is the BOUND
+        f(tau) e^(-i(eps_i +- omega)tau + i S_V(tau)), over the envelope's support (`pulseSupport`), by
+        `Levin.integrate` -- UNTIL 10-Dec-2026 this was `QuadGK.quadgk`; see module-Levin.jl's own derivation
+        note (Section 11/12) for why the swap needed `volkovPhase`/`volkovPhaseDerivative` to be closed-form
+        FIRST, and why it is the oscillation inside THIS integral, not the (now cheap) one inside `volkovPhase`,
+        that Levin's method is actually built to speed up: `-(eps_i+-omega)*tau + S_V(tau)` is exactly an
+        int f(tau)*e^{iS(tau)}dtau phase, and S_V'(tau) can vanish inside the support (a genuine stationary
+        point of the physical integrand, not an artifact), which is precisely what `Levin`'s truncated-SVD
+        regularization exists for. `sign` is +1 for F_1[+omega;...], -1 for F_1[-omega;...]; `epsi` is the BOUND
         orbital's own (negative) energy eps_i, NOT the detector energy eps_p -- a bug found and fixed
         08-Dec-2026: an earlier version of this function used eps_p here, which exactly cancels against the
         +eps_p*tau term already inside S_V(tau) (Eq. 11), erasing the only tau-linear phase term that survives
@@ -271,9 +300,11 @@ function pulseShapeIntegral1(sign::Int64, epsi::Float64, p::Float64, thetap::Flo
                                         volkov::Volkov.PlaneWaveVolkov, lambda::Int64, epsilon::Float64)
     (t0, t1) = pulseSupport(envelope, beam.omega)
 
-    integrand(tau) = envelopeValue(envelope, tau, beam.omega) *
-                      cis( -(epsi + sign*beam.omega)*tau + volkovPhase(tau, p, thetap, phip, beam, envelope, lambda, epsilon) )
-    I = QuadGK.quadgk(integrand, t0, t1)[1]
+    f(tau)      = envelopeValue(envelope, tau, beam.omega)
+    S(tau)      = -(epsi + sign*beam.omega)*tau + volkovPhase(tau, p, thetap, phip, beam, envelope, lambda, epsilon)
+    Sprime(tau) = -(epsi + sign*beam.omega) + volkovPhaseDerivative(tau, p, thetap, phip, beam, envelope, lambda, epsilon)
+
+    I = Levin.integrate(f, S, Sprime, t0, t1)
 
     return( beam.A0 * cis(-sign*beam.cep) * I )
 end
@@ -287,23 +318,26 @@ end
         with A^2(tau) = A0^2 f(tau)^2 (cos^2(psi) + epsilon^2 sin^2(psi)) / (1+epsilon^2), psi = omega*tau+beam.cep,
         the magnitude-squared of the (real) elliptically polarized vector potential (derived from Eq. (20)-(21)
         and cross-checked: at epsilon=1 it is constant, A0^2 f(tau)^2/2, consistent with the circular-beam
-        ponderomotive energy Up=A0^2/4 appearing in Appendix B). `epsi` is the bound orbital's own (negative)
-        energy -- see `pulseShapeIntegral1`'s docstring for the eps_i-vs-eps_p bug this function shared and was
-        fixed for, 08-Dec-2026, and for why `volkov` is dispatched here with only a `PlaneWaveVolkov` method.
-        A value::ComplexF64 is returned.
+        ponderomotive energy Up=A0^2/4 appearing in Appendix B), by `Levin.integrate` -- see
+        `pulseShapeIntegral1`'s docstring for why the swap from `QuadGK.quadgk` needed `volkovPhase` closed-form
+        first and why the stationary-point-robust variant matters here. `epsi` is the bound orbital's own
+        (negative) energy -- see `pulseShapeIntegral1`'s docstring for the eps_i-vs-eps_p bug this function
+        shared and was fixed for, 08-Dec-2026, and for why `volkov` is dispatched here with only a
+        `PlaneWaveVolkov` method. A value::ComplexF64 is returned.
 """
 function pulseShapeIntegral2(epsi::Float64, p::Float64, thetap::Float64, phip::Float64, beam::Pulse.AbstractBeam,
                                         envelope::Pulse.AbstractEnvelope, volkov::Volkov.PlaneWaveVolkov,
                                         lambda::Int64, epsilon::Float64)
     (t0, t1) = pulseSupport(envelope, beam.omega)
 
-    function integrand(tau)
-        psi  = beam.omega*tau + beam.cep
-        A2   = beam.A0^2 * envelopeValue(envelope, tau, beam.omega)^2 * (cos(psi)^2 + epsilon^2*sin(psi)^2) / (1+epsilon^2)
-        return( A2 * cis( -epsi*tau + volkovPhase(tau, p, thetap, phip, beam, envelope, lambda, epsilon) ) )
+    function f(tau)
+        psi = beam.omega*tau + beam.cep
+        return( beam.A0^2 * envelopeValue(envelope, tau, beam.omega)^2 * (cos(psi)^2 + epsilon^2*sin(psi)^2) / (1+epsilon^2) )
     end
+    S(tau)      = -epsi*tau + volkovPhase(tau, p, thetap, phip, beam, envelope, lambda, epsilon)
+    Sprime(tau) = -epsi + volkovPhaseDerivative(tau, p, thetap, phip, beam, envelope, lambda, epsilon)
 
-    return( QuadGK.quadgk(integrand, t0, t1)[1] )
+    return( Levin.integrate(f, S, Sprime, t0, t1) )
 end
 
 

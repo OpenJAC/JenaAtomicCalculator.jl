@@ -33,7 +33,7 @@
 module  StrongField
 
 using  QuadGK, SpecialFunctions
-using  ..AngularMomentum, ..Basics, ..ManyElectron, ..Nuclear, ..Pulse, ..Radial, ..Volkov
+using  ..AngularMomentum, ..Basics, ..Levin, ..ManyElectron, ..Nuclear, ..Pulse, ..Radial, ..Volkov
 
 
 """
