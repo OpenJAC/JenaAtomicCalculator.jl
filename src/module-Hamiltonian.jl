@@ -369,7 +369,11 @@ end
         from the Breit or diagonal interaction as well as from QED to this matrix are controlled by the settings. Above
         CI_MATRIX_CHUNK_MIN_PAIRS CSF pairs and with Threads.nthreads() > 1, the pair loop itself runs concurrently in
         chunks, each with its own radial-integral caches, in addition to performCI's own threading across symmetry
-        blocks (item 17, 17-Nov-2026) -- see CI_MATRIX_CHUNK_MIN_PAIRS. A  matrix::Arrays{Float64,2}  is returned.
+        blocks (item 17, 17-Nov-2026) -- see CI_MATRIX_CHUNK_MIN_PAIRS. The spin-angular coefficients are MEMOISED
+        across CSF pairs that share an angular class, which makes the build 1.8x faster at three correlation layers
+        (item 4, 10-Dec-2026); the coefficients so reused are the same numbers to machine precision but NOT bitwise,
+        so this matrix is reproducible within one build and agrees with an unmemoised one to ~1e-15 relative rather
+        than exactly -- see the item-4 note in the body. A  matrix::Arrays{Float64,2}  is returned.
 """
 function setupMatrix(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Model, grid::Radial.Grid, settings::AsfSettings,
                       cache::InteractionStrength.XLCache; printout::Bool=false)
@@ -417,6 +421,55 @@ function setupMatrix(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Model, grid::
     # an ORDERING one: the memos below are keyed on SUBSHELLS and are consulted BEFORE any orbital is touched, the
     # lookups now sitting inside the `get!` closure so that they run only on a miss.  The one-particle integral had no
     # memo at all, and at 71.9x reuse that cost every CI matrix in JAC, not only the pseudostate case.
+    # ITEM 4, 10-Dec-2026.  THE ANGULAR COEFFICIENTS DO NOT DEPEND ON THE PRINCIPAL QUANTUM NUMBERS, SO MOST PAIRS
+    # ASK FOR A CALCULATION THAT HAS ALREADY BEEN DONE.  `SpinAngular`'s whole angular path contains ZERO reads of a
+    # subshell's `n` (established by reading all 148 kB of it, 15-Nov-2026):  it reads KAPPA, the occupations, the
+    # seniorities and the couplings, and touches a subshell only to write the LABEL of a coefficient back out.  Two
+    # pairs that agree in all of those therefore produce the same coefficient VALUES and differ only in those labels.
+    # Measured with `tools/probeAngularRadialSplit.jl`, Ne-like Fe, largest block:  the angular pass is 39.6 % of one
+    # `setupMatrix` call at one correlation layer, 63.9 % at two and 74.8 % at three -- it GROWS with the layer count,
+    # because the distinct integrals saturate with the SUBSHELL count while the pairs grow as O(N^2), so a verdict read
+    # off a small block understates it.  The reuse among pairs is 1.00x / 1.42x / 2.77x over the same three.
+    #
+    # THE KEY IS A PER-CSF CLASS ID PLUS TWO UNION-RELATIVE BIT MASKS, and each half of that was chosen against a
+    # measured alternative:
+    #   * the class id below is O(N) and costs 5 ms for 1724 CSFs.  A memo keyed on the full angular CONTENT of a pair
+    #     costs 26 us/pair against the 20-45 us call it would save, i.e. SLOWER than no memo at all.
+    #   * the masks are UNION-RELATIVE -- slot k is the k-th subshell occupied by EITHER member -- and not absolute
+    #     positions.  Keying on absolute positions treats a 2s->3p pair as unlike a 2s->4p one, which is the very
+    #     equivalence being exploited, and understates the reuse as 1.2x instead of 2.77x.
+    # Together they cost 0.12 us/pair, i.e. 2.3 % of the angular pass, which is the question that killed two earlier
+    # attempts at this.
+    #
+    # THE VALUES ARE IDENTICAL BY CONSTRUCTION AND THAT CLAIM HAS BEEN CHECKED RATHER THAN ASSERTED:
+    # `tools/checkAngularMemoEquivalence.jl` rebuilds every pair both ways over four cases, 2 346 884 pairs and
+    # 1 298 297 coefficient values, and finds the ranks, the LABELS and the ORDER of the coefficient lists exact in
+    # every single one, with ZERO genuinely different values.  What it also found, and what a reader needs to know:
+    # 32.8 % of the values are NOT BITWISE identical.  The algebra reaches the same quantity by a different sequence
+    # of multiplications when the subshell indices differ, so the last bits move -- worst 1.55e-15 ABSOLUTE, on
+    # coefficients of order one such as sqrt(2), and the worst RELATIVE figure (1.7e-13) belongs to a coefficient of
+    # 4.07e-05 whose own recoupling chain cancels, i.e. 6.9e-18 absolute.  That is machine precision, which the
+    # maintainer's ruling of 15-Sep-2026 accepts, but it is NOT a byte-identical matrix and it is said here rather
+    # than discovered later.
+    subshellList = basis.subshells;    nsub = length(subshellList)
+    occupationOf = Array{Array{Int64,1},1}(undef, n)
+    for  r = 1:n
+        csf = basis.csfs[idx_csf[r]]
+        occupationOf[r] = Int64[ i <= length(csf.occupation) ? csf.occupation[i] : 0   for i = 1:nsub ]
+    end
+    classOf = Dict{Array{Int64,1},Int32}();    classId = zeros(Int32, n)
+    for  r = 1:n
+        csf   = basis.csfs[idx_csf[r]]
+        parts = Int64[ Basics.twice(csf.J), csf.parity == plus ? 1 : -1 ]
+        for  p = 1:nsub
+            occupationOf[r][p] == 0   &&   continue
+            push!(parts, subshellList[p].kappa, occupationOf[r][p], csf.seniorityNr[p],
+                         Basics.twice(csf.subshellJ[p]), Basics.twice(csf.subshellX[p]))
+        end
+        classId[r] = get!(classOf, parts, Int32(length(classOf)+1))
+    end
+    positionOf = Dict{Subshell,Int64}( subshellList[i] => i   for i = 1:nsub )
+
     # Flatten the pair set once, rather than filtering inside two nested loops, so that it can be split into
     # independent chunks below -- not a behaviour change by itself, since no DiagonalCoulomb() off-diagonal
     # pair is included either way.
@@ -430,14 +483,90 @@ function setupMatrix(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Model, grid::
 
     matrix = zeros(Float64, n, n)
 
-    # Computes one (r,s) matrix element from the caches given, so the same body serves the serial loop below
-    # and every concurrent chunk alike -- each chunk gets its OWN i1c/qedc/i2c/xlc, never a shared one.
-    computeElement(r, s, i1c, qedc, i2c, xlc) = begin
-        subshellList = basis.subshells
+    # Returns the two coefficient lists for the pair (r,s), from `memo` where the pair's angular class has been seen
+    # before and from `SpinAngular` otherwise -- see the item-4 note above for why the two are the same numbers.  The
+    # memo stores a coefficient's subshells as UNION-RELATIVE SLOT INDICES, which is the whole point:  the stored list
+    # is reusable precisely because it carries no absolute subshell, and the labels are put back from the slot table
+    # of whichever pair is asking.
+    #
+    # A PAIR MORE THAN FOUR ELECTRON MOVES APART IS NOT MEMOISED.  Such a pair is orthogonal for a two-body operator
+    # and JAC already exits it in 0.6 us against the 20-45 us a contributing pair costs, so there is nothing to save
+    # -- and they are the MAJORITY of pairs, which would otherwise fill the memo with empty lists and cost real
+    # memory.  This is memo hygiene and NOT the pre-filter that was measured at 2 % and rejected as an optimisation
+    # in its own right;  the distinction matters, because that rejection is on the record and must not look retried.
+    angularCoefficients(r, s, memo) = begin
+        oR = occupationOf[r];    oS = occupationOf[s]
+        slots = Int64[];    maskL = UInt32(0);    maskR = UInt32(0);    slot = 0;    moves = 0
+        @inbounds for  i = 1:nsub
+            moves += abs(oR[i] - oS[i])
+            (oR[i] == 0  &&  oS[i] == 0)   &&   continue
+            push!(slots, i)
+            oR[i] > 0   &&   (maskL |= UInt32(1) << slot)
+            oS[i] > 0   &&   (maskR |= UInt32(1) << slot)
+            slot += 1
+        end
+
         opa  = SpinAngular.OneParticleOperator(0, plus)
+        if  moves > 4  ||  length(slots) > 32
+            # Above 32 slots the two UInt32 masks could not address every slot, so the key would stop being unique;
+            # the direct call is always available and is what a basis that large simply gets.
+            waG1 = SpinAngular.computeCoefficients(opa, basis.csfs[idx_csf[r]], basis.csfs[idx_csf[s]], subshellList)
+            opa  = SpinAngular.TwoParticleOperator(0, plus)
+            waG2 = SpinAngular.computeCoefficients(opa, basis.csfs[idx_csf[r]], basis.csfs[idx_csf[s]], subshellList)
+            return( (waG1, waG2) )
+        end
+
+        key    = (classId[r], classId[s], maskL, maskR)
+        stored = get(memo, key, nothing)
+        if  stored !== nothing
+            (enc1, enc2) = stored
+            waG1 = SpinAngular.Coefficient1p{SpinAngular.OrdinaryKind}[
+                       SpinAngular.Coefficient1p{SpinAngular.OrdinaryKind}(e[1], subshellList[slots[e[2]]],
+                                                                           subshellList[slots[e[3]]], e[4])
+                       for e in enc1 ]
+            waG2 = SpinAngular.Coefficient2p{SpinAngular.EffectiveStrengthKind}[
+                       SpinAngular.Coefficient2p{SpinAngular.EffectiveStrengthKind}(e[1], subshellList[slots[e[2]]],
+                                                                                   subshellList[slots[e[3]]],
+                                                                                   subshellList[slots[e[4]]],
+                                                                                   subshellList[slots[e[5]]], e[6])
+                       for e in enc2 ]
+            return( (waG1, waG2) )
+        end
+
         waG1 = SpinAngular.computeCoefficients(opa, basis.csfs[idx_csf[r]], basis.csfs[idx_csf[s]], subshellList)
         opa  = SpinAngular.TwoParticleOperator(0, plus)
         waG2 = SpinAngular.computeCoefficients(opa, basis.csfs[idx_csf[r]], basis.csfs[idx_csf[s]], subshellList)
+
+        # Encode for the memo.  Every label a coefficient carries lies inside the pair's union of occupied subshells
+        # -- checked on 2 346 884 pairs, not one exception -- but a label that did not would index outside the slot
+        # table, so the encoding REFUSES to store the pair rather than guess.  The numbers are unaffected either way:
+        # the directly computed lists are what is returned.
+        slotOfPosition = zeros(Int64, nsub)
+        for  k = 1:length(slots)    slotOfPosition[slots[k]] = k    end
+        slotFor(sub) = ( q = get(positionOf, sub, 0);   q == 0 ? 0 : slotOfPosition[q] )
+        enc1 = Tuple{Int64,Int64,Int64,Float64}[];    enc2 = Tuple{Int64,Int64,Int64,Int64,Int64,Float64}[]
+        storable = true
+        for  c in waG1
+            ka = slotFor(c.a);    kb = slotFor(c.b)
+            (ka == 0  ||  kb == 0)  &&  (storable = false; break)
+            push!(enc1, (c.nu, ka, kb, c.T))
+        end
+        if  storable
+            for  c in waG2
+                ka = slotFor(c.a);    kb = slotFor(c.b);    kc = slotFor(c.c);    kd = slotFor(c.d)
+                (ka == 0 || kb == 0 || kc == 0 || kd == 0)  &&  (storable = false; break)
+                push!(enc2, (c.nu, ka, kb, kc, kd, c.V))
+            end
+        end
+        storable  &&  (memo[key] = (enc1, enc2))
+
+        return( (waG1, waG2) )
+    end
+
+    # Computes one (r,s) matrix element from the caches given, so the same body serves the serial loop below
+    # and every concurrent chunk alike -- each chunk gets its OWN i1c/qedc/i2c/xlc/memo, never a shared one.
+    computeElement(r, s, i1c, qedc, i2c, xlc, memo) = begin
+        (waG1, waG2) = angularCoefficients(r, s, memo)
 
         me = 0.
         for  coeff in waG1
@@ -498,9 +627,15 @@ function setupMatrix(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Model, grid::
                 qedc = Dict{Tuple{Subshell,Subshell},Float64}()
                 i2c  = Dict{Tuple{Symbol,Int64,Subshell,Subshell,Subshell,Subshell},Float64}()
                 xlc  = InteractionStrength.XLCache()
+                # The angular memo is per chunk for the same reason as the caches above -- it is WRITTEN during the
+                # loop, so one shared Dict would be a data race.  A chunk sees less reuse than the whole block
+                # would, which is the price of the chunking and is paid in missed hits rather than in wrong numbers.
+                memo = Dict{Tuple{Int32,Int32,UInt32,UInt32},
+                            Tuple{Array{Tuple{Int64,Int64,Int64,Float64},1},
+                                  Array{Tuple{Int64,Int64,Int64,Int64,Int64,Float64},1}}}()
                 for  idx = chunkStart:chunkEnd
                     (r, s)      = pairs[idx]
-                    matrix[r,s] = computeElement(r, s, i1c, qedc, i2c, xlc)
+                    matrix[r,s] = computeElement(r, s, i1c, qedc, i2c, xlc, memo)
                 end
             end
         end
@@ -508,8 +643,11 @@ function setupMatrix(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Model, grid::
         i1Cache  = Dict{Tuple{Subshell,Subshell},Float64}()
         qedCache = Dict{Tuple{Subshell,Subshell},Float64}()
         i2Cache  = Dict{Tuple{Symbol,Int64,Subshell,Subshell,Subshell,Subshell},Float64}()
+        memoCache = Dict{Tuple{Int32,Int32,UInt32,UInt32},
+                         Tuple{Array{Tuple{Int64,Int64,Int64,Float64},1},
+                               Array{Tuple{Int64,Int64,Int64,Int64,Int64,Float64},1}}}()
         for  (r, s)  in  pairs
-            matrix[r,s] = computeElement(r, s, i1Cache, qedCache, i2Cache, cache)
+            matrix[r,s] = computeElement(r, s, i1Cache, qedCache, i2Cache, cache, memoCache)
         end
     end
     if printout    println("   ... done.")    end
