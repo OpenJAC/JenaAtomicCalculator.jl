@@ -40,6 +40,12 @@
 # + computeAmplitude (Eq. (15) [II]) is otherwise a direct, careful transcription, but -- unlike Volkov's
 #   reducedMomentumME_jj -- it has NOT been independently re-derived from first principles; that would be a
 #   substantial undertaking of its own.
+# + 10-Dec-2026: volkovPhase's own I1/I2 (Eq. B1) no longer use QuadGK -- they are now the CLOSED forms
+#   envelopeIntegral1/envelopeIntegral2, one method per envelope type, checked against the old quadrature to
+#   machine precision (1e-13 to 1e-16) for all three handled envelopes. This removes the inner adaptive
+#   quadrature that module-Levin.jl's own derivation note (Section 11) found was paid again at every outer
+#   collocation point when volkovPhase was fed to a Levin solver as its Sfun -- the actual motivation for
+#   this change, not merely speed for its own sake.
 
 
 """
@@ -113,18 +119,109 @@ end
 
 
 """
+`StrongField.closedCosIntegral(k::Float64, c::Float64, a::Float64, b::Float64)`
+    ... the closed form int_a^b cos(k*tau+c) dtau = (sin(k*b+c)-sin(k*a+c))/k, with the k->0 limit (b-a)*cos(c)
+        taken explicitly rather than left to a division by a near-zero k -- `envelopeIntegral1`'s SinSquared
+        method hits k=0 exactly whenever the pulse has a single cycle. A value::Float64 is returned.
+"""
+function closedCosIntegral(k::Float64, c::Float64, a::Float64, b::Float64)
+    return( abs(k) < 1.0e-13 ? (b-a)*cos(c) : (sin(k*b+c) - sin(k*a+c)) / k )
+end
+
+
+"""
+`StrongField.envelopeIntegral1(envelope::Pulse.AbstractEnvelope, omega::Float64, xi::Float64, t0::Float64, t1::Float64)`
+    ... the closed-form int_{t0}^{t1} f(tau)*cos(omega*tau+xi) dtau that `volkovPhase`'s own I1 (Eq. B1) needs,
+        one method per envelope type as for `envelopeValue`, so that no quadrature is paid for it. Rectangular
+        and SinSquared first clip [t0,t1] to the pulse's own support [0,Tp], matching `envelopeValue`'s own
+        zero outside it, then use `closedCosIntegral` after a sin^2 (resp. elsewhere sin^4) product-to-sum
+        reduction; Gaussian is unbounded, exactly as `envelopeValue` evaluates it for all t, and is carried out
+        via the complex error function (`SpecialFunctions.erf`) after completing the square in the exponent.
+        Checked against the superseded `QuadGK.quadgk` version of `volkovPhase`'s I1 to 1e-13..1e-16 (machine
+        precision) for all three. An InfiniteEnvelope RAISES, for the same reason `envelopeValue` does. A
+        value::Float64 is returned.
+"""
+function envelopeIntegral1(envelope::Pulse.RectangularEnvelope, omega::Float64, xi::Float64, t0::Float64, t1::Float64)
+    Tp   = 2pi * envelope.cycles / omega
+    a, b = clamp(t0, 0.0, Tp), clamp(t1, 0.0, Tp)
+
+    return( a >= b ? 0.0 : closedCosIntegral(omega, xi, a, b) )
+end
+
+function envelopeIntegral1(envelope::Pulse.SinSquaredEnvelope, omega::Float64, xi::Float64, t0::Float64, t1::Float64)
+    n    = envelope.cycles
+    Tp   = 2pi * n / omega
+    a, b = clamp(t0, 0.0, Tp), clamp(t1, 0.0, Tp)
+    a >= b   &&   return( 0.0 )
+
+    # sin^2(omega*tau/(2n)) = (1 - cos((omega/n)*tau))/2, then cos(A)*cos(B) = [cos(A-B)+cos(A+B)]/2
+    return( 0.5 * closedCosIntegral(omega, xi, a, b) -
+            0.25 * ( closedCosIntegral(omega*(1/n - 1), -xi, a, b) + closedCosIntegral(omega*(1/n + 1), xi, a, b) ) )
+end
+
+function envelopeIntegral1(envelope::Pulse.GaussianEnvelope, omega::Float64, xi::Float64, t0::Float64, t1::Float64)
+    g    = 4*log(2) / envelope.fwhm^2
+    sg   = sqrt(g);     c = im*omega/(2*g)
+    pref = cis(xi) * exp(-omega^2/(4*g)) * sqrt(pi/g)/2
+
+    return( real( pref * ( SpecialFunctions.erf(sg*(t1-c)) - SpecialFunctions.erf(sg*(t0-c)) ) ) )
+end
+
+function envelopeIntegral1(envelope::Pulse.InfiniteEnvelope, omega::Float64, xi::Float64, t0::Float64, t1::Float64)
+    error("StrongField.envelopeIntegral1(::InfiniteEnvelope): not yet implemented; see envelopeValue's own error.")
+end
+
+
+"""
+`StrongField.envelopeIntegral2(envelope::Pulse.AbstractEnvelope, omega::Float64, t0::Float64, t1::Float64)`
+    ... the closed-form int_{t0}^{t1} f(tau)^2 dtau that `volkovPhase`'s own I2 (Eq. B1) needs; see
+        `envelopeIntegral1` for why this replaces a quadrature and for the per-envelope-type dispatch. A
+        value::Float64 is returned.
+"""
+function envelopeIntegral2(envelope::Pulse.RectangularEnvelope, omega::Float64, t0::Float64, t1::Float64)
+    Tp   = 2pi * envelope.cycles / omega
+    a, b = clamp(t0, 0.0, Tp), clamp(t1, 0.0, Tp)
+
+    return( max(b-a, 0.0) )
+end
+
+function envelopeIntegral2(envelope::Pulse.SinSquaredEnvelope, omega::Float64, t0::Float64, t1::Float64)
+    n    = envelope.cycles
+    Tp   = 2pi * n / omega
+    a, b = clamp(t0, 0.0, Tp), clamp(t1, 0.0, Tp)
+    a >= b   &&   return( 0.0 )
+
+    # sin^4(omega*tau/(2n)) = (3 - 4*cos((omega/n)*tau) + cos((2*omega/n)*tau)) / 8
+    return( ( 3*(b-a) - 4*closedCosIntegral(omega/n, 0.0, a, b) + closedCosIntegral(2*omega/n, 0.0, a, b) ) / 8 )
+end
+
+function envelopeIntegral2(envelope::Pulse.GaussianEnvelope, omega::Float64, t0::Float64, t1::Float64)
+    s2g = sqrt(8*log(2)) / envelope.fwhm   # = sqrt(2g), g = 4*log(2)/fwhm^2
+
+    return( sqrt(pi) / (2*s2g) * ( SpecialFunctions.erf(s2g*t1) - SpecialFunctions.erf(s2g*t0) ) )
+end
+
+function envelopeIntegral2(envelope::Pulse.InfiniteEnvelope, omega::Float64, t0::Float64, t1::Float64)
+    error("StrongField.envelopeIntegral2(::InfiniteEnvelope): not yet implemented; see envelopeValue's own error.")
+end
+
+
+"""
 `StrongField.volkovPhase(t::Float64, p::Float64, thetap::Float64, phip::Float64, beam::Pulse.AbstractBeam,
                                         envelope::Pulse.AbstractEnvelope, lambda::Int64, epsilon::Float64)`
     ... the Volkov phase S_V(t) = (1/2) int_0^t dtau (p+A(tau))^2 of a photoelectron with asymptotic momentum p
-        (polar angle thetap, azimuthal angle phip) in the given elliptically polarized pulse, evaluated by
-        direct numerical quadrature of Eq. (B1): S_V(t) = eps_p*t + (A0 p sin(thetap)/sqrt(2)) int_0^t
-        dtau f(tau)cos(omega*tau+xi) + (A0^2/4) int_0^t dtau f(tau)^2, with xi = beam.cep - lambda*phip and
-        eps_p = p^2/2. CHECKED against the known closed form for a RECTANGULAR pulse (f=1 on [0,Tp]), Eq. (B1):
-        the quadrature reproduces (eps_p+Up)t + a*[sin(omega*t+xi)-sin(xi)], Up=A0^2/4,
-        a=A0*p*sin(thetap)/(sqrt(2)*omega), to 1e-16 (machine precision) over several (p,thetap,t) combinations
-        -- NOT the continuous-beam (InfiniteEnvelope) closed form, which this file's own `envelopeValue` cannot
-        even evaluate (it raises); an earlier version of this docstring wrongly claimed the continuous-beam
-        check had been run. A value::Float64 is returned.
+        (polar angle thetap, azimuthal angle phip) in the given elliptically polarized pulse, evaluated in
+        CLOSED FORM via Eq. (B1): S_V(t) = eps_p*t + (A0 p sin(thetap)/sqrt(2)) I1(t) + (A0^2/4) I2(t), with
+        I1(t) = int_0^t dtau f(tau)cos(omega*tau+xi), I2(t) = int_0^t dtau f(tau)^2, xi = beam.cep - lambda*phip
+        and eps_p = p^2/2. I1/I2 are `envelopeIntegral1`/`envelopeIntegral2`, one closed form per envelope type
+        -- UNTIL 10-Dec-2026 these were evaluated by `QuadGK.quadgk` on every call; see this file's own
+        VERIFICATION STATUS note for why that quadrature was removed (module-Levin.jl's Section 11 finding) and
+        `envelopeIntegral1`'s docstring for how the new forms were checked against it (1e-13..1e-16 agreement).
+        CHECKED against the known closed form for a RECTANGULAR pulse, Eq. (B1): the result reproduces
+        (eps_p+Up)t + a*[sin(omega*t+xi)-sin(xi)], Up=A0^2/4, a=A0*p*sin(thetap)/(sqrt(2)*omega), to 1e-16
+        (machine precision) over several (p,thetap,t) combinations -- NOT the continuous-beam (InfiniteEnvelope)
+        closed form, which this file's own `envelopeValue` cannot even evaluate (it raises). A value::Float64
+        is returned.
 
         DELIBERATELY NOT DISPATCHED ON `volkov::Volkov.AbstractVolkovState`, and this is a decision rather than
         an oversight: S_V above IS the free-particle Volkov phase, the one closed form that exists only because
@@ -142,8 +239,8 @@ function volkovPhase(t::Float64, p::Float64, thetap::Float64, phip::Float64, bea
     epsp = p^2 / 2
     t0   = min(0.0, t);   t1 = max(0.0, t);   sign = t >= 0.0 ? 1.0 : -1.0
 
-    I1 = QuadGK.quadgk(tau -> envelopeValue(envelope, tau, beam.omega) * cos(beam.omega*tau + xi), t0, t1)[1]
-    I2 = QuadGK.quadgk(tau -> envelopeValue(envelope, tau, beam.omega)^2,                           t0, t1)[1]
+    I1 = envelopeIntegral1(envelope, beam.omega, xi, t0, t1)
+    I2 = envelopeIntegral2(envelope, beam.omega, t0, t1)
 
     return( epsp*t + sign * (beam.A0*p*sin(thetap)/sqrt(2)) * I1 + sign * (beam.A0^2/4) * I2 )
 end
