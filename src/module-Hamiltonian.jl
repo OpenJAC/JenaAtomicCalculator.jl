@@ -658,28 +658,39 @@ end
 
 
 # ===========================================================================================================
-# MEASURED 10-Aug-2026 -- why there is NO iterative (Krylov/Davidson) eigensolver here, and why the caching
+# RE-MEASURED 10-Dec-2026 -- why there is NO iterative (Krylov/Davidson) eigensolver here, and why the caching
 # below is already as good as it gets.  Recorded so that neither question has to be re-opened from scratch.
+#
+# THE FIGURES BELOW WERE RE-DERIVED BECAUSE THE BUILD GOT 18x FASTER UNDERNEATH THEM, AND BOTH HALVES OF THE RATIO
+# HAD MOVED.  As first measured on 10-Aug-2026 this block read BUILD 158.1 s against DIAGONALIZE 1.1 s, 138 : 1.
+# The radial memoisation of item 17 (09-Nov-2026) and the angular memo of item 4 (10-Dec-2026) together took the
+# build to 8.6 s -- and re-timing the diagonalization on the same case gives 0.18 s, not 1.1 s, so the ratio is
+# 48.6 : 1 rather than the 7.8 : 1 that carrying the old 1.1 s forward would have suggested.  THE CONCLUSION IS
+# THEREFORE UNCHANGED, and that is only knowable because the number nobody suspected was re-measured too.
 
 # Ne-like 1s^2 2s^2 2p^6, single + double excitations into n <= 5: 234 configurations, 19478 CSFs, largest
-# symmetry block J = 2+ of dimension 2037 (2075703 upper-triangle pairs):
+# symmetry block J = 2+ of dimension 2037 (2075703 upper-triangle pairs), one thread:
 
-#     BUILD           158.1 s
-#     DIAGONALIZE       1.1 s      dense LAPACK, ALL 2037 eigenvalues
-#     ratio           138 : 1
-#     memory           31.7 MB     sparsity 378903 of 4149369 nonzero (9.1%)
+#     BUILD             8.6 s      with the item-4 angular memo;  14.2 s without it
+#     DIAGONALIZE       0.18 s     dense LAPACK, ALL 2037 eigenvalues
+#     ratio            48.6 : 1
+#     memory           33.2 MB     sparsity 379637 of 4149369 nonzero (9.1%)
 
-# 1) AN ITERATIVE EIGENSOLVER WOULD NOT HELP AT THESE SIZES, and would usually hurt.  Diagonalization is
-#    0.7% of the cost.  A matrix-free Davidson needs H*v per iteration, and the matrix ELEMENTS are exactly
-#    what is expensive: ~30 iterations touching the 9.1% nonzero elements costs roughly 2.7 builds, against
-#    one build plus a 1.1 s LAPACK call -- unless every element is cached, which is building the matrix.
-#    Build scales as n^2 (pairs), dense diagonalization as n^3; they cross only near n ~ 300000, where the
-#    matrix would need ~700 GB.  So diagonalization time never becomes the binding constraint in practice.
-#    Memory is not binding either at these sizes (31.7 MB here, ~3.2 GB at n = 20000) -- but the BUILD at
-#    n = 20000 would take ~4.2 hours, so the build wall arrives long before the memory wall.
-#    An iterative solver becomes a CAPABILITY enabler for n >~ 20000, where dense storage fails outright;
-#    it is not a speed optimization for anything JAC reaches today.  KrylovKit.jl was considered and
-#    deliberately NOT added as a dependency (user decision, 10-Aug-2026): BLAS is enough for now.
+# 1) AN ITERATIVE EIGENSOLVER WOULD NOT HELP AT THESE SIZES, and would usually hurt.  Diagonalization is 2.1% of
+#    the cost.  A matrix-free Davidson needs H*v per iteration, and the matrix ELEMENTS are exactly what is
+#    expensive: ~30 iterations touching the 9.1% nonzero elements costs roughly 2.7 builds, against one build plus
+#    a 0.18 s LAPACK call -- unless every element is cached, which is building the matrix.  That arithmetic is a
+#    RATIO of builds and so is untouched by the build having become faster.
+#    Build scales as n^2 (pairs), dense diagonalization as n^3.  From the two constants above they cross near
+#    n ~ 97000, where the matrix alone would need ~76 GB -- the faster build moved that crossing down from the
+#    n ~ 300000 of the August figures, and it is still far outside anything JAC runs.
+#    WHICH WALL ARRIVES FIRST HAS INVERTED, AND THE OLD SENTENCE HERE IS NOW WRONG RATHER THAN MERELY STALE: at
+#    n = 20000 the build is ~14 MINUTES (it was ~4.2 hours, which is what made the build the binding constraint)
+#    against 3.2 GB of matrix and ~3 minutes of diagonalization.  So the BUILD wall has receded and the MEMORY one
+#    now arrives first: dense storage, not build time, is what stops JAC above n ~ 50000 (20 GB).
+#    An iterative solver is therefore a CAPABILITY enabler for the large-n, memory-bound case and not a speed
+#    optimization for anything JAC reaches today.  KrylovKit.jl was considered and deliberately NOT added as a
+#    dependency (user decision, 10-Aug-2026): BLAS is enough for now.
 #    Basics.AbstractDiagonalizeTheme is the seam if this is ever revisited -- a new member of that family
 #    keeps dense LAPACK available for the many JAC paths that want the WHOLE spectrum.
 
@@ -689,9 +700,20 @@ end
 #        n <= 3, dim 118:   17632 coefficient terms ->   257 distinct integrals, 98.54% hits (68.6x reuse)
 #        n <= 4, dim 684:  286452 coefficient terms ->  3259 distinct integrals, 98.86% hits (87.9x reuse)
 
-#    The cost is therefore (number of DISTINCT integrals) x (cost of one integral), ~5.4 ms each, of which
-#    the kink-aware screened potential is the bulk.  Making the CI build faster means making ONE Slater
-#    integral cheaper -- not caching more of them, and not changing how the matrix is diagonalized.
+#    The two COUNTS above still stand -- they are structural, fixed by the CSF basis rather than by any cache, and
+#    the coefficient-term figures re-count exactly (17632 and 286452, 10-Dec-2026).  Note what they count: the
+#    DISTINCT figure is the number of genuinely different Slater integrals, which is about HALF the number of
+#    distinct i2c cache keys, because that key is not canonicalized under (ab|cd) <-> (ba|dc).
+#    THE "~5.4 ms EACH" THAT USED TO STAND HERE IS WITHDRAWN, and it can be refuted from this block's own
+#    numbers: 5.4 ms x 3259 distinct integrals is 17.6 s for the dim-684 block, whose WHOLE build measures 1.95 s
+#    before the angular memo and 1.73 s after.  Derived instead from the measured radial share of that build, one
+#    integral costs ~0.2 ms.  The clause about the kink-aware screened potential being the bulk belongs to
+#    setupMatrixKinkAware, not here: this method calls InteractionStrength.XL_Coulomb.
+#    AND THE OLD CONCLUSION -- "making the CI build faster means making ONE Slater integral cheaper" -- IS
+#    FALSIFIED, by the two items that made this block stale.  Item 17 made the build faster by reordering when an
+#    orbital is materialized, and item 4 by memoising the ANGULAR coefficients, 1.8x at three layers; neither
+#    touched the cost of a Slater integral.  What is still true is the narrow claim this section actually
+#    measures: there is nothing left to gain by caching MORE Slater integrals, at 98.5-98.9% hits already.
 # ===========================================================================================================
 
 
