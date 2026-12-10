@@ -29,11 +29,12 @@ println("Ie) Apply & test the StrongField module's AboveThresholdIonizationSchem
 # only the spacing; and WHY the 0.5*omega sub-structure has the period it does is not derived -- see branch (a)
 # in example-If.jl, which is the lab record for that open question. lpMax = 1 is exact here, not a truncation:
 # for an l=0 (1s) initial state the rank-1 momentum operator's own triangle rule forbids every lp except 1.
-if  false
-    # Last visit:  08-Dec-2026
-    # Last successful:  unknown ... computed, not yet judged by a human (Rule 7). Actual run, 08-Dec-2026:
-    #                                 dominant peaks (order 1e-7) at eps_p/omega = 3.06, 3.91-4.08, 4.93-5.10,
-    #                                 5.95-6.12, 6.97, 7.99 -- spacing ~1.0, limited by the 0.17*omega grid.
+if  true
+    # Last visit:  10-Dec-2026
+    # Last successful:  10-Dec-2026   ## dominant peaks (order 1e-7) at eps_p/omega = 3.06, 3.91-4.08, 4.93-5.10,
+    #                                 5.95-6.12, 6.97, 7.99 -- spaced by ~1.0 photon energy, limited by the
+    #                                 0.17*omega grid; same positions and magnitudes as the 08-Dec-2026 run,
+    #                                 reproduced after the same-day volkovPhase closed-form and Levin-swap commits.
     #                                 The bare "greater than both neighbours" test ALSO reports smaller (order
     #                                 1e-8) secondary peaks near 3.57, 4.76, 5.78, 6.46, 7.48 -- the residual
     #                                 0.5*omega sub-structure of example-If.jl, NOT a defect of this branch; see
