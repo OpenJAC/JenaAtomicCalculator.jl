@@ -25,8 +25,10 @@
 using JenaAtomicCalculator
 const JAC = JenaAtomicCalculator
 
-# the one name that is not called, and why
-const unsafeToCall = Dict("Block" => "Cascade.Block() recurses without bound (StackOverflowError); a raise here does not stay local")
+# Names that are NOT called, and why.  EMPTY SINCE 10-Dec-2026: `Cascade.Block()`, whose body called itself, is repaired, so
+# the whole internal scope is now swept by actually calling it.  Keep the mechanism -- a type whose `()` form corrupts the
+# session rather than raising cannot be measured any other way -- and write the reason beside any name added back.
+const unsafeToCall = Dict{String,String}()
 # the one name allowed to refuse, as in the suite test;  a raise is not accepted wholesale
 const mayRefuse    = ["DeformedFermiNucleus"]
 
@@ -99,6 +101,9 @@ report("NOT EXPORTED -- what no suite test may cover", in_, length(internal))
 
 println("\n  READ THE TWO BLOCKS DIFFERENTLY.  A defect in the first is a SUITE FAILURE and needs no probe to find it, so a")
 println("  finding there means the probe and the test disagree about their own scope -- repair that before reading anything")
-println("  else.  A raise in the second is a finding in its own right: not one of those types is exported or called, so no")
-println("  number moves and nothing fails, which is exactly why nothing has reported them.")
+println("  else.  A raise in the second is a finding in its own right, and DO NOT DISMISS IT AS UNREACHABLE: a type that no")
+println("  module exports is still reached by its MODULE PATH, which is JAC's own calling convention, so \"not exported\" is")
+println("  NOT \"not user-facing\".  Measured 10-Dec-2026: `Plasma.SahaBoltzmannScheme()` raised here while `example-Jc.jl`")
+println("  built the same type field-wise at four places and ran.  What IS true of these is that nothing CALLS the zero-")
+println("  argument form, so repairing one moves no computed number -- check the callers before concluding anything else.")
 println()

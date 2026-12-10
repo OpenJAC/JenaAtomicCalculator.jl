@@ -1119,7 +1119,10 @@ end
         A `block::Cascade.Block` is returned.
 """
 function Block()
-    Block( )
+    # The body here was `Block( )`, which called THIS method: unbounded recursion, and the only zero-argument
+    # constructor in the tree that did not raise but corrupted the session by StackOverflowError.  That is why no
+    # test was allowed to call it, and why the standing suite test could not widen past the exported surface.
+    Block( 0, Configuration[], false, Multiplet() )
 end
 
 
@@ -1168,7 +1171,10 @@ end
         A `step::Cascade.Step` is returned.
 """
 function Step()
-    Step( Basics.NoProcess, PhotoEmission.Settings, Configuration[], Configuration[], Multiplet(), Multiplet())
+    # `Basics.NoProcess` and `PhotoEmission.Settings` stood here as TYPES where instances belong, so this raised
+    # `MethodError: Cannot convert an object of type Type{NoProcess}`.  Both are the intended defaults -- NoProcess
+    # exists precisely to initialize a Cascade.Step -- and only the brackets were missing.
+    Step( Basics.NoProcess(), PhotoEmission.Settings(), Configuration[], Configuration[], Multiplet(), Multiplet())
 end
 
 
