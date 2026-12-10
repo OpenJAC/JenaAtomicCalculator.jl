@@ -320,6 +320,79 @@ end
 
 
 """
+`TestFrames.testMethod_CsfRLabelling(; short::Bool=true)`
+    ... tests that a printed CSF is named by the subshell list it actually belongs to, and never by whatever the session-global
+        standard subshell list happens to hold at the moment of printing;  returns success::Bool.
+"""
+function testMethod_CsfRLabelling(; short::Bool=true)
+    printstyled("\n\nTest the subshell naming of a printed CSF  ... \n", color=:cyan)
+    # WHY THIS TEST EXISTS (added 09-Dec-2026, priority item 5).  Base.string(csf::CsfR) names the subshells of a CSF from the
+    # session-global Defaults.GBL_STANDARD_SUBSHELL_LIST, POSITIONALLY and without validation, while 39 sites in 20 src/ files
+    # re-define that global as a computation runs.  Measured 09-Dec-2026: two ordinary Atomic.Computation + perform calls over
+    # equally long but DIFFERENT subshell sets -- 1s,2s,2p-,2p and then 1s,3s,3p-,3p -- made the SAME CsfR object print two
+    # different labels, the second of them wrong and perfectly plausible, with nothing hand-set in between.
+    #
+    # A LENGTH CHECK CANNOT SEE THAT CASE, both lists holding four entries, which is why the test below asserts the invariant
+    # that DOES hold rather than the one a guard can check: a CSF named through its own basis is independent of the global.
+    # Cases (a) and (b) are that invariant;  (c) is the length guard, which covers only the loud half.
+    #
+    success = true
+    saved   = deepcopy(Defaults.GBL_STANDARD_SUBSHELL_LIST)
+
+    truth  = [Subshell("1s_1/2"), Subshell("2s_1/2"), Subshell("2p_1/2"), Subshell("2p_3/2")]
+    wrong  = [Subshell("1s_1/2"), Subshell("3s_1/2"), Subshell("3p_1/2"), Subshell("3p_3/2")]
+    zeros4 = AngularJ64[AngularJ64(0), AngularJ64(0), AngularJ64(0), AngularJ64(0)]
+    csf    = CsfR(true, AngularJ64(0), Basics.plus, [2, 2, 0, 0], [0, 0, 0, 0], zeros4, zeros4, Subshell[])
+    basis  = Basis(true, 4, truth, CsfR[csf], Subshell[], Dict{Subshell,Orbital}())
+
+    try
+        # (a) the two-argument form names the CSF from the list it is given, while the global holds a different list of EQUAL length
+        Defaults.setStandardSubshellList(wrong; printout=false)
+        sa = string(csf, truth)
+        if  !occursin("[2s_1/2^2]", sa)  ||  occursin("[3s_1/2^2]", sa)
+            success = false;    println("** string(csf, subshells) did not name the CSF from the list it was given:  $sa")
+        end
+
+        # (b) printing a basis names its CSFs from basis.subshells, so an equal-length wrong global cannot reach the label
+        sb = sprint(show, basis)
+        if  !occursin("[2s_1/2^2]", sb)  ||  occursin("[3s_1/2^2]", sb)
+            success = false;    println("** Base.show(io, basis) named a CSF from the standard list rather than from " *
+                                        "basis.subshells:  $sb")
+        end
+
+        # (c) a standard list of the wrong LENGTH raises an error naming the remedy, rather than dying in an index expression
+        Defaults.setStandardSubshellList(truth[1:2]; printout=false)
+        raised = false
+        try
+            string(csf)
+        catch  e
+            raised = true
+            if  e isa BoundsError  ||  !occursin("basis.subshells", sprint(showerror, e))
+                success = false;    println("** a length-mismatched standard subshell list raised $(typeof(e)) without " *
+                                            "naming the remedy")
+            end
+        end
+        if  !raised
+            success = false;    println("** a standard subshell list of two entries named a CSF over four subshells without " *
+                                        "complaint")
+        end
+
+        # (d) a CSF that carries its own subshells does not consult the global at all
+        csfOwn = CsfR(false, AngularJ64(0), Basics.plus, [2, 2, 0, 0], [0, 0, 0, 0], zeros4, zeros4, truth)
+        sd     = string(csfOwn)
+        if  !occursin("[2p_3/2^0]", sd)
+            success = false;    println("** a CSF with useStandardSubshells == false was not named from its own subshells:  $sd")
+        end
+    finally
+        Defaults.setStandardSubshellList(saved; printout=false)
+    end
+
+    testPrint("testMethod_CsfRLabelling()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testMethod_DensityAtNucleus(; short::Bool=true)`
     ... tests Basics.densityAtNucleus, the electron density of one orbital averaged over the nuclear volume;
         a success::Bool is returned.  Every check below is an EXACT statement that needs no reference data.

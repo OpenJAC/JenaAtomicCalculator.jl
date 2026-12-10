@@ -42,6 +42,9 @@ end
         @test TestFrames.testMethod_DensityAtNucleus()
         @test TestFrames.testMethod_HyperfinePncFactors()
         @test TestFrames.testMethod_DocstringPointers()
+        @test TestFrames.testMethod_CsfRLabelling()      # added 09-Dec-2026 (item 5); a printed CSF must be
+                                                         # named by the subshells it belongs to, never by
+                                                         # whatever the session global happens to hold
         @test TestFrames.testMethod_ThomasReicheKuhn()  ## added 31-Aug-2026; the ONE check here that pins an
                                                         ## ABSOLUTE scale -- sum f = N, which no wrongly scaled
                                                         ## spectrum can satisfy

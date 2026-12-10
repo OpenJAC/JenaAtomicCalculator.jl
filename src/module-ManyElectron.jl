@@ -364,23 +364,56 @@ function Base.show(io::IO, csf::CsfR)
 end
 
 
+"""
+`Base.string(csf::CsfR)`  
+    ... returns a String for the given CSF, whose subshells are named from the session-global `Defaults.GBL_STANDARD_SUBSHELL_LIST`
+        where `csf.useStandardSubshells`, and from the CSF's own `subshells` where it is false.
+"""
 function Base.string(csf::CsfR) 
-    sa = "\n   CSF: "
+    # The standard subshell list is re-defined by 39 sites in 20 src/ files as a computation runs, and its correspondence to a CSF
+    # is POSITIONAL, so a CSF printed after that list has moved on is named wrongly.  Measured 09-Dec-2026 (priority item 5): two
+    # ordinary Atomic.Computation + perform calls over equally long but DIFFERENT subshell sets made the SAME CsfR object print
+    # two different labels, the second of them wrong and perfectly plausible, with nothing hand-set in between.
+    #
+    # THE LENGTH CHECK BELOW SEES ONLY THE LOUD HALF OF THAT, and the sentence is owed rather than optional: an equal-length list
+    # of different subshells cannot be detected here at all, a CsfR carrying no subshell list of its own.  What removes the silent
+    # case is the two-argument method, which Base.show(io, basis::Basis) uses with basis.subshells.  See
+    # TestFrames.testMethod_CsfRLabelling.
     if    csf.useStandardSubshells
-        for  i in 1:length(csf.occupation)
-            sa = sa * Basics.subshellStateString(string(Defaults.GBL_STANDARD_SUBSHELL_LIST[i]), csf.occupation[i], csf.seniorityNr[i], 
-                                                    csf.subshellJ[i], csf.subshellX[i])
-            sa = sa * ", "
+        if  length(Defaults.GBL_STANDARD_SUBSHELL_LIST) != length(csf.occupation)
+            error("ManyElectron: this CSF is defined over $(length(csf.occupation)) subshells, while the standard subshell list "    *
+                  "currently holds $(length(Defaults.GBL_STANDARD_SUBSHELL_LIST)):  $(Defaults.GBL_STANDARD_SUBSHELL_LIST).  That "  *
+                  "list has been re-defined since this CSF was built, and the correspondence to a CSF is POSITIONAL, so it can no "  *
+                  "longer name these subshells.  Print the CSF with  string(csf, basis.subshells)  of the basis it belongs to.")
         end
-        sa = sa * ": J=" * string(csf.J) * string(csf.parity)
+        return( string(csf, Defaults.GBL_STANDARD_SUBSHELL_LIST) )
     else
-        for  i in 1:length(csf.subshells)
-            sa = sa * Basics.subshellStateString(string(csf.subshells[i]), csf.occupation[i], csf.seniorityNr[i], 
-                                                    csf.subshellJ[i], csf.subshellX[i])
-            sa = sa * ", "
-        end
-        sa = sa * ": J=" * string(csf.J) * string(csf.parity)
+        return( string(csf, csf.subshells) )
     end
+end
+
+
+"""
+`Base.string(csf::CsfR, subshells::Array{Subshell,1})`  
+    ... returns the same String as the one-argument method, but names the subshells from the EXPLICITLY given subshells rather than
+        from the session-global standard list.  The correspondence is positional -- `csf.occupation[i]` belongs to `subshells[i]` --
+        and a list whose length disagrees raises instead of indexing.  This is the form to use wherever the proper list is at hand,
+        `basis.subshells` of the basis the CSF belongs to being the usual one;  it is the only form that cannot mislabel a CSF.
+"""
+function Base.string(csf::CsfR, subshells::Array{Subshell,1})
+    if  length(subshells) != length(csf.occupation)
+        error("ManyElectron: a CSF defined over $(length(csf.occupation)) subshells cannot be named by a subshell list of length "   *
+              "$(length(subshells)):  $(subshells).  The correspondence is positional, so the two lengths must agree.")
+    end
+    
+    sa = "\n   CSF: "
+    for  i in 1:length(csf.occupation)
+        sa = sa * Basics.subshellStateString(string(subshells[i]), csf.occupation[i], csf.seniorityNr[i], 
+                                                csf.subshellJ[i], csf.subshellX[i])
+        sa = sa * ", "
+    end
+    sa = sa * ": J=" * string(csf.J) * string(csf.parity)
+    
     return( sa )
 end
 
@@ -696,7 +729,7 @@ function Base.show(io::IO, basis::Basis)
         println(io, "isDefined:          $(basis.isDefined)  ")
         println(io, "NoElectrons:        $(basis.NoElectrons)  ")
         println(io, "subshells:          $(basis.subshells)  ")
-        println(io, "csfs:               $(basis.csfs)  ")
+        println(io, "csfs:               " * join(string(csf, basis.subshells)  for csf in basis.csfs) * "  ")
         println(io, "coreSubshells:      $(basis.coreSubshells)  ")
         println(io, "orbitals:           $(basis.orbitals)  ")
         end 
