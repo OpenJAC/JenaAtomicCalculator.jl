@@ -461,11 +461,15 @@ end
 
 
 """
-`Plasma.SahaBoltzmannScheme()`  ... constructor for an 'default' instance of a Plasma.SahaBoltzmannScheme.
+`Plasma.SahaBoltzmannScheme()`  ... constructor for a 'default' instance of a Plasma.SahaBoltzmannScheme.
         A `sahaBoltzmannScheme::Plasma.SahaBoltzmannScheme` is returned.
 """
 function SahaBoltzmannScheme()
-    SahaBoltzmannScheme( Basics.NoPlasmaModel(), false, false, 0:0, 0., 0., 0., 0., IsotopicFraction[], String[] )
+    # NINE arguments for nine fields, and the three shell/level counts are Int64.  This constructor carried TEN
+    # arguments -- four Float64 zeros where the struct has three Int64 counts -- and so raised a MethodError for
+    # every caller;  `examples/example-Jc.jl` builds the same type field-wise with nine arguments and runs, which
+    # is what settles that the struct is right and this line was the stale one.
+    SahaBoltzmannScheme( Basics.NoPlasmaModel(), false, false, 0:0, 0, 0, 0, IsotopicFraction[], String[] )
 end
 
 
