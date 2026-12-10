@@ -373,10 +373,19 @@ end
         `Volkov.reducedMomentumME_nonrel`); `overlap(p)` must return the plain radial overlap <eps_p,l|n,l>
         needed by the F_2 term. A value::ComplexF64 is returned. See this file's own header comment for this
         function's verification status -- checked structurally (the ATI peak spacing), not re-derived.
+
+        `levinAmplitude`, added 10-Dec-2026 -- see `pulseShapeIntegral1`'s own docstring for what this factor
+        is; it is forwarded unchanged into all three internal F1p/F1m/F2 calls and defaults identically to
+        `tau -> 1.0+0im`. With that default this function IS `HighOrderAboveThresholdIonizationScheme`'s own
+        birth factor (Eq. 13.4/13.5 of the HATI derivation note, Section 13c): calling this SAME function at
+        `p'` instead of `p` with `levinAmplitude` set to the rescatter kernel `H(tau;p,p',...)` folds that
+        kernel into the SAME tau integral this function already performs, with no separate code needed for
+        the birth leg's own (q,lp,jp) sum -- it reuses this function wholesale rather than duplicating it.
 """
 function computeAmplitude(p::Float64, thetap::Float64, phip::Float64, mj::AngularM64, mjPrime::AngularM64,
                                         l::Int64, j::AngularJ64, nonrelME::Function, overlap::Function,
-                                        comp::StrongField.Computation)
+                                        comp::StrongField.Computation;
+                                        levinAmplitude::Function = tau -> 1.0+0im)
     set    = comp.settings;   beam = comp.beam;   env = comp.envelope
     epsi   = comp.initialOrbital.energy
     mj2    = Basics.twice(mj);   mjp2 = Basics.twice(mjPrime)
@@ -384,9 +393,9 @@ function computeAmplitude(p::Float64, thetap::Float64, phip::Float64, mj::Angula
     # F1[+omega], F1[-omega] and F2 depend only on (p,thetap,phip) and the pulse -- NOT on q, lp, jp, mj or
     # mjPrime -- so each is computed once here rather than once per inner-loop iteration (a real cost: each
     # is its own nested quadrature). Hoisted 08-Dec-2026 alongside the eps_i-vs-eps_p fix.
-    F1p = pulseShapeIntegral1( 1, epsi, p, thetap, phip, beam, env, set.volkov, set.lambda, set.epsilon)
-    F1m = pulseShapeIntegral1(-1, epsi, p, thetap, phip, beam, env, set.volkov, set.lambda, set.epsilon)
-    F2  = pulseShapeIntegral2(   epsi, p, thetap, phip, beam, env, set.volkov, set.lambda, set.epsilon)
+    F1p = pulseShapeIntegral1( 1, epsi, p, thetap, phip, beam, env, set.volkov, set.lambda, set.epsilon; levinAmplitude=levinAmplitude)
+    F1m = pulseShapeIntegral1(-1, epsi, p, thetap, phip, beam, env, set.volkov, set.lambda, set.epsilon; levinAmplitude=levinAmplitude)
+    F2  = pulseShapeIntegral2(   epsi, p, thetap, phip, beam, env, set.volkov, set.lambda, set.epsilon; levinAmplitude=levinAmplitude)
 
     wa = 0.0 * im
     for  q = -1:1

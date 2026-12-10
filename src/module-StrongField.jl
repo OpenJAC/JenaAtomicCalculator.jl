@@ -44,8 +44,16 @@ using  ..AngularMomentum, ..Basics, ..Levin, ..ManyElectron, ..Nuclear, ..Pulse,
         ... the direct SFA amplitude: a bound electron absorbs enough photons from the pulse to reach the
             continuum directly, with NO rescattering off the photoion. Gives the above-threshold ionization
             (ATI) photoelectron energy, angular and momentum distributions. Does NOT account for the electron
-            returning to and rescattering off the photoion -- that is
-            `HighOrderAboveThresholdIonizationScheme`, not yet built.
+            returning to and rescattering off the photoion -- that is `HighOrderAboveThresholdIonizationScheme`.
+    + struct HighOrderAboveThresholdIonizationScheme
+        ... the rescattering amplitude T1 (HATI): a bound electron is promoted to the continuum by the laser
+            (same birth factor as `AboveThresholdIonizationScheme`), propagates freely in the laser field,
+            scatters ONCE off the ionic potential `comp.settings.potential`, and is detected. Gives the
+            energy-differential ionization probability |T0+T1|^2, which is what extends the plateau beyond
+            the 2*Up cutoff `AboveThresholdIonizationScheme` alone cannot reach. UNVERIFIED, 10-Dec-2026 --
+            see `internal/maintainance/b26.05-strongfield-hati-derivation-claude.txt`, Sections 13-15, for the
+            derivation, and this module's own `-inc-high-order-ati.jl` header comment for what has and has
+            not been checked so far.
 """
 abstract type  AbstractStrongFieldScheme  end
 
@@ -56,6 +64,16 @@ abstract type  AbstractStrongFieldScheme  end
         no fields of its own -- every parameter of the computation lives in `StrongField.Settings`.
 """
 struct   AboveThresholdIonizationScheme  <: AbstractStrongFieldScheme   end
+
+
+"""
+`struct  StrongField.HighOrderAboveThresholdIonizationScheme  <: StrongField.AbstractStrongFieldScheme`
+    ... the rescattering (HATI) scheme; see the abstract type's own docstring. It has no fields of its own --
+        every parameter of the computation lives in `StrongField.Settings` (`potential`, `pPrimeMax`,
+        `nPprime`, `nThetaPrime`, `nPhiPrime` are specific to this scheme and ignored by
+        `AboveThresholdIonizationScheme`).
+"""
+struct   HighOrderAboveThresholdIonizationScheme  <: AbstractStrongFieldScheme   end
 
 
 #####  Settings and Computation  #####
@@ -214,6 +232,7 @@ end
 
 
 include("module-StrongField-inc-above-threshold-ionization.jl")
+include("module-StrongField-inc-high-order-ati.jl")
 
 
 """
@@ -222,6 +241,8 @@ include("module-StrongField-inc-above-threshold-ionization.jl")
         that implements it. For `AboveThresholdIonizationScheme`, a Dict mapping each (theta,phi) detector
         angle pair to its photoelectron energy spectrum (an Array{Float64,1}, parallel to `comp.settings.energies`)
         is returned; see `computeAboveThresholdIonizationSpectrum`'s own docstring for the full return shape.
+        For `HighOrderAboveThresholdIonizationScheme`, the same shape is returned by
+        `computeHighOrderAboveThresholdIonizationSpectrum` -- UNVERIFIED, see that function's own docstring.
 """
 function perform(comp::StrongField.Computation)
     any(m -> m != Basics.E1, comp.settings.multipoles)  &&
@@ -233,6 +254,8 @@ function perform(comp::StrongField.Computation)
 
     if      comp.scheme == AboveThresholdIonizationScheme()
         return( computeAboveThresholdIonizationSpectrum(comp) )
+    elseif  comp.scheme == HighOrderAboveThresholdIonizationScheme()
+        return( computeHighOrderAboveThresholdIonizationSpectrum(comp) )
     else    error("StrongField.perform(): unsupported scheme $(comp.scheme).")
     end
 end
