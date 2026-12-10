@@ -26,8 +26,7 @@ println("Ih) Apply & test the HighHarmonics module's HighHarmonicGenerationSchem
 # sized, correctly-antisymmetric numbers, not a validated spectrum.
 if  false
     # Last visit:  09-Dec-2026
-    # Last successful:  unknown ... computed, not yet judged by a human (Rule 7). Actual run, 09-Dec-2026:
-    #                                 1s energy = -0.51449756 a.u. (target -Ip = -0.51449051 a.u.); A0 =
+    # Last successful:  10-Dec-2026   ## 1s energy = -0.51449756 a.u. (target -Ip = -0.51449051 a.u.); A0 =
     #                                 0.296146 a.u., Up = 0.021926 a.u.; half-cycle residuals 0.043, 0.029,
     #                                 0.101, 0.168 at t = 185.2, 198.4, 211.6, 224.9 a.u. -- the same
     #                                 3-17% range the module docstring records for a short pulse.

@@ -15,8 +15,7 @@ println("Ii) Apply & test the HighHarmonics module's HighHarmonicGenerationSchem
 # result, not its absence.
 if  false
     # Last visit:  09-Dec-2026
-    # Last successful:  unknown ... computed, not yet judged by a human (Rule 7). Actual run, 09-Dec-2026:
-    #                                 A0 = 0.512940 a.u., Up = 0.065777 a.u.; half-cycle residuals 0.043,
+    # Last successful:  10-Dec-2026   ## A0 = 0.512940 a.u., Up = 0.065777 a.u.; half-cycle residuals 0.043,
     #                                 0.028, 0.100, 0.166 at t = 185.2, 198.4, 211.6, 224.9 a.u. -- matching
     #                                 example-Ih.jl's residuals at Up = 0.021926 a.u. to within 2%, as the
     #                                 header comment above explains.

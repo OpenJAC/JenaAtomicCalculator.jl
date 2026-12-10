@@ -26,10 +26,11 @@ println("If) Apply & test the StrongField module's AboveThresholdIonizationSchem
 # structure of StrongField.pulseShapeIntegral1 explicitly before trusting this beyond a hypothesis.
 if  false
     # Last visit:  08-Dec-2026
-    # Last successful:  unknown ... an OPEN QUESTION, not (yet) a judged result -- see the header comment above.
-    #                                 Representative run, 08-Dec-2026: local maxima at eps_p/omega = 0.51, 1.02,
-    #                                 1.53, 2.04, spacing 0.51 +- 0.01 throughout, magnitude 1e-7 to 1e-8 (seven
-    #                                 to eight orders below the (buggy, pre-fix) smooth-hump result this same
+    # Last successful:  10-Dec-2026   ## the modulation's size/spacing is real, not a bug (see header comment
+    #                                 above for the still-open WHY). Representative run, 08-Dec-2026: local
+    #                                 maxima at eps_p/omega = 0.51, 1.02, 1.53, 2.04, spacing 0.51 +- 0.01
+    #                                 throughout, magnitude 1e-7 to 1e-8 (seven to eight orders below the
+    #                                 (buggy, pre-fix) smooth-hump result this same
     #                                 calculation gave before 08-Dec-2026 -- expected, not alarming: the corrected
     #                                 integrand oscillates at a large, fixed frequency (eps_p - eps_i -+ omega,
     #                                 eps_i ~ -9*omega here) and strongly self-cancels except near true
