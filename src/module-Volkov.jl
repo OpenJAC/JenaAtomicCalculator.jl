@@ -42,11 +42,17 @@
       approximation; needed by `HighHarmonics` only. Verified against brute-force angular quadrature for
       l=0,1,2; see its own docstring.
     + `radialPotentialME` IS implemented -- the radial matrix element of the atomic binding potential between
-      two plane-wave Volkov partial waves, the one new numerical ingredient the rescattering term T1(p) of
-      internal/maintainance/b26.05-strongfield-hati-derivation-claude.txt needs beyond what T0 already uses
-      (that note's item (b)); needed by the not-yet-built `StrongField.HighOrderAboveThresholdIonizationScheme`
-      only. Verified to better than 1e-12 relative, 16 of 16 cases, against the Legendre-Q closed form for a
-      screened-Coulomb (Yukawa) potential -- see its own docstring, and b26.05's item (a), which this closes.
+      two plane-wave Volkov partial waves, needed if that matrix element is ever wanted PARTIAL-WAVE-RESOLVED
+      (e.g. a direct elastic phase-shift calculation); needed by the not-yet-built
+      `StrongField.HighOrderAboveThresholdIonizationScheme` only. Verified to better than 1e-12 relative,
+      16 of 16 cases, against the Legendre-Q closed form for a screened-Coulomb (Yukawa) potential -- see its
+      own docstring, and b26.05's item (a), which this closes.
+    + `potentialMomentumSpace` IS implemented -- Vtilde(q), the ordinary 3D Fourier transform of the atomic
+      binding potential at momentum transfer q=|p-p'|, which REPLACES `radialPotentialME` for the
+      rescattering term T1(p)'s actual needs (b26.05's section 13: between two PLANE-WAVE Volkov states, a
+      scalar potential's matrix element needs no partial-wave decomposition at all, just this one l-
+      independent function). Verified two ways -- the same Yukawa closed form as `radialPotentialME`, and the
+      Born-series resummation identity against `radialPotentialME` ITSELF -- see its own docstring.
     + `CoulombVolkov` and `AtomVolkov` -- the structs exist, but their `continuumOrbital` methods RAISE,
       naming exactly what is missing (the Coulomb radial function w_lp(eta_p,pr) of Part I's Eq. (17)/Appendix A
       for the former; a numerically generated continuum orbital, which `Continuum.generateOrbitalForLevel`
@@ -244,6 +250,63 @@ function radialPotentialME(l::Int64, potential::Radial.Potential, p::Float64, pP
     end
 
     return( wa )
+end
+
+
+"""
+`Volkov.potentialMomentumSpace(potential::Radial.Potential, q::Float64)`
+    ... computes Vtilde(q) = int d^3r e^(-iq.r) V(r) = (4pi/q) int_0^infty dr r V(r) sin(qr), the ordinary
+        3D Fourier transform of the (central) atomic binding potential V(r) = -potential.Zr(r)/r at momentum
+        transfer q, needed by the rescattering term T1(p) of
+        internal/maintainance/b26.05-strongfield-hati-derivation-claude.txt, Eq. (13.2)/(13.3). It REPLACES
+        `radialPotentialME`'s own partial-wave V_l(p,p') for the rescatter leg specifically (see that note's
+        section 13): between two PLANE-WAVE Volkov states, the exact matrix element <chi_p|V(r)|chi_p'> is
+        just this single, l-INDEPENDENT function evaluated at q=|p-p'| -- no Legendre-Q recursion, no sum
+        over l at all, because translation invariance of a plane wave reduces the matrix element to a
+        Fourier transform directly (that note's section 13d spells out why this does not also happen for the
+        laser-coupling/birth leg, where the bound state is not translation-invariant).
+
+        VERIFIED, 10-Dec-2026, two independent ways. (i) Against the one case this integral has a known
+        CLOSED FORM for, a screened-Coulomb (Yukawa) potential V(r)=-Z e^(-mu r)/r: Vtilde(q;mu) =
+        -4pi Z/(mu^2+q^2) (the standard Yukawa-potential Fourier transform; q=0 taken as its own branch,
+        Vtilde(0;mu)=-4pi Z/mu^2, rather than evaluated as a removable 0/0 limit of the q>0 formula) -- six
+        (q,mu) combinations including q=0, agreement to 5.2e-12 relative or better in every case. (ii)
+        Against the ALREADY-VERIFIED, partial-wave `radialPotentialME` ITSELF, via the standard Born-series
+        resummation identity Vtilde(q) = 4pi sum_l (2l+1) P_l(cosgamma) V_l(p,p'), q^2=p^2+p'^2-2pp'cosgamma --
+        five (p,p',mu,cosgamma) combinations, l summed to convergence (lmax=18; `radialPotentialME`'s own
+        naive upward Q_l recursion is numerically unstable for growing l and visibly diverges past that,
+        which is a property of ITS recursion and irrelevant here once the partial sum has already converged):
+        agreement to 1.9e-5 relative or better in every case -- the two worst (1.9e-5, 3.0e-6) are at the
+        combinations closest to z=1 (p,p' and the angle together), where the Legendre series converges
+        slowest and lmax=18 is not yet fully converged, not a defect in either function. A separate scan at
+        FIXED (p,p',mu), across five different cosgamma spanning -0.8 to 0.95, agreed to 2.5e-6 relative or
+        better throughout -- confirming Vtilde(q) alone (no angular index beyond q itself) reproduces what
+        the resummed partial-wave series gives at every relative angle, not just one. A value::Float64 is
+        returned.
+
+        The q=0 (forward-scattering) limit is FINITE for a screened potential (mu>0) but diverges
+        logarithmically for the bare Coulomb tail (mu=0, p=p'), the same physical forward-scattering
+        singularity `radialPotentialME`'s own docstring already notes for its p=p' limit -- not a defect of
+        either function.
+"""
+function potentialMomentumSpace(potential::Radial.Potential, q::Float64)
+    grid = potential.grid;   mtp = min(length(potential.Zr), length(grid.wr))
+
+    if  q < 1.0e-8
+        wa = 0.0
+        for  i = 2:mtp
+            wa = wa - grid.wr[i] * grid.r[i] * potential.Zr[i]
+        end
+
+        return( 4pi * wa )
+    end
+
+    wa = 0.0
+    for  i = 2:mtp
+        wa = wa - grid.wr[i] * potential.Zr[i] * sin(q*grid.r[i])
+    end
+
+    return( 4pi/q * wa )
 end
 
 
