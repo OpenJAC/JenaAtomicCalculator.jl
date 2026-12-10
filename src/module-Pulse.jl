@@ -263,7 +263,11 @@ end
         A `generatedPulse::Pulse.GeneratedPulse` is returned.
 """
 function GeneratedPulse()
-    GeneratedPulse( SolidAngle(0., 0.), 0., 0., 0., EmMultipole[], Pulse.GaussianShape, Pulse.LinearPolarized  )
+    # `Pulse.GaussianShape` and `Pulse.LinearPolarized` stood here as TYPES where the two AbstractPulseParameter
+    # fields want instances, so this raised `MethodError: Cannot convert an object of type Type{GaussianShape}`.
+    # Both are marker structs whose `()` form exists, and both are the intended defaults;  only the brackets were
+    # missing.  Nothing calls this constructor, so no computed number depends on it.
+    GeneratedPulse( SolidAngle(0., 0.), 0., 0., 0., EmMultipole[], Pulse.GaussianShape(), Pulse.LinearPolarized()  )
 end
 
 
