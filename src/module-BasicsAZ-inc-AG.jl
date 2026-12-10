@@ -843,12 +843,26 @@ end
 """
 `Basics.display(stream::IO, orbitals::Dict{Subshell, Orbital}, grid::Radial.Grid; longTable::Bool=false)`  
     ... displays the (generated)  orbitals in a neat and compact form; the default (longTable==false) just prints the subshell,
-        isbound and energies. If longTable==true, it prints in addition the r_max, <r>, ... values.  nothing is returned.
+        isbound and energies. If longTable==true, it prints in addition the r_max, <r>, ... values.  EVERY orbital of the
+        dictionary is printed, in the canonical Base.isless order (n, then |kappa|, then kappa), and the whole table --
+        header, rows and closing rule alike -- goes to `stream`.  nothing is returned.
 """
 function  Basics.display(stream::IO, orbitals::Dict{Subshell, Orbital}, grid::Radial.Grid; longTable::Bool=false)
     println(stream, " ")
     println(stream, "  Relativistic orbitals:")
     println(stream, " ")
+    # THE ORBITALS IN HAND ARE THE LIST TO PRINT, and both loops below say so explicitly since 10-Dec-2026.  They ran over
+    # Defaults.GBL_STANDARD_SUBSHELL_LIST under an `if haskey(...)` guard, so they printed the session GLOBAL's subshells
+    # rather than the argument's, silently;  and the data rows and the closing rule used a bare println while the caption,
+    # the rules and the column header used `stream`, so a summary file received a table with no rows in it.
+    # MEASURED on the OneElectronSpectrum path -- Basics.generate(RasExpansion) -> needsEnergySpectrum ->
+    # Basics.generate(OneElectronSpectrum), which examples/example-Ai.jl branch (i) reaches through
+    # RasSpectrumOrderedShellPolicy:  the global still held the reference SCF's 9 occupied subshells while `orbitals` held
+    # 23, so the table showed 9 and dropped exactly the 4s-5f CANDIDATES that step had just been run to compute.
+    # WHY IT SURVIVED, and the reason to leave both loops alone:  the OTHER caller, Basics.generate(GreenExpansion) in
+    # module-BasicsAZ-inc-generate.jl, sets the global to its own subshell list on the line before it displays, so there
+    # the global and the argument agree;  its stream is stdout as well, so NEITHER defect could show on the common path.
+    # Do not reintroduce the global, and do not drop `stream` from a println here.
     if  longTable
         nx = 108
         println(stream, "  ", TableStrings.hLine(nx))
@@ -856,42 +870,38 @@ function  Basics.display(stream::IO, orbitals::Dict{Subshell, Orbital}, grid::Ra
                         "   st-grid   r_max [a.u.]    <r> [a.u.]    <r^2> [a.u.]  ")
         println(stream, "  ", TableStrings.hLine(nx))
 
-        for  sh  in Defaults.GBL_STANDARD_SUBSHELL_LIST
-            if haskey(orbitals, sh)
-                v = orbitals[sh]
-                sen_au = @sprintf("%.8e", v.energy)
-                sen    = @sprintf("%.8e", Defaults.convertUnits("energy: from atomic", v.energy))
-                if !v.useStandardGrid   error("Non-standard grids not yet implemented.")    end
-                p2 = zeros( size(v.P, 1) );    p2 = p2 .+ (v.P .* v.P);    p2 = p2 .+ (v.Q .* v.Q)
-                imax    = findmax(p2)
-                rmax    = grid.r[imax[2]]
-                rmean   = RadialIntegrals.rkDiagonal(1, v, v, grid)
-                r2mean  = RadialIntegrals.rkDiagonal(2, v, v, grid)
-                srmax   = @sprintf("%.5e", rmax)
-                srmean  = @sprintf("%.5e", rmean)
-                sr2mean = @sprintf("%.5e", r2mean)
-                sa      = "     $sh    $(v.isBound)   " * sen_au * "   " * sen * "   $(v.useStandardGrid)     " 
-                sa      = sa * srmax * "    " * srmean * "    " * sr2mean
-                println(sa)
-            end
+        for  sh  in sort( collect(keys(orbitals)) )
+            v = orbitals[sh]
+            sen_au = @sprintf("%.8e", v.energy)
+            sen    = @sprintf("%.8e", Defaults.convertUnits("energy: from atomic", v.energy))
+            if !v.useStandardGrid   error("Non-standard grids not yet implemented.")    end
+            p2 = zeros( size(v.P, 1) );    p2 = p2 .+ (v.P .* v.P);    p2 = p2 .+ (v.Q .* v.Q)
+            imax    = findmax(p2)
+            rmax    = grid.r[imax[2]]
+            rmean   = RadialIntegrals.rkDiagonal(1, v, v, grid)
+            r2mean  = RadialIntegrals.rkDiagonal(2, v, v, grid)
+            srmax   = @sprintf("%.5e", rmax)
+            srmean  = @sprintf("%.5e", rmean)
+            sr2mean = @sprintf("%.5e", r2mean)
+            sa      = "     $sh    $(v.isBound)   " * sen_au * "   " * sen * "   $(v.useStandardGrid)     " 
+            sa      = sa * srmax * "    " * srmean * "    " * sr2mean
+            println(stream, sa)
         end 
-        println("  ", TableStrings.hLine(nx))
+        println(stream, "  ", TableStrings.hLine(nx))
     else
         nx = 62
         println(stream, "  ", TableStrings.hLine(nx))
         println(stream, "   Subshell   isBound   energy [a.u.]     energy " * TableStrings.inUnits("energy") * "   st-grid ")
         println(stream, "  ", TableStrings.hLine(nx))
 
-        for  sh  in Defaults.GBL_STANDARD_SUBSHELL_LIST
-            if haskey(orbitals, sh)
-                v = orbitals[sh]
-                sen_au = @sprintf("%.8e", v.energy)
-                sen    = @sprintf("%.8e", Defaults.convertUnits("energy: from atomic", v.energy))
-                sa     = "     $sh    $(v.isBound)   " * sen_au * "   " * sen * "   $(v.useStandardGrid)"
-                println(sa)
-            end
+        for  sh  in sort( collect(keys(orbitals)) )
+            v = orbitals[sh]
+            sen_au = @sprintf("%.8e", v.energy)
+            sen    = @sprintf("%.8e", Defaults.convertUnits("energy: from atomic", v.energy))
+            sa     = "     $sh    $(v.isBound)   " * sen_au * "   " * sen * "   $(v.useStandardGrid)"
+            println(stream, sa)
         end 
-        println("  ", TableStrings.hLine(nx))
+        println(stream, "  ", TableStrings.hLine(nx))
     end
     
     return( nothing )
