@@ -85,6 +85,21 @@ struct   AboveThresholdIonizationScheme  <: AbstractStrongFieldScheme   end
     + phis                ::Array{Float64,1}               ... Azimuthal detector angles [rad] at which the spectrum is evaluated.
     + energies            ::Array{Float64,1}               ... Photoelectron energies [a.u.] at which the spectrum is evaluated.
     + lpMax               ::Int64                          ... Largest continuum partial-wave orbital angular momentum kept in the sum.
+    + potential           ::Radial.Potential
+        ... The ionic potential V(r) the intermediate electron rescatters off, used only by
+            `HighOrderAboveThresholdIonizationScheme` via `Volkov.potentialMomentumSpace`; ignored by
+            `AboveThresholdIonizationScheme`. Defaults to `Radial.Potential()` (no rescattering), so the
+            default `Settings()` still describes a well-defined (if physically empty) HATI computation.
+    + pPrimeMax           ::Float64
+        ... Upper limit [a.u.] of the intermediate-momentum radial integral int_0^pPrimeMax dp' p'^2 ... of
+            Eq. (13.4). Used only by `HighOrderAboveThresholdIonizationScheme`. NOT YET TUNED against a real
+            case -- see `internal/maintainance/b26.05-strongfield-hati-derivation-claude.txt`, Section 14d.
+    + nPprime             ::Int64
+        ... Number of quadrature nodes for the p' integral above. Ordinary smooth quadrature, not Levin's
+            method (Section 14c: Vtilde(|p-p'|) and the birth factor's own l''/j'' sum are amplitude-like in
+            p', not oscillatory). Used only by `HighOrderAboveThresholdIonizationScheme`.
+    + nThetaPrime         ::Int64                          ... Number of quadrature nodes for the intermediate polar angle theta_p'. Used only by `HighOrderAboveThresholdIonizationScheme`.
+    + nPhiPrime           ::Int64                          ... Number of quadrature nodes for the intermediate azimuthal angle phi_p'. Used only by `HighOrderAboveThresholdIonizationScheme`.
     + printBefore         ::Bool                           ... True if the settings are printed before the computation starts.
 """
 struct Settings
@@ -97,6 +112,11 @@ struct Settings
     phis                  ::Array{Float64,1}
     energies              ::Array{Float64,1}
     lpMax                 ::Int64
+    potential             ::Radial.Potential
+    pPrimeMax             ::Float64
+    nPprime               ::Int64
+    nThetaPrime           ::Int64
+    nPhiPrime             ::Int64
     printBefore           ::Bool
 end
 
@@ -106,13 +126,16 @@ end
         A `settings::StrongField.Settings` is returned.
 """
 function Settings()
-    Settings( [Basics.E1], [Basics.UseCoulomb], Volkov.PlaneWaveVolkov(), 1, 1.0, [pi/2], [0.0], Float64[], 15, false )
+    Settings( [Basics.E1], [Basics.UseCoulomb], Volkov.PlaneWaveVolkov(), 1, 1.0, [pi/2], [0.0], Float64[], 15,
+              Radial.Potential(), 10.0, 20, 10, 10, false )
 end
 
 
 """
 `StrongField.Settings(set::StrongField.Settings; multipoles=.., gauges=.., volkov=.., lambda=.., epsilon=..,
-                                                  thetas=.., phis=.., energies=.., lpMax=.., printBefore=..)`
+                                                  thetas=.., phis=.., energies=.., lpMax=.., potential=..,
+                                                  pPrimeMax=.., nPprime=.., nThetaPrime=.., nPhiPrime=..,
+                                                  printBefore=..)`
     ... constructor for modifying the given StrongField.Settings by 'overwriting' the previously selected parameters.
         A settings::StrongField.Settings is returned.
 """
@@ -122,6 +145,9 @@ function Settings(set::StrongField.Settings;
     epsilon::Union{Nothing,Float64}=nothing,
     thetas::Union{Nothing,Array{Float64,1}}=nothing,                  phis::Union{Nothing,Array{Float64,1}}=nothing,
     energies::Union{Nothing,Array{Float64,1}}=nothing,                lpMax::Union{Nothing,Int64}=nothing,
+    potential::Union{Nothing,Radial.Potential}=nothing,               pPrimeMax::Union{Nothing,Float64}=nothing,
+    nPprime::Union{Nothing,Int64}=nothing,                            nThetaPrime::Union{Nothing,Int64}=nothing,
+    nPhiPrime::Union{Nothing,Int64}=nothing,
     printBefore::Union{Nothing,Bool}=nothing)
 
     if  isnothing(multipoles)    multipolesx = set.multipoles    else   multipolesx = multipoles    end
@@ -133,9 +159,15 @@ function Settings(set::StrongField.Settings;
     if  isnothing(phis)          phisx       = set.phis          else   phisx       = phis           end
     if  isnothing(energies)      energiesx   = set.energies      else   energiesx   = energies       end
     if  isnothing(lpMax)         lpMaxx      = set.lpMax         else   lpMaxx      = lpMax          end
+    if  isnothing(potential)     potentialx  = set.potential     else   potentialx  = potential      end
+    if  isnothing(pPrimeMax)     pPrimeMaxx  = set.pPrimeMax     else   pPrimeMaxx  = pPrimeMax       end
+    if  isnothing(nPprime)       nPprimex    = set.nPprime       else   nPprimex    = nPprime         end
+    if  isnothing(nThetaPrime)   nThetaPrimex= set.nThetaPrime   else   nThetaPrimex= nThetaPrime     end
+    if  isnothing(nPhiPrime)     nPhiPrimex  = set.nPhiPrime     else   nPhiPrimex  = nPhiPrime       end
     if  isnothing(printBefore)   printBeforex= set.printBefore   else   printBeforex= printBefore    end
 
-    Settings( multipolesx, gaugesx, volkovx, lambdax, epsilonx, thetasx, phisx, energiesx, lpMaxx, printBeforex )
+    Settings( multipolesx, gaugesx, volkovx, lambdax, epsilonx, thetasx, phisx, energiesx, lpMaxx,
+              potentialx, pPrimeMaxx, nPprimex, nThetaPrimex, nPhiPrimex, printBeforex )
 end
 
 
@@ -149,6 +181,11 @@ function Base.show(io::IO, settings::StrongField.Settings)
     println(io, "phis:               $(settings.phis)  ")
     println(io, "energies:           $(settings.energies)  ")
     println(io, "lpMax:              $(settings.lpMax)  ")
+    println(io, "potential:          $(settings.potential)  ")
+    println(io, "pPrimeMax:          $(settings.pPrimeMax)  ")
+    println(io, "nPprime:            $(settings.nPprime)  ")
+    println(io, "nThetaPrime:        $(settings.nThetaPrime)  ")
+    println(io, "nPhiPrime:          $(settings.nPhiPrime)  ")
     println(io, "printBefore:        $(settings.printBefore)  ")
 end
 

@@ -294,13 +294,23 @@ end
         therefore raises Julia's own `MethodError` naming this function -- the correct behaviour until a
         Coulomb-Volkov/atom-Volkov version of this INTEGRAL (not merely of the phase) is derived and added as
         a further method.
+
+        `levinAmplitude`, added 10-Dec-2026, is an EXTRA factor folded into `Levin.integrate`'s own smooth
+        multiplier `f` (module-Levin.jl's own argument name for the non-oscillatory part of int f*e^{iS}dtau),
+        left at `tau -> 1.0+0im` by default so every existing call reproduces today's F_1 exactly. It exists
+        for `HighOrderAboveThresholdIonizationScheme`'s rescattering amplitude (see the module docstring and
+        `internal/maintainance/b26.05-strongfield-hati-derivation-claude.txt`, Eq. 13.4/13.5), which needs this
+        SAME tau-integral but with the birth factor's envelope/CG prefactor additionally multiplied, inside the
+        SAME tau integration, by the nested nonlocal-kernel integral H(tau;p,p',...) -- reusing this function
+        rather than duplicating its S/Sprime/Levin-call logic a second time.
 """
 function pulseShapeIntegral1(sign::Int64, epsi::Float64, p::Float64, thetap::Float64, phip::Float64,
                                         beam::Pulse.AbstractBeam, envelope::Pulse.AbstractEnvelope,
-                                        volkov::Volkov.PlaneWaveVolkov, lambda::Int64, epsilon::Float64)
+                                        volkov::Volkov.PlaneWaveVolkov, lambda::Int64, epsilon::Float64;
+                                        levinAmplitude::Function = tau -> 1.0+0im)
     (t0, t1) = pulseSupport(envelope, beam.omega)
 
-    f(tau)      = envelopeValue(envelope, tau, beam.omega)
+    f(tau)      = envelopeValue(envelope, tau, beam.omega) * levinAmplitude(tau)
     S(tau)      = -(epsi + sign*beam.omega)*tau + volkovPhase(tau, p, thetap, phip, beam, envelope, lambda, epsilon)
     Sprime(tau) = -(epsi + sign*beam.omega) + volkovPhaseDerivative(tau, p, thetap, phip, beam, envelope, lambda, epsilon)
 
@@ -324,15 +334,21 @@ end
         (negative) energy -- see `pulseShapeIntegral1`'s docstring for the eps_i-vs-eps_p bug this function
         shared and was fixed for, 08-Dec-2026, and for why `volkov` is dispatched here with only a
         `PlaneWaveVolkov` method. A value::ComplexF64 is returned.
+
+        `levinAmplitude`, added 10-Dec-2026 -- see `pulseShapeIntegral1`'s own docstring for what this factor
+        is and why it exists; it is folded into the SAME `Levin.integrate` amplitude `f` here, and defaults
+        identically to `tau -> 1.0+0im`.
 """
 function pulseShapeIntegral2(epsi::Float64, p::Float64, thetap::Float64, phip::Float64, beam::Pulse.AbstractBeam,
                                         envelope::Pulse.AbstractEnvelope, volkov::Volkov.PlaneWaveVolkov,
-                                        lambda::Int64, epsilon::Float64)
+                                        lambda::Int64, epsilon::Float64;
+                                        levinAmplitude::Function = tau -> 1.0+0im)
     (t0, t1) = pulseSupport(envelope, beam.omega)
 
     function f(tau)
         psi = beam.omega*tau + beam.cep
-        return( beam.A0^2 * envelopeValue(envelope, tau, beam.omega)^2 * (cos(psi)^2 + epsilon^2*sin(psi)^2) / (1+epsilon^2) )
+        return( beam.A0^2 * envelopeValue(envelope, tau, beam.omega)^2 * (cos(psi)^2 + epsilon^2*sin(psi)^2) / (1+epsilon^2) *
+                levinAmplitude(tau) )
     end
     S(tau)      = -epsi*tau + volkovPhase(tau, p, thetap, phip, beam, envelope, lambda, epsilon)
     Sprime(tau) = -epsi + volkovPhaseDerivative(tau, p, thetap, phip, beam, envelope, lambda, epsilon)
