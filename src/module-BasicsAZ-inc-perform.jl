@@ -41,7 +41,7 @@ function  allResultKeyTypes()
             MultiPhotonTransition.Settings,
             PhotoIonization.Settings, PhotoDoubleIonization.Settings, PhotoExcitation.Settings,
             StarkBroadening.Settings,
-            PhotoExcitationFluores.Settings, PhotoEmission.Settings,
+            PhotoEmission.Settings,
             CoulombExcitation.Settings, CoulombIonization.Settings, RadiativeAuger.Settings,
             PhotoRecombination.Settings, ImpactExcitation.Settings, InternalRecombination.Settings,
             InternalConversion.Settings, TwoElectronOnePhoton.Settings, ParticleScattering.Settings,
@@ -441,8 +441,7 @@ function Basics.perform(computation::Atomic.Computation; output::Bool=false)
         # Green space on it.  NO separate result entry is added on purpose:  it would need its own ResultKeys type to be
         # readable at all, and that is a new promise in the public surface for something already reachable.
 
-        if typeof(computation.processSettings) in [PhotoExcitationFluores.Settings,
-                                                   DielectronicRecombination.Settings, ResonantInelastic.Settings,
+        if typeof(computation.processSettings) in [DielectronicRecombination.Settings, ResonantInelastic.Settings,
                                                    PhotoRecombinationInterference.Settings, PhotoIonizationInterference.Settings]
             intermediateMultiplet = SelfConsistent.performSCF(computation.intermediateConfigs, nModel, computation.grid,
                                                               computation.intermediateAsfSettings)
@@ -517,10 +516,6 @@ function Basics.perform(computation::Atomic.Computation; output::Bool=false)
         elseif  typeof(computation.processSettings) == StarkBroadening.Settings
             outcome = StarkBroadening.computeLines(finalMultiplet, initialMultiplet, computation.grid, computation.processSettings)
             if output    results = Base.merge( results, Dict("Stark-broadening lines:" => outcome) )                     end
-        elseif  typeof(computation.processSettings) == PhotoExcitationFluores.Settings
-            outcome = PhotoExcitationFluores.computePathways(finalMultiplet, intermediateMultiplet, initialMultiplet, 
-                                                                computation.grid, computation.processSettings) 
-            if output    results = Base.merge( results, Dict("photo-excitation-fluorescence pathways:" => outcome) )     end
         elseif  typeof(computation.processSettings) == PhotoEmission.Settings
             outcome = PhotoEmission.computeLines(finalMultiplet, initialMultiplet, computation.grid, computation.processSettings) 
             if output    results = Base.merge( results, Dict("radiative lines:" => outcome) )                            end
@@ -690,7 +685,6 @@ function  resultKeyStrings(T::Type)
     T === PhotoDoubleIonization.Settings    &&  return( ["Single-photon double-ionization lines:"] )
     T === PhotoExcitation.Settings          &&  return( ["photo-excitation lines:", "photoexcitation lines:"] )
     T === StarkBroadening.Settings          &&  return( ["Stark-broadening lines:"] )
-    T === PhotoExcitationFluores.Settings   &&  return( ["photo-excitation-fluorescence pathways:"] )
     T === PhotoEmission.Settings            &&  return( ["radiative lines:", "photoemission lines:"] )
     T === CoulombExcitation.Settings        &&  return( ["Coulomb excitation lines:"] )
     T === CoulombIonization.Settings        &&  return( ["Coulomb ionization lines:"] )

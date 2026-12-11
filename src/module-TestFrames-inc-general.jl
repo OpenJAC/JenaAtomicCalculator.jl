@@ -1526,8 +1526,6 @@ function testMethod_ZeroArgConstructors(; short::Bool=true)
     # the second defect of 07-Nov-2026 was a zero-argument constructor that could never construct at all, and a test
     # treating every error as acceptable would pass on precisely that.
     mayRefuse = Dict( "Nuclear.DeformedFermiNucleus"   => "asks for either beta2 or axisRatio; a deformation has no sensible default",
-                      "PhotoExcitationFluores.Pathway" => "module PARKED 31-Aug-2026; its Rule 13 block records this constructor as its " *
-                                                          "own fault (i). Measured error: cannot convert a Float64 to an EmProperty",
                       "RayleighCompton.Channel"        => "module PARKED PROVISIONALLY 22-Aug-2026, do not repair without asking; it " *
                                                           "calls LevelSymmetry(), which has no () form at all" )
     nExported = 0;   nInternal = 0;   refused = String[]
@@ -5096,7 +5094,6 @@ function testStructConstructors(; short::Bool=true)
         ("AutoIonization.Settings()",               () -> AutoIonization.Settings()                    ),
         ("ElectronCapture.Settings()",              () -> ElectronCapture.Settings()                   ),
         ("DielectronicRecombination.Settings()",    () -> DielectronicRecombination.Settings()         ),
-        ("PhotoExcitationFluores.Settings()",       () -> PhotoExcitationFluores.Settings()            ),
         ("RayleighCompton.Settings()",              () -> RayleighCompton.Settings()                   ),
         ("ParticleScattering.Settings()",           () -> ParticleScattering.Settings()                ),
         ("BeamPhotoExcitation.Settings()",          () -> BeamPhotoExcitation.Settings()               ),

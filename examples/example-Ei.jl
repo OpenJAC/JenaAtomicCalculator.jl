@@ -9,8 +9,8 @@ println("    the intermediate sum, and the resonance guard -- all driven through
 # called `MultiPhotonIonization.computeLines2pOneElectron` directly.
 #
 # WHAT THE MOVE CHANGES FOR THE READER, and it is an improvement rather than a formality: the intermediate spectrum
-# is now passed as `intermediateStates`, the same convention `MultiPhotonTransition`, `PhotoExcitationFluores` and
-# `PhotonScattering` use.  A second-order amplitude is a sum over a spectrum, and WHICH spectrum changes the answer;
+# is now passed as `intermediateStates`, the same convention `MultiPhotonTransition` and `PhotonScattering` use.
+# A second-order amplitude is a sum over a spectrum, and WHICH spectrum changes the answer;
 # making it an explicit argument puts that choice in front of the user instead of leaving it to whatever orbitals
 # happened to be lying around.  Branch b below is exactly a study of that choice, so it reads better this way.
 #

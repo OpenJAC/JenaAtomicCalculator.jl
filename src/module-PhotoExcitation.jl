@@ -340,8 +340,9 @@ end
 
         IT LIVES HERE RATHER THAN IN `Statistical` because it is the physics of ONE process: the photon density matrix,
         the multipole phase and the Wigner-Eckart decomposition all belong to photoexcitation, while `Statistical`
-        holds only what any process needs.  `PhotoExcitationFluores` reaches for it across the module boundary, which
-        is the honest arrangement -- excitation followed by fluorescence IS this excitation.
+        holds only what any process needs.  A second process that begins with an excitation -- fluorescence after
+        excitation, say -- should reach for it across the module boundary rather than copy it, since such a process
+        IS this excitation followed by something else.
 """
 function  computeExcitedLevelTensors(kmax::Int64, Ji::AngularJ64, fKey::LevelKey,
                             channels::Array{MultipoleAmplitude,1}, stokes::ExpStokes, gauge::Basics.EmGauge;
@@ -395,8 +396,8 @@ end
         components are genuinely complex whenever P2 does not vanish.
 
         THE WORK IS DONE BY `PhotoExcitation.computeExcitedLevelTensors`, which builds the sublevel density matrix of a
-        level excited from an unpolarized one and hands it to `Statistical`, so that this module and
-        `PhotoExcitationFluores` cannot drift apart in either.
+        level excited from an unpolarized one and hands it to `Statistical`, so that any further process beginning with
+        this excitation shares one implementation of it and cannot drift apart from this module.
 
         THE PHOTON DENSITY MATRIX FOLLOWS THE CONVENTION ALREADY IN USE in `PhotoIonization`: in the helicity basis
         rho^gamma_(lambda lambda) = 1 + lambda P3 and rho^gamma_(lambda != lambda') = P1 - i lambda P2, with the factor

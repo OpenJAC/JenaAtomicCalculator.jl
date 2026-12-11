@@ -98,8 +98,10 @@ end
         @test TestFrames.testMethod_ZeroArgConstructors()   # added 08-Dec-2026 (item 3, clause d); typeof(T()) === T
                                                             # over every type in the module tree, exported and internal
                                                             # alike -- WIDENED 10-Dec-2026, once Cascade.Block() no longer
-                                                            # failed by StackOverflowError; 610 types satisfy it, 243
-                                                            # exported and 367 internal, and 3 are allowed to refuse
+                                                            # failed by StackOverflowError; 607 types satisfy it, 243
+                                                            # exported and 364 internal, and 2 are allowed to refuse
+                                                            # (610/367/3 until the two PhotoExcitation* quasi-stubs
+                                                            # were retired on 11-Dec-2026)
     end
 
     @testset "JAC evaluations" begin

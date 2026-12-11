@@ -89,7 +89,7 @@ end
     + lineSelection   ::LineSelection       ... specifies the selected levels, if any.
     + intermediateStates ::Union{Multiplet, Array{AtomicState.GreenChannel,1}}   ... the intermediate states over
                           which the second-order sum runs. THE SAME CONVENTION AS EVERY OTHER SECOND-ORDER MODULE
-                          IN JAC -- `MultiPhotonTransition`, `PhotoExcitationFluores`, `PhotonScattering` all pass
+                          IN JAC -- `MultiPhotonTransition` and `PhotonScattering` both pass
                           a gMultiplet or a set of Green channels here -- and it is deliberately not something of
                           this module's own. A second-order amplitude is a sum over a spectrum; the spectrum is
                           supplied, not invented, and the caller decides whether it is a mean-field multiplet or a
