@@ -188,6 +188,7 @@ elseif  char == 'I'
     println("Ik) Apply & test the HighHarmonics module's computeHarmonicSpectrum: a windowed direct-sum spectrum.")
     println("Il) Apply & test the StrongField module's AboveThresholdIonizationScheme: an angle-resolved ATI distribution.")
     println("Im) Apply & test the StrongField module's NonsequentialDoubleIonizationScheme: a classical-return+knockout sanity check.")
+    println("In) Apply & test the StrongField module's NonsequentialDoubleIonizationScheme on a REAL many-electron orbital.")
     #
 elseif  char == 'J'
     println("J)  Examples, tests & development of plasma computations")
