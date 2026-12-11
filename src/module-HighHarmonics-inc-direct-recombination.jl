@@ -145,3 +145,66 @@ function computeHighHarmonicGenerationDipoleVelocity(comp::HighHarmonics.Computa
 
     return( vz )
 end
+
+
+"""
+`HighHarmonics.computeHarmonicSpectrum(comp::HighHarmonics.Computation, qs::Array{Int64,1})`
+    ... computes the harmonic power spectrum |S(q)|^2 at the given harmonic orders `qs`, from the dipole-
+        velocity signal v(t) = `HighHarmonics.perform(comp)` via the direct discrete
+        Fourier sum S(q) = int v(t) e^{-i q omega t} dt, approximated by the trapezoidal rule over
+        `comp.settings.times` -- the same direct-sum convention already used for the literature-spectrum
+        comparison of 09-Dec-2026 (see
+        internal/maintainance/b26.06-highharmonics-velocity-spherical-derivation-claude.txt, Sec. 10), not a
+        power-of-two FFT: `times` need not be a power-of-two length and no window function is applied, since
+        a full-pulse grid's own envelope already vanishes (SinSquared/Rectangular) or decays smoothly
+        (Gaussian) at the support boundaries, which is the role a window would otherwise play. `times` MUST
+        be ascending and fine enough to satisfy the Nyquist condition for the HIGHEST q requested (sample
+        spacing < pi/(max(qs)*omega)); this is checked and a warning is PRINTED, not raised, since a coarser
+        grid may be a deliberate choice for a quick look.
+
+        `times` NEED NOT cover the full pulse support, and in practice usually should not: per-point cost in
+        `computeHighHarmonicGenerationDipoleVelocity` grows sharply as t approaches the END of the pulse (a
+        previously-uncharacterized cost pathology found 11-Dec-2026, not yet diagnosed -- see the assistant's
+        challenges list, item S48). A grid truncated short of the pulse's own end is a deliberate, honest
+        choice to stay clear of that region, at the cost of spectral leakage from the resulting discontinuity
+        (no window is applied to a truncated grid either, by the same reasoning above, so the truncation
+        itself is what creates that leakage).
+
+        THE ODD-HARMONIC SELECTION RULE IS NOT A USABLE CHECK ON THIS FUNCTION. It is an exact result only
+        for an infinite, constant-amplitude (CW) field; a short, few-cycle pulse already breaks the
+        half-cycle antisymmetry v(t+T/2) = -v(t) that produces it, and a truncated, unwindowed `times` grid
+        adds further leakage on top of that -- measured 11-Dec-2026 on a 4-cycle pulse truncated to its first
+        3 cycles, where q=2 (0.76) came out LARGER than q=3 (0.15), nothing like a suppressed even order.
+        Verify this function instead by reimplementing its own discrete sum independently from a
+        separately-computed v(t) and comparing -- that checks the CODE, not an unestablished physical fact
+        about the test case. An `Array{Float64,1}`, parallel to `qs`, is returned.
+"""
+function computeHarmonicSpectrum(comp::HighHarmonics.Computation, qs::Array{Int64,1})
+    set   = comp.settings;   omega = comp.beam.omega
+    times = set.times;       n     = length(times)
+    n < 2   &&   error("HighHarmonics.computeHarmonicSpectrum(): need at least 2 output times to form a Fourier sum.")
+
+    dtMax  = maximum(diff(times));   nyquist = pi / (maximum(qs)*omega)
+    dtMax > nyquist   &&
+        println(">> HighHarmonics.computeHarmonicSpectrum(): the time grid's coarsest spacing, $(dtMax) a.u., " *
+                "exceeds the Nyquist limit pi/(q_max*omega) = $(nyquist) a.u. for the highest requested " *
+                "harmonic q=$(maximum(qs)); that component may be aliased.")
+
+    vz = HighHarmonics.perform(comp)
+
+    spectrum = zeros(Float64, length(qs))
+    for  (iq, q) in enumerate(qs)
+        s = 0.0 + 0.0im
+        for  i = 1:n
+            w = i == 1 ? (times[2]-times[1])/2   :
+                i == n ? (times[n]-times[n-1])/2 :
+                         (times[i+1]-times[i-1])/2
+            s = s + vz[i] * cis(-q*omega*times[i]) * w
+        end
+        spectrum[iq] = abs2(s)
+    end
+
+    set.printBefore  &&  println(">> HighHarmonics.computeHarmonicSpectrum(): ", length(qs), " harmonic order(s).")
+
+    return( spectrum )
+end

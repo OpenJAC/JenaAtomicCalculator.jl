@@ -185,6 +185,7 @@ elseif  char == 'I'
     println("Ih) Apply & test the HighHarmonics module's HighHarmonicGenerationScheme: a hydrogen-like sanity check.")
     println("Ii) Apply & test the HighHarmonics module's HighHarmonicGenerationScheme: a second intensity.")
     println("Ij) Apply & test the HighHarmonics module's HighHarmonicGenerationScheme on a REAL many-electron orbital.")
+    println("Ik) Apply & test the HighHarmonics module's computeHarmonicSpectrum: a windowed direct-sum spectrum.")
     #
 elseif  char == 'J'
     println("J)  Examples, tests & development of plasma computations")
