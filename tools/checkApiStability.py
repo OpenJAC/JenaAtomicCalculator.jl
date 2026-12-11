@@ -51,6 +51,10 @@ A NOTE ON THE WORKTREES, since the tree is shared with a second session: a workt
 inside .git and its own temporary directory, so no file the other session holds is touched.  That is
 why this does not use `git checkout`, which would.
 
+EXIT CODES, because "not measured" must never read as "clean":  0 a clean verdict;  2 a violation
+(a promised name removed, or a clause 1-3 row);  1 NO VERDICT COULD BE FORMED -- `--routes` was not
+passed, or the package could not be loaded at one end of the window.
+
 RUN:  python3 tools/checkApiStability.py [--weeks N] [--verbose] [--routes]
 """
 import argparse
@@ -397,7 +401,14 @@ def main():
     if not a.verbose and len(touching) > 12:
         print(f"      ... and {len(touching) - 12} more (--verbose for all)")
 
-    mechanical = not (pAdd or pRem or changed or newStructs or goneStructs)
+    # WHAT THE TEXT HALF MAY AND MAY NOT CONCLUDE -- corrected 11-Dec-2026, the day option C was measured for
+    # the first time and this verdict was caught still implementing the OLD gate.  It had declared the condition
+    # unmet, and the clock restarted, on the strength of 17 ADDED exports and 47 NEW structs.  Under option C
+    # neither breaks anything: a name that did not exist cannot have been called, and the gate's four clauses are
+    # about what a user LOSES.  So additions are information, and only a REMOVED promised name is a violation
+    # here.  The struct diff above carries no verdict at all now -- clauses 1-3 supersede it, and it was the
+    # clause that option C refuted.
+    nameRemoved = bool(pRem)
 
     # the route-aware half, which is what the gate has asked for since it was re-worded on 11-Dec-2026
     routes = None
@@ -406,25 +417,46 @@ def main():
         routes = reportRoutes(start, head)
 
     print("\n  " + "=" * 96)
-    if mechanical:
-        print("  THE MECHANICAL HALF IS CLEAN: no export and no struct field changed across the window.")
+    if nameRemoved:
+        print(f"  A PROMISED NAME WAS REMOVED ({', '.join(pRem)}) -- that is breaking, and the clock restarts there.")
+        print("  WHETHER IT BREAKS A CALLER IS STILL A JUDGEMENT: a name carrying a docstring and ZERO METHODS")
+        print("  could never be called at all, which is exactly what `integrate` was when it went on 08-Dec-2026")
+        print("  (item 3 clause (d)).  Read the commit before letting a removal reset the window.")
     else:
-        print("  THE MECHANICAL HALF IS NOT CLEAN, so the condition is NOT met and the clock restarts.")
-    print("  THE OTHER HALF IS A JUDGEMENT AND IS NOT DECIDED HERE: an exported name can keep its")
-    print("  signature and change MEANING -- a return unit, a keyword default, which branch a scheme")
-    print("  takes -- and this tool reports that as stable.  Read the commits above before calling the")
-    print("  condition met;  a clean run is NECESSARY, never SUFFICIENT.")
-    if routes is None and a.routes:
-        print("\n  CLAUSES 1-3 WERE NOT MEASURED;  treat them as UNKNOWN rather than clean.")
+        print("  NO PROMISED NAME WAS REMOVED across the window.")
+    if pAdd or changed or newStructs or goneStructs:
+        print(f"  The {len(pAdd)} added name(s), {len(changed)} changed struct(s) and {len(newStructs)} new struct(s)"
+              " above are INFORMATION, not")
+        print("  violations: option C asks what a user LOSES, and the struct field diff is the clause it refuted.")
+
+    if routes is True and not nameRemoved:
+        print("\n  CLAUSES 1-3 ARE CLEAN: no promised type lost a construction route, no value type changed")
+        print("  its field list, and no promised type lost or renamed a field.  With no name removed either,")
+        print("  THE MECHANICAL HALF OF THE GATE IS MET across this window.")
     elif routes is True:
         print("\n  CLAUSES 1-3 ARE CLEAN: no promised type lost a construction route, no value type changed")
-        print("  its field list, and no promised type lost or renamed a field.")
+        print("  its field list, and no promised type lost or renamed a field.  The removed name above is what")
+        print("  stands between this window and a met condition.")
     elif routes is False:
         print("\n  CLAUSES 1-3 ARE NOT CLEAN -- see the rows above;  the clock restarts on the newest of them.")
-    elif not a.routes:
-        print("\n  CLAUSES 1-3 WERE NOT ASKED FOR.  Since 11-Dec-2026 the gate is about CONSTRUCTION ROUTES and")
-        print("  FIELD NAMES, not field lists, and the struct diff above is NOT that test -- pass --routes.")
-    return 0 if (mechanical and routes is not False) else 2
+    elif a.routes:
+        print("\n  CLAUSES 1-3 WERE NOT MEASURED;  treat them as UNKNOWN rather than clean.")
+    else:
+        print("\n  NO VERDICT IS GIVEN: clauses 1-3 were not asked for, and since 11-Dec-2026 the gate is about")
+        print("  CONSTRUCTION ROUTES and FIELD NAMES, which no text parser can see.  Pass --routes.  This run")
+        print("  has reported what it can read and deliberately stops short of a verdict it cannot support.")
+
+    print("\n  AND CLAUSE (4) IS A JUDGEMENT THAT IS NEVER DECIDED HERE: an exported name can keep its name and")
+    print("  its signature while its MEANING changes -- a return unit, a keyword default, a field's units, which")
+    print("  branch a scheme takes -- and every clause above reports that as stable.  Read the commits listed")
+    print("  above before calling the condition met;  a clean run is NECESSARY, never SUFFICIENT.")
+
+    # 0 a clean verdict, 2 a violation, 1 no verdict could be formed -- which is NOT the same as clean
+    if routes is None:
+        return 1
+    if routes is False or nameRemoved:
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
