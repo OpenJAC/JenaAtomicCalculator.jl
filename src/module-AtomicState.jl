@@ -523,6 +523,29 @@ end
 
 
 """
+`AtomicState.RasStep(seFrom::Array{Shell,1}, seTo::Array{Shell,1}, deFrom::Array{Shell,1}, deTo::Array{Shell,1},
+                     teFrom::Array{Shell,1}, teTo::Array{Shell,1}, qeFrom::Array{Shell,1}, qeTo::Array{Shell,1},
+                     frozenShells::Array{Shell,1}, constraints::Array{String,1},
+                     treatment::Basics.AbstractQTreatment, scfRoute::Union{Nothing,Basics.AbstractScfRoute})`
+    ... compatibility constructor for the TWELVE-argument field-wise form that existed before `shapedTo` was
+        inserted as the ninth field;  `shapedTo` takes the empty default that its own docstring above defines as
+        "exactly as before this field existed", so every existing twelve-argument call site is unaffected.
+        A `rasStep::AtomicState.RasStep` is returned.
+"""
+function RasStep(seFrom::Array{Shell,1}, seTo::Array{Shell,1}, deFrom::Array{Shell,1}, deTo::Array{Shell,1},
+                 teFrom::Array{Shell,1}, teTo::Array{Shell,1}, qeFrom::Array{Shell,1}, qeTo::Array{Shell,1},
+                 frozenShells::Array{Shell,1}, constraints::Array{String,1},
+                 treatment::Basics.AbstractQTreatment, scfRoute::Union{Nothing,Basics.AbstractScfRoute})
+    # `shapedTo` went in as the NINTH field, so this is the argument order a caller wrote before it existed.  Kept
+    # because 1.0.0's gate asks that no promised type lose a construction route that previously worked, and this
+    # was the ONE violation measured across the six weeks to 11-Dec-2026 (accepted arities [0,1,12] -> [0,1,13]).
+    # The pattern is `Basics.Subshell(n, kappa)`, which did exactly this when `shape` was added to that struct.
+    RasStep( seFrom, seTo, deFrom, deTo, teFrom, teTo, qeFrom, qeTo, Shell[], frozenShells, constraints,
+             treatment, scfRoute )
+end
+
+
+"""
 `AtomicState.RasStep(rasStep::AtomicState.RasStep;
                      seFrom::Array{Shell,1}=Shell[], seTo::Array{Shell,1}=Shell[],
                      deFrom::Array{Shell,1}=Shell[], deTo::Array{Shell,1}=Shell[],
