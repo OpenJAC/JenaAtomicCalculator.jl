@@ -70,8 +70,8 @@ struct   AboveThresholdIonizationScheme  <: AbstractStrongFieldScheme   end
 `struct  StrongField.HighOrderAboveThresholdIonizationScheme  <: StrongField.AbstractStrongFieldScheme`
     ... the rescattering (HATI) scheme; see the abstract type's own docstring. It has no fields of its own --
         every parameter of the computation lives in `StrongField.Settings` (`potential`, `pPrimeMax`,
-        `nPprime`, `nThetaPrime`, `nPhiPrime` are specific to this scheme and ignored by
-        `AboveThresholdIonizationScheme`).
+        `nPprime`, `nThetaPrime`, `nPhiPrime`, `levinRtol`, `levinAtol` are specific to this scheme and
+        ignored by `AboveThresholdIonizationScheme`).
 """
 struct   HighOrderAboveThresholdIonizationScheme  <: AbstractStrongFieldScheme   end
 
@@ -118,6 +118,14 @@ struct   HighOrderAboveThresholdIonizationScheme  <: AbstractStrongFieldScheme  
             p', not oscillatory). Used only by `HighOrderAboveThresholdIonizationScheme`.
     + nThetaPrime         ::Int64                          ... Number of quadrature nodes for the intermediate polar angle theta_p'. Used only by `HighOrderAboveThresholdIonizationScheme`.
     + nPhiPrime           ::Int64                          ... Number of quadrature nodes for the intermediate azimuthal angle phi_p'. Used only by `HighOrderAboveThresholdIonizationScheme`.
+    + levinRtol           ::Float64
+        ... Relative tolerance passed to `Levin.integrate` for the OUTER (p') tau-integral that
+            `computeHighOrderAmplitude` folds `rescatterKernel` into via `levinAmplitude`. Used only by
+            `HighOrderAboveThresholdIonizationScheme`; the plain T0 call inside it (and every call from
+            `AboveThresholdIonizationScheme`) keeps `Levin.integrate`'s own tight default (1.0e-10) regardless
+            of this field -- see challenges-list item S49's first mitigation candidate and this module's own
+            `computeHighOrderAmplitude` docstring for the measured trade-off.
+    + levinAtol           ::Float64                        ... Absolute tolerance passed to `Levin.integrate` for the same outer (p') call; see `levinRtol`.
     + printBefore         ::Bool                           ... True if the settings are printed before the computation starts.
 """
 struct Settings
@@ -135,6 +143,8 @@ struct Settings
     nPprime               ::Int64
     nThetaPrime           ::Int64
     nPhiPrime             ::Int64
+    levinRtol             ::Float64
+    levinAtol             ::Float64
     printBefore           ::Bool
 end
 
@@ -145,7 +155,7 @@ end
 """
 function Settings()
     Settings( [Basics.E1], [Basics.UseCoulomb], Volkov.PlaneWaveVolkov(), 1, 1.0, [pi/2], [0.0], Float64[], 15,
-              Radial.Potential(), 10.0, 20, 10, 10, false )
+              Radial.Potential(), 10.0, 20, 10, 10, 1.0e-10, 1.0e-13, false )
 end
 
 
@@ -153,7 +163,7 @@ end
 `StrongField.Settings(set::StrongField.Settings; multipoles=.., gauges=.., volkov=.., lambda=.., epsilon=..,
                                                   thetas=.., phis=.., energies=.., lpMax=.., potential=..,
                                                   pPrimeMax=.., nPprime=.., nThetaPrime=.., nPhiPrime=..,
-                                                  printBefore=..)`
+                                                  levinRtol=.., levinAtol=.., printBefore=..)`
     ... constructor for modifying the given StrongField.Settings by 'overwriting' the previously selected parameters.
         A settings::StrongField.Settings is returned.
 """
@@ -166,6 +176,7 @@ function Settings(set::StrongField.Settings;
     potential::Union{Nothing,Radial.Potential}=nothing,               pPrimeMax::Union{Nothing,Float64}=nothing,
     nPprime::Union{Nothing,Int64}=nothing,                            nThetaPrime::Union{Nothing,Int64}=nothing,
     nPhiPrime::Union{Nothing,Int64}=nothing,
+    levinRtol::Union{Nothing,Float64}=nothing,                        levinAtol::Union{Nothing,Float64}=nothing,
     printBefore::Union{Nothing,Bool}=nothing)
 
     if  isnothing(multipoles)    multipolesx = set.multipoles    else   multipolesx = multipoles    end
@@ -182,10 +193,12 @@ function Settings(set::StrongField.Settings;
     if  isnothing(nPprime)       nPprimex    = set.nPprime       else   nPprimex    = nPprime         end
     if  isnothing(nThetaPrime)   nThetaPrimex= set.nThetaPrime   else   nThetaPrimex= nThetaPrime     end
     if  isnothing(nPhiPrime)     nPhiPrimex  = set.nPhiPrime     else   nPhiPrimex  = nPhiPrime       end
+    if  isnothing(levinRtol)     levinRtolx  = set.levinRtol     else   levinRtolx  = levinRtol       end
+    if  isnothing(levinAtol)     levinAtolx  = set.levinAtol     else   levinAtolx  = levinAtol       end
     if  isnothing(printBefore)   printBeforex= set.printBefore   else   printBeforex= printBefore    end
 
     Settings( multipolesx, gaugesx, volkovx, lambdax, epsilonx, thetasx, phisx, energiesx, lpMaxx,
-              potentialx, pPrimeMaxx, nPprimex, nThetaPrimex, nPhiPrimex, printBeforex )
+              potentialx, pPrimeMaxx, nPprimex, nThetaPrimex, nPhiPrimex, levinRtolx, levinAtolx, printBeforex )
 end
 
 
@@ -204,6 +217,8 @@ function Base.show(io::IO, settings::StrongField.Settings)
     println(io, "nPprime:            $(settings.nPprime)  ")
     println(io, "nThetaPrime:        $(settings.nThetaPrime)  ")
     println(io, "nPhiPrime:          $(settings.nPhiPrime)  ")
+    println(io, "levinRtol:          $(settings.levinRtol)  ")
+    println(io, "levinAtol:          $(settings.levinAtol)  ")
     println(io, "printBefore:        $(settings.printBefore)  ")
 end
 

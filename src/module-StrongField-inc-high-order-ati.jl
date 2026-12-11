@@ -36,13 +36,28 @@
 #   module-Levin.jl derivation note Section 14c (Vtilde(|p-p'|) and the birth factor's own l''/j'' sum are
 #   amplitude-like in p', not oscillatory -- Levin's method is not needed for this dimension).
 # + THE COST IS NOW MEASURED, AND IT IS A REAL OBSTACLE -- Section 14d's own "seconds to low minutes per
-#   point" estimate was too optimistic by about three orders of magnitude. A single `computeAmplitude(p';
-#   levinAmplitude=rescatterKernel)` call (one (p,p') node of T1's own sum) costs ~4.4 s against ~0.01 s for
-#   a plain T0 call -- the outer Levin solver needs much deeper bisection once `rescatterKernel` is folded
-#   in, since its own variation is not captured by the outer S(tau)/Sprime(tau). At the UNTUNED Settings()
-#   defaults (2000 p'/Omega_p' nodes) a single detected point would cost on the order of 10 HOURS. See
-#   Section 16d of the derivation note for the measurement and three untried mitigation candidates; this is
-#   held open on the challenges list rather than solved here.
+#   point" estimate was too optimistic, and the FIRST measurement (a single isolated (p,p') node) was itself
+#   too optimistic once the full pipeline was timed end to end (see Section 16e of the derivation note). A
+#   single `computeAmplitude(p';levinAmplitude=rescatterKernel)` call (one (p,p') node of T1's own sum, in
+#   isolation) costs ~4.4 s against ~0.01 s for a plain T0 call. But the REAL cost of a full detected point
+#   also sums over all (mj,mjPrime) and multiplies by every (p',theta',phi') node together with the plain T0
+#   and continuum-orbital overhead those nodes do NOT share with each other -- measured end to end on 2x2x2
+#   nodes, this averages to ~30 s per (mj,mjPrime,node) evaluation, not ~4.4 s. At the UNTUNED Settings()
+#   defaults (2000 p'/Omega_p' nodes x 4 (mj,mjPrime) pairs for a spin-1/2 initial state) a single detected
+#   point costs on the order of 66 HOURS, not the ~10 hours the single-node extrapolation had suggested.
+# + MITIGATION (i) OF SECTION 16d -- A LOOSER OUTER `levinRtol`/`levinAtol` FOR THE FOLDED CALL ONLY -- HAS
+#   BEEN TRIED, AND IS REAL BUT NOT SUFFICIENT. `Settings.levinRtol`/`levinAtol` (new fields, defaulting to
+#   `Levin.integrate`'s own tight 1.0e-10/1.0e-13 so nothing changes unless set explicitly) are forwarded to
+#   the folded `computeAmplitude(pPrime,...)` call only. Measured end to end on the SAME 2x2x2-node case at
+#   `levinRtol=1.0e-4, levinAtol=1.0e-6`: a 3.3x speedup (955 s -> 289 s), with the resulting spectrum value
+#   differing from the tight-tolerance one by a relative 8.5e-7 -- a real, essentially free win, but nowhere
+#   near the >=400x this scheme needs: at the untuned defaults it brings 66 hours down to ~20 hours, not to
+#   minutes. The reason the win is smaller than the 8x seen in an ISOLATED folded call (see Section 16e) is
+#   that the outer tolerance only touches the Levin bisection depth; it does nothing for the continuum-orbital
+#   and nonrelME construction cost that dominates once the full (mj,mjPrime) sum and node loop are included.
+#   Mitigations (ii) (precompute/interpolate the kernel) and (iii) (question whether Levin's method is needed
+#   for the outer integral at all once the kernel is folded in) remain untried and are the more promising
+#   candidates -- see Section 16e of the derivation note and challenges-list item S49, still held open.
 
 
 """
@@ -86,6 +101,12 @@ end
         `computeAboveThresholdIonizationSpectrum`/`computeHighOrderAboveThresholdIonizationSpectrum` build for
         T_0 -- see `computeAmplitude`'s own docstring for their signature. UNVERIFIED -- see this file's own
         header comment. A value::ComplexF64 is returned.
+
+        `comp.settings.levinRtol`/`levinAtol` (challenges-list item S49's first mitigation candidate) are
+        passed to the folded `computeAmplitude(pPrime,...)` call ONLY -- the plain T0 call in
+        `computeHighOrderAboveThresholdIonizationSpectrum` keeps `Levin.integrate`'s own tight defaults, since
+        it is not this call's bisection depth that is the problem. See this file's own header comment for the
+        measured speedup and the accuracy this trades away.
 """
 function computeHighOrderAmplitude(p::Float64, thetap::Float64, phip::Float64, mj::AngularM64, mjPrime::AngularM64,
                                         l::Int64, j::AngularJ64, nonrelME::Function, overlap::Function,
@@ -112,7 +133,7 @@ function computeHighOrderAmplitude(p::Float64, thetap::Float64, phip::Float64, m
                     kernel(taup) = rescatterKernel(taup, p, thetap, phip, pPrime, thetapPrime, phipPrime, beam, env,
                                                     set.lambda, set.epsilon)
                     birth = computeAmplitude(pPrime, thetapPrime, phipPrime, mj, mjPrime, l, j, nonrelME, overlap, comp;
-                                              levinAmplitude=kernel)
+                                              levinAmplitude=kernel, levinRtol=set.levinRtol, levinAtol=set.levinAtol)
 
                     wa += wp * wtheta * wphi * pPrime^2 * sin(thetapPrime) * Vq * birth
                 end

@@ -303,18 +303,26 @@ end
         SAME tau-integral but with the birth factor's envelope/CG prefactor additionally multiplied, inside the
         SAME tau integration, by the nested nonlocal-kernel integral H(tau;p,p',...) -- reusing this function
         rather than duplicating its S/Sprime/Levin-call logic a second time.
+
+        `levinRtol`/`levinAtol`, added 10-Dec-2026 (challenges-list item S49, first mitigation candidate), are
+        forwarded unchanged into this call's own `Levin.integrate`; they default identically to
+        `Levin.integrate`'s own defaults (1.0e-10, 1.0e-13), so every existing call -- and every
+        `levinAmplitude`-folded call that does not pass them explicitly -- reproduces today's accuracy exactly.
+        They exist so `computeHighOrderAmplitude` can trade accuracy for bisection depth on the folded (p')
+        call specifically, without touching the plain T0 call's own tolerance.
 """
 function pulseShapeIntegral1(sign::Int64, epsi::Float64, p::Float64, thetap::Float64, phip::Float64,
                                         beam::Pulse.AbstractBeam, envelope::Pulse.AbstractEnvelope,
                                         volkov::Volkov.PlaneWaveVolkov, lambda::Int64, epsilon::Float64;
-                                        levinAmplitude::Function = tau -> 1.0+0im)
+                                        levinAmplitude::Function = tau -> 1.0+0im,
+                                        levinRtol::Float64 = 1.0e-10, levinAtol::Float64 = 1.0e-13)
     (t0, t1) = pulseSupport(envelope, beam.omega)
 
     f(tau)      = envelopeValue(envelope, tau, beam.omega) * levinAmplitude(tau)
     S(tau)      = -(epsi + sign*beam.omega)*tau + volkovPhase(tau, p, thetap, phip, beam, envelope, lambda, epsilon)
     Sprime(tau) = -(epsi + sign*beam.omega) + volkovPhaseDerivative(tau, p, thetap, phip, beam, envelope, lambda, epsilon)
 
-    I = Levin.integrate(f, S, Sprime, t0, t1)
+    I = Levin.integrate(f, S, Sprime, t0, t1; rtol=levinRtol, atol=levinAtol)
 
     return( beam.A0 * cis(-sign*beam.cep) * I )
 end
@@ -338,11 +346,15 @@ end
         `levinAmplitude`, added 10-Dec-2026 -- see `pulseShapeIntegral1`'s own docstring for what this factor
         is and why it exists; it is folded into the SAME `Levin.integrate` amplitude `f` here, and defaults
         identically to `tau -> 1.0+0im`.
+
+        `levinRtol`/`levinAtol`, added 10-Dec-2026 -- see `pulseShapeIntegral1`'s own docstring; forwarded
+        unchanged into this call's own `Levin.integrate` and default identically to its own tight defaults.
 """
 function pulseShapeIntegral2(epsi::Float64, p::Float64, thetap::Float64, phip::Float64, beam::Pulse.AbstractBeam,
                                         envelope::Pulse.AbstractEnvelope, volkov::Volkov.PlaneWaveVolkov,
                                         lambda::Int64, epsilon::Float64;
-                                        levinAmplitude::Function = tau -> 1.0+0im)
+                                        levinAmplitude::Function = tau -> 1.0+0im,
+                                        levinRtol::Float64 = 1.0e-10, levinAtol::Float64 = 1.0e-13)
     (t0, t1) = pulseSupport(envelope, beam.omega)
 
     function f(tau)
@@ -353,7 +365,7 @@ function pulseShapeIntegral2(epsi::Float64, p::Float64, thetap::Float64, phip::F
     S(tau)      = -epsi*tau + volkovPhase(tau, p, thetap, phip, beam, envelope, lambda, epsilon)
     Sprime(tau) = -epsi + volkovPhaseDerivative(tau, p, thetap, phip, beam, envelope, lambda, epsilon)
 
-    return( Levin.integrate(f, S, Sprime, t0, t1) )
+    return( Levin.integrate(f, S, Sprime, t0, t1; rtol=levinRtol, atol=levinAtol) )
 end
 
 
@@ -381,11 +393,17 @@ end
         `p'` instead of `p` with `levinAmplitude` set to the rescatter kernel `H(tau;p,p',...)` folds that
         kernel into the SAME tau integral this function already performs, with no separate code needed for
         the birth leg's own (q,lp,jp) sum -- it reuses this function wholesale rather than duplicating it.
+
+        `levinRtol`/`levinAtol`, added 10-Dec-2026 -- see `pulseShapeIntegral1`'s own docstring; forwarded
+        unchanged into all three internal calls and default identically to `Levin.integrate`'s own tight
+        defaults, so a plain T0 call is unaffected. `computeHighOrderAmplitude` passes
+        `comp.settings.levinRtol`/`levinAtol` here for the folded (p') call only (challenges-list item S49).
 """
 function computeAmplitude(p::Float64, thetap::Float64, phip::Float64, mj::AngularM64, mjPrime::AngularM64,
                                         l::Int64, j::AngularJ64, nonrelME::Function, overlap::Function,
                                         comp::StrongField.Computation;
-                                        levinAmplitude::Function = tau -> 1.0+0im)
+                                        levinAmplitude::Function = tau -> 1.0+0im,
+                                        levinRtol::Float64 = 1.0e-10, levinAtol::Float64 = 1.0e-13)
     set    = comp.settings;   beam = comp.beam;   env = comp.envelope
     epsi   = comp.initialOrbital.energy
     mj2    = Basics.twice(mj);   mjp2 = Basics.twice(mjPrime)
@@ -393,9 +411,12 @@ function computeAmplitude(p::Float64, thetap::Float64, phip::Float64, mj::Angula
     # F1[+omega], F1[-omega] and F2 depend only on (p,thetap,phip) and the pulse -- NOT on q, lp, jp, mj or
     # mjPrime -- so each is computed once here rather than once per inner-loop iteration (a real cost: each
     # is its own nested quadrature). Hoisted 08-Dec-2026 alongside the eps_i-vs-eps_p fix.
-    F1p = pulseShapeIntegral1( 1, epsi, p, thetap, phip, beam, env, set.volkov, set.lambda, set.epsilon; levinAmplitude=levinAmplitude)
-    F1m = pulseShapeIntegral1(-1, epsi, p, thetap, phip, beam, env, set.volkov, set.lambda, set.epsilon; levinAmplitude=levinAmplitude)
-    F2  = pulseShapeIntegral2(   epsi, p, thetap, phip, beam, env, set.volkov, set.lambda, set.epsilon; levinAmplitude=levinAmplitude)
+    F1p = pulseShapeIntegral1( 1, epsi, p, thetap, phip, beam, env, set.volkov, set.lambda, set.epsilon;
+                                levinAmplitude=levinAmplitude, levinRtol=levinRtol, levinAtol=levinAtol)
+    F1m = pulseShapeIntegral1(-1, epsi, p, thetap, phip, beam, env, set.volkov, set.lambda, set.epsilon;
+                                levinAmplitude=levinAmplitude, levinRtol=levinRtol, levinAtol=levinAtol)
+    F2  = pulseShapeIntegral2(   epsi, p, thetap, phip, beam, env, set.volkov, set.lambda, set.epsilon;
+                                levinAmplitude=levinAmplitude, levinRtol=levinRtol, levinAtol=levinAtol)
 
     wa = 0.0 * im
     for  q = -1:1
