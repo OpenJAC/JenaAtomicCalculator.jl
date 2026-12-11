@@ -1,14 +1,28 @@
 #!/usr/bin/env python3
 """
-[API-STABILITY]  Item 3 (1.0.0) made the release gate a CONDITION rather than a date:
+[API-STABILITY]  Item 3 (1.0.0) made the release gate a CONDITION rather than a date, and the
+condition was RE-WORDED on 11-Dec-2026 (option C) after being measured against the code:
 
-    "1.0.0 when no public struct has gained or lost a field, and no exported name has changed
-     meaning, for SIX CONSECUTIVE WEEKS."
+    "1.0.0 when, for SIX CONSECUTIVE WEEKS,
+       (1) no promised type has lost a CONSTRUCTION ROUTE that previously worked;
+       (2) no promised VALUE TYPE has changed its field list;
+       (3) no promised type has lost or renamed a FIELD;  and
+       (4) no exported name has changed meaning."
 
-The item calls that "checkable from git in one command", and until 08-Dec-2026 no such command
-existed -- so the gate for the whole item had never once been measured.  This is that command.
+It used to read "no public struct has gained or lost a field", and that clause was REFUTED BY THIS
+TOOL'S OWN OUTPUT: over 30-Oct -> 11-Dec it flags ELEVEN struct changes of which ZERO broke a
+caller, and it cannot tell `Basics.Subshell` gaining a field -- which KEPT its two-argument route
+deliberately, docstring and all -- from a genuine break.  In Julia a field list is not callable;
+what a user's code touches is the CONSTRUCTORS and the PROPERTY NAMES.
 
-WHAT IT MEASURES, mechanically and from git alone (no checkout, no package load):
+SO THERE ARE NOW TWO HALVES, AND THE GATE IS NO LONGER "CHECKABLE FROM GIT IN ONE COMMAND".  The
+text half below needs no package and is the cheap way to look.  Clauses 1-3 need the package
+LOADED at both ends of the window, because routes and field names are properties of the running
+code, and a text parser cannot see a constructor -- so they live behind `--routes`, which builds two
+throw-away worktrees and runs `tools/emitConstructionRoutes.jl` in each.  About a minute for the
+pair;  a release-time and gate-judging check rather than a per-commit one.
+
+WHAT THE TEXT HALF MEASURES, mechanically and from git alone (no checkout, no package load):
 
   * the EXPORTED NAME SET, parsed from every `export` line in `src/*.jl`, at the start of the
     window and at HEAD;
@@ -33,12 +47,19 @@ TWO FURTHER LIMITS, stated so a clean run is not over-read:
     (the field list changed) but reads oddly, so renames are flagged where a removal and an
     addition occur in the same struct.
 
-RUN:  python3 tools/checkApiStability.py [--weeks N] [--verbose]
+A NOTE ON THE WORKTREES, since the tree is shared with a second session: a worktree writes only
+inside .git and its own temporary directory, so no file the other session holds is touched.  That is
+why this does not use `git checkout`, which would.
+
+RUN:  python3 tools/checkApiStability.py [--weeks N] [--verbose] [--routes]
 """
 import argparse
+import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from collections import defaultdict
 
 
@@ -190,11 +211,128 @@ def parseSurface(rev):
     return exports, fields, unparsed
 
 
+# ---------------------------------------------------------------------------------------------------------------
+#  THE ROUTE-AWARE HALF (the gate's clauses 1-3, added 11-Dec-2026 with option C)
+#
+#  The text parser above cannot see a constructor, and clauses 1-3 are about constructors and field NAMES, which
+#  are properties of the RUNNING code.  So this half loads the package at both ends of the window.  It does that
+#  in two throw-away git WORKTREES rather than by checking out: the working tree is shared with a second session,
+#  and `git checkout` there would change files under it (the discipline in /preparetravel).  A worktree writes
+#  only inside .git and its own directory, so nothing the other session holds is touched.
+#
+#  The emitter is taken from the CURRENT tree and pointed at the worktree's project, so it does not need to have
+#  existed at the older commit -- which it did not.
+# ---------------------------------------------------------------------------------------------------------------
+
+def emitterPath():
+    """The absolute path of the Julia emitter in the CURRENT tree, not in a worktree."""
+    root = git("rev-parse", "--show-toplevel").strip()
+    return os.path.join(root, "tools", "emitConstructionRoutes.jl")
+
+
+def routeRowsAt(rev, label, tmpRoot):
+    """Load the package at one revision in a throw-away worktree and parse the emitter's rows.
+
+    Returns a dict name -> (nFields, bucket, aritySet, fieldNameList), or None where the run failed --
+    a failure is REPORTED rather than silently read as "nothing changed", since an empty set would
+    diff as "every route lost"."""
+    wt = os.path.join(tmpRoot, label)
+    subprocess.run(["git", "worktree", "add", "--detach", "--quiet", wt, rev], check=True,
+                   capture_output=True, text=True)
+    try:
+        inst = subprocess.run(["julia", f"--project={wt}", "-e", "using Pkg; Pkg.instantiate()"],
+                              capture_output=True, text=True)
+        if inst.returncode != 0:
+            print(f"      {label}: Pkg.instantiate() failed -- {inst.stderr.strip().splitlines()[-1:]}")
+            return None
+        run = subprocess.run(["julia", f"--project={wt}", emitterPath()],
+                             capture_output=True, text=True)
+        if run.returncode != 0 or "ROUTEEND" not in run.stdout:
+            tail = run.stderr.strip().splitlines()[-3:] or run.stdout.strip().splitlines()[-3:]
+            print(f"      {label}: the emitter did not complete -- {tail}")
+            return None
+        rows = {}
+        for line in run.stdout.splitlines():
+            if not line.startswith("ROUTE\t"):
+                continue
+            _, name, nFields, bucket, arities, fieldNames = line.split("\t")
+            rows[name] = (int(nFields), bucket,
+                          set(int(x) for x in arities.split(",") if x != ""),
+                          [f for f in fieldNames.split(",") if f != ""])
+        return rows
+    finally:
+        subprocess.run(["git", "worktree", "remove", "--force", wt], capture_output=True, text=True)
+
+
+def reportRoutes(start, head):
+    """Diff the promised surface's construction routes and field names across the window.
+
+    Returns True where clauses 1-3 are clean, False where any is violated, and None where the
+    measurement itself could not be made."""
+    tmpRoot = tempfile.mkdtemp(prefix="jac-routes-")
+    try:
+        print("  ROUTE-AWARE HALF (the gate's clauses 1-3) -- the package is LOADED at both ends")
+        before = routeRowsAt(start, "before", tmpRoot)
+        after = routeRowsAt(head, "after", tmpRoot)
+    finally:
+        shutil.rmtree(tmpRoot, ignore_errors=True)
+    if before is None or after is None:
+        print("      NOT MEASURED.  Clauses 1-3 are UNKNOWN, which is not the same as clean.")
+        return None
+
+    def buckets(rows):
+        out = defaultdict(int)
+        for _, (_, b, _, _) in rows.items():
+            out[b] += 1
+        return out
+
+    b0, b1 = buckets(before), buckets(after)
+    print(f"      promised constructable types   {len(before)} -> {len(after)}")
+    print("      buckets  " + "   ".join(
+        f"{k} {b0.get(k, 0)} -> {b1.get(k, 0)}" for k in ("absorbing", "marker", "valuetype", "unmeasurable")
+        if b0.get(k, 0) or b1.get(k, 0)))
+
+    shared = sorted(set(before) & set(after))
+    lostRoute, fieldListMoved, lostField = [], [], []
+    for name in shared:
+        f0, k0, a0, n0 = before[name]
+        f1, k1, a1, n1 = after[name]
+        gone = sorted(a0 - a1)
+        if gone:
+            lostRoute.append(f"{name}: accepted {sorted(a0)} -> {sorted(a1)};  {gone} no longer accepted")
+        # clause (2) is scoped by the bucket the type had BEFORE: that is the promise that was standing
+        if k0 == "valuetype" and n0 != n1:
+            fieldListMoved.append(f"{name}: fields {n0} -> {n1}")
+        missing = [f for f in n0 if f not in n1]
+        if missing:
+            lostField.append(f"{name} ({k0}): lost or renamed {missing};  now {n1}")
+
+    for title, rows in (("(1) LOST A CONSTRUCTION ROUTE", lostRoute),
+                        ("(2) A VALUE TYPE CHANGED ITS FIELD LIST", fieldListMoved),
+                        ("(3) LOST OR RENAMED A FIELD -- property access breaks for every bucket", lostField)):
+        print(f"\n      {title}")
+        if rows:
+            for r in rows:
+                print(f"          {r}")
+        else:
+            print("          (none)")
+
+    newly = sorted(set(after) - set(before))
+    dropped = sorted(set(before) - set(after))
+    if newly or dropped:
+        print(f"\n      promised set membership: {len(newly)} added, {len(dropped)} removed"
+              " -- the export half above is what judges this")
+    return not (lostRoute or fieldListMoved or lostField)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--weeks", type=int, default=6,
                     help="the window the condition asks for; item 3 says six")
     ap.add_argument("--verbose", action="store_true", help="list every touching commit, not a count")
+    ap.add_argument("--routes", action="store_true",
+                    help="also check the gate's clauses 1-3, which need the package LOADED at both ends of the "
+                         "window;  two throw-away worktrees, about a minute for the pair")
     a = ap.parse_args()
 
     since = f"{a.weeks * 7} days ago"
@@ -260,6 +398,13 @@ def main():
         print(f"      ... and {len(touching) - 12} more (--verbose for all)")
 
     mechanical = not (pAdd or pRem or changed or newStructs or goneStructs)
+
+    # the route-aware half, which is what the gate has asked for since it was re-worded on 11-Dec-2026
+    routes = None
+    if a.routes:
+        print("\n  " + "-" * 96)
+        routes = reportRoutes(start, head)
+
     print("\n  " + "=" * 96)
     if mechanical:
         print("  THE MECHANICAL HALF IS CLEAN: no export and no struct field changed across the window.")
@@ -269,7 +414,17 @@ def main():
     print("  signature and change MEANING -- a return unit, a keyword default, which branch a scheme")
     print("  takes -- and this tool reports that as stable.  Read the commits above before calling the")
     print("  condition met;  a clean run is NECESSARY, never SUFFICIENT.")
-    return 0 if mechanical else 2
+    if routes is None and a.routes:
+        print("\n  CLAUSES 1-3 WERE NOT MEASURED;  treat them as UNKNOWN rather than clean.")
+    elif routes is True:
+        print("\n  CLAUSES 1-3 ARE CLEAN: no promised type lost a construction route, no value type changed")
+        print("  its field list, and no promised type lost or renamed a field.")
+    elif routes is False:
+        print("\n  CLAUSES 1-3 ARE NOT CLEAN -- see the rows above;  the clock restarts on the newest of them.")
+    elif not a.routes:
+        print("\n  CLAUSES 1-3 WERE NOT ASKED FOR.  Since 11-Dec-2026 the gate is about CONSTRUCTION ROUTES and")
+        print("  FIELD NAMES, not field lists, and the struct diff above is NOT that test -- pass --routes.")
+    return 0 if (mechanical and routes is not False) else 2
 
 
 if __name__ == "__main__":
