@@ -211,6 +211,55 @@ end
 
 
 """
+`StrongField.envelopeIntegral3(envelope::Pulse.AbstractEnvelope, omega::Float64, xi::Float64, t0::Float64, t1::Float64)`
+    ... the closed-form int_{t0}^{t1} f(tau)^2*cos(2*omega*tau+xi) dtau, the fast-oscillating piece of
+        f(tau)^2*cos^2(omega*tau+cep) = f(tau)^2*(1+cos(2*omega*tau+2*cep))/2 that `envelopeIntegral2` alone does
+        NOT carry -- `envelopeIntegral2` is only the DC half of that identity, exact for CIRCULAR polarization
+        (where this term cancels against the orthogonal field component) but not for LINEAR polarization, where
+        it survives. Needed for HighHarmonics' beta(t,tau) = (1/2)int_tau^t A(sigma)^2 dsigma under linear
+        polarization; see that module's own derivation note. Built the same way as
+        `envelopeIntegral1`/`envelopeIntegral2`, one method per envelope type, via a further product-to-sum
+        reduction (SinSquared) or the complex error function after completing the square (Gaussian), at the
+        doubled frequency/decay rate the cos^2 reduction introduces. Checked against a direct `QuadGK.quadgk`
+        reconstruction to 1e-12..1e-16 (machine precision) for all three handled envelopes. An InfiniteEnvelope
+        RAISES, for the same reason `envelopeValue` does. A value::Float64 is returned.
+"""
+function envelopeIntegral3(envelope::Pulse.RectangularEnvelope, omega::Float64, xi::Float64, t0::Float64, t1::Float64)
+    Tp   = 2pi * envelope.cycles / omega
+    a, b = clamp(t0, 0.0, Tp), clamp(t1, 0.0, Tp)
+
+    return( a >= b ? 0.0 : closedCosIntegral(2*omega, xi, a, b) )
+end
+
+function envelopeIntegral3(envelope::Pulse.SinSquaredEnvelope, omega::Float64, xi::Float64, t0::Float64, t1::Float64)
+    n    = envelope.cycles
+    Tp   = 2pi * n / omega
+    a, b = clamp(t0, 0.0, Tp), clamp(t1, 0.0, Tp)
+    a >= b   &&   return( 0.0 )
+
+    # sin^4(omega*tau/(2n)) = (3 - 4*cos((omega/n)*tau) + cos((2*omega/n)*tau)) / 8, times cos(2*omega*tau+xi),
+    # each product reduced by cos(A)*cos(B) = [cos(A-B)+cos(A+B)]/2
+    return( 0.375  * closedCosIntegral(2*omega, xi, a, b) -
+            0.25   * ( closedCosIntegral(omega*(1/n - 2), -xi, a, b) + closedCosIntegral(omega*(1/n + 2), xi, a, b) ) +
+            0.0625 * ( closedCosIntegral(2*omega*(1/n - 1), -xi, a, b) + closedCosIntegral(2*omega*(1/n + 1), xi, a, b) ) )
+end
+
+function envelopeIntegral3(envelope::Pulse.GaussianEnvelope, omega::Float64, xi::Float64, t0::Float64, t1::Float64)
+    g    = 4*log(2) / envelope.fwhm^2
+    gg   = 2*g                              # f(tau)^2 = exp(-2g*tau^2) = exp(-gg*tau^2)
+    oo   = 2*omega                          # the cos(2*omega*tau+xi) frequency
+    sgg  = sqrt(gg);    c = im*oo/(2*gg)
+    pref = cis(xi) * exp(-oo^2/(4*gg)) * sqrt(pi/gg)/2
+
+    return( real( pref * ( SpecialFunctions.erf(sgg*(t1-c)) - SpecialFunctions.erf(sgg*(t0-c)) ) ) )
+end
+
+function envelopeIntegral3(envelope::Pulse.InfiniteEnvelope, omega::Float64, xi::Float64, t0::Float64, t1::Float64)
+    error("StrongField.envelopeIntegral3(::InfiniteEnvelope): not yet implemented; see envelopeValue's own error.")
+end
+
+
+"""
 `StrongField.volkovPhase(t::Float64, p::Float64, thetap::Float64, phip::Float64, beam::Pulse.AbstractBeam,
                                         envelope::Pulse.AbstractEnvelope, lambda::Int64, epsilon::Float64)`
     ... the Volkov phase S_V(t) = (1/2) int_0^t dtau (p+A(tau))^2 of a photoelectron with asymptotic momentum p

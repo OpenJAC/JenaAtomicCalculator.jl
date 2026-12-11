@@ -16,8 +16,30 @@
 #   ponderomotive term drops the field's fast (2*omega) oscillation, which is EXACTLY zero only for CIRCULAR
 #   polarization (where |A(tau)|^2 is itself constant) -- the case that function was checked against. This
 #   module requires LINEAR polarization throughout (Sec. 1 of the derivation note), for which that fast
-#   oscillation is genuinely present and beta(t,tau) must stay exact (Sec. 4's own claim). So beta(t,tau) is
-#   computed here by direct quadrature of A(sigma)^2, at the same cost as alpha(t,tau) -- not reused.
+#   oscillation is genuinely present and beta(t,tau) must stay exact (Sec. 4's own claim).
+# + 11-Dec-2026, S48 step 2: alpha(t,tau) and beta(t,tau) are NOW CLOSED FORM, no quadrature paid for either.
+#   alpha(t,tau) = A0*`StrongField.envelopeIntegral1`(env,omega,cep,tau,t) directly (same I1 `volkovPhase`
+#   uses). beta(t,tau) needed the fast term above, which `envelopeIntegral2` alone does not carry (that one is
+#   the DC half of cos^2(omega*sigma+cep) only); `StrongField.envelopeIntegral3`, added for exactly this, is
+#   the missing int f(sigma)^2*cos(2*omega*sigma+2*cep) dsigma piece, so beta(t,tau) =
+#   (A0^2/4)*(envelopeIntegral2(env,omega,tau,t) + envelopeIntegral3(env,omega,2*cep,tau,t)) is exact for
+#   LINEAR polarization throughout, not an approximation traded for speed. Checked against the superseded
+#   QuadGK reconstruction of alpha/beta directly (pointwise, several (t,tau) pairs) and against the full v(t)
+#   signal on `example-Ih.jl`'s own case -- see the session record for the agreement reached before this was
+#   wired in to replace the quadrature calls below.
+# + 11-Dec-2026, S48 STEP 3 WAS TRIED AND MEASURED NEGATIVE -- NOT IN THIS FILE. Migrating the OUTER
+#   tau-integral to `Levin.integrate` (S(tau) = eps0*(t-tau) - beta(t,tau), closed form since step 2, with
+#   S'(tau) = -eps0 + A(tau)^2/2) looked like the natural next step, mirroring the
+#   `StrongField.volkovPhase`/`volkovPhaseDerivative` migration -- but Levin's method needs the REMAINING
+#   amplitude A(tau)*inner(tau) to be SMOOTH, and it is not: `inner(tau)` is itself the sum of
+#   `radialIntegral(L,dt,alpha)`, a chirp/Bessel integral whose complex VALUE carries real oscillatory
+#   structure of its own as tau varies (through dt and alpha(tau)), not captured by the explicit phase S(tau)
+#   pulled out above. Measured on `example-Ih.jl`'s own 8-point case: Levin forced into many bisections,
+#   costing 167.8s against QuadGK's 14.4s for the SAME 8 points -- an 11x SLOWDOWN, not a speedup, and the
+#   result also drifted to 2e-5..4e-4 relative deviation (still inside tauTolerance=1e-3, but far from the
+#   near-machine-precision step 2 alone gives). Reverted before committing; kept here as a recorded negative
+#   result (see the assistant's challenges list, item S48) so this specific approach is not retried. The
+#   INNER (p) integral's own Fresnel-chirp/Bessel kernel remains untouched by any of this.
 # + computeHighHarmonicGenerationDipoleVelocity was run on the hydrogen-like-krypton test case (Ip=14 eV) with Minneker's own argon
 #   pulse parameters (sin^2, lambda=1030nm, I0=1e14 W/cm^2) and checked against the derivation note's Sec.
 #   8(b) decidable fact via its TIME-DOMAIN form v(t+T/2)=-v(t) (equivalent to "only odd harmonics", but
@@ -45,8 +67,9 @@
                            int_0^{pMax} dp  p^4 |R-tilde_nl(p)|^2  j_L(p alpha(t,tau))  e^{-i(t-tau)p^2/2},
 
         with A(tau) the instantaneous (linearly polarized) vector-potential amplitude, alpha(t,tau) =
-        int_tau^t A(sigma) dsigma, beta(t,tau) = (1/2) int_tau^t A(sigma)^2 dsigma (both by direct
-        quadrature), eps_0 = `comp.initialOrbital.energy`, and the two LS branches (s=+,-), their Clebsch-
+        int_tau^t A(sigma) dsigma, beta(t,tau) = (1/2) int_tau^t A(sigma)^2 dsigma (both in CLOSED FORM via
+        `StrongField.envelopeIntegral1`/`envelopeIntegral2`/`envelopeIntegral3`, no quadrature paid for either),
+        eps_0 = `comp.initialOrbital.energy`, and the two LS branches (s=+,-), their Clebsch-
         Gordan weights |C_s|^2 and magnetic quantum numbers m_l^{(s)} = mj -+ 1/2, as in Eq. (6.1)-(6.2). The
         bound-state momentum-space table |R-tilde_nl(p)|^2 (`Volkov.boundOrbitalMomentumSpace`) is precomputed
         once on a grid of `comp.settings.pMax`/400 points and linearly interpolated, since it depends only on
@@ -85,11 +108,12 @@ function computeHighHarmonicGenerationDipoleVelocity(comp::HighHarmonics.Computa
     Afield(sigma) = beam.A0 * StrongField.envelopeValue(env, sigma, omega) * cos(omega*sigma + beam.cep)
 
     function alphaOfTauT(t::Float64, tau::Float64)
-        QuadGK.quadgk(Afield, tau, t; rtol=1.0e-8)[1]
+        beam.A0 * StrongField.envelopeIntegral1(env, omega, beam.cep, tau, t)
     end
 
     function betaOfTauT(t::Float64, tau::Float64)
-        0.5 * QuadGK.quadgk(sigma -> Afield(sigma)^2, tau, t; rtol=1.0e-8)[1]
+        (beam.A0^2/4) * ( StrongField.envelopeIntegral2(env, omega, tau, t) +
+                           StrongField.envelopeIntegral3(env, omega, 2*beam.cep, tau, t) )
     end
 
     function radialIntegral(L::Int64, dt::Float64, alpha::Float64)
