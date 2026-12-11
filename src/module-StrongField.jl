@@ -70,8 +70,8 @@ struct   AboveThresholdIonizationScheme  <: AbstractStrongFieldScheme   end
 `struct  StrongField.HighOrderAboveThresholdIonizationScheme  <: StrongField.AbstractStrongFieldScheme`
     ... the rescattering (HATI) scheme; see the abstract type's own docstring. It has no fields of its own --
         every parameter of the computation lives in `StrongField.Settings` (`potential`, `pPrimeMax`,
-        `nPprime`, `nThetaPrime`, `nPhiPrime`, `levinRtol`, `levinAtol` are specific to this scheme and
-        ignored by `AboveThresholdIonizationScheme`).
+        `nPprime`, `nThetaPrime`, `nPhiPrime`, `nKernelNodes`, `levinRtol`, `levinAtol` are specific to this
+        scheme and ignored by `AboveThresholdIonizationScheme`).
 """
 struct   HighOrderAboveThresholdIonizationScheme  <: AbstractStrongFieldScheme   end
 
@@ -118,6 +118,14 @@ struct   HighOrderAboveThresholdIonizationScheme  <: AbstractStrongFieldScheme  
             p', not oscillatory). Used only by `HighOrderAboveThresholdIonizationScheme`.
     + nThetaPrime         ::Int64                          ... Number of quadrature nodes for the intermediate polar angle theta_p'. Used only by `HighOrderAboveThresholdIonizationScheme`.
     + nPhiPrime           ::Int64                          ... Number of quadrature nodes for the intermediate azimuthal angle phi_p'. Used only by `HighOrderAboveThresholdIonizationScheme`.
+    + nKernelNodes         ::Int64
+        ... STARTING Chebyshev node count `buildKernelInterpolant` uses to interpolate `rescatterKernel(tau)`
+            ONCE per (p',Omega_p') quadrature node in `computeHighOrderAmplitude`, rather than re-solving it
+            fresh inside every one of the F1p/F1m/F2 x (mj,mjPrime) Levin integrals that share it
+            (challenges-list item S49's second mitigation candidate). This is NOT the final node count: the
+            interpolant doubles it adaptively until converged (a fixed count is not accurate across the whole
+            quadrature range -- see this module's own `buildKernelInterpolant` docstring), so raising this
+            field only changes where the doubling starts. Used only by `HighOrderAboveThresholdIonizationScheme`.
     + levinRtol           ::Float64
         ... Relative tolerance passed to `Levin.integrate` for the OUTER (p') tau-integral that
             `computeHighOrderAmplitude` folds `rescatterKernel` into via `levinAmplitude`. Used only by
@@ -143,6 +151,7 @@ struct Settings
     nPprime               ::Int64
     nThetaPrime           ::Int64
     nPhiPrime             ::Int64
+    nKernelNodes          ::Int64
     levinRtol             ::Float64
     levinAtol             ::Float64
     printBefore           ::Bool
@@ -155,7 +164,7 @@ end
 """
 function Settings()
     Settings( [Basics.E1], [Basics.UseCoulomb], Volkov.PlaneWaveVolkov(), 1, 1.0, [pi/2], [0.0], Float64[], 15,
-              Radial.Potential(), 10.0, 20, 10, 10, 1.0e-10, 1.0e-13, false )
+              Radial.Potential(), 10.0, 20, 10, 10, 50, 1.0e-10, 1.0e-13, false )
 end
 
 
@@ -163,7 +172,7 @@ end
 `StrongField.Settings(set::StrongField.Settings; multipoles=.., gauges=.., volkov=.., lambda=.., epsilon=..,
                                                   thetas=.., phis=.., energies=.., lpMax=.., potential=..,
                                                   pPrimeMax=.., nPprime=.., nThetaPrime=.., nPhiPrime=..,
-                                                  levinRtol=.., levinAtol=.., printBefore=..)`
+                                                  nKernelNodes=.., levinRtol=.., levinAtol=.., printBefore=..)`
     ... constructor for modifying the given StrongField.Settings by 'overwriting' the previously selected parameters.
         A settings::StrongField.Settings is returned.
 """
@@ -175,7 +184,7 @@ function Settings(set::StrongField.Settings;
     energies::Union{Nothing,Array{Float64,1}}=nothing,                lpMax::Union{Nothing,Int64}=nothing,
     potential::Union{Nothing,Radial.Potential}=nothing,               pPrimeMax::Union{Nothing,Float64}=nothing,
     nPprime::Union{Nothing,Int64}=nothing,                            nThetaPrime::Union{Nothing,Int64}=nothing,
-    nPhiPrime::Union{Nothing,Int64}=nothing,
+    nPhiPrime::Union{Nothing,Int64}=nothing,                          nKernelNodes::Union{Nothing,Int64}=nothing,
     levinRtol::Union{Nothing,Float64}=nothing,                        levinAtol::Union{Nothing,Float64}=nothing,
     printBefore::Union{Nothing,Bool}=nothing)
 
@@ -193,12 +202,13 @@ function Settings(set::StrongField.Settings;
     if  isnothing(nPprime)       nPprimex    = set.nPprime       else   nPprimex    = nPprime         end
     if  isnothing(nThetaPrime)   nThetaPrimex= set.nThetaPrime   else   nThetaPrimex= nThetaPrime     end
     if  isnothing(nPhiPrime)     nPhiPrimex  = set.nPhiPrime     else   nPhiPrimex  = nPhiPrime       end
+    if  isnothing(nKernelNodes)  nKernelNodesx = set.nKernelNodes   else   nKernelNodesx = nKernelNodes   end
     if  isnothing(levinRtol)     levinRtolx  = set.levinRtol     else   levinRtolx  = levinRtol       end
     if  isnothing(levinAtol)     levinAtolx  = set.levinAtol     else   levinAtolx  = levinAtol       end
     if  isnothing(printBefore)   printBeforex= set.printBefore   else   printBeforex= printBefore    end
 
     Settings( multipolesx, gaugesx, volkovx, lambdax, epsilonx, thetasx, phisx, energiesx, lpMaxx,
-              potentialx, pPrimeMaxx, nPprimex, nThetaPrimex, nPhiPrimex, levinRtolx, levinAtolx, printBeforex )
+              potentialx, pPrimeMaxx, nPprimex, nThetaPrimex, nPhiPrimex, nKernelNodesx, levinRtolx, levinAtolx, printBeforex )
 end
 
 
@@ -217,6 +227,7 @@ function Base.show(io::IO, settings::StrongField.Settings)
     println(io, "nPprime:            $(settings.nPprime)  ")
     println(io, "nThetaPrime:        $(settings.nThetaPrime)  ")
     println(io, "nPhiPrime:          $(settings.nPhiPrime)  ")
+    println(io, "nKernelNodes:       $(settings.nKernelNodes)  ")
     println(io, "levinRtol:          $(settings.levinRtol)  ")
     println(io, "levinAtol:          $(settings.levinAtol)  ")
     println(io, "printBefore:        $(settings.printBefore)  ")
