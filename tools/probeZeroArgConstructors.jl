@@ -3,21 +3,28 @@
 #
 #   Run from the JAC root:   julia --project=. tools/probeZeroArgConstructors.jl
 #
-# WHAT IT IS FOR, AND WHAT IT IS NOT.  The decidable invariant `typeof(T()) === T` is already a standing suite test,
-# `TestFrames.testMethod_ZeroArgConstructors` under "JAC structs", over every type exported by JAC or by one of its submodules.
-# This probe does NOT duplicate that: it exists for the scope the suite deliberately leaves alone -- the types that are not
-# exported anywhere -- and it prints the breakdown that a one-line `@test` cannot.
+# WHAT IT IS FOR, AND WHAT IT IS NOT -- REWRITTEN 10-Dec-2026, THE DAY THIS FILE LOST ITS ORIGINAL PURPOSE.  The decidable
+# invariant `typeof(T()) === T` is a standing suite test, `TestFrames.testMethod_ZeroArgConstructors` under "JAC structs", and
+# that test now sweeps THE SAME TWO SCOPES THIS PROBE DOES -- every type in the module tree, exported and internal alike.  So
+# the header that stood here, claiming this file reaches "the scope the suite deliberately leaves alone", is no longer true,
+# and three narrower uses are what honestly remain:  it prints the per-name BREAKDOWN that a one-line `@test` cannot;  it is an
+# INDEPENDENT implementation of the same sweep, so its counts cross-check the test's own 243 exported and 367 internal;  and it
+# keeps the one mechanism a suite test may never contain -- `unsafeToCall`, for a type whose `()` form CORRUPTS the session
+# rather than raising.
 #
-# WHY THAT SCOPE IS LEFT TO A PROBE.  On 07-Nov-2026 two zero-argument constructors in the tree were wrong, and the two sit on
-# opposite sides of the export boundary.  `Basics.LinearMesh()` RAN and returned a `GLegenreMesh` -- a default constructor
-# copy-pasted from a neighbour with the type name left behind, same field shape, no error, no warning, only a different mesh
-# than the one asked for.  `Pulse.GaussianSimplified()` could never construct at all, and that type is NOT exported.  A check
-# scoped to the exported surface cannot see the second;  a suite test scoped to every internal name cannot be written, because
-# one such constructor fails by StackOverflowError, which does not stay inside the test that provoked it.
+# THAT MECHANISM IS EMPTY TODAY AND IS KEPT ANYWAY.  `Cascade.Block()`, whose body called itself and so failed by
+# StackOverflowError, was the single stated reason the suite test could not be widened;  it was repaired on 10-Dec-2026
+# (priority item 7) and the skip went with the defect.  A StackOverflowError does not stay inside the test that provoked it, so
+# if such a constructor ever appears again it must be measured HERE, named, and reported as a KNOWN rather than called.
 #
-# SO THE UNSAFE ONE IS NAMED AND NOT CALLED, which is the one judgement in this file.  `Cascade.Block()` recurses without
-# bound;  it is listed in `unsafeToCall` below, with its reason, and reported as a KNOWN rather than re-measured on each run.
-# Everything else is actually called.
+# WHY BOTH SCOPES ARE SWEPT, AND WHY NEITHER ALONE WOULD DO.  On 07-Nov-2026 two zero-argument constructors in the tree were
+# wrong, and the two sit on opposite sides of the export boundary.  `Basics.LinearMesh()` RAN and returned a `GLegenreMesh` --
+# a default constructor copy-pasted from a neighbour with the type name left behind, same field shape, no error, no warning,
+# only a different mesh than the one asked for.  `Pulse.GaussianSimplified()` could never construct at all, and that type is
+# NOT exported, so a check scoped to the promised surface cannot see it.
+#
+# WHETHER THIS FILE SHOULD OUTLIVE ITS OWN PURPOSE IS THE MAINTAINER'S CALL, and it is written down rather than decided
+# quietly:  the suite now does the checking, and a probe kept for its breakdown is a convenience rather than a guard.
 #
 # THE INVARIANT IS DECIDABLE, so no physics judgement enters.  WHAT IT WOULD MISS is most of what a constructor can get wrong:
 # a DEFAULT VALUE that is wrong but of the right type.  A `LinearMesh()` with a wrong node count passes every check here and

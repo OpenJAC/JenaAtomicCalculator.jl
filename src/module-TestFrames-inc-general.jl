@@ -1459,11 +1459,11 @@ end
 
 """
 `TestFrames.testMethod_ZeroArgConstructors(; short::Bool=true)`
-    ... calls the zero-argument constructor of every type exported by JAC or by one of its submodules, and asserts the
-        decidable invariant `typeof(T()) === T`; returns success::Bool.
+    ... calls the zero-argument constructor of every type in the package's module tree -- exported and internal alike -- and
+        asserts the decidable invariant `typeof(T()) === T`; returns success::Bool.
 """
 function testMethod_ZeroArgConstructors(; short::Bool=true)
-    printstyled("\n\nTest the zero-argument constructor of every exported type  ... \n", color=:cyan)
+    printstyled("\n\nTest the zero-argument constructor of every type in the module tree  ... \n", color=:cyan)
     # WHY THIS TEST EXISTS (added 08-Dec-2026). On 07-Nov-2026 two zero-argument constructors in the tree returned a
     # SIBLING type -- a default constructor copy-pasted from a neighbour with the type name left behind. Basics.LinearMesh()
     # RAN and returned a GLegenreMesh: the two structs share a field shape, two Float64 and an Int64, so there was no error,
@@ -1476,18 +1476,29 @@ function testMethod_ZeroArgConstructors(; short::Bool=true)
     # does-it-run test and no stored reference can see. Reflection is deliberate, as in testMethod_SettingsCopyConstructors:
     # a hand-written list of types would miss the next one added.
     #
+    # WIDENED TO THE INTERNAL NAMES ON 10-Dec-2026, which is what the test was waiting for rather than a new idea. The scope
+    # used to stop at the exported types because widening it reached SIX zero-argument forms that could not construct, and
+    # one of them -- Cascade.Block(), whose body was `Block( )` and so called ITSELF -- failed by StackOverflowError, which
+    # CORRUPTS the run instead of raising; no test could be allowed to call it. Those six were findings in their own right
+    # rather than something a test should decide. Four were filed as priority item 7 and repaired the same day
+    # (Plasma.SahaBoltzmannScheme, Cascade.Block, Cascade.Step, Pulse.GeneratedPulse) and the two that remain are in modules
+    # PARKED under Rule 13, named in the allowance below. So the residue of this test is now a PARKING COUNT, not a defect
+    # count. The other defect of 07-Nov-2026, Pulse.GaussianSimplified(), is a non-exported type and is in scope here for
+    # the first time.
+    #
     # WHAT THIS TEST WOULD MISS, since a check that does not say so invites being read as a verdict:
     #   * a DEFAULT VALUE that is wrong but of the right type. A LinearMesh() with a wrong node count passes here and is a
     #     real defect; the invariant covers the IDENTITY of the type and nothing else.
-    #   * a type with no zero-argument form, which is most of them -- 168 of the 412 exported types on 08-Dec-2026.
-    #   * a type that is NOT exported. The second defect of 07-Nov-2026, Pulse.GaussianSimplified(), was such a type, and it
-    #     is out of scope here on purpose: widening the scope to every internal name reaches six further zero-argument forms
-    #     that cannot construct at all -- one of them by StackOverflowError, which would corrupt the run -- and those are
-    #     findings in their own right rather than something a test should decide.
+    #   * a type with no zero-argument form, which is 421 of the 1034 types in the tree on 10-Dec-2026.
+    #   * a CHANGE OF REASON in either parked type allowed to raise below. The allowance accepts ANY error from those two
+    #     names: the recorded reason is documentation, not an assertion. Matching on an error message would only make the
+    #     test brittle, and these two modules are set aside with an instruction not to pick them up.
     success = true
     JAC     = JenaAtomicCalculator
-    # THE SCOPE IS EVERY EXPORTED TYPE, and not the package's own export list alone: LinearMesh is exported by Basics and
-    # is not re-exported by the package, so the package surface would not have seen the 07-Nov defect that calibrated this.
+    # THE SCOPE IS THE WHOLE MODULE TREE, in two passes counted separately so that a collapse of either is visible. The
+    # exported pass is not the package's own export list alone: LinearMesh is exported by Basics and never re-exported by
+    # the package, so the package surface would not have seen the 07-Nov defect that calibrated this test. The internal pass
+    # then adds every remaining name a module defines, which is where both of those defects actually lived.
     mods = Module[JAC]
     function collectModules(M::Module)
         for  nm in names(M, all=true, imported=false)
@@ -1497,38 +1508,68 @@ function testMethod_ZeroArgConstructors(; short::Bool=true)
         end
     end
     collectModules(JAC)
-    seen = Set{Any}();    types = Tuple{String,Any}[]
+    seen = Set{Any}();    exported = Tuple{String,Any}[];    internal = Tuple{String,Any}[]
     for  M in mods,  nm in names(M)
         isdefined(M, nm) || continue
         val = getfield(M, nm)
-        if  val isa Type  &&  !(val in seen)    push!(seen, val);   push!(types, (string(nm), val))    end
+        if  val isa Type  &&  !(val in seen)    push!(seen, val);   push!(exported, (string(nm), val))    end
     end
-    # THE ONE NAME ALLOWED TO REFUSE, with its reason. A raise is NOT accepted wholesale: the other defect of 07-Nov-2026
-    # was a zero-argument constructor that could never construct at all, and a test treating every error as acceptable
-    # would pass on exactly that.
-    mayRefuse = ["DeformedFermiNucleus"]     # asks for either beta2 or axisRatio; a deformation has no sensible default
-    nTested = 0
-    for  (name, T) in sort(types, by=first)
-        hasmethod(T, Tuple{}) || continue
-        try
-            x = Base.invokelatest(T)
-            nTested = nTested + 1
-            if  typeof(x) !== T
-                success = false
-                println("** $name() returned a $(typeof(x)) -- a sibling's constructor with the name left behind")
-            end
-        catch e
-            if  !(name in mayRefuse)
-                success = false
-                println("** $name() raises: " * first(split(sprint(showerror, e), "\n")))
+    for  M in mods,  nm in names(M, all=true, imported=false)
+        occursin("#", string(nm))  &&  continue
+        isdefined(M, nm) || continue
+        val = getfield(M, nm)
+        if  val isa Type  &&  !(val in seen)    push!(seen, val);   push!(internal, (string(nm), val))    end
+    end
+    # THE THREE NAMES ALLOWED TO REFUSE, each with its reason, and KEYED BY THE MODULE THAT DEFINES IT. The qualification is
+    # not decoration: a dozen process modules define a `Channel` and a `Pathway`, so an allowance on the bare name would
+    # excuse every one of them and open exactly the hole this test exists to close. A raise is NOT accepted wholesale --
+    # the second defect of 07-Nov-2026 was a zero-argument constructor that could never construct at all, and a test
+    # treating every error as acceptable would pass on precisely that.
+    mayRefuse = Dict( "Nuclear.DeformedFermiNucleus"   => "asks for either beta2 or axisRatio; a deformation has no sensible default",
+                      "PhotoExcitationFluores.Pathway" => "module PARKED 31-Aug-2026; its Rule 13 block records this constructor as its " *
+                                                          "own fault (i). Measured error: cannot convert a Float64 to an EmProperty",
+                      "RayleighCompton.Channel"        => "module PARKED PROVISIONALLY 22-Aug-2026, do not repair without asking; it " *
+                                                          "calls LevelSymmetry(), which has no () form at all" )
+    nExported = 0;   nInternal = 0;   refused = String[]
+    for  (isExported, list) in ( (true, exported), (false, internal) )
+        for  (name, T) in sort(list, by=first)
+            hasmethod(T, Tuple{}) || continue
+            key = try   string(nameof(parentmodule(T))) * "." * name   catch;   name   end
+            try
+                x = Base.invokelatest(T)
+                if      typeof(x) !== T
+                    success = false
+                    println("** $key() returned a $(typeof(x)) -- a sibling's constructor with the name left behind")
+                elseif  haskey(mayRefuse, key)
+                    # an allowance that is no longer needed must not survive: it would excuse a future defect silently
+                    success = false;   push!(refused, key)
+                    println("** $key() now constructs; delete its entry from mayRefuse in this function")
+                else
+                    isExported ? (nExported = nExported + 1) : (nInternal = nInternal + 1)
+                end
+            catch e
+                if  haskey(mayRefuse, key)    push!(refused, key)
+                else
+                    success = false
+                    println("** $key() raises: " * first(split(sprint(showerror, e), "\n")))
+                end
             end
         end
     end
     # a floor, so that a refactor which silently stops finding the types cannot pass unnoticed
-    if  nTested < 200
-        success = false;   println("** only $nTested zero-argument constructors were called; expected at least 200")
+    total = nExported + nInternal
+    if  total < 550
+        success = false;   println("** only $total zero-argument constructors satisfied the invariant; expected at least 550")
     end
-    println("    ... $nTested zero-argument constructors called, $(length(mayRefuse)) allowed to refuse.")
+    # and an allowance must not outlive the name it excuses: an entry never reached documents nothing
+    for  key in sort(collect(keys(mayRefuse)))
+        if  !(key in refused)
+            success = false
+            println("** $key is listed in mayRefuse but was never reached; delete its entry from this function")
+        end
+    end
+    println("    ... $total zero-argument constructors returned their own type, $nExported exported and $nInternal internal, " *
+            "$(length(mayRefuse)) allowed to refuse.")
 
     testPrint("testMethod_ZeroArgConstructors()::", success)
     return( success )
