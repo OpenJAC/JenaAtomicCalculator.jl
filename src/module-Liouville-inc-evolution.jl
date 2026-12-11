@@ -186,6 +186,47 @@ end
 
 
 """
+`Liouville.suggestTimeStep(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
+                           pulses::Vector{Pulse.AbstractPulse}; pointsPerPeriod::Int64=40)`
+    ... suggests a time step in a.u. for an evolution in the given rotating frame driven by the given PULSES, i.e. the
+        step of the field-amplitude method of the same name, further restricted so that the fastest structure any
+        pulse carries IN ITS OWN ENVELOPE is resolved as well. A `dt::Float64` is returned.
+
+        IT EXISTS BECAUSE `Pulse.PartiallyCoherent` PUTS A FAST TIMESCALE WHERE THE OTHER METHODS DO NOT LOOK, and that
+        is the one shape for which the omission is not small. The field-amplitude methods see detunings and Rabi
+        frequencies; both are properties of the ATOM in the field, and for a transform-limited pulse the envelope is
+        slower than either, so nothing is missed. A partially coherent envelope is not: it varies on 1/energySpread,
+        which at an FEL spread of 8.5 eV against a detuning spread near 0.3 eV is some thirty times faster than
+        anything the atom does. A step chosen without it integrates a pulse it is not resolving, and the result is
+        wrong smoothly -- no warning, no instability, just an amplitude that has averaged away the very coherence the
+        shape was introduced to carry.
+
+        THE RESTRICTION IS READ FROM THE STORED MODES RATHER THAN FROM `energySpread`, which is deliberate: the modes
+        are what the envelope is actually built from, so this bounds the realization in hand instead of the
+        distribution it was drawn from. A pulse carrying no modes -- every other shape -- restricts nothing, and the
+        step is then exactly what the field-amplitude method returned.
+
+        WHAT IT STILL DOES NOT CARRY is the rise time of the Gaussian itself, as the field-amplitude overload admits.
+        Run at dt and dt/2 and compare; if the two disagree the step was too large, whatever this method said.
+"""
+function suggestTimeStep(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
+                         pulses::Vector{Pulse.AbstractPulse}; pointsPerPeriod::Int64=40)
+    isempty(pulses)  &&  error("Liouville.suggestTimeStep(): no pulse was given, so there is no field and no envelope "  *
+                               "to resolve. Use the field-amplitude method of the same name for a constant field.")
+    peak    = maximum( Liouville.peakField(pulse)  for pulse in pulses )
+    dt      = Liouville.suggestTimeStep(space, cm, frame, peak; pointsPerPeriod=pointsPerPeriod)
+    fastest = 0.
+    for  pulse  in  pulses
+        hasproperty(pulse, :modeOffsets)  &&  !isempty(pulse.modeOffsets)  &&
+            (fastest = max(fastest, maximum(abs, pulse.modeOffsets)))
+    end
+    fastest > 0.  &&  (dt = min(dt, 2pi / (fastest * pointsPerPeriod)))
+
+    return( dt )
+end
+
+
+"""
 `Liouville.reportFieldRegime(stream::IO, space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix,
                              relax::Liouville.Relaxation, frame::Liouville.RotatingFrame, fieldAmplitude::Float64)`
     ... as the lab-frame method of the same name, but with the DETUNING column taken from the given rotating frame rather
@@ -353,11 +394,36 @@ end
 
 
 """
+`Liouville.peakField(pulse::Pulse.AbstractPulse)`
+    ... gives the peak ELECTRIC field amplitude E0 = omega * A0 of one computational pulse. A `field::Float64` is
+        returned, in atomic units.
+
+        IT EXISTS SO THAT THERE IS EXACTLY ONE PLACE IN THE MODULE WHERE A PULSE AMPLITUDE BECOMES AN ELECTRIC FIELD.
+        `Pulse` stores `A0`, a VECTOR POTENTIAL amplitude, while a `-d.E` coupling needs the field, and the factor omega
+        between them was applied nowhere at all until 07-Dec-2026. Two envelope methods and the dropped-area measure of
+        `Liouville.spuriousDrive` all need it, and three copies of `omega * A0` is how such a factor goes missing from one
+        of them again.
+"""
+function peakField(pulse::Pulse.AbstractPulse)
+    hasproperty(pulse, :omega) && hasproperty(pulse, :A0)  ||
+        error("Liouville.peakField(): the pulse $pulse carries no omega or A0, so no electric field amplitude can be "  *
+              "formed from it. Pulse.convertPulse turns an experimental Pulse.FelPulse into a computational one.")
+
+    return( getproperty(pulse, :omega) * getproperty(pulse, :A0) )
+end
+
+
+"""
 `Liouville.pulseEnvelope(pulse::Pulse.GaussianSimplified, t::Float64)`
     ... gives the peak ELECTRIC field envelope E0(t) of one computational pulse at the given time t, at the (central)
-        position of the atom or atomic cloud. An `envelope::Float64` is returned, in atomic units, and it is the SLOWLY
+        position of the atom or atomic cloud. An `envelope::ComplexF64` is returned, in atomic units, and it is the SLOWLY
         VARYING amplitude: the carrier cos(omega t) is not in it, because the rotating frame removes it (see
         `Liouville.buildRotatingFrame`). The pulse is truncated beyond 5 fwhm, where the Gaussian has fallen to 8e-31.
+
+        THE VALUE OF THIS SHAPE IS REAL AND THE TYPE IS COMPLEX ANYWAY, so that one signature covers every computational
+        pulse. A transform-limited Gaussian has no envelope phase; `Pulse.PartiallyCoherent` is nothing but envelope
+        phase, and the two must be interchangeable wherever an envelope is used -- which is what lets a scheme be written
+        once and run with either.
 
         IT IS THE ELECTRIC FIELD AND NOT THE VECTOR POTENTIAL, which is the first of three things corrected here on
         07-Dec-2026. `Pulse.GaussianSimplified.A0` is a vector-potential amplitude, so the field a -d*E coupling needs is
@@ -371,9 +437,39 @@ end
         and 1/2 at t = fwhm/2 by construction.
 """
 function pulseEnvelope(pulse::Pulse.GaussianSimplified, t::Float64)
-    abs(t - pulse.timeDelay) < 5 * pulse.fwhm  ||  return( 0. )
+    abs(t - pulse.timeDelay) < 5 * pulse.fwhm  ||  return( ComplexF64(0.) )
 
-    return( pulse.omega * pulse.A0 * exp( -4 * log(2.) * ((t - pulse.timeDelay) / pulse.fwhm)^2 ) )
+    return( ComplexF64( Liouville.peakField(pulse) * exp( -4 * log(2.) * ((t - pulse.timeDelay) / pulse.fwhm)^2 ) ) )
+end
+
+
+"""
+`Liouville.pulseEnvelope(pulse::Pulse.PartiallyCoherent, t::Float64)`
+    ... gives the COMPLEX electric field envelope E0(t) of one partially coherent pulse at the given time t, for the one
+        realization the pulse carries. An `envelope::ComplexF64` is returned, in atomic units; its modulus is the
+        instantaneous field strength and its phase is the colour that is arriving at that instant. The pulse is truncated
+        beyond 5 fwhm, as the Gaussian shape is.
+
+        THE PHASE IS THE WHOLE POINT, AND IT IS WHY THIS METHOD'S VALUE IS COMPLEX WHILE THE GAUSSIAN'S IS NOT. The
+        envelope is `E0 g(t) sum_k c_k exp(-i d_k (t-t0))`, a sum over the stored modes: `g(t)` carries the duration,
+        the mode sum carries the bandwidth, and the two are independent -- which is the property a transform-limited
+        envelope does not have and the reason this type exists. An FEL delivers far more bandwidth than its duration
+        allows, and a process that needs two colours AT ONCE sees that bandwidth only through this phase.
+
+        WHAT IS COMPUTED IS ONE SHOT AND NOT AN AVERAGE, which matters for how a result is read. The mode amplitudes are
+        drawn once, in `Pulse.buildPartiallyCoherent`, and stored in the pulse, so this method is deterministic and the
+        evolution it drives is one shot of the experiment. An expectation value is an average over pulses built from
+        DIFFERENT seeds, and a single shot may sit far from it: the mode sum is a random walk whose modulus fluctuates by
+        order unity, by construction and not by numerical accident.
+"""
+function pulseEnvelope(pulse::Pulse.PartiallyCoherent, t::Float64)
+    abs(t - pulse.timeDelay) < 5 * pulse.fwhm  ||  return( ComplexF64(0.) )
+    dt = t - pulse.timeDelay;    wa = ComplexF64(0.)
+    for  k = 1:length(pulse.modeOffsets)
+        wa = wa + pulse.modeAmplitudes[k] * exp( -im * pulse.modeOffsets[k] * dt )
+    end
+
+    return( Liouville.peakField(pulse) * exp( -4 * log(2.) * (dt / pulse.fwhm)^2 ) * wa )
 end
 
 
@@ -382,6 +478,13 @@ end
     ... determines the total ELECTRIC field envelope E0(t) at the given time t at the (central) position of the atom or
         atomic cloud, as the sum of `Liouville.pulseEnvelope` over the given pulses. All pulses must be of computational
         type. A `fieldAmplitude::Float64` is returned, in atomic units.
+
+        IT IS THE MODULUS OF EACH ENVELOPE THAT IS SUMMED, which is a decision and not a detail. A partially coherent
+        envelope is complex, and its phase is meaningful only against the carrier of the pair it drives; stripped of
+        that pair it is not a field anybody can add to another. So what this method reports for such a pulse is the
+        instantaneous field STRENGTH, which is the quantity a field-regime table, a Rabi frequency or a quasi-static
+        estimate actually wants -- and the quantity whose envelope-phase information the rotating-frame Hamiltonian gets
+        instead from `Liouville.pairEnvelopes`.
 
         SUMMING THE ENVELOPES IS RIGHT ONLY FOR PULSES OF THE SAME COLOUR, and that is why the rotating-frame
         Hamiltonian does not use this method. Two pulses at different frequencies drive DIFFERENT pairs of states, each
@@ -392,10 +495,11 @@ end
 function determineLightField(pulses::Vector{Pulse.AbstractPulse}, t::Float64)
     fieldA = 0.
     for  pulse  in  pulses
-        if    typeof(pulse) == Pulse.GaussianSimplified     fieldA = fieldA + Liouville.pulseEnvelope(pulse, t)
-        else  error("Liouville.determineLightField(): the pulse $pulse is not of a computational type this method "  *
-                    "knows. Pulse.GaussianSimplified is the only shape implemented; Pulse.convertPulse turns an "     *
-                    "experimental Pulse.FelPulse into one.")
+        if    typeof(pulse) == Pulse.GaussianSimplified  ||  typeof(pulse) == Pulse.PartiallyCoherent
+              fieldA = fieldA + abs( Liouville.pulseEnvelope(pulse, t) )
+        else  error("Liouville.determineLightField(): the pulse $pulse is not of a computational type this method "     *
+                    "knows. Pulse.GaussianSimplified and Pulse.PartiallyCoherent are the shapes implemented; "         *
+                    "Pulse.convertPulse turns an experimental Pulse.FelPulse into one of them.")
         end
     end
 
@@ -407,8 +511,14 @@ end
 `Liouville.pairEnvelopes(space::Liouville.LevelSpace, frame::Liouville.RotatingFrame,
                          pulses::Vector{Pulse.AbstractPulse}, t::Float64)`
     ... gives the electric field envelope seen by each coupled pair at time t, i.e. the envelope of the one pulse that
-        the frame assigned to drive it. An `envelopes::Array{Float64,2}` is returned, symmetric, with zeros where no
+        the frame assigned to drive it. An `envelopes::Array{ComplexF64,2}` is returned, HERMITIAN, with zeros where no
         pulse drives the pair.
+
+        HERMITIAN AND NOT SYMMETRIC, which is the one line of this method that a complex envelope changes. The envelope
+        multiplies a coupling that a Hamiltonian must keep Hermitian, so the (j,i) entry is the CONJUGATE of the (i,j)
+        one rather than a copy of it. Storing a copy instead costs nothing at a real envelope and destroys the
+        Hermiticity of the Hamiltonian at a complex one -- and the symptom is not an error but a trace of the density
+        matrix that drifts away from one, which reads as an integrator that needs a smaller step.
 
         ONE ENVELOPE PER PAIR, NOT ONE FIELD FOR THE WHOLE SYSTEM, and that is the difference between this and
         `Liouville.determineLightField`. In a rotating frame each pair has had ITS driving carrier removed, so what
@@ -418,11 +528,11 @@ end
 """
 function pairEnvelopes(space::Liouville.LevelSpace, frame::Liouville.RotatingFrame,
                        pulses::Vector{Pulse.AbstractPulse}, t::Float64)
-    dim = Liouville.dimension(space);    envelopes = zeros(dim, dim)
+    dim = Liouville.dimension(space);    envelopes = zeros(ComplexF64, dim, dim)
     for  i = 1:dim,  j = 1:dim
         i < j  &&  frame.drivenBy[i,j] != 0  ||  continue
         wa = Liouville.pulseEnvelope(pulses[frame.drivenBy[i,j]], t)
-        envelopes[i,j] = wa;    envelopes[j,i] = wa
+        envelopes[i,j] = wa;    envelopes[j,i] = conj(wa)
     end
 
     return( envelopes )
@@ -431,7 +541,7 @@ end
 
 """
 `Liouville.hamiltonian(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
-                       envelopes::Array{Float64,2})`
+                       envelopes::Array{ComplexF64,2})`
     ... gives the rotating-frame Hamiltonian at one instant: the DETUNINGS on the diagonal and half the dipole
         interaction off it. An `hm::Array{ComplexF64,2}` is returned.
 
@@ -452,9 +562,15 @@ end
         (Omega/4omega)^2 at all four points. That constant ratio over a 64-fold range of the error is what identifies the
         mechanism. So the approximation is excellent at an FEL, where Omega is a small fraction of a hard X-ray carrier,
         and it fails for a strongly driven low-frequency field. The test is `examples/example-La.jl` branch (e).
+
+        THE ENVELOPE MATRIX IS COMPLEX AND THE HAMILTONIAN IS HERMITIAN ONLY IF IT IS HERMITIAN, which is worth saying
+        where the product is formed. The dipoles are real and symmetric, so `hm[j,i] = conj(hm[i,j])` holds exactly when
+        `envelopes[j,i] = conj(envelopes[i,j])` does -- the condition `Liouville.pairEnvelopes` guarantees. A complex
+        envelope arises whenever the field carries phase of its own on the envelope timescale, which for a transform-
+        limited pulse is never and for `Pulse.PartiallyCoherent` is always.
 """
 function hamiltonian(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
-                     envelopes::Array{Float64,2})
+                     envelopes::Array{ComplexF64,2})
     dim = Liouville.dimension(space);    hm = zeros(ComplexF64, dim, dim)
     size(envelopes) == (dim, dim)  ||
         error("Liouville.hamiltonian(): the envelope matrix is $(size(envelopes)) for a level space of dimension $dim. "  *
@@ -487,7 +603,7 @@ function hamiltonian(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, 
                      envelope::Float64)
     dim = Liouville.dimension(space)
 
-    return( Liouville.hamiltonian(space, cm, frame, fill(envelope, dim, dim)) )
+    return( Liouville.hamiltonian(space, cm, frame, fill(ComplexF64(envelope), dim, dim)) )
 end
 
 
@@ -571,6 +687,14 @@ end
         AT `Delta = 0` NOTHING IS SUPPRESSED, which is the case worth naming: two pulses of the SAME carrier on one
         pair must be ADDED, not assigned one-or-the-other, and this measure says so loudly rather than quietly halving
         the field.
+
+        A PARTIALLY COHERENT PULSE NEEDS THE SUM OVER ITS MODES AND NOT THE GAUSSIAN FACTOR, because for that shape the
+        Gaussian factor is the spectrum of the ENVELOPE and the pulse's real spectrum is very much wider. The dropped
+        term is `sum_k c_k g~(Delta - d_k)` over the stored modes, which is EXACT for the realization the pulse carries
+        rather than an estimate, and which collapses to the Gaussian factor itself at a single mode on zero offset. The
+        difference is not cosmetic: at an FEL spread of 8.5 eV against a transform limit near 0.3 eV, the envelope
+        formula understates a dropped area at 10 eV detuning by hundreds of orders of magnitude, and this measure would
+        then certify a frame that drops a term it should refuse.
 """
 function spuriousDrive(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix, frame::Liouville.RotatingFrame,
                        pulses::Vector{Pulse.AbstractPulse})
@@ -585,10 +709,20 @@ function spuriousDrive(space::Liouville.LevelSpace, cm::Liouville.CouplingMatrix
                       "an experimental Pulse.FelPulse into a computational one.")
             delta = getproperty(pulses[p], :omega) - frame.frequencies[i,j]
             tau   = getproperty(pulses[p], :fwhm)
-            # The peak field comes from Liouville.pulseEnvelope rather than from omega*A0 written out again here, so
-            # that there is one place in the module where a pulse's amplitude becomes an electric field.
-            rabi  = cm.dipoles[i,j] * Liouville.pulseEnvelope(pulses[p], getproperty(pulses[p], :timeDelay))
-            area  = 0.5 * rabi * tau * sqrt(pi/(4*log(2.))) * exp( -delta^2 * tau^2 / (16*log(2.)) )
+            # The peak field comes from Liouville.peakField rather than from omega*A0 written out again here, so that
+            # there is one place in the module where a pulse's amplitude becomes an electric field. The modulus is
+            # taken because a reduced dipole may be negative, and a negative area never beat the running worst.
+            rabi  = abs( cm.dipoles[i,j] * Liouville.peakField(pulses[p]) )
+            if    typeof(pulses[p]) == Pulse.PartiallyCoherent
+                  wa = ComplexF64(0.)
+                  for  k = 1:length(pulses[p].modeOffsets)
+                      wa = wa + pulses[p].modeAmplitudes[k] *
+                                exp( -(delta - pulses[p].modeOffsets[k])^2 * tau^2 / (16*log(2.)) )
+                  end
+                  overlap = abs(wa)
+            else  overlap = exp( -delta^2 * tau^2 / (16*log(2.)) )
+            end
+            area  = 0.5 * rabi * tau * sqrt(pi/(4*log(2.))) * overlap
             if  area > worst    worst = area;    wi = i;    wj = j;    wp = p    end
         end
     end

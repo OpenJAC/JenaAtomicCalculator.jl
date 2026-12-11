@@ -370,6 +370,184 @@ end
 
 
 """
+`struct  Pulse.PartiallyCoherent   <:  Pulse.AbstractPulse`
+    ... defines a linearly-polarized pulse whose DURATION and BANDWIDTH are independent, as they are at a SASE free-electron
+        laser. Like `Pulse.GaussianSimplified` it propagates along z, is polarized along x, and is truncated at 5 fwhm; unlike
+        it, its slowly-varying envelope is COMPLEX, because a pulse wider in frequency than its own duration allows cannot be
+        described by a real envelope at all.
+
+        WHY A SECOND TYPE RATHER THAN A FIELD ON THE FIRST ONE. `Pulse.GaussianSimplified` already carries an `energySpread`,
+        and until 11-Dec-2026 every consumer ignored it: `Liouville.pulseEnvelope` returns omega*A0*exp(-4 ln2 (t/fwhm)^2) and
+        reads no bandwidth. That is not a field one may simply start reading, because the bandwidth a Gaussian envelope implies
+        is FIXED by its duration -- B_TL = 4 sqrt(2) ln2 / fwhm, the width of the transform of that very envelope -- so a
+        larger value is not a parameter of a Gaussian pulse but a different pulse. What it needs in addition is a REALIZATION,
+        and a realization is a property of the pulse rather than of the evolution; it is therefore stored here.
+
+        WHY NOT A CHIRP, WHICH IS THE OTHER WAY TO EXCEED THE TRANSFORM LIMIT. A linear chirp gives a pulse of duration fwhm
+        the required bandwidth while keeping it deterministic, and it was the first design tried. It does not describe a SASE
+        pulse, and the difference is not cosmetic: a chirp ORDERS the frequencies in time, so two components separated by
+        `dE` arrive `dE * fwhm / B` apart. For the neon stimulated-Raman case -- 8.5 fs, 8.5 eV, two photons 18.6 eV apart --
+        that is 18.6 fs against a resonance that lives 2.5 fs, and the measured second-order Raman yield comes out 28 orders
+        of magnitude below the partially-coherent one at the same duration, bandwidth and energy. What a two-photon process
+        needs is bandwidth delivered SIMULTANEOUSLY, i.e. within one coherence time, and that is exactly what a chirp does not
+        provide and what the mode decomposition below does.
+
+        WHAT THE MODES ARE. The envelope is
+
+            E(t) = omega * A0 * exp(-4 ln2 ((t-t0)/fwhm)^2) * sum_k c_k exp(-i d_k (t-t0))
+
+        with `d_k` a comb of offsets from the carrier and `c_k` one complex amplitude per mode, drawn once and then kept. The
+        amplitudes are normalized so that the ensemble mean of |sum_k c_k exp(...)|^2 is one, which makes the PEAK INTENSITY
+        the one that was asked for ON AVERAGE while leaving the shot-to-shot fluctuation that a chaotic source really has.
+        `Pulse.buildPartiallyCoherent` draws them; a different `seed` is a different shot of the same source, and averaging an
+        observable over shots is the caller's job, not this type's.
+
+    + omega            ::Float64                 ... Central frequency (a.u.) of the em pulse.
+    + A0               ::Float64                 ... peak amplitude of the VECTOR POTENTIAL (a.u.); the peak electric field
+                                                     is E0 = omega * A0, as for `Pulse.GaussianSimplified`.
+    + fwhm             ::Float64                 ... full-width-half-maximum in time (a.u.) of the Gaussian ENVELOPE.
+    + timeDelay        ::Float64                 ... Propagation time (a.u.) before the peak arrives at the atomic target.
+    + energySpread     ::Float64                 ... total spectral full-width-half-maximum (a.u.); must not be below the
+                                                     transform limit 4 sqrt(2) ln2 / fwhm of the envelope itself.
+    + modeOffsets      ::Array{Float64,1}        ... the mode frequencies relative to `omega` (a.u.).
+    + modeAmplitudes   ::Array{ComplexF64,1}     ... one complex amplitude per mode: THIS realization, one per entry of
+                                                     `modeOffsets`.
+"""
+struct PartiallyCoherent   <:  Pulse.AbstractPulse
+    omega              ::Float64
+    A0                 ::Float64
+    fwhm               ::Float64
+    timeDelay          ::Float64
+    energySpread       ::Float64
+    modeOffsets        ::Array{Float64,1}
+    modeAmplitudes     ::Array{ComplexF64,1}
+end
+
+
+"""
+`Pulse.PartiallyCoherent()`  ... constructor for an `empty` instance of Pulse.PartiallyCoherent().
+        A `pulse::Pulse.PartiallyCoherent` is returned.
+"""
+function PartiallyCoherent()
+    PartiallyCoherent( 0., 0., 0., 0., 0., Float64[], ComplexF64[] )
+end
+
+
+function Base.show(io::IO, pulse::Pulse.PartiallyCoherent)
+    println(io, "omega:          $(pulse.omega)  ")
+    println(io, "A0:             $(pulse.A0)  ")
+    println(io, "fwhm:           $(pulse.fwhm)  ")
+    println(io, "timeDelay:      $(pulse.timeDelay)  ")
+    println(io, "energySpread:   $(pulse.energySpread)  ")
+    println(io, "modes:          $(length(pulse.modeOffsets)) mode(s) over "                                              *
+                "$(isempty(pulse.modeOffsets) ? 0. : pulse.modeOffsets[end] - pulse.modeOffsets[1]) a.u.  ")
+end
+
+
+"""
+`Pulse.transformLimit(fwhm::Float64)`
+    ... gives the spectral full-width-half-maximum (same units as 1/`fwhm`, i.e. a.u. of energy for a `fwhm` in a.u. of time)
+        of a pulse whose FIELD envelope is exp(-4 ln2 (t/fwhm)^2) -- the envelope `Pulse.GaussianSimplified` and
+        `Pulse.PartiallyCoherent` both carry. A `bandwidth::Float64` is returned.
+
+        THE CONSTANT IS 4 sqrt(2) ln2 AND NOT 4 ln2, AND THE SQUARE ROOT OF TWO IS THE CONVENTION, NOT AN ERROR. The textbook
+        time-bandwidth product 4 ln2 relates two INTENSITY widths, while `fwhm` here is the width of the FIELD envelope -- the
+        existing envelope is 1/2 at t = fwhm/2 by construction -- so the intensity is narrower by sqrt(2) and the spectrum
+        correspondingly wider. Whether `fwhm` SHOULD mean the field or the intensity width is a separate question that this
+        method deliberately does not settle: it reports the limit of the envelope that is actually implemented.
+"""
+function transformLimit(fwhm::Float64)
+    fwhm > 0.  ||  error("Pulse.transformLimit(): fwhm = $fwhm must be positive.")
+
+    return( 4 * sqrt(2.) * log(2.) / fwhm )
+end
+
+
+"""
+`Pulse.buildPartiallyCoherent(omega::Float64, A0::Float64, fwhm::Float64, timeDelay::Float64, energySpread::Float64;
+                              seed::Int64=0, modesPerLimit::Int64=8, extent::Float64=1.5)`
+    ... draws ONE realization of a partially coherent pulse, all arguments in atomic units, and returns it as a
+        `pulse::Pulse.PartiallyCoherent`. `seed` selects the shot and makes it reproducible; `modesPerLimit` fixes how finely
+        the mode comb is spaced relative to the transform limit, and `extent` how far it reaches in units of the excess
+        bandwidth.
+
+        THE SPACING IS SET BY THE TIME WINDOW AND NOT BY TASTE, which is what `modesPerLimit` really controls. A comb of
+        spacing `ds` repeats itself after 2 pi / ds, so a spacing chosen for the spectrum alone will hand the same field back
+        twice inside a window the pulse still occupies. The envelope is truncated at 5 fwhm, a window of 10 fwhm, so the
+        period must exceed that: the default spacing is 2 pi / (12 fwhm), which is the transform limit divided by
+        12 / (4 sqrt 2 ln2 / 2 pi) ~ 8, hence the name.
+
+        THE EXCESS IS TAKEN IN QUADRATURE because the mean spectral density is the transform of the envelope convolved with
+        the mode power spectrum, and two Gaussians convolve by adding their widths in quadrature. So the modes carry
+        sqrt(energySpread^2 - transformLimit(fwhm)^2) and a pulse asked for exactly its own transform limit comes back with a
+        single mode at zero offset -- i.e. identical to `Pulse.GaussianSimplified`, which is the behaviour that makes the two
+        types continuous with one another.
+"""
+function buildPartiallyCoherent(omega::Float64, A0::Float64, fwhm::Float64, timeDelay::Float64, energySpread::Float64;
+                                seed::Int64=0, modesPerLimit::Int64=8, extent::Float64=1.5)
+    bLimit = Pulse.transformLimit(fwhm)
+    energySpread >= bLimit  ||
+        error("Pulse.buildPartiallyCoherent(): the requested energySpread = $energySpread a.u. is BELOW the transform limit "  *
+              "$bLimit a.u. of an envelope of fwhm = $fwhm a.u. No pulse has both. Either widen the spread or shorten the "    *
+              "pulse; a spread equal to the limit gives the transform-limited Gaussian itself.")
+    bExcess = sqrt( max(0., energySpread^2 - bLimit^2) )
+    if  bExcess <= 0.
+        return( PartiallyCoherent(omega, A0, fwhm, timeDelay, energySpread, [0.], ComplexF64[1.0 + 0.0im]) )
+    end
+    #
+    spacing = 2 * pi / (modesPerLimit * 1.5 * fwhm)
+    nHalf   = max(1, ceil(Int64, extent * bExcess / spacing))
+    offsets = [ k * spacing  for k = -nHalf:nHalf ]
+    weights = [ exp( -4 * log(2.) * (d/bExcess)^2 )  for d in offsets ]
+    weights = weights ./ sum(weights)
+    state   = UInt64(seed) * 0x2545F4914F6CDD1D + 0x9E3779B97F4A7C15
+    amps    = ComplexF64[]
+    for  k = 1:length(offsets)
+        state, g1, g2 = Pulse.standardNormalPair(state)
+        push!(amps, sqrt(weights[k]/2) * (g1 + im*g2))
+    end
+
+    return( PartiallyCoherent(omega, A0, fwhm, timeDelay, energySpread, offsets, amps) )
+end
+
+
+"""
+`Pulse.splitMix64(state::UInt64)`
+    ... advances the SplitMix64 generator by one step and returns the pair `(state, value)` -- the new state and the 64-bit
+        output drawn from the old one.
+
+        WHY A GENERATOR IS WRITTEN OUT HERE RATHER THAN TAKEN FROM `Random`. A `Pulse.PartiallyCoherent` STORES its
+        realization and is meant to be reproducible from its seed indefinitely, and the stream of Julia's own default
+        generator carries no such promise across versions of the language. Ten lines that will give the same pulse in ten
+        years are worth more here than a library call, and they also keep `Random` out of the package's dependencies.
+"""
+function splitMix64(state::UInt64)
+    state = state + 0x9E3779B97F4A7C15
+    z     = state
+    z     = (z ⊻ (z >> 30)) * 0xBF58476D1CE4E5B9
+    z     = (z ⊻ (z >> 27)) * 0x94D049BB133111EB
+
+    return( state, z ⊻ (z >> 31) )
+end
+
+
+"""
+`Pulse.standardNormalPair(state::UInt64)`
+    ... draws two independent standard normal deviates by the Box-Muller transform and returns the triple
+        `(state, g1, g2)` -- the advanced generator state and the two deviates, each of zero mean and unit variance.
+"""
+function standardNormalPair(state::UInt64)
+    state, z1 = Pulse.splitMix64(state)
+    state, z2 = Pulse.splitMix64(state)
+    u1 = max( (z1 >> 11) * 2.0^-53, 2.0^-53 )
+    u2 = (z2 >> 11) * 2.0^-53
+    r  = sqrt(-2 * log(u1))
+
+    return( state, r * cos(2*pi*u2), r * sin(2*pi*u2) )
+end
+
+
+"""
 `struct  Pulse.SinSquared   <:  Pulse.AbstractPulse`  
     ... defines a (full) sin^2 light pulse with well-defined frequency, carrier-envelope phase, polarization as well their 
         occurrence time (with regard to a reference time refTime).
@@ -462,10 +640,11 @@ end
 
 
 """
-`Pulse.convertPulse(expPulse::Pulse.FelPulse)`  
+`Pulse.convertPulse(expPulse::Pulse.FelPulse; seed::Int64=0)`  
     ... converts the experimentally specified FEL pulse -- frequency and energy spread in eV, peak intensity in W/cm^2, fwhm
         and time delay in fs -- into a proper computational pulse in atomic units that can be utilized for the Liouville time
-        evolution. A `compPulse::Pulse.AbstractPulse` is returned, today always a `Pulse.GaussianSimplified`.
+        evolution. A `compPulse::Pulse.AbstractPulse` is returned: a `Pulse.GaussianSimplified` for the shape of that name
+        and a `Pulse.PartiallyCoherent` for the shape "PartiallyCoherent".
 
         THE PEAK INTENSITY BECOMES AN AMPLITUDE HERE, WHICH UNTIL 07-Dec-2026 IT DID NOT. The `A0` field of every computational
         pulse is an amplitude (see `Pulse.computeFieldAmplitude`), and this method used to assign it the intensity converted
@@ -473,8 +652,14 @@ end
         every consumer reads as a vector potential. Measured at the parameters of `examples/example-La.jl`, 3.5e16 W/cm^2 at
         890 eV: it stored 0.997308 where the amplitude is 1.307609e-02, a factor of 76.3. Nothing dated used this path, so no
         recorded number moves.
+
+        `seed` IS WHAT MAKES A SHOT AVERAGE REACHABLE FROM THIS ROUTE, and it is ignored by every shape but
+        "PartiallyCoherent". A partially coherent pulse is ONE realization of a source, so a single evolution driven by it
+        is one shot of the experiment and may sit far from the mean; an expectation value is an average over pulses built
+        from DIFFERENT seeds, which is a loop over this keyword. `Pulse.FelPulse` carries no seed field because a seed is
+        not an experimental parameter -- the experiment does not choose its noise -- so it enters here instead.
 """
-function convertPulse(expPulse::Pulse.FelPulse)
+function convertPulse(expPulse::Pulse.FelPulse; seed::Int64=0)
     
     omega        = Defaults.convertUnits("energy: from eV to atomic",        expPulse.omega)
     energySpread = Defaults.convertUnits("energy: from eV to atomic",        expPulse.energySpread)
@@ -483,8 +668,19 @@ function convertPulse(expPulse::Pulse.FelPulse)
     fwhm         = expPulse.fwhm      * 1.0e-15 / Defaults.convertUnits("time: from atomic to sec", 1.0)
     timeDelay    = expPulse.timeDelay * 1.0e-15 / Defaults.convertUnits("time: from atomic to sec", 1.0)
     
-    if    expPulse.shape == "GaussianSimplified"     
+    if    expPulse.shape == "GaussianSimplified"
+        # A Gaussian envelope's bandwidth is fixed by its duration, so an energySpread that exceeds the transform limit is
+        # not a parameter this shape has -- and it was accepted and then ignored by every consumer until 11-Dec-2026.
+        bLimit = Pulse.transformLimit(fwhm)
+        energySpread <= bLimit * (1 + 1.0e-10)  ||
+            error("Pulse.convertPulse(): a GaussianSimplified pulse of fwhm = $(expPulse.fwhm) fs has a transform-limited "  *
+                  "bandwidth of $(Defaults.convertUnits("energy: from atomic to eV", bLimit)) eV, and an energySpread of "   *
+                  "$(expPulse.energySpread) eV was asked for. A Gaussian envelope cannot carry it: use the shape "           *
+                  "\"PartiallyCoherent\", which draws one realization of a source whose duration and bandwidth are "        *
+                  "independent. (Until 11-Dec-2026 this value was accepted here and then ignored downstream.)")
         compPulse = Pulse.GaussianSimplified(omega, A0, fwhm, timeDelay, energySpread);
+    elseif  expPulse.shape == "PartiallyCoherent"
+        compPulse = Pulse.buildPartiallyCoherent(omega, A0, fwhm, timeDelay, energySpread; seed=seed)
     else  error("Unknown pulse shape = $(expPulse.shape) ")
     end 
     
