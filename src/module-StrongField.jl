@@ -29,6 +29,16 @@
     `NonsequentialDoubleIonizationScheme` (explicitly deferred by the maintainer to a later phase) are not yet
     built. Non-dipole physics is NOT a separate scheme either (per the maintainer's instruction) but is not yet
     implemented as a `multipoles` option beyond E1 -- see `Settings`' own docstring.
+
+    STATUS UPDATE, 11-Dec-2026: `NonsequentialDoubleIonizationScheme` is NOW BUILT, but only as the classical-
+    return + Born-type-knockout HYBRID the maintainer asked for after reading a capability survey of this
+    module -- see `NonsequentialDoubleIonizationScheme`'s own docstring and
+    `internal/maintainance/b26.07-strongfield-highharmonics-capability-survey-claude.txt` for the sizing
+    argument. The FULLY COHERENT QUANTUM NSDI amplitude stays explicitly deferred: no formula for the
+    inelastic, two-body rescattering-and-knockout transition exists anywhere in this module's own source
+    theory (the Boening-Fritzsche *Atoms* 2022 paper calls it a "desirable extension" and cites semiclassical
+    references rather than deriving it), so building it would be a genuine theoretical-research task, not an
+    engineering one -- do not pick it up without asking.
 """
 module  StrongField
 
@@ -54,6 +64,18 @@ using  ..AngularMomentum, ..Basics, ..Levin, ..ManyElectron, ..Nuclear, ..Pulse,
             see `internal/maintainance/b26.05-strongfield-hati-derivation-claude.txt`, Sections 13-15, for the
             derivation, and this module's own `-inc-high-order-ati.jl` header comment for what has and has
             not been checked so far.
+    + struct NonsequentialDoubleIonizationScheme
+        ... a CLASSICAL-RETURN-TRAJECTORY + BORN-TYPE-KNOCKOUT hybrid for non-sequential double ionization
+            (NSDI), NOT the fully coherent quantum amplitude (which stays explicitly deferred -- no formula
+            for it exists in this module's own source theory, see
+            `internal/maintainance/b26.07-strongfield-highharmonics-capability-survey-claude.txt`). The first
+            electron's return energy/time follow the standard simple-man classical trajectory (reusing
+            `envelopeIntegral1`/`envelopeValue`, verified against the textbook 3.17*Up cutoff); its relative
+            birth-phase weight is the dominant EXPONENTIAL factor of the ADK tunnelling rate only (no
+            polynomial prefactor); the knock-out step on a SECOND, separately-specified bound electron
+            (`Settings.ip2`) uses the Mott (Born + exchange) electron-electron cross section, treating that
+            second electron as initially at rest. See this module's own `-inc-nonsequential-double-
+            ionization.jl` header comment for exactly what is and is not included.
 """
 abstract type  AbstractStrongFieldScheme  end
 
@@ -74,6 +96,15 @@ struct   AboveThresholdIonizationScheme  <: AbstractStrongFieldScheme   end
         scheme and ignored by `AboveThresholdIonizationScheme`).
 """
 struct   HighOrderAboveThresholdIonizationScheme  <: AbstractStrongFieldScheme   end
+
+
+"""
+`struct  StrongField.NonsequentialDoubleIonizationScheme  <: StrongField.AbstractStrongFieldScheme`
+    ... the classical-return + Born-type-knockout NSDI hybrid; see the abstract type's own docstring. It has
+        no fields of its own -- every parameter of the computation lives in `StrongField.Settings`
+        (`ip2`, `birthTimes`, `knockoutThetas` are specific to this scheme and ignored by the other two).
+"""
+struct   NonsequentialDoubleIonizationScheme  <: AbstractStrongFieldScheme   end
 
 
 #####  Settings and Computation  #####
@@ -134,6 +165,17 @@ struct   HighOrderAboveThresholdIonizationScheme  <: AbstractStrongFieldScheme  
             of this field -- see challenges-list item S49's first mitigation candidate and this module's own
             `computeHighOrderAmplitude` docstring for the measured trade-off.
     + levinAtol           ::Float64                        ... Absolute tolerance passed to `Levin.integrate` for the same outer (p') call; see `levinRtol`.
+    + ip2                 ::Float64
+        ... Ionization potential [a.u.] of the SECOND (target) electron knocked out in the NSDI collision.
+            Used only by `NonsequentialDoubleIonizationScheme`, which RAISES if this is left at its default
+            0.0 rather than silently computing a meaningless threshold.
+    + birthTimes          ::Array{Float64,1}
+        ... Birth (tunnelling) times [a.u.] at which the first electron's classical return trajectory and ADK
+            weight are evaluated. Used only by `NonsequentialDoubleIonizationScheme`, which RAISES on an
+            empty list.
+    + knockoutThetas      ::Array{Float64,1}
+        ... Center-of-mass scattering angles [rad] at which the Mott knock-out cross section is evaluated.
+            Used only by `NonsequentialDoubleIonizationScheme`.
     + printBefore         ::Bool                           ... True if the settings are printed before the computation starts.
 """
 struct Settings
@@ -154,6 +196,9 @@ struct Settings
     nKernelNodes          ::Int64
     levinRtol             ::Float64
     levinAtol             ::Float64
+    ip2                   ::Float64
+    birthTimes            ::Array{Float64,1}
+    knockoutThetas        ::Array{Float64,1}
     printBefore           ::Bool
 end
 
@@ -164,7 +209,7 @@ end
 """
 function Settings()
     Settings( [Basics.E1], [Basics.UseCoulomb], Volkov.PlaneWaveVolkov(), 1, 1.0, [pi/2], [0.0], Float64[], 15,
-              Radial.Potential(), 10.0, 20, 10, 10, 50, 1.0e-10, 1.0e-13, false )
+              Radial.Potential(), 10.0, 20, 10, 10, 50, 1.0e-10, 1.0e-13, 0.0, Float64[], [pi/2], false )
 end
 
 
@@ -172,7 +217,8 @@ end
 `StrongField.Settings(set::StrongField.Settings; multipoles=.., gauges=.., volkov=.., lambda=.., epsilon=..,
                                                   thetas=.., phis=.., energies=.., lpMax=.., potential=..,
                                                   pPrimeMax=.., nPprime=.., nThetaPrime=.., nPhiPrime=..,
-                                                  nKernelNodes=.., levinRtol=.., levinAtol=.., printBefore=..)`
+                                                  nKernelNodes=.., levinRtol=.., levinAtol=.., ip2=..,
+                                                  birthTimes=.., knockoutThetas=.., printBefore=..)`
     ... constructor for modifying the given StrongField.Settings by 'overwriting' the previously selected parameters.
         A settings::StrongField.Settings is returned.
 """
@@ -186,6 +232,8 @@ function Settings(set::StrongField.Settings;
     nPprime::Union{Nothing,Int64}=nothing,                            nThetaPrime::Union{Nothing,Int64}=nothing,
     nPhiPrime::Union{Nothing,Int64}=nothing,                          nKernelNodes::Union{Nothing,Int64}=nothing,
     levinRtol::Union{Nothing,Float64}=nothing,                        levinAtol::Union{Nothing,Float64}=nothing,
+    ip2::Union{Nothing,Float64}=nothing,                              birthTimes::Union{Nothing,Array{Float64,1}}=nothing,
+    knockoutThetas::Union{Nothing,Array{Float64,1}}=nothing,
     printBefore::Union{Nothing,Bool}=nothing)
 
     if  isnothing(multipoles)    multipolesx = set.multipoles    else   multipolesx = multipoles    end
@@ -205,10 +253,14 @@ function Settings(set::StrongField.Settings;
     if  isnothing(nKernelNodes)  nKernelNodesx = set.nKernelNodes   else   nKernelNodesx = nKernelNodes   end
     if  isnothing(levinRtol)     levinRtolx  = set.levinRtol     else   levinRtolx  = levinRtol       end
     if  isnothing(levinAtol)     levinAtolx  = set.levinAtol     else   levinAtolx  = levinAtol       end
+    if  isnothing(ip2)           ip2x        = set.ip2           else   ip2x        = ip2            end
+    if  isnothing(birthTimes)    birthTimesx = set.birthTimes    else   birthTimesx = birthTimes      end
+    if  isnothing(knockoutThetas) knockoutThetasx = set.knockoutThetas   else   knockoutThetasx = knockoutThetas   end
     if  isnothing(printBefore)   printBeforex= set.printBefore   else   printBeforex= printBefore    end
 
     Settings( multipolesx, gaugesx, volkovx, lambdax, epsilonx, thetasx, phisx, energiesx, lpMaxx,
-              potentialx, pPrimeMaxx, nPprimex, nThetaPrimex, nPhiPrimex, nKernelNodesx, levinRtolx, levinAtolx, printBeforex )
+              potentialx, pPrimeMaxx, nPprimex, nThetaPrimex, nPhiPrimex, nKernelNodesx, levinRtolx, levinAtolx,
+              ip2x, birthTimesx, knockoutThetasx, printBeforex )
 end
 
 
@@ -230,6 +282,9 @@ function Base.show(io::IO, settings::StrongField.Settings)
     println(io, "nKernelNodes:       $(settings.nKernelNodes)  ")
     println(io, "levinRtol:          $(settings.levinRtol)  ")
     println(io, "levinAtol:          $(settings.levinAtol)  ")
+    println(io, "ip2:                $(settings.ip2)  ")
+    println(io, "birthTimes:         $(settings.birthTimes)  ")
+    println(io, "knockoutThetas:     $(settings.knockoutThetas)  ")
     println(io, "printBefore:        $(settings.printBefore)  ")
 end
 
@@ -259,6 +314,7 @@ end
 
 include("module-StrongField-inc-above-threshold-ionization.jl")
 include("module-StrongField-inc-high-order-ati.jl")
+include("module-StrongField-inc-nonsequential-double-ionization.jl")
 
 
 """
@@ -269,6 +325,8 @@ include("module-StrongField-inc-high-order-ati.jl")
         is returned; see `computeAboveThresholdIonizationSpectrum`'s own docstring for the full return shape.
         For `HighOrderAboveThresholdIonizationScheme`, the same shape is returned by
         `computeHighOrderAboveThresholdIonizationSpectrum` -- UNVERIFIED, see that function's own docstring.
+        For `NonsequentialDoubleIonizationScheme`, a `Dict{Float64,NamedTuple}` keyed by birth time is
+        returned by `computeNonsequentialDoubleIonizationYield`; see that function's own docstring.
 """
 function perform(comp::StrongField.Computation)
     any(m -> m != Basics.E1, comp.settings.multipoles)  &&
@@ -282,6 +340,8 @@ function perform(comp::StrongField.Computation)
         return( computeAboveThresholdIonizationSpectrum(comp) )
     elseif  comp.scheme == HighOrderAboveThresholdIonizationScheme()
         return( computeHighOrderAboveThresholdIonizationSpectrum(comp) )
+    elseif  comp.scheme == NonsequentialDoubleIonizationScheme()
+        return( computeNonsequentialDoubleIonizationYield(comp) )
     else    error("StrongField.perform(): unsupported scheme $(comp.scheme).")
     end
 end

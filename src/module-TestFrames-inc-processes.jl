@@ -1817,8 +1817,11 @@ end
         must raise `MethodError`, not silently reuse the plane-wave Volkov phase; (v) the ATI comb itself, on a
         small, cheap, REAL hydrogen-like krypton (Ip = 14 eV) 1s SCF (the case of example-Ie.jl, cut down to 19
         energy points): above-threshold peaks must be spaced by one photon energy omega, the energy-
-        conservation consequence that holds for ANY correctly-implemented SFA amplitude. A success::Bool is
-        returned.
+        conservation consequence that holds for ANY correctly-implemented SFA amplitude; (vi) the
+        `NonsequentialDoubleIonizationScheme` hybrid's classical return trajectory, against the textbook
+        3.17*Up maximum return energy (a bare classical-mechanics check, no orbital or SCF needed); (vii) its
+        Mott knock-out cross section's two algebraic properties -- exact symmetry under theta -> pi-theta, and
+        exact vanishing when the return energy does not exceed `settings.ip2`. A success::Bool is returned.
 """
 function testModule_StrongField(; short::Bool=true)
     printstyled("\n\nTest the module  StrongField  ... closed forms, the eps_i regression, the Volkov guard, and the ATI comb \n", color=:cyan)
@@ -1946,6 +1949,36 @@ function testModule_StrongField(; short::Bool=true)
     end
     okV  ||  (success = false)
     @printf("   (v) ATI comb: dominant peaks spaced by one photon energy omega    %s\n", okV ? "OK" : "FAILED")
+
+    # (vi) NSDI hybrid: the classical return trajectory's maximum return energy must approach the textbook
+    #      3.17*Up as the pulse lengthens -- a bare classical-mechanics check (no orbital/SCF needed), reusing
+    #      beam5's own A0/omega. The approach is MONOTONIC but slow (measured 11-Dec-2026 on this exact
+    #      omega/A0: 0.23*Up at 2 cycles, 2.19*Up at 6, 3.07*Up at 20 -- the short-pulse envelope-curvature
+    #      pattern already accepted elsewhere in this module, e.g. example-Ih.jl's own residuals), so a
+    #      20-cycle pulse and a loose 0.2*Up tolerance are both needed here, not merely convenient; the root-
+    #      finding itself is cheap regardless of cycle count (a closed-form alpha(t,tau), no quadrature).
+    env6   = Pulse.SinSquaredEnvelope(20)
+    Up6    = beam5.A0^2/4;   Tcycle6 = 2*pi/omega5;   Tp6 = 2*pi*20/omega5
+    tau06  = Tp6/2
+    bestE6 = 0.0
+    for  tau in range(tau06, tau06+Tcycle6, length=60)
+        tr, eret = StrongField.classicalReturnTrajectory(beam5, env6, omega5, tau)
+        !isnan(eret)  &&  eret > bestE6  &&  (bestE6 = eret)
+    end
+    okVI = abs(bestE6/Up6 - 3.17) < 0.2
+    okVI  ||  ( if printTest   info(iostream, "StrongField: NSDI classical cutoff = $(bestE6/Up6)*Up, want ~3.17*Up")   end )
+    okVI  ||  (success = false)
+    @printf("   (vi) NSDI classical return-energy cutoff ~ 3.17*Up    %s\n", okVI ? "OK" : "FAILED")
+
+    # (vii) NSDI hybrid: the Mott knock-out cross section's two algebraic properties, independent of orbitals
+    #       or pulses entirely.
+    xs1 = StrongField.mottKnockoutCrossSection(0.5, 0.9);   xs2 = StrongField.mottKnockoutCrossSection(0.5, pi-0.9)
+    okVIIa = abs(xs1-xs2) < 1.0e-10 * max(abs(xs1), 1.0)
+    okVIIb = StrongField.mottKnockoutCrossSection(-0.3, 0.9) == 0.0
+    okVII  = okVIIa && okVIIb
+    okVII  ||  ( if printTest   info(iostream, "StrongField: Mott symmetry/threshold check failed, xs1=$xs1 xs2=$xs2")   end )
+    okVII  ||  (success = false)
+    @printf("   (vii) NSDI Mott cross section: exchange symmetry and exact below-threshold zero    %s\n", okVII ? "OK" : "FAILED")
 
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_StrongField()::", success)
