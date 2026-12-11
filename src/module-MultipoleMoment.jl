@@ -4,7 +4,7 @@
 ... a submodel of JAC that contains all methods for computing (electric) dipole D_z amplitudes 
     between two bound-state levels.
 
-    STATUS, 11-Dec-2026: THE PARKING IS LIFTED BY RETIREMENT -- `MultipoleMoment.transitionAmplitude` IS DELETED, on the
+    STATUS, 11-Dec-2026: THE PARKING IS LIFTED BY RETIREMENT -- the transitionAmplitude routine of this module IS DELETED, on the
     maintainer's decision, and the rest of this module is unaffected and in service. It is recorded here rather than only in
     a commit because somebody will come looking for the function.
 
