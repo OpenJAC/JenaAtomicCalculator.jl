@@ -1,72 +1,35 @@
 
 """
 `module  JAC.MultipoleMoment`  
-... **PARTLY AVAILABLE IN THIS RELEASE, AND THE SCOPE MATTERS** -- `transitionAmplitude` RAISES and returns no
-    number, while `amplitude`, `dipoleAmplitude` and `emmStaticAmplitude` are IN SERVICE and used elsewhere in
-    JAC.  **So this is not a parked module, it is a parked FUNCTION.**  For a multipole transition amplitude use
-    `PhotoEmission.amplitude(Basics.Absorption(), mp, gauge, omega, fLevel, iLevel, grid)`, which the test suite
-    and several examples exercise;  the STATUS block below says why this one refuses.
-
 ... a submodel of JAC that contains all methods for computing (electric) dipole D_z amplitudes 
     between two bound-state levels.
 
-    STATUS, 28-Aug-2026: `MultipoleMoment.transitionAmplitude` IS PARKED AND REFUSES TO RETURN A NUMBER. The decision is
-    recorded in the assistant's challenges entry S7, "FOUR MODULES PARKED UNDER RULE 13", which was consolidated on the
-    maintainer's instruction of 03-Sep-2026 after every Rule 13 block in `src/` had been checked. **DO NOT UN-PARK IT WITHOUT
-    ASKING THE MAINTAINER FIRST.** The rest of this module -- `amplitude`, `dipoleAmplitude`, `emmStaticAmplitude` -- is NOT
-    parked and is used elsewhere; only `transitionAmplitude` refuses.
+    STATUS, 11-Dec-2026: THE PARKING IS LIFTED BY RETIREMENT -- `MultipoleMoment.transitionAmplitude` IS DELETED, on the
+    maintainer's decision, and the rest of this module is unaffected and in service. It is recorded here rather than only in
+    a commit because somebody will come looking for the function.
 
-    WHAT IS KNOWN, in enough detail to resume from. It had not been callable for some time before it was parked: it asked for
-    its angular coefficients through the Ratip2013 route, whose include is commented out of `JenaAtomicCalculator.jl`, so a
-    call raised `UndefVarError: AngularCoefficientsRatip2013` rather than returning anything -- which is why nothing ever
-    validated the routine. ROUTING IT THROUGH `SpinAngular` WAS TRIED AND WITHDRAWN: it then ran and obeyed the E1 selection
-    rule, but its two gauges disagreed (length/velocity ratio -0.57 and -1.45 at the true transition energy, with a SIGN
-    difference), and against `PhotoEmission.amplitude` for the SAME transition of Be-like C it came out too large by a factor
-    of 1974 in length and 9309 in velocity. Shipping that would have turned a loud failure into a silent wrong answer.
-    Reviving it needs its NORMALIZATION derived and checked against `PhotoEmission`, not guessed.
+    IT NEVER RETURNED A NUMBER, and it is worth knowing why before anyone writes it again. It asked for its angular
+    coefficients through the Ratip2013 route, whose include is commented out of `JenaAtomicCalculator.jl`, so a call raised
+    `UndefVarError: AngularCoefficientsRatip2013` -- which is why nothing ever validated the routine. ROUTING IT THROUGH
+    `SpinAngular` WAS TRIED AND WITHDRAWN: it then ran and obeyed the E1 selection rule, but its two gauges disagreed in SIGN
+    (length/velocity ratio -0.57 and -1.45 at the true transition energy) and against `PhotoEmission.amplitude` for the SAME
+    transition of Be-like C it came out too large by a factor of 1974 in length and 9309 in velocity. So the angular algebra
+    was not at fault and the NORMALIZATION was; a revival needs that derived against `PhotoEmission`, not guessed.
 
-    USE INSTEAD: `PhotoEmission.amplitude(Basics.Absorption(), mp, gauge, omega, fLevel, iLevel, grid)`, which the test suite
-    and several examples exercise.
+    AND ONE METHOD WENT WITH IT, FOR THE SAME REASON AND NOT AS COLLATERAL: `amplitude(mp::EmMultipole, gauge, omega,
+    fLevel, iLevel, grid)` did nothing but DELEGATE to `transitionAmplitude`, so it had never been callable either -- it
+    raised the parking error from its own first statement. This was found by RUNNING `examples/example-Ba.jl` after the
+    deletion, not by reading: a caller count had put it among the live functions. Nothing in `src/` ever called it.
 
-    AND DO NOT READ THESE AS PROGRESS. Three edits since the parking are housekeeping and nothing more: the explicit
-    angular-coefficient stub left in the body on 30-Aug-2026 (kept so that whoever un-parks this sees its coefficients must be
-    re-sourced -- it is unreachable, since the function raises at its first statement), the raise message itself, and THIS
-    BLOCK, added 08-Dec-2026 only because the module refused without saying why to anyone who merely OPENED the file. The
-    physics is exactly where it was on 28-Aug-2026: nothing has been derived, measured or fixed since.
+    WHAT REMAINS IS IN SERVICE AND UNTOUCHED: `amplitude(K::Integer, level, grid)` (called by `StarkShift`),
+    `dipoleAmplitude` and `emmStaticAmplitude`, which reach their coefficients through `SpinAngular` directly and never
+    through the retired routine. For a multipole TRANSITION amplitude use `PhotoEmission.amplitude(Basics.Absorption(), mp,
+    gauge, omega, fLevel, iLevel, grid)`, which the test suite and several examples exercise.
 """
 module MultipoleMoment
 
 
 using Printf, ..Basics, ..Defaults, ..ManyElectron, ..Radial, ..InteractionStrength, ..SpinAngular
-
-"""
-`MultipoleMoment.amplitude(mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level, initialLevel::Level, 
-                                grid::Radial.Grid; display::Bool=false)`  
-    ... to compute the multipole-moment amplitude  
-        <alpha_f J_f || Q^(M) (omega, gauge) || alpha_i J_i>  for the given final and initial level. All the amplitudes are 
-        calculated by means of Johnson's (2007) multipole-transition amplitudes from which also all constrains w.r.t the 
-        allowed gauges are inherited. A value::ComplexF64 is returned.
-"""
-function amplitude(mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level, initialLevel::Level, 
-                    grid::Radial.Grid; display::Bool=false)
-
-    amplitude = MultipoleMoment.transitionAmplitude(mp, gauge, omega, finalLevel, initialLevel, grid; display=false)
-
-    if  display
-        sa = @sprintf("%.5e", amplitude.re) * "  " * @sprintf("%.5e", amplitude.im)
-        println("    < level=$(finalLevel.index) [J=$(finalLevel.J)$(string(finalLevel.parity))] || Q^($mp) ($omega a.u., $gauge) ||" *
-                " $(initialLevel.index) [$(initialLevel.J)$(string(initialLevel.parity))] >  = " * sa)
-        printSummary, iostream = Defaults.getDefaults("summary flag/stream")
-        if  printSummary
-            println(iostream, "    Multipole-moment amplitude:     " *
-                                " < level=$(finalLevel.index) [J=$(finalLevel.J)$(string(finalLevel.parity))] || Q^($mp) ($omega a.u., $gauge) ||" *
-                                " $(initialLevel.index) [$(initialLevel.J)$(string(initialLevel.parity))] >  = " * sa)
-        end
-    end
-    
-    return( amplitude )
-end
-
 
 
 """
@@ -259,67 +222,5 @@ function emmStaticAmplitude(k::Int64, finalLevel::Level, initialLevel::Level, gr
     return( amplitude )
 end
 
-
-"""
-`MultipoleMoment.transitionAmplitude(mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level, initialLevel::Level, 
-                                            grid::Radial.Grid; display::Bool=false)`  
-    ... to compute Johnson's (2007) multipole-transition amplitude  <alpha_f J_f || T^(M, absorption) (omega, gauge) || alpha_i J_i>  
-        for the given final and initial level. Allowed gauges are {Velocity, Length} for the electric-multipole transition 
-        amplitudes and Magnetic for the magnetic-multipole transition amplitudes, respectively. A value::ComplexF64 is 
-        returned.
-"""
-function transitionAmplitude(mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level, initialLevel::Level, 
-                                grid::Radial.Grid; display::Bool=false)
-    error("\n\nMultipoleMoment.transitionAmplitude is PARKED, 28-Aug-2026, and gives no number.\n"                    *
-          ">>> IT HAS NOT BEEN CALLABLE FOR SOME TIME: it asks for its angular coefficients through the Ratip2013\n" *
-          ">>> route, whose include is commented out of JenaAtomicCalculator.jl, so the call raised\n"                *
-          ">>> `UndefVarError: AngularCoefficientsRatip2013` rather than returning anything. That was true on\n"      *
-          ">>> HEAD before this change, and it is why nothing ever validated the routine.\n"                          *
-          ">>> ROUTING IT THROUGH SpinAngular WAS TRIED AND WITHDRAWN. It then ran and obeyed the E1 selection\n"     *
-          ">>> rule, but its two gauges disagreed (length/velocity ratio -0.57 and -1.45 at the true transition\n"    *
-          ">>> energy, with a sign difference), and against PhotoEmission.amplitude for the SAME transition of\n"     *
-          ">>> Be-like C it was too large by a factor of 1974 in length and 9309 in velocity. Shipping that would\n"  *
-          ">>> have turned a loud failure into a silent wrong answer.\n"                                              *
-          ">>> USE `PhotoEmission.amplitude(Basics.Absorption(), mp, gauge, omega, fLevel, iLevel, grid)` instead;\n" *
-          ">>> it is exercised by the test suite and by several examples.\n"                                          *
-          ">>> Reviving this one needs its normalization derived and checked against PhotoEmission, not guessed.\n")
-    nf = length(finalLevel.basis.csfs);    ni = length(initialLevel.basis.csfs)
-    printstyled("Compute multipole-moment transition matrix of dimension $nf x $ni in the final- and initial-state bases " *
-                "for the transition [$(initialLevel.index)- $(finalLevel.index)] ... ", color=:light_green)
-    matrix = zeros(ComplexF64, nf, ni)
-
-    for  r = 1:nf
-        for  s = 1:ni
-            # The Ratip2013 angular-coefficient route was RETIRED on 30-Aug-2026: its module was already absent
-            # from src/ and its include already commented out of JenaAtomicCalculator.jl, so this line could
-            # never have run -- and it is in any case unreachable, since this function raises at its first
-            # statement (see the STATUS block above). Left as an explicit stub rather than silently deleted, so
-            # that whoever un-parks this routine sees that its angular coefficients must be re-sourced.
-            wa = error("MultipoleMoment.transitionAmplitude: no angular-coefficient route; see the STATUS block.")
-            for  coeff in wa
-                tamp  = InteractionStrength.multipoleTransition(mp, gauge, omega, finalLevel.basis.orbitals[coeff.a], 
-                                                                    initialLevel.basis.orbitals[coeff.b], grid)
-                matrix[r,s] = matrix[r,s] + coeff.T * tamp  
-            end
-        end
-    end
-    printstyled("done. \n", color=:light_green)
-    amplitude = transpose(finalLevel.mc) * matrix * initialLevel.mc 
-
-    if  display
-        sa = @sprintf("%.5e", amplitude.re) * "  " * @sprintf("%.5e", amplitude.im)
-        println("    < level=$(finalLevel.index) [J=$(finalLevel.J)$(string(finalLevel.parity))] ||" *
-                " T^($mp, absorption) ($omega a.u., $gauge) ||" *
-                " $(initialLevel.index) [$(initialLevel.J)$(string(initialLevel.parity))] >  = " * sa)
-        printSummary, iostream = Defaults.getDefaults("summary flag/stream")
-        if  printSummary
-            println(iostream, "    Multipole-transition amplitude:      < level=$(finalLevel.index) [J=$(finalLevel.J)$(string(finalLevel.parity))] ||" *
-                                " T^($mp, absorption) ($omega a.u., $gauge) ||" *
-                                " $(initialLevel.index) [$(initialLevel.J)$(string(initialLevel.parity))] >  = " * sa)
-        end
-    end
-    
-    return( amplitude )
-end
 
 end # module

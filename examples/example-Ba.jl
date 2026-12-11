@@ -2,6 +2,8 @@
 println("Ba) Apply & test the dipole, em multipole and momentum-transfer amplitudes.")
 
 if  true
+    # Last visit:  11-Dec-2026 (RAISED AS DESIGNED -- stops at FormFactor.amplitude, which refuses on purpose)
+    # Last reproduced:  11-Dec-2026 (4 of 4 numbers on the claim line below)
     # Last visit:  08-Nov-2026 (RAISED AS DESIGNED -- the module is parked under Rule 13)
     # Last visit:  20-Oct-2026 (RAISED AS DESIGNED -- the module is parked under Rule 13)
     # Last successful:  28-Aug-2026 for the PhotoEmission section, which is what this file is used to check.
@@ -12,9 +14,15 @@ if  true
     #   the parity selection rule EXACTLY, pair by pair. E1 is non-zero only between OPPOSITE parities and M1 only
     #   between the SAME parity, with the other identically 0.0 -- e.g. level 6 (3/2-) <- 1 (1/2+) gives
     #   E1 = -4.2323e-4 with M1 = 0, while 6 (3/2-) <- 2 (1/2-) gives M1 = -1.1860e-6 with E1 = 0.
-    #   THE FILE STILL STOPS LATER, and deliberately: the MultipoleMoment.transitionAmplitude section below is
-    #   PARKED under Rule 13 (fce090d, priority item 61) and raises with an explanation rather than returning an
-    #   unvalidated number. That section will run again when item 61 is settled; nothing here needs fixing for it.
+    #   WHERE THE FILE STOPS CHANGED ON 11-Dec-2026, and it now stops for an honest reason.
+    #   `MultipoleMoment.transitionAmplitude` was RETIRED -- parked since 28-Aug-2026, it had never returned a number
+    #   (see that module's STATUS block) -- and its section here went with it. So did the
+    #   `MultipoleMoment.amplitude(mp, gauge, omega, ...)` section: running the file showed that method did nothing
+    #   but DELEGATE to the retired one, so it had never been callable either, and a caller count had wrongly put it
+    #   among the live functions. The momentum-transfer `FormFactor.amplitude` section is therefore REACHED for the
+    #   first time -- and it REFUSES, by design and correctly, that amplitude being unimplemented where it formerly
+    #   returned the constant 4.0 + 5.0im behind a warning. Everything before it runs, so the class of this branch
+    #   is RAISED AS DESIGNED rather than a failure.
     # Previously: unknown ...
     # Compute 
     grid = Radial.Grid(true)
@@ -29,7 +37,6 @@ if  true
     for  finalLevel in wma.levels
         for  initialLevel in wma.levels
             if  flow <= finalLevel.index <= fup   &&    ilow <= initialLevel.index <= iup
-                ##x println("Levels with indices f = $(finalLevel.index) and i = $(initialLevel.index)")
                 MultipoleMoment.dipoleAmplitude(finalLevel, initialLevel, grid; display=true)
             end
         end
@@ -42,28 +49,6 @@ if  true
             if  flow <= finalLevel.index <= fup   &&    ilow <= initialLevel.index <= iup
                 PhotoEmission.amplitude(Basics.Absorption(), E1, Basics.Coulomb,  1.0, finalLevel, initialLevel, grid; display=true)
                 PhotoEmission.amplitude(Basics.Absorption(), M1, Basics.Magnetic, 1.0, finalLevel, initialLevel, grid; display=true)
-            end
-        end
-    end
-
-
-    println("\n\nElectromagnetic multipole-transition (absorption) amplitudes from MultipoleMoment.transitionAmplitude(..):\n")
-    for  finalLevel in wma.levels
-        for  initialLevel in wma.levels
-            if  flow <= finalLevel.index <= fup   &&    ilow <= initialLevel.index <= iup
-                MultipoleMoment.transitionAmplitude(E1, Basics.Velocity, 1.0, finalLevel, initialLevel, grid; display=true)
-                MultipoleMoment.transitionAmplitude(M1, Basics.Magnetic, 1.0, finalLevel, initialLevel, grid; display=true)
-            end
-        end
-    end
-
-
-    println("\n\nElectromagnetic multipole-moment amplitudes from MultipoleMoment.amplitude(..):\n")
-    for  finalLevel in wma.levels
-        for  initialLevel in wma.levels
-            if  flow <= finalLevel.index <= fup   &&    ilow <= initialLevel.index <= iup
-                MultipoleMoment.amplitude(E1, Basics.Velocity, 1.0, finalLevel, initialLevel, grid; display=true)
-                MultipoleMoment.amplitude(M1, Basics.Magnetic, 1.0, finalLevel, initialLevel, grid; display=true)
             end
         end
     end
