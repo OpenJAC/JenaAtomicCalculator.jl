@@ -124,7 +124,7 @@ elseif  char == 'E'
     println("--------------------------------------------------------------")
     println("Ea) Apply & test the BeamPhotoExcitation module with ASF from an internally generated initial- and final-state multiplet.")
     println("Eb) Apply & test the  PhotoExcitationFluores module with ASF from an internally generated initial-, intermediate and final-state multiplets.")
-    println("Ec) Apply & test the PhotoExcitationAutoIon module with ASF from an internally generated initial-, intermediate and final-state multiplets.")
+    println("Ec) RETIRED 11-Dec-2026 -- the PhotoExcitationAutoion module was a quasi-stub and was removed; this letter is not reused.")
     println("Ed) Apply & test the Photoionization and PlasmaShift module with ASF from an internally generated initial- and final-state multiplet.")
     println("Ef) RETIRED -- plasma-shifted Auger rates moved to Plasma.LineShiftScheme; see example-Jb.jl branch 1.")
     #

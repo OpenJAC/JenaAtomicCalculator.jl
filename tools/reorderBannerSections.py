@@ -48,8 +48,10 @@ SRC, SKIP = _ns["SRC"], _ns["SKIP"]
 
 #  PARKED UNDER RULE 13, SO OUT OF SCOPE FOR ANY HYGIENE PASS AT ALL (Rule 15.9).  The test is a `STATUS, ` block
 #  AND a parking raise;  `module-SpinAngularGaigalas.jl` carries no raise but is named in Rule 15.9 itself.
-PARKED = {"module-PhotoExcitationAutoion.jl", "module-PhotoExcitationFluores.jl", "module-RayleighCompton.jl",
-          "module-MultipoleMoment.jl", "module-SpinAngularGaigalas.jl"}
+#  SHRUNK 11-Dec-2026:  `module-PhotoExcitationAutoion.jl` was RETIRED, so there is no file to exclude;  and
+#  `module-MultipoleMoment.jl` is no longer parked -- its `transitionAmplitude` was retired the same day and its
+#  STATUS block now records a parking LIFTED, which puts the module back in scope for a hygiene pass.
+PARKED = {"module-PhotoExcitationFluores.jl", "module-RayleighCompton.jl", "module-SpinAngularGaigalas.jl"}
 
 OPENKW = {"function", "if", "for", "while", "begin", "let", "do", "quote", "try", "macro", "module", "struct"}
 

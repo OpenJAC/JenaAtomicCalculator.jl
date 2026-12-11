@@ -133,7 +133,7 @@ export AbstractComputeTheme, AbstractConfigurationRestriction, AbstractConfigura
        Orbital,
        PairA1P, Parity,
        ParticleScattering, PathwaySelection, perform, PeriodicTable, Photo, PhotoDouble, PhotoDoubleIonization,
-       PhotoEmission, PhotoExc, PhotoExcAuto, PhotoExcFluor, PhotoExcitation, PhotoExcitationAutoion,
+       PhotoEmission, PhotoExc, PhotoExcAuto, PhotoExcFluor, PhotoExcitation,
        PhotoExcitationFluores, PhotoIonization, PhotoIonizationInterference, PhotoIonizationPseudostates, PhotonPair, PhotonScattering, PhotoRecombination,
        PhotoRecombinationInterference, PhysicalConstants, Plasma, plus,
        PointNucleus, PrintWarnings, Pulse,
@@ -251,7 +251,6 @@ include("module-AutoIonization.jl")
 include("module-ElectronCapture.jl")
 include("module-DielectronicRecombination.jl")
 include("module-PhotoExcitationFluores.jl")
-include("module-PhotoExcitationAutoion.jl")
 include("module-RayleighCompton.jl")
 include("module-ParticleScattering.jl")
 include("module-PhotonScattering.jl")

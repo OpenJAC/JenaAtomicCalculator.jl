@@ -5097,7 +5097,6 @@ function testStructConstructors(; short::Bool=true)
         ("ElectronCapture.Settings()",              () -> ElectronCapture.Settings()                   ),
         ("DielectronicRecombination.Settings()",    () -> DielectronicRecombination.Settings()         ),
         ("PhotoExcitationFluores.Settings()",       () -> PhotoExcitationFluores.Settings()            ),
-        ("PhotoExcitationAutoion.Settings()",       () -> PhotoExcitationAutoion.Settings()            ),
         ("RayleighCompton.Settings()",              () -> RayleighCompton.Settings()                   ),
         ("ParticleScattering.Settings()",           () -> ParticleScattering.Settings()                ),
         ("BeamPhotoExcitation.Settings()",          () -> BeamPhotoExcitation.Settings()               ),
