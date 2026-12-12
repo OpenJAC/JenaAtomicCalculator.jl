@@ -58,26 +58,26 @@ end</code></pre><pre class="documenter-example-output"><code class="nohighlight 
  1/2 +
  5/2 -</code></pre><p>which simply repeats the <em>names</em> of the variables together with their values. Of course, the values of several such  variables can be shown within the same call:</p><pre><code class="language-julia hljs">wa = 5;   wb = [2.0, pi];   wc = ones(3)
 @show wa, wb, wc</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(5, [2.0, 3.141592653589793], [1.0, 1.0, 1.0])</code></pre><p>Indeed, this <code>@show</code> macro makes printout very easy. There are many macros (all starting with <code>@</code>) in Julia which need  not to be considered here. We just mention that <code>@time</code> in front of a Julia command (block) will take and display the CPU  time that is necessary to run this line(s):</p><pre><code class="language-julia hljs">@time rand(50000)   ;</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">50000-element Vector{Float64}:
- 0.38531824128437664
- 0.24944809245400645
- 0.5866977253337213
- 0.7807773014875269
- 0.22404577363746336
- 0.38851863705435963
- 0.1486359536450973
- 0.1634002688829843
- 0.8059377797063432
- 0.3436645457446412
+ 0.06337222479005589
+ 0.35558873121612855
+ 0.8588077339141903
+ 0.15374009441763714
+ 0.60638670044027
+ 0.22298916542867164
+ 0.8837061876723273
+ 0.1129325996802667
+ 0.10031505608803826
+ 0.6855399645810782
  ⋮
- 0.27622244320366285
- 0.4757521772310964
- 0.9925647555740895
- 0.14135269934602845
- 0.71447372496823
- 0.1754218941405925
- 0.3245421818672971
- 0.057108039279501144
- 0.24884860120311936</code></pre><h1 id="...-with-JAC-(in-REPL)"><a class="docs-heading-anchor" href="#...-with-JAC-(in-REPL)">... with JAC (in REPL)</a><a id="...-with-JAC-(in-REPL)-1"></a><a class="docs-heading-anchor-permalink" href="#...-with-JAC-(in-REPL)" title="Permalink"></a></h1><p>Getting started with JAC (in REPL)</p><div class="admonition is-info" id="Info-cb803115dc4a31c3"><header class="admonition-header">Info<a class="admonition-anchor" href="#Info-cb803115dc4a31c3" title="Permalink"></a></header><div class="admonition-body"><p>JAC user guide pdf .... link</p></div></div><pre><code class="language-julia hljs">using JenaAtomicCalculator</code></pre><h3 id="Welcome-to-**JAC**,-the-**Jena-Atomic-Calculator**"><a class="docs-heading-anchor" href="#Welcome-to-**JAC**,-the-**Jena-Atomic-Calculator**">Welcome to <strong>JAC</strong>, the <strong>Jena Atomic Calculator</strong></a><a id="Welcome-to-**JAC**,-the-**Jena-Atomic-Calculator**-1"></a><a class="docs-heading-anchor-permalink" href="#Welcome-to-**JAC**,-the-**Jena-Atomic-Calculator**" title="Permalink"></a></h3><p>... that provides various tools for performing atomic (structure) calculations of different kinds and complexities.  Apart from the computation of atomic (many-electron) amplitudes, properties and processes, <strong>JAC supports interactive,  restricted-active space (RAS) and cascade computations</strong>. It also help perform a few simple <em>hydrogenic</em> and  <em>semi-empirical</em> estimates as well as simplify symbolic expressions from Racah&#39;s algebra. —  Let&#39;s first use  <code>? JenaAtomicCalculator</code> in order to obtain more information about this toolbox:</p><pre><code class="nohighlight hljs">? JenaAtomicCalculator</code></pre><article><details class="docstring" open="true"><summary id="JenaAtomicCalculator-getting-started"><a class="docstring-binding" href="#JenaAtomicCalculator-getting-started"><code>JenaAtomicCalculator</code></a> — <span class="docstring-category">Module</span></summary><section><div><p><code>module JenaAtomicCalculator</code>       ... Jena Atomic Calculator (JAC) provides tools for performing atomic (structure) calculations at various degrees of complexity          and sophistication. It has been designed to not only calculate atomic level structures and properties [such as g-factors or         hyperfine and isotope-shift parameters] but also transition amplitudes between bound-state levels [for the dipole          operator, etc.] and, in particular, (atomic) transition probabilities, Auger rates, photoionization cross sections,          radiative and dielectronic recombination rates as well as cross sections for several other – elementary or composed –         processes. </p><pre><code class="language-julia hljs"># WHAT IS PUBLIC, AND WHAT THAT PROMISES
+ 0.6004232981611942
+ 0.7845241203800641
+ 0.30895979962201103
+ 0.12645242958471237
+ 0.7406440705760367
+ 0.24705546203547724
+ 0.7567968480101608
+ 0.7202220717672734
+ 0.6789368946603261</code></pre><h1 id="...-with-JAC-(in-REPL)"><a class="docs-heading-anchor" href="#...-with-JAC-(in-REPL)">... with JAC (in REPL)</a><a id="...-with-JAC-(in-REPL)-1"></a><a class="docs-heading-anchor-permalink" href="#...-with-JAC-(in-REPL)" title="Permalink"></a></h1><p>Getting started with JAC (in REPL)</p><div class="admonition is-info" id="Info-cb803115dc4a31c3"><header class="admonition-header">Info<a class="admonition-anchor" href="#Info-cb803115dc4a31c3" title="Permalink"></a></header><div class="admonition-body"><p>JAC user guide pdf .... link</p></div></div><pre><code class="language-julia hljs">using JenaAtomicCalculator</code></pre><h3 id="Welcome-to-**JAC**,-the-**Jena-Atomic-Calculator**"><a class="docs-heading-anchor" href="#Welcome-to-**JAC**,-the-**Jena-Atomic-Calculator**">Welcome to <strong>JAC</strong>, the <strong>Jena Atomic Calculator</strong></a><a id="Welcome-to-**JAC**,-the-**Jena-Atomic-Calculator**-1"></a><a class="docs-heading-anchor-permalink" href="#Welcome-to-**JAC**,-the-**Jena-Atomic-Calculator**" title="Permalink"></a></h3><p>... that provides various tools for performing atomic (structure) calculations of different kinds and complexities.  Apart from the computation of atomic (many-electron) amplitudes, properties and processes, <strong>JAC supports interactive,  restricted-active space (RAS) and cascade computations</strong>. It also help perform a few simple <em>hydrogenic</em> and  <em>semi-empirical</em> estimates as well as simplify symbolic expressions from Racah&#39;s algebra. —  Let&#39;s first use  <code>? JenaAtomicCalculator</code> in order to obtain more information about this toolbox:</p><pre><code class="nohighlight hljs">? JenaAtomicCalculator</code></pre><article><details class="docstring" open="true"><summary id="JenaAtomicCalculator-getting-started"><a class="docstring-binding" href="#JenaAtomicCalculator-getting-started"><code>JenaAtomicCalculator</code></a> — <span class="docstring-category">Module</span></summary><section><div><p><code>module JenaAtomicCalculator</code>       ... Jena Atomic Calculator (JAC) provides tools for performing atomic (structure) calculations at various degrees of complexity          and sophistication. It has been designed to not only calculate atomic level structures and properties [such as g-factors or         hyperfine and isotope-shift parameters] but also transition amplitudes between bound-state levels [for the dipole          operator, etc.] and, in particular, (atomic) transition probabilities, Auger rates, photoionization cross sections,          radiative and dielectronic recombination rates as well as cross sections for several other – elementary or composed –         processes. </p><pre><code class="language-julia hljs"># WHAT IS PUBLIC, AND WHAT THAT PROMISES
 
 Until now the answer was &quot;whatever is exported&quot;, which is not a decision anybody took.  This is the decision,
 and it exists because from 1.0.0 onwards an exported name is a PROMISE: a breaking change to the promised set
