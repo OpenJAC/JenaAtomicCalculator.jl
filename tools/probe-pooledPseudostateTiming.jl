@@ -8,6 +8,11 @@
 # where the wall-clock actually goes instead of staying silent until completion or death.
 #
 # Run from the JAC root:   julia --project=. -t 8 tools/probe-pooledPseudostateTiming.jl
+#   PROBE_SYSTEM=fe|he     which system (default fe = Fe K-LL;  he = the He 2s2p ^1P Fano case)
+#   PROBE_RBOX=<a.u.>      the pseudostate box (default 17000)
+#   PROBE_HALFWINDOW=<Ha>  half-width of the derived electron-energy window (default 0.02 Ha ~ 0.54 eV)
+#   PROBE_WINDOW_LO/HI     an explicit window in Ha, overriding the derived one
+#   PROBE_MAXCACHE=<n>     LazyLadderOrbitals cache size;  PROBE_PROFILE=1 adds a CPU profile of performCI
 #
 using JenaAtomicCalculator
 const JAC = JenaAtomicCalculator
@@ -15,9 +20,21 @@ using Printf, LinearAlgebra, Distributed, Profile
 
 setDefaults("unit: energy", "eV")
 
-windowLo = parse(Float64, get(ENV, "PROBE_WINDOW_LO", "171.0"))
-windowHi = parse(Float64, get(ENV, "PROBE_WINDOW_HI", "171.6"))
-doProfile = get(ENV, "PROBE_PROFILE", "0") == "1"
+# WHICH SYSTEM, AND AT WHICH BOX.  `fe` (the default) is `example-Dz.jl` branch b -- Fe K-LL, the case priority
+# item 17 was closed on, kept so that its 1h48m `performCI` remains reproducible.  `he` is branch c -- He
+# 1s^2 -> 2s2p ^1P deg, the Fano lineshape of challenge S29, whose own blocker was pseudostate DENSITY.
+# Everything after the setup block is shared between them, so a difference between two runs is the system, the
+# box and the window, and nothing else.
+probeSystem = lowercase( get(ENV, "PROBE_SYSTEM", "fe") )
+probeRbox   = parse(Float64, get(ENV, "PROBE_RBOX", "17000.0"))
+halfWindow  = parse(Float64, get(ENV, "PROBE_HALFWINDOW", "0.02"))
+doProfile   = get(ENV, "PROBE_PROFILE", "0") == "1"
+probeSystem in ("fe", "he")   ||   error("PROBE_SYSTEM must be fe or he, not $probeSystem")
+
+# an explicit window always wins;  `nothing` means "derive it from the resonance this run finds itself", which
+# only the `he` branch can do -- Fe's resonance is not a level of its own initial multiplet.
+windowLo = haskey(ENV, "PROBE_WINDOW_LO") ? parse(Float64, ENV["PROBE_WINDOW_LO"]) : nothing
+windowHi = haskey(ENV, "PROBE_WINDOW_HI") ? parse(Float64, ENV["PROBE_WINDOW_HI"]) : nothing
 
 function  stage(f::Function, label::String)
     print(">>> [", label, "] starting at ", Dates.format(Dates.now(), "HH:MM:SS"), " ... ")
@@ -33,35 +50,83 @@ end
 
 using Dates
 
-println("probe-pooledPseudostateTiming.jl: Fe K-LL, pooled kappas -2/+1, rbox=17000, window=(171.0,171.6)")
+@printf("probe-pooledPseudostateTiming.jl: system = %s, pooled kappas -2/+1, pseudostateRbox = %.1f\n",
+        probeSystem, probeRbox)
 flush(stdout)
 
-grid   = Radial.Grid( Radial.Grid(false); hp=0.02, rbox=4.0 )
-nModel = Nuclear.Model(26.)
+symmetry = LevelSymmetry(AngularJ64(1), Basics.minus)
 
-iMult = stage("initial multiplet SCF") do
-    SelfConsistent.performSCF([Configuration("1s^2 2s^2"), Configuration("1s 2s^2 2p")], nModel, grid,
-                               AsfSettings(); printout=false)
-end
-initialLevel = iMult.levels[1]
+if  probeSystem == "fe"
+    grid   = Radial.Grid( Radial.Grid(false); hp=0.02, rbox=4.0 )
+    nModel = Nuclear.Model(26.)
 
-fMult = stage("final-ion frozen-orbital CI") do
-    Hamiltonian.performCIwithFrozenOrbitals([Configuration("1s^2 2s")], initialLevel.basis.orbitals,
-                                             nModel, grid, AsfSettings(); printout=false)
+    iMult = stage("initial multiplet SCF") do
+        SelfConsistent.performSCF([Configuration("1s^2 2s^2"), Configuration("1s 2s^2 2p")], nModel, grid,
+                                   AsfSettings(); printout=false)
+    end
+    initialLevel = iMult.levels[1]
+
+    fMult = stage("final-ion frozen-orbital CI") do
+        Hamiltonian.performCIwithFrozenOrbitals([Configuration("1s^2 2s")], initialLevel.basis.orbitals,
+                                                 nModel, grid, AsfSettings(); printout=false)
+    end
+    finalIonLevel = fMult.levels[1]
+else
+    # `example-Dz.jl` branch c, setting for setting:  the initial basis spans the 1s^2/2p^2 ground CI AND the
+    # 2s2p autoionizing configuration together, and the ion reuses that run's OWN 1s frozen -- the order
+    # `checkFrozenOrbitalConsistency` requires.
+    grid   = Radial.Grid( Radial.Grid(false), rnt=4.0e-6, h=5.0e-2, hp=1.0e-2, rbox=25.0 )
+    nModel = Nuclear.Model(2.)
+
+    iSettings = AsfSettings(AsfSettings(); scField=Basics.EOLField(), scfRoute=Basics.RotationRoute(60),
+                            levelSelectionCI=LevelSelection(true,
+                                symmetries=[LevelSymmetry(AngularJ64(0), Basics.plus), symmetry]))
+    iMult = stage("initial multiplet SCF") do
+        SelfConsistent.performSCF([Configuration("1s^2"), Configuration("2p^2"), Configuration("2s 2p")],
+                                   nModel, grid, iSettings; printout=false)
+    end
+    initialLevel = iMult.levels[1]
+
+    fMult = stage("final-ion frozen-orbital CI") do
+        Hamiltonian.performCIwithFrozenOrbitals([Configuration("1s")], initialLevel.basis.orbitals,
+                                                 nModel, grid, AsfSettings(); printout=false)
+    end
+    finalIonLevel = fMult.levels[1]
 end
-finalIonLevel = fMult.levels[1]
 
 thrEv = Defaults.convertUnits("energy: from atomic to eV", finalIonLevel.energy - initialLevel.energy)
-@printf("\n>>> ionization threshold = %.4f eV\n\n", thrEv)
+@printf("\n>>> ionization threshold = %.4f eV\n", thrEv)
 
-println(">>> pseudostateWindow = ($windowLo, $windowHi),  PROBE_PROFILE=$doProfile")
+# THE WINDOW, EITHER GIVEN OR DERIVED FROM THE RESONANCE ITSELF.  The pseudostate window is an ELECTRON-energy
+# range in Hartree:  a resonance whose own level sits at E_d has electron energy E_d - E_ion, and the scan the
+# example reports runs a few tenths of an eV either side of it.
+# Fe keeps the window item 17 was closed on, so that case stays reproducible to the number;  only `he` derives
+# one, its resonance being a level of its own initial multiplet.
+if  probeSystem == "fe"
+    windowLo = something(windowLo, 171.0);    windowHi = something(windowHi, 171.6)
+end
+
+dIdx = findfirst( lev -> LevelSymmetry(lev.J, lev.parity) == symmetry, iMult.levels )
+if  !isnothing(dIdx)
+    eRes = iMult.levels[dIdx].energy - finalIonLevel.energy
+    @printf(">>> resonance %s at %.4f eV above ground;  electron energy = %.6f Ha = %.4f eV\n",
+            string(symmetry),
+            Defaults.convertUnits("energy: from atomic to eV", iMult.levels[dIdx].energy - initialLevel.energy),
+            eRes, Defaults.convertUnits("energy: from atomic to eV", eRes))
+    isnothing(windowLo)   &&   (windowLo = eRes - halfWindow)
+    isnothing(windowHi)   &&   (windowHi = eRes + halfWindow)
+end
+(isnothing(windowLo) || isnothing(windowHi))   &&
+    error("no pseudostate window: give PROBE_WINDOW_LO/PROBE_WINDOW_HI, since this run found no $symmetry level")
+
+@printf("\n>>> pseudostateWindow = (%.6f, %.6f) Ha,  width = %.4f eV,  PROBE_PROFILE=%s\n", windowLo, windowHi,
+        Defaults.convertUnits("energy: from atomic to eV", windowHi - windowLo), doProfile)
 flush(stdout)
 ppSet = PhotoIonizationPseudostates.Settings(PhotoIonizationPseudostates.Settings(); multipoles=[E1],
-            gauges=[UseCoulomb, UseBabushkin], pseudostateWindow=(windowLo, windowHi), pseudostateRbox=17000.0,
+            gauges=[UseCoulomb, UseBabushkin], pseudostateWindow=(windowLo, windowHi), pseudostateRbox=probeRbox,
             printBefore=false)
 
 kappas   = [-2, 1]
-symmetry = LevelSymmetry(AngularJ64(1), Basics.minus)
 
 ladderGrid = stage("ladderGridFor") do
     PhotoIonizationPseudostates.ladderGridFor(grid, ppSet)
