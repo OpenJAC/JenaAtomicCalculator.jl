@@ -1561,6 +1561,26 @@ never rewrite a whole shared file from a copy held in memory, and check afterwar
 entries are still there. If two sessions must both record something, each adds its own item rather than
 renumbering or reflowing the other's.
 
+**AND TAKE A SNAPSHOT BEFORE EDITING ONE OF THEM -- added 12-Dec-2026, after a single bad edit destroyed about
+1030 lines of the priority list.** `jac-memory-snap` makes a dated, point-in-time copy of the memory directory,
+hardlinked against the previous one, so a snapshot costs only the files that actually changed and keeping a month
+of them is free. Run it before any STRUCTURAL edit to a shared list -- an insertion, a reorder, a merge, anything
+that is not one anchored replacement -- and recovery is then a `cp` from the right dated folder instead of an
+archaeology exercise.
+
+**THE DIRECTORY IS DELIBERATELY NOT UNDER GIT, AND THAT IS THE MAINTAINER'S RULING, 12-Dec-2026.** A repository
+there would have made that recovery trivial and was proposed on exactly that ground. It was declined, and the
+reason is worth keeping: Rule 14's test -- nothing private in anything git carries -- is crisp only while the
+memory directory is not a git thing at all. A repository that "must never gain a remote" replaces a property with
+a habit, and this directory holds collaborator names, correspondence and unpublished work. Snapshots buy the
+recovery without moving that boundary. **Do not re-propose a repository there.**
+
+**AND THE DEEPER LESSON, since a snapshot is only the second line of defence:** the edit that destroyed those
+lines was made by a script through the shell, and such an edit leaves NO trace in the editor's own file history.
+The 1030 lines came back only because the OTHER session happened to have opened the same file with the editing
+tool the day before. So for a long shared file, prefer the editing tool over a script, and copy the file to
+scratch before the first change.
+
 **WHEN THE THEMES COLLIDE, SAY SO AND STOP RATHER THAN WORK AROUND IT.** A session that cannot find work outside
 the other's theme should say that plainly and wait, or ask for a different assignment. Half a day of hunting for
 something "independent" in a codebase one migration is sweeping produces proposals for work already done, and
