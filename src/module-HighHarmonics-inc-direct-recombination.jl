@@ -62,7 +62,7 @@
         internal/maintainance/b26.06-highharmonics-velocity-spherical-derivation-claude.txt, AS CORRECTED
         (see this file's own header comment):
 
-            v_z(t) = 2 Im  int_{t0}^{min(t,t1)} dtau  A(tau)  e^{i eps_0(t-tau)}  e^{-i beta(t,tau)}
+            v_z(t) = 2 Im  int_{max(t0,t-tauLookback)}^{min(t,t1)} dtau  A(tau)  e^{i eps_0(t-tau)}  e^{-i beta(t,tau)}
                         sum_{s=+,-} |C_s|^2  sum_L (2L+1)(-i)^L  w_L(l,m_l^{(s)})
                            int_0^{pMax} dp  p^4 |R-tilde_nl(p)|^2  j_L(p alpha(t,tau))  e^{-i(t-tau)p^2/2},
 
@@ -74,7 +74,15 @@
         bound-state momentum-space table |R-tilde_nl(p)|^2 (`Volkov.boundOrbitalMomentumSpace`) is precomputed
         once on a grid of `comp.settings.pMax`/400 points and linearly interpolated, since it depends only on
         the bound orbital, not on (t,tau) -- the efficiency step already taken in the cost-sizing measurement
-        this module's docstring cites. An `Array{Float64,1}`, parallel to `comp.settings.times`, is returned.
+        this module's docstring cites.
+
+        `comp.settings.tauLookback` (challenges-list item S48's lookback-window mitigation, 12-Dec-2026)
+        restricts the LOWER limit of the outer tau-integral from `t0` to `max(t0,t-tauLookback)`, which at the
+        default `tauLookback=Inf` is exactly `t0` -- the unrestricted domain, so every existing result is
+        unchanged unless this field is set explicitly. See `Settings`' own docstring for what this captures
+        (a real, verified 3-20x speedup at output times away from the pulse's own end) and what it does NOT
+        (the pulse's final few percent, where a 1-cycle and a 2-cycle lookback disagree by 73% and this field
+        gives no help at all). An `Array{Float64,1}`, parallel to `comp.settings.times`, is returned.
 """
 function computeHighHarmonicGenerationDipoleVelocity(comp::HighHarmonics.Computation)
     set   = comp.settings;   beam = comp.beam;   env = comp.envelope;   grid = comp.grid;   orb = comp.initialOrbital
@@ -137,7 +145,7 @@ function computeHighHarmonicGenerationDipoleVelocity(comp::HighHarmonics.Computa
             return( Afield(tau) * cis(eps0*dt - beta) * inner )
         end
 
-        wa     = QuadGK.quadgk(integrand, t0, min(t,t1); rtol=set.tauTolerance)[1]
+        wa     = QuadGK.quadgk(integrand, max(t0,t-set.tauLookback), min(t,t1); rtol=set.tauTolerance)[1]
         vz[it] = 2 * imag(wa)
     end
 

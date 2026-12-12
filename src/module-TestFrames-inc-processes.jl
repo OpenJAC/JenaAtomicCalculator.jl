@@ -365,7 +365,9 @@ end
         than run silently past it; (v) the decidable, literature-free half-cycle antisymmetry v(t+T/2) = -v(t)
         (linear polarization, a parity-eigenstate bound orbital), checked at one (t, t+T/2) pair with loose
         quadrature tolerances to keep this cheap -- the same fact example-Ih.jl/Ii.jl/Ij.jl already check at
-        four pairs each. A success::Bool is returned.
+        four pairs each; (vi) `Settings.tauLookback` -- an explicit `Inf` must give v(t) BYTE-IDENTICAL to
+        the (also `Inf`) default, and a deliberately restrictive 1-cycle lookback must give a DIFFERENT but
+        still close value at this cheap, mid-pulse point. A success::Bool is returned.
 """
 function testModule_HighHarmonics(; short::Bool=true)
     Defaults.setDefaults("print summary: open", "test-HighHarmonics-new.sum")
@@ -421,6 +423,33 @@ function testModule_HighHarmonics(; short::Bool=true)
     okV  ||  (success = false)
     okV  ||  ( if printTest   info(iostream, "HighHarmonics: half-cycle residual = $resid, expected below 0.25")   end )
     @printf("   (v) half-cycle antisymmetry v(t+T/2) = -v(t), one pair, loose tolerance    %s\n", okV ? "OK" : "FAILED")
+
+    # (vi) Settings.tauLookback, added 12-Dec-2026 (challenges-list item S48's lookback-window mitigation),
+    #      reusing (v)'s own cheap orbital/beam/envelope at t1 alone (mid-pulse, away from the pulse's own
+    #      end, where this module's docstring measures the mitigation as converging). Two things, neither of
+    #      which "it merely ran" would catch: (a) at the default tauLookback=Inf, max(t0,t-Inf)=t0 EXACTLY,
+    #      so an explicit tauLookback=Inf must give v(t) BYTE-IDENTICAL to the plain default -- a setting a
+    #      caller never touched must not silently change anything; (b) a deliberately restrictive
+    #      tauLookback=1 cycle must give a DIFFERENT, but still CLOSE (here <5%, looser than the module
+    #      docstring's own <1% at t=400 since t1 here sits at a different fraction of the pulse), value --
+    #      proving the field has a real numerical effect rather than being silently ignored (a silently
+    #      ignored setting is a defect), while confirming it stays physically sane at a cheap, mid-pulse point.
+    set6Default  = HighHarmonics.Settings(set5; times=[t1])
+    set6Explicit = HighHarmonics.Settings(set6Default; tauLookback=Inf)
+    set6Short    = HighHarmonics.Settings(set6Default; tauLookback=Tcycle)
+    comp6Default  = HighHarmonics.Computation(HighHarmonics.HighHarmonicGenerationScheme(), nm, grid, orb, beam, env, set6Default)
+    comp6Explicit = HighHarmonics.Computation(HighHarmonics.HighHarmonicGenerationScheme(), nm, grid, orb, beam, env, set6Explicit)
+    comp6Short    = HighHarmonics.Computation(HighHarmonics.HighHarmonicGenerationScheme(), nm, grid, orb, beam, env, set6Short)
+    v6Default = HighHarmonics.perform(comp6Default)
+    v6Explicit = HighHarmonics.perform(comp6Explicit)
+    v6Short    = HighHarmonics.perform(comp6Short)
+    okVIa = v6Default == v6Explicit
+    okVIb = v6Short != v6Default  &&  abs(v6Short[1]-v6Default[1])/abs(v6Default[1]) < 0.05
+    okVI  = okVIa && okVIb
+    okVI  ||  (success = false)
+    okVI  ||  ( if printTest   info(iostream, "HighHarmonics: tauLookback check failed, default=$v6Default " *
+                                               "explicitInf=$v6Explicit short=$v6Short")   end )
+    @printf("   (vi) tauLookback: default byte-identical to explicit Inf, 1-cycle differs but stays close    %s\n", okVI ? "OK" : "FAILED")
 
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_HighHarmonics()::", success)

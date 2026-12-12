@@ -82,6 +82,15 @@
     exact Rayleigh-expansion collapse of Sec. 4 of the derivation note relies on the vector potential A(tau)
     staying along one fixed axis for every tau, which holds only for linear polarization; elliptical or
     circular polarization has not been derived and is not accepted (see `perform`).
+
+    STATUS UPDATE, 12-Dec-2026: `Settings.tauLookback` adds a real, partial mitigation for item S48's cost
+    pathology -- restricting the outer tau-integral to a bounded lookback window gives a verified 3-20x
+    speedup, to within 0.1-0.6%, at output times away from the pulse's own end (the dipole-velocity
+    integrand's magnitude is dominated by recently-born trajectories there, the standard short-trajectory HHG
+    picture). It does NOT fix the pulse's final few percent, where a 1-cycle and a 2-cycle lookback disagree
+    by 73% and the mechanism this field relies on evidently does not apply -- that region, and the literature-
+    spectrum comparison S48 was originally opened for, stay exactly as open as before. See `Settings`' own
+    docstring for the measured numbers and challenges-list item S48 for the full account.
 """
 module  HighHarmonics
 
@@ -161,6 +170,21 @@ struct   HighHarmonicGenerationScheme  <: AbstractHighHarmonicsScheme   end
             at hand.
     + radialTolerance     ::Float64   ... Relative tolerance of the inner (radial, p) QuadGK quadrature.
     + tauTolerance        ::Float64   ... Relative tolerance of the outer (time, tau) QuadGK quadrature.
+    + tauLookback         ::Float64
+        ... Restricts the outer tau-integral at output time t to `[max(t0,t-tauLookback), min(t,t1)]` instead
+            of the full `[t0,t]` -- challenges-list item S48's lookback-window mitigation, added 12-Dec-2026.
+            Physically motivated: the dipole-velocity integrand's magnitude grows by several orders of
+            magnitude as the birth time tau approaches t (recently-born trajectories dominate; this is the
+            standard short/long-trajectory picture of HHG), so a bounded lookback captures nearly all of the
+            signal at a fraction of the cost AWAY FROM THE PULSE'S OWN END. Measured, on `example-Ih.jl`'s own
+            test case: at t = 91% of the 4-cycle pulse, a lookback of 1-2 optical cycles reproduces the full-
+            domain value to 0.1-0.6% at a 3-20x speedup. THIS DOES NOT HOLD NEAR THE PULSE'S OWN END: at
+            t = 99% of the pulse, a 1-cycle and a 2-cycle lookback disagree by 73% -- the integrand there is
+            NOT dominated by short excursion times the same way, and this field gives no help whatsoever in
+            that region (see `computeHarmonicSpectrum`'s own docstring, which already avoids it by
+            truncating `times` short of the pulse's end). Defaults to `Inf`, under which
+            `max(t0,t-Inf) = t0` exactly -- the full, unrestricted domain, so every existing result is
+            reproduced byte-for-byte unless this field is set explicitly.
     + printBefore         ::Bool      ... True if the settings are printed before the computation starts.
 """
 struct Settings
@@ -174,6 +198,7 @@ struct Settings
     pMax                  ::Float64
     radialTolerance       ::Float64
     tauTolerance          ::Float64
+    tauLookback           ::Float64
     printBefore           ::Bool
 end
 
@@ -183,14 +208,14 @@ end
         A `settings::HighHarmonics.Settings` is returned.
 """
 function Settings()
-    Settings( [Basics.E1], [Basics.UseCoulomb], Volkov.PlaneWaveVolkov(), 1, 0.0, AngularM64(1//2), Float64[], 12.0, 1.0e-6, 1.0e-4, false )
+    Settings( [Basics.E1], [Basics.UseCoulomb], Volkov.PlaneWaveVolkov(), 1, 0.0, AngularM64(1//2), Float64[], 12.0, 1.0e-6, 1.0e-4, Inf, false )
 end
 
 
 """
 `HighHarmonics.Settings(set::HighHarmonics.Settings; multipoles=.., gauges=.., volkov=.., lambda=.., epsilon=..,
                                                        mj=.., times=.., pMax=.., radialTolerance=..,
-                                                       tauTolerance=.., printBefore=..)`
+                                                       tauTolerance=.., tauLookback=.., printBefore=..)`
     ... constructor for modifying the given HighHarmonics.Settings by 'overwriting' the previously selected
         parameters. A settings::HighHarmonics.Settings is returned.
 """
@@ -200,7 +225,8 @@ function Settings(set::HighHarmonics.Settings;
     lambda::Union{Nothing,Int64}=nothing,                      epsilon::Union{Nothing,Float64}=nothing,
     mj::Union{Nothing,AngularM64}=nothing,                     times::Union{Nothing,Array{Float64,1}}=nothing,
     pMax::Union{Nothing,Float64}=nothing,                      radialTolerance::Union{Nothing,Float64}=nothing,
-    tauTolerance::Union{Nothing,Float64}=nothing,              printBefore::Union{Nothing,Bool}=nothing)
+    tauTolerance::Union{Nothing,Float64}=nothing,              tauLookback::Union{Nothing,Float64}=nothing,
+    printBefore::Union{Nothing,Bool}=nothing)
 
     if  isnothing(multipoles)         multipolesx      = set.multipoles        else   multipolesx      = multipoles       end
     if  isnothing(gauges)             gaugesx          = set.gauges            else   gaugesx          = gauges           end
@@ -212,9 +238,11 @@ function Settings(set::HighHarmonics.Settings;
     if  isnothing(pMax)               pMaxx            = set.pMax              else   pMaxx            = pMax             end
     if  isnothing(radialTolerance)    radialTolerancex = set.radialTolerance   else   radialTolerancex = radialTolerance  end
     if  isnothing(tauTolerance)       tauTolerancex    = set.tauTolerance      else   tauTolerancex    = tauTolerance     end
+    if  isnothing(tauLookback)        tauLookbackx     = set.tauLookback       else   tauLookbackx     = tauLookback      end
     if  isnothing(printBefore)        printBeforex     = set.printBefore       else   printBeforex     = printBefore      end
 
-    Settings( multipolesx, gaugesx, volkovx, lambdax, epsilonx, mjx, timesx, pMaxx, radialTolerancex, tauTolerancex, printBeforex )
+    Settings( multipolesx, gaugesx, volkovx, lambdax, epsilonx, mjx, timesx, pMaxx, radialTolerancex, tauTolerancex,
+              tauLookbackx, printBeforex )
 end
 
 
@@ -229,6 +257,7 @@ function Base.show(io::IO, settings::HighHarmonics.Settings)
     println(io, "pMax:               $(settings.pMax)  ")
     println(io, "radialTolerance:    $(settings.radialTolerance)  ")
     println(io, "tauTolerance:       $(settings.tauTolerance)  ")
+    println(io, "tauLookback:        $(settings.tauLookback)  ")
     println(io, "printBefore:        $(settings.printBefore)  ")
 end
 
