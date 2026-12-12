@@ -19,7 +19,12 @@ setDefaults("print summary: open", "zzz-PhotoIonizationPseudostates.sum")
 
 
 if  true
-    # Last visit:  07-Nov-2026
+    # Last visit:  12-Dec-2026
+    # Last reproduced:  12-Dec-2026   # 4 of 4 numbers on the claim line, after priority item 4 changed the
+    #                                   density-of-states normalization of this very module: sigma=9.100366e-02,
+    #                                   ratio=1.0068, both gauges identical, JAC PhotoIonization=9.039010e-02.
+    #                                   Both symmetries here carry ONE kappa, so item 4's per-family spacing is
+    #                                   identical to the pooled one and this branch is the control that proves it.
     # Last successful:  05-Nov-2026   ## H 1s photoionization at E_photon=0.7 Ha=19.048 eV against the EXACT
     #                                     Stobbe (1930)/Bethe-Salpeter closed form: sigma(exact)=9.039e-02 a0^2;
     #                                     JAC PhotoIonization reproduces it to ratio=1.0000 (0.00% gauge gap);

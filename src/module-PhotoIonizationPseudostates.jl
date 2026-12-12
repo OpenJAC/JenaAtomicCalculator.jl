@@ -303,8 +303,12 @@ end
     + energy                   ::Float64                ... Total energy of this eigenstate [a.u.].
     + dipoleStrength            ::EmProperty             ... |<this state|D|initialLevel>|^2, both gauges, summed
                                                             incoherently over the requested multipoles.
-    + localSpacing               ::Float64                ... (E_{k+1}-E_{k-1})/2 -- the density-of-states normalization
-                                                            divisor `crossSectionAt` uses.
+    + localSpacing               ::Float64                ... (E_{k+1}-E_{k-1})/2 taken over the states of this state's OWN
+                                                            channel family, not over the pooled list -- the density-of-states
+                                                            normalization divisor `crossSectionAt` uses. Measured within the
+                                                            family because pooling n kappas into one diagonalization returns
+                                                            n eigenstates per ladder rung, so the POOLED spacing is ~1/n of
+                                                            the spacing at which any one channel samples the continuum.
     + weightOnReference            ::Float64                ... |c|^2 summed over the CSFs this state shares with
                                                             `initialLevel.basis` (i.e. everything that is NOT a newly
                                                             added pseudostate-ladder CSF) -- a resonant-vs-background
@@ -318,6 +322,9 @@ end
                                                             diagnostic: how much of this eigenstate's own character sits
                                                             in each outgoing partial wave, not merely whether it is
                                                             bound-like or continuum-like.
+    + channelKappa                 ::Int64                  ... The partial wave carrying most of this eigenstate's own
+                                                            character, `argmax(weightByKappa)` -- its channel family. With a
+                                                            single kappa pooled this is that kappa and nothing changes.
 """
 struct StickState
     energy                      ::Float64
@@ -325,6 +332,7 @@ struct StickState
     localSpacing                    ::Float64
     weightOnReference                 ::Float64
     weightByKappa                       ::Dict{Int64,Float64}
+    channelKappa                          ::Int64
 end
 
 
@@ -333,7 +341,7 @@ end
     ... constructor for an `empty` instance of PhotoIonizationPseudostates.StickState; a state::StickState is returned.
 """
 function StickState()
-    StickState( 0., EmProperty(0., 0.), 0., 0., Dict{Int64,Float64}() )
+    StickState( 0., EmProperty(0., 0.), 0., 0., Dict{Int64,Float64}(), 0 )
 end
 
 
@@ -344,6 +352,7 @@ function Base.show(io::IO, state::PhotoIonizationPseudostates.StickState)
     println(io, "localSpacing:             $(state.localSpacing)  ")
     println(io, "weightOnReference:        $(state.weightOnReference)  ")
     println(io, "weightByKappa:            $(state.weightByKappa)  ")
+    println(io, "channelKappa:             $(state.channelKappa)  ")
 end
 
 
@@ -404,6 +413,33 @@ end
 
 
 """
+`PhotoIonizationPseudostates.channelFamilyOf(weightByKappa::Dict{Int64,Float64}, kappas::Array{Int64,1})`
+    ... assigns ONE eigenstate of a pooled diagonalization to the partial wave carrying most of its own
+        character, i.e. to its channel family, so that a density of states can be measured per channel rather
+        than over the pooled list (priority item 4). The kappa::Int64 of that family is returned -- with a
+        single kappa pooled, that kappa, whatever the weights.
+
+        WHY `argmax` IS ENOUGH, AND WHY NO ENERGY THRESHOLD IS USED. Pooling n kappas returns n eigenstates
+        per ladder rung, and they span the n-channel space, so each one is dominated by a different partial
+        wave: for He 1s^2 -> 2s2p ^1P^o the bright member carries the statistical (1/3, 2/3) over (p1/2, p3/2)
+        and its non-relativistic null partner carries them swapped. A threshold on the pair's energy SPLITTING
+        was tried first and rejected by measurement (12-Dec-2026): a fixed 3 meV pairing still mis-grouped at
+        hp = 0.01, where partners are split by 3-4 meV, whereas the weights separate them at every mesh. The
+        assignment is therefore a property of the eigenVECTOR, which is what makes it mesh- and box-independent.
+"""
+function channelFamilyOf(weightByKappa::Dict{Int64,Float64}, kappas::Array{Int64,1})
+    length(kappas) == 1   &&   return( kappas[1] )
+    family = kappas[1];   best = -1.0
+    for  kappa  in  kappas                                  # in the caller's order, so ties resolve the same way twice
+        w = get(weightByKappa, kappa, 0.0)
+        w > best   &&   (best = w;   family = kappa)
+    end
+
+    return( family )
+end
+
+
+"""
 `PhotoIonizationPseudostates.crossSectionAt(spectrum::PhotoIonizationPseudostates.Spectrum, omega::Float64)`
     ... to evaluate the density-of-states-normalized cross section at photon energy omega [a.u.]. Each stick
         state k already carries `sigma_k = dipoleStrength_k / localSpacing_k`, the normalization this module's
@@ -420,22 +456,74 @@ end
         falls off steeply with energy. A plain linear interpolation between the two bracketing sticks closed
         the hydrogen residual from 6.4% to under 1%. At the array's own edges, where no upper or lower
         bracketing stick exists, this falls back to the nearest endpoint.
+
+        **AND THE BRACKETING STICKS MUST BELONG TO THE SAME CHANNEL FAMILY -- priority item 4, fixed
+        12-Dec-2026.** Since kappas are pooled (06-Nov-2026), consecutive states of `spectrum.states` need not
+        sample the same channel: n pooled kappas give n eigenstates per ladder rung, so a neighbour can be a
+        different channel's state or, where one member of a rung is the non-relativistic null combination, a
+        ~5000x darker one. Interpolating between those is meaningless, and it is what made `sigma` alternate by
+        a measured median factor 6504 on a background that should vary by per cent. This function therefore
+        interpolates WITHIN each family, at that family's own spacing, and SUMS the families -- the states of
+        one pooled diagonalization form a complete set, so their contributions add incoherently. With a single
+        kappa there is one family and this is exactly the earlier, hydrogen-validated expression.
 """
 function crossSectionAt(spectrum::PhotoIonizationPseudostates.Spectrum, omega::Float64)
     length(spectrum.states) == 0   &&   error("PhotoIonizationPseudostates.crossSectionAt(): spectrum carries no stick states.")
     totalEnergy = spectrum.initialLevel.energy + omega
-    states = spectrum.states                                    # already sorted by energy (computeSpectrum)
     sigmaOf(st) = EmProperty(st.dipoleStrength.Coulomb/st.localSpacing, st.dipoleStrength.Babushkin/st.localSpacing)
+    total = EmProperty(0., 0.)
 
-    if      totalEnergy <= states[1].energy       return( sigmaOf(states[1]) )
-    elseif  totalEnergy >= states[end].energy     return( sigmaOf(states[end]) )
+    for  family  in  unique( st.channelKappa for st in spectrum.states )
+        states = filter(st -> st.channelKappa == family, spectrum.states)      # already sorted by energy (computeSpectrum)
+        if      length(states) == 1                   sigma = sigmaOf(states[1])
+        elseif  totalEnergy <= states[1].energy       sigma = sigmaOf(states[1])
+        elseif  totalEnergy >= states[end].energy     sigma = sigmaOf(states[end])
+        else
+            hi = findfirst(st -> st.energy >= totalEnergy, states);   lo = hi - 1
+            frac = (totalEnergy - states[lo].energy) / (states[hi].energy - states[lo].energy)
+            sigmaLo = sigmaOf(states[lo]);   sigmaHi = sigmaOf(states[hi])
+            sigma = EmProperty( sigmaLo.Coulomb   + frac*(sigmaHi.Coulomb   - sigmaLo.Coulomb),
+                                sigmaLo.Babushkin + frac*(sigmaHi.Babushkin - sigmaLo.Babushkin) )
+        end
+        total = total + sigma
     end
-    hi = findfirst(st -> st.energy >= totalEnergy, states);   lo = hi - 1
-    frac = (totalEnergy - states[lo].energy) / (states[hi].energy - states[lo].energy)
-    sigmaLo = sigmaOf(states[lo]);   sigmaHi = sigmaOf(states[hi])
 
-    return( EmProperty( sigmaLo.Coulomb   + frac*(sigmaHi.Coulomb   - sigmaLo.Coulomb),
-                        sigmaLo.Babushkin + frac*(sigmaHi.Babushkin - sigmaLo.Babushkin) ) )
+    return( total )
+end
+
+
+"""
+`PhotoIonizationPseudostates.familySpacings(energies::Array{Float64,1}, familyOf::Array{Int64,1})`
+    ... measures the local level spacing of every eigenstate WITHIN its own channel family, the energies being
+        given in ascending order and `familyOf` carrying each state's family as `channelFamilyOf` assigned it.
+        This is the density-of-states divisor of `crossSectionAt`, and measuring it per family rather than over
+        the pooled list is priority item 4's fix: n pooled kappas return n eigenstates per ladder rung, so the
+        pooled spacing is ~1/n of the spacing at which any one channel samples the continuum. An
+        Array{Float64,1} parallel to `energies` is returned.
+
+        A family holding a SINGLE state is refused rather than given a guessed divisor, because no spacing can
+        be measured from one level and a wrong divisor here is silent -- it would scale that channel's cross
+        section by an arbitrary factor and nothing downstream would complain.
+"""
+function familySpacings(energies::Array{Float64,1}, familyOf::Array{Int64,1})
+    length(energies) == length(familyOf)   ||
+        error("PhotoIonizationPseudostates.familySpacings(): energies and familyOf differ in length.")
+    spacings = zeros(Float64, length(energies))
+    for  family  in  unique(familyOf)
+        idx = findall(isequal(family), familyOf)                 # ascending, since energies are
+        length(idx) == 1   &&
+            error("PhotoIonizationPseudostates.familySpacings(): the channel family kappa = $family holds a " *
+                  "SINGLE eigenstate, so no level spacing can be measured for it and no cross section can be " *
+                  "normalized in that channel. Widen the pseudostate window or enlarge the box.")
+        for  (m, n)  in  enumerate(idx)
+            if      m == 1                spacings[n] = energies[idx[2]] - energies[idx[1]]
+            elseif  m == length(idx)      spacings[n] = energies[idx[end]] - energies[idx[end-1]]
+            else                          spacings[n] = (energies[idx[m+1]] - energies[idx[m-1]]) / 2
+            end
+        end
+    end
+
+    return( spacings )
 end
 
 
@@ -931,8 +1019,16 @@ function computeSpectrum(initialLevel::Level, finalIonLevel::Level, kappas::Arra
 
     sortedLevels = sort(mp.levels, by = lev -> lev.energy)
     gi = Basics.twice(initialLevel.J) + 1.0
-    states = StickState[]
-    for  (n, lev)  in  enumerate(sortedLevels)
+    # THE SPACING IS MEASURED WITHIN A CHANNEL FAMILY, NOT OVER THE POOLED LIST -- priority item 4, fixed
+    # 12-Dec-2026. Pooling n kappas into one performCI returns n eigenstates per ladder rung, so the pooled
+    # spacing is ~1/n of the spacing at which any ONE channel samples the continuum; dividing by it inflated
+    # every sigma by ~n and, where one member of a rung is the non-relativistic NULL combination, put a
+    # ~5000x-darker state between every two useful ones for `crossSectionAt` to interpolate across. The two
+    # loops below therefore run in sequence: the first assigns each eigenstate to its family, the second
+    # measures that family's own spacing. With a single kappa there is one family and nothing changes.
+    energies  = Float64[];   strengths = EmProperty[];   weightsRef = Float64[]
+    weightsKap = Dict{Int64,Float64}[];   familyOf = Int64[]
+    for  lev  in  sortedLevels
         weightOnReference = sum( lev.mc[1:nBound] .^ 2 )
         weightByKappa      = Dict{Int64,Float64}( kappa => sum( lev.mc[kappaRanges[kappa]] .^ 2 ) for kappa in kappas )
         omega = lev.energy - initialLevel.energy
@@ -957,11 +1053,15 @@ function computeSpectrum(initialLevel::Level, finalIonLevel::Level, kappas::Arra
             csFactor = 8 * pi^3 / Defaults.getDefaults("alpha") / omega / gi
             dipoleStrength = EmProperty(csFactor * dipoleStrength.Coulomb, csFactor * dipoleStrength.Babushkin)
         end
-        if      n == 1               localSpacing = sortedLevels[2].energy - sortedLevels[1].energy
-        elseif  n == length(sortedLevels)   localSpacing = sortedLevels[end].energy - sortedLevels[end-1].energy
-        else                           localSpacing = (sortedLevels[n+1].energy - sortedLevels[n-1].energy) / 2
-        end
-        push!( states, StickState(lev.energy, dipoleStrength, localSpacing, weightOnReference, weightByKappa) )
+        push!( energies, lev.energy );        push!( strengths, dipoleStrength )
+        push!( weightsRef, weightOnReference );   push!( weightsKap, weightByKappa )
+        push!( familyOf, PhotoIonizationPseudostates.channelFamilyOf(weightByKappa, kappas) )
+    end
+
+    spacings = PhotoIonizationPseudostates.familySpacings(energies, familyOf)
+    states   = StickState[]
+    for  n = 1:length(energies)
+        push!( states, StickState(energies[n], strengths[n], spacings[n], weightsRef[n], weightsKap[n], familyOf[n]) )
     end
 
     return( Spectrum(symmetry, kappas, initialLevel, finalIonLevel, states) )
