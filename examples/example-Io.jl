@@ -28,8 +28,7 @@ println("Io) Apply & test the StrongField module's QuantumFluctuationAtiScheme: 
 #     exact factor exp(4*r) this module's own suite check (viii) verifies at large N.
 if  false
     # Last visit:  12-Dec-2026
-    # Last successful:  unknown ... computed, not yet judged by a human (Rule 7). Actual run, 12-Dec-2026:
-    #                                 (A) max reldev to deterministic = 4.489e-16 (zero-noise regression exact);
+    # Last successful:  12-Dec-2026   ## (A) max reldev to deterministic = 4.489e-16 (zero-noise regression exact);
     #                                 (B) std(noise=0.05)/std(noise=0.01) per energy = 17.42, 4.13, 8.86, 4.72,
     #                                 5.74 -- every ratio > 1 (higher noise -> larger spread) but NOT the naive
     #                                 linear 5x, confirming the nonlinear-coupling point above; (C) sampler

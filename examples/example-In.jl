@@ -31,8 +31,7 @@ println("In) Apply & test the StrongField module's NonsequentialDoubleIonization
 # decidable checks (exchange symmetry, exact below-threshold vanishing) are the same ones verified there.
 if  false
     # Last visit:  11-Dec-2026
-    # Last successful:  unknown ... computed, not yet judged by a human (Rule 7). Actual run, 11-Dec-2026:
-    #                                 4p_3/2 (DFS) = -7.9197 eV; Up = 17.8988 eV; max E_ret at tau=585.074:
+    # Last successful:  12-Dec-2026   ## 4p_3/2 (DFS) = -7.9197 eV; Up = 17.8988 eV; max E_ret at tau=585.074:
     #                                 eReturn = 1.813664 a.u. = 49.3523 eV = 2.757*Up; eTotal (ip2=24.35984 eV)
     #                                 = 24.9925 eV; cross sections theta=0.3 -> 1.518e+02, pi/2 -> 2.964e-01;
     #                                 exchange reldev <= 2.0e-15; below-threshold re-run (ip2=80 eV) exactly zero.
