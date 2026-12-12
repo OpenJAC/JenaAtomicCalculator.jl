@@ -1821,7 +1821,12 @@ end
         `NonsequentialDoubleIonizationScheme` hybrid's classical return trajectory, against the textbook
         3.17*Up maximum return energy (a bare classical-mechanics check, no orbital or SCF needed); (vii) its
         Mott knock-out cross section's two algebraic properties -- exact symmetry under theta -> pi-theta, and
-        exact vanishing when the return energy does not exceed `settings.ip2`. A success::Bool is returned.
+        exact vanishing when the return energy does not exceed `settings.ip2`; (viii)
+        `QuantumFluctuationAtiScheme`'s sampler `squeezedQuadratureSample`, at large N and independent of any
+        orbital/SCF -- an isotropic noise disk at squeezingR=0, and the expected exp(4*r) variance ratio
+        between its two orthogonal axes at squeezingR>0; (ix) the scheme's physics wrapper, reusing (v)'s own
+        orbital/beam -- exact reduction to the plain deterministic ATI spectrum at zero noise, and that
+        `nSamples<1`/`vacuumNoiseLevel<0` both raise. A success::Bool is returned.
 """
 function testModule_StrongField(; short::Bool=true)
     printstyled("\n\nTest the module  StrongField  ... closed forms, the eps_i regression, the Volkov guard, and the ATI comb \n", color=:cyan)
@@ -1979,6 +1984,67 @@ function testModule_StrongField(; short::Bool=true)
     okVII  ||  ( if printTest   info(iostream, "StrongField: Mott symmetry/threshold check failed, xs1=$xs1 xs2=$xs2")   end )
     okVII  ||  (success = false)
     @printf("   (vii) NSDI Mott cross section: exchange symmetry and exact below-threshold zero    %s\n", okVII ? "OK" : "FAILED")
+
+    # (viii) QuantumFluctuationAtiScheme's sampler, at large N and independent of any orbital/SCF: an
+    #        isotropic noise disk at squeezingR=0 (no preferred quadrature), and the expected exp(4*r)
+    #        variance ratio between the two orthogonal quadrature axes at squeezingR=1 -- 200,000 draws keep
+    #        the sample-variance statistical error under ~0.3%, far inside the tolerances used here.
+    n8 = 200_000
+    rngA8 = Random.MersenneTwister(99);   varA0_iso = 0.0;   varCep_iso = 0.0
+    for  _ = 1:n8
+        dA0, dCep = StrongField.squeezedQuadratureSample(rngA8, 0.0, 0.0, 0.03)
+        varA0_iso  += dA0^2;   varCep_iso += dCep^2
+    end
+    varA0_iso /= n8;   varCep_iso /= n8
+    okVIIIa = abs(varA0_iso/varCep_iso - 1.0) < 0.05
+
+    rngB8 = Random.MersenneTwister(99);   varA0_sq = 0.0;   varCep_sq = 0.0
+    for  _ = 1:n8
+        dA0, dCep = StrongField.squeezedQuadratureSample(rngB8, 1.0, 0.0, 0.03)
+        varA0_sq  += dA0^2;   varCep_sq += dCep^2
+    end
+    varA0_sq /= n8;   varCep_sq /= n8
+    okVIIIb = abs(varA0_sq/varCep_sq / exp(4.0) - 1.0) < 0.05
+    okVIII  = okVIIIa && okVIIIb
+    okVIII  ||  ( if printTest   info(iostream, "StrongField: squeezedQuadratureSample isotropy/anisotropy ratios " *
+                                                 "$(varA0_iso/varCep_iso)/$(varA0_sq/varCep_sq), want 1.0/$(exp(4.0))")   end )
+    okVIII  ||  (success = false)
+    @printf("   (viii) QuantumFluctuationAtiScheme sampler: isotropic at r=0, exp(4r) anisotropy at r=1    %s\n", okVIII ? "OK" : "FAILED")
+
+    # (ix) QuantumFluctuationAtiScheme's physics wrapper, reusing (v)'s own orbital/beam/envelope: at zero
+    #      noise it must reduce EXACTLY to the plain deterministic ATI spectrum already computed as vals5 --
+    #      a regression check against code already trusted elsewhere in this module -- and both settings this
+    #      scheme cannot honour (nSamples<1, vacuumNoiseLevel<0) must raise rather than run silently past it.
+    set9  = StrongField.Settings(set5; energies=energies5[1:5], squeezingR=0.0, vacuumNoiseLevel=0.0, nSamples=15, seed=5)
+    comp9 = StrongField.Computation(StrongField.QuantumFluctuationAtiScheme(), nm5, grid5, orb5, beam5, env5, set9)
+    res9  = StrongField.perform(comp9)
+    meanS9 = res9.spectra[(pi/2, 0.0)].mean
+    okIXa  = maximum(abs.(meanS9 .- vals5[1:5]) ./ vals5[1:5]) < 1.0e-10
+
+    okIXb = true
+    try
+        StrongField.perform(StrongField.Computation(StrongField.QuantumFluctuationAtiScheme(), nm5, grid5, orb5, beam5, env5,
+                             StrongField.Settings(set9; nSamples=0)))
+        okIXb = false
+    catch e
+        !(e isa ErrorException)   &&   (okIXb = false)
+    end
+
+    okIXc = true
+    try
+        StrongField.perform(StrongField.Computation(StrongField.QuantumFluctuationAtiScheme(), nm5, grid5, orb5, beam5, env5,
+                             StrongField.Settings(set9; vacuumNoiseLevel=-0.1)))
+        okIXc = false
+    catch e
+        !(e isa ErrorException)   &&   (okIXc = false)
+    end
+
+    okIX = okIXa && okIXb && okIXc
+    okIX  ||  ( if printTest   info(iostream, "StrongField: QuantumFluctuationAtiScheme wrapper check failed, " *
+                                               "zero-noise reldev=$(maximum(abs.(meanS9 .- vals5[1:5]) ./ vals5[1:5])), " *
+                                               "nSamples guard=$okIXb, vacuumNoiseLevel guard=$okIXc")   end )
+    okIX  ||  (success = false)
+    @printf("   (ix) QuantumFluctuationAtiScheme wrapper: exact zero-noise reduction, both guards raise    %s\n", okIX ? "OK" : "FAILED")
 
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_StrongField()::", success)

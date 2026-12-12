@@ -189,6 +189,7 @@ elseif  char == 'I'
     println("Il) Apply & test the StrongField module's AboveThresholdIonizationScheme: an angle-resolved ATI distribution.")
     println("Im) Apply & test the StrongField module's NonsequentialDoubleIonizationScheme: a classical-return+knockout sanity check.")
     println("In) Apply & test the StrongField module's NonsequentialDoubleIonizationScheme on a REAL many-electron orbital.")
+    println("Io) Apply & test the StrongField module's QuantumFluctuationAtiScheme: a classical-fluctuation-ensemble ATI sanity check.")
     #
 elseif  char == 'J'
     println("J)  Examples, tests & development of plasma computations")

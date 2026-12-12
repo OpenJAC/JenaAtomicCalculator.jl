@@ -39,10 +39,21 @@
     theory (the Boening-Fritzsche *Atoms* 2022 paper calls it a "desirable extension" and cites semiclassical
     references rather than deriving it), so building it would be a genuine theoretical-research task, not an
     engineering one -- do not pick it up without asking.
+
+    STATUS UPDATE, 12-Dec-2026: `QuantumFluctuationAtiScheme` is NOW BUILT -- a classical-fluctuation-ensemble
+    approximation to ATI driven by non-classical (squeezed) light, requested after a sizing discussion on the
+    FULL quantum-optical SFA (Rivera-Dean, Stammer, Figueira de Morisson Faria & Lewenstein, Phys. Rev. A
+    (2025), arXiv:2508.01621), which stays explicitly out of scope: that theory needs a Fock-state sum with
+    detection-time-dependent saddle points, a genuinely different formalism from everything else in this
+    module, which is built throughout on a classical c-number field `A(t)`. The scheme built instead reuses
+    `AboveThresholdIonizationScheme` completely unmodified, Monte-Carlo-averaged over a sampled ensemble of
+    its own classical field parameters -- see `QuantumFluctuationAtiScheme`'s own docstring for exactly what
+    this captures and what it structurally cannot (field purity, Wigner negativity, field-electron
+    entanglement all require genuine back-action this scheme's classical samples do not have).
 """
 module  StrongField
 
-using  QuadGK, SpecialFunctions
+using  QuadGK, Random, SpecialFunctions
 using  ..AngularMomentum, ..Basics, ..Levin, ..ManyElectron, ..Nuclear, ..Pulse, ..Radial, ..Volkov
 
 
@@ -76,6 +87,18 @@ using  ..AngularMomentum, ..Basics, ..Levin, ..ManyElectron, ..Nuclear, ..Pulse,
             (`Settings.ip2`) uses the Mott (Born + exchange) electron-electron cross section, treating that
             second electron as initially at rest. See this module's own `-inc-nonsequential-double-
             ionization.jl` header comment for exactly what is and is not included.
+    + struct QuantumFluctuationAtiScheme
+        ... a classical-fluctuation-ensemble approximation to ATI driven by a Gaussian (coherent or squeezed)
+            state of light, built 12-Dec-2026 after a sizing discussion on the full quantum-optical SFA
+            (Fock-state sums, detection-time-dependent saddle points -- see
+            `internal/maintainance/b26.07-strongfield-highharmonics-capability-survey-claude.txt`). Draws the
+            beam's amplitude and carrier-envelope phase from the Wigner quasi-probability distribution of the
+            chosen squeezed state (the Glauber-Sudarshan P-representation is singular for a squeezed state and
+            cannot be sampled), and Monte-Carlo-averages the EXISTING, unmodified
+            `AboveThresholdIonizationScheme` amplitude over the ensemble. Captures field amplitude/phase NOISE
+            reshaping the ATI spectrum; does NOT capture field purity, Wigner negativity or field-electron
+            entanglement, since every sample is an ordinary classical trajectory with no back-action on the
+            field. See this module's own `-inc-quantum-fluctuation-ati.jl` header comment.
 """
 abstract type  AbstractStrongFieldScheme  end
 
@@ -105,6 +128,16 @@ struct   HighOrderAboveThresholdIonizationScheme  <: AbstractStrongFieldScheme  
         (`ip2`, `birthTimes`, `knockoutThetas` are specific to this scheme and ignored by the other two).
 """
 struct   NonsequentialDoubleIonizationScheme  <: AbstractStrongFieldScheme   end
+
+
+"""
+`struct  StrongField.QuantumFluctuationAtiScheme  <: StrongField.AbstractStrongFieldScheme`
+    ... the classical-fluctuation-ensemble ATI scheme; see the abstract type's own docstring. It has no
+        fields of its own -- every parameter of the computation lives in `StrongField.Settings`
+        (`squeezingR`, `squeezingAngle`, `vacuumNoiseLevel`, `nSamples`, `seed` are specific to this scheme
+        and ignored by the other two).
+"""
+struct   QuantumFluctuationAtiScheme  <: AbstractStrongFieldScheme   end
 
 
 #####  Settings and Computation  #####
@@ -176,6 +209,22 @@ struct   NonsequentialDoubleIonizationScheme  <: AbstractStrongFieldScheme   end
     + knockoutThetas      ::Array{Float64,1}
         ... Center-of-mass scattering angles [rad] at which the Mott knock-out cross section is evaluated.
             Used only by `NonsequentialDoubleIonizationScheme`.
+    + squeezingR          ::Float64
+        ... Squeezing parameter r of the driving light's Gaussian quantum state; 0.0 is an ordinary
+            (unsqueezed) coherent state. Used only by `QuantumFluctuationAtiScheme`.
+    + squeezingAngle      ::Float64
+        ... Orientation [rad] of the squeezing ellipse in the (amplitude, phase) quadrature plane. Used only
+            by `QuantumFluctuationAtiScheme`.
+    + vacuumNoiseLevel    ::Float64
+        ... Baseline (unsqueezed) coherent-state noise, as a fraction of the beam's own `A0` -- the
+            1/sqrt(mean photon number) shot-noise scale a real focusing geometry would fix, taken here as an
+            input rather than derived. Used only by `QuantumFluctuationAtiScheme`, which RAISES on a negative
+            value.
+    + nSamples            ::Int64
+        ... Monte Carlo ensemble size for `QuantumFluctuationAtiScheme`, which RAISES if this is less than 1.
+    + seed                ::Int64
+        ... Random-number-generator seed for `QuantumFluctuationAtiScheme`, so a quoted ensemble result is
+            exactly reproducible.
     + printBefore         ::Bool                           ... True if the settings are printed before the computation starts.
 """
 struct Settings
@@ -199,6 +248,11 @@ struct Settings
     ip2                   ::Float64
     birthTimes            ::Array{Float64,1}
     knockoutThetas        ::Array{Float64,1}
+    squeezingR            ::Float64
+    squeezingAngle        ::Float64
+    vacuumNoiseLevel      ::Float64
+    nSamples              ::Int64
+    seed                  ::Int64
     printBefore           ::Bool
 end
 
@@ -209,7 +263,8 @@ end
 """
 function Settings()
     Settings( [Basics.E1], [Basics.UseCoulomb], Volkov.PlaneWaveVolkov(), 1, 1.0, [pi/2], [0.0], Float64[], 15,
-              Radial.Potential(), 10.0, 20, 10, 10, 50, 1.0e-10, 1.0e-13, 0.0, Float64[], [pi/2], false )
+              Radial.Potential(), 10.0, 20, 10, 10, 50, 1.0e-10, 1.0e-13, 0.0, Float64[], [pi/2],
+              0.0, 0.0, 0.0, 100, 1234, false )
 end
 
 
@@ -218,7 +273,9 @@ end
                                                   thetas=.., phis=.., energies=.., lpMax=.., potential=..,
                                                   pPrimeMax=.., nPprime=.., nThetaPrime=.., nPhiPrime=..,
                                                   nKernelNodes=.., levinRtol=.., levinAtol=.., ip2=..,
-                                                  birthTimes=.., knockoutThetas=.., printBefore=..)`
+                                                  birthTimes=.., knockoutThetas=.., squeezingR=..,
+                                                  squeezingAngle=.., vacuumNoiseLevel=.., nSamples=.., seed=..,
+                                                  printBefore=..)`
     ... constructor for modifying the given StrongField.Settings by 'overwriting' the previously selected parameters.
         A settings::StrongField.Settings is returned.
 """
@@ -234,6 +291,9 @@ function Settings(set::StrongField.Settings;
     levinRtol::Union{Nothing,Float64}=nothing,                        levinAtol::Union{Nothing,Float64}=nothing,
     ip2::Union{Nothing,Float64}=nothing,                              birthTimes::Union{Nothing,Array{Float64,1}}=nothing,
     knockoutThetas::Union{Nothing,Array{Float64,1}}=nothing,
+    squeezingR::Union{Nothing,Float64}=nothing,                       squeezingAngle::Union{Nothing,Float64}=nothing,
+    vacuumNoiseLevel::Union{Nothing,Float64}=nothing,                 nSamples::Union{Nothing,Int64}=nothing,
+    seed::Union{Nothing,Int64}=nothing,
     printBefore::Union{Nothing,Bool}=nothing)
 
     if  isnothing(multipoles)    multipolesx = set.multipoles    else   multipolesx = multipoles    end
@@ -256,11 +316,17 @@ function Settings(set::StrongField.Settings;
     if  isnothing(ip2)           ip2x        = set.ip2           else   ip2x        = ip2            end
     if  isnothing(birthTimes)    birthTimesx = set.birthTimes    else   birthTimesx = birthTimes      end
     if  isnothing(knockoutThetas) knockoutThetasx = set.knockoutThetas   else   knockoutThetasx = knockoutThetas   end
+    if  isnothing(squeezingR)     squeezingRx     = set.squeezingR       else   squeezingRx     = squeezingR       end
+    if  isnothing(squeezingAngle) squeezingAnglex = set.squeezingAngle   else   squeezingAnglex = squeezingAngle   end
+    if  isnothing(vacuumNoiseLevel) vacuumNoiseLevelx = set.vacuumNoiseLevel   else   vacuumNoiseLevelx = vacuumNoiseLevel   end
+    if  isnothing(nSamples)       nSamplesx       = set.nSamples         else   nSamplesx       = nSamples         end
+    if  isnothing(seed)           seedx           = set.seed             else   seedx           = seed             end
     if  isnothing(printBefore)   printBeforex= set.printBefore   else   printBeforex= printBefore    end
 
     Settings( multipolesx, gaugesx, volkovx, lambdax, epsilonx, thetasx, phisx, energiesx, lpMaxx,
               potentialx, pPrimeMaxx, nPprimex, nThetaPrimex, nPhiPrimex, nKernelNodesx, levinRtolx, levinAtolx,
-              ip2x, birthTimesx, knockoutThetasx, printBeforex )
+              ip2x, birthTimesx, knockoutThetasx, squeezingRx, squeezingAnglex, vacuumNoiseLevelx, nSamplesx,
+              seedx, printBeforex )
 end
 
 
@@ -285,6 +351,11 @@ function Base.show(io::IO, settings::StrongField.Settings)
     println(io, "ip2:                $(settings.ip2)  ")
     println(io, "birthTimes:         $(settings.birthTimes)  ")
     println(io, "knockoutThetas:     $(settings.knockoutThetas)  ")
+    println(io, "squeezingR:         $(settings.squeezingR)  ")
+    println(io, "squeezingAngle:     $(settings.squeezingAngle)  ")
+    println(io, "vacuumNoiseLevel:   $(settings.vacuumNoiseLevel)  ")
+    println(io, "nSamples:           $(settings.nSamples)  ")
+    println(io, "seed:               $(settings.seed)  ")
     println(io, "printBefore:        $(settings.printBefore)  ")
 end
 
@@ -315,6 +386,7 @@ end
 include("module-StrongField-inc-above-threshold-ionization.jl")
 include("module-StrongField-inc-high-order-ati.jl")
 include("module-StrongField-inc-nonsequential-double-ionization.jl")
+include("module-StrongField-inc-quantum-fluctuation-ati.jl")
 
 
 """
@@ -327,6 +399,9 @@ include("module-StrongField-inc-nonsequential-double-ionization.jl")
         `computeHighOrderAboveThresholdIonizationSpectrum` -- UNVERIFIED, see that function's own docstring.
         For `NonsequentialDoubleIonizationScheme`, a `Dict{Float64,NamedTuple}` keyed by birth time is
         returned by `computeNonsequentialDoubleIonizationYield`; see that function's own docstring.
+        For `QuantumFluctuationAtiScheme`, a `NamedTuple` carrying the ensemble-mean-and-spread spectra plus
+        its own run metadata is returned by `computeQuantumFluctuationAtiSpectrum`; see that function's own
+        docstring.
 """
 function perform(comp::StrongField.Computation)
     any(m -> m != Basics.E1, comp.settings.multipoles)  &&
@@ -342,6 +417,8 @@ function perform(comp::StrongField.Computation)
         return( computeHighOrderAboveThresholdIonizationSpectrum(comp) )
     elseif  comp.scheme == NonsequentialDoubleIonizationScheme()
         return( computeNonsequentialDoubleIonizationYield(comp) )
+    elseif  comp.scheme == QuantumFluctuationAtiScheme()
+        return( computeQuantumFluctuationAtiSpectrum(comp) )
     else    error("StrongField.perform(): unsupported scheme $(comp.scheme).")
     end
 end
