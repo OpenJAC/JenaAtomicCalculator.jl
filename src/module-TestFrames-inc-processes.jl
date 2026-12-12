@@ -1826,7 +1826,11 @@ end
         orbital/SCF -- an isotropic noise disk at squeezingR=0, and the expected exp(4*r) variance ratio
         between its two orthogonal axes at squeezingR>0; (ix) the scheme's physics wrapper, reusing (v)'s own
         orbital/beam -- exact reduction to the plain deterministic ATI spectrum at zero noise, and that
-        `nSamples<1`/`vacuumNoiseLevel<0` both raise. A success::Bool is returned.
+        `nSamples<1`/`vacuumNoiseLevel<0` both raise; (x) `HighOrderAboveThresholdIonizationScheme` (HATI)'s
+        zero-potential regression, also reusing (v)'s own orbital/beam -- at `potential=Radial.Potential()`
+        the rescattering term T1 is identically zero and T0+T1 must be BYTE-IDENTICAL to the plain T0-only
+        spectrum. A genuinely nonzero potential is NOT exercised here -- see example-Ip.jl. A success::Bool
+        is returned.
 """
 function testModule_StrongField(; short::Bool=true)
     printstyled("\n\nTest the module  StrongField  ... closed forms, the eps_i regression, the Volkov guard, and the ATI comb \n", color=:cyan)
@@ -2045,6 +2049,23 @@ function testModule_StrongField(; short::Bool=true)
                                                "nSamples guard=$okIXb, vacuumNoiseLevel guard=$okIXc")   end )
     okIX  ||  (success = false)
     @printf("   (ix) QuantumFluctuationAtiScheme wrapper: exact zero-noise reduction, both guards raise    %s\n", okIX ? "OK" : "FAILED")
+
+    # (x) HighOrderAboveThresholdIonizationScheme (HATI): the zero-potential regression, reusing (v)'s own
+    #     orbital/beam/envelope/spectrum. At `potential = Radial.Potential()` (the default), `Volkov.
+    #     potentialMomentumSpace` returns exactly 0.0 at every (p',Omega_p') node, so `computeHighOrderAmplitude`
+    #     short-circuits its own interpolant-building entirely (`if Vq != 0.0`) and T1 is identically zero --
+    #     this check costs essentially nothing beyond (v)'s own already-paid SCF, and must give T0+T1 BYTE-
+    #     IDENTICAL to the plain T0-only spectrum vals5. A genuinely nonzero potential is NOT exercised here --
+    #     it needs a `pPrimeMax` tuned close to p (example-Ip.jl's own finding) and costs ~70s per point even
+    #     at a coarse quadrature, which is example-branch territory, not suite territory.
+    setXhati  = StrongField.Settings(set5; potential=Radial.Potential())
+    compXhati = StrongField.Computation(StrongField.HighOrderAboveThresholdIonizationScheme(), nm5, grid5, orb5, beam5, env5, setXhati)
+    specXhati = StrongField.perform(compXhati)[(pi/2, 0.0)]
+    okX = maximum(abs.(specXhati .- vals5)) == 0.0
+    okX  ||  ( if printTest   info(iostream, "StrongField: HATI zero-potential regression failed, max abs diff = " *
+                                              "$(maximum(abs.(specXhati .- vals5)))")   end )
+    okX  ||  (success = false)
+    @printf("   (x) HATI zero-potential regression: T0+T1 byte-identical to T0-only    %s\n", okX ? "OK" : "FAILED")
 
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_StrongField()::", success)
