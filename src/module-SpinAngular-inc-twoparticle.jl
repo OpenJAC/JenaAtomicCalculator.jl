@@ -116,8 +116,12 @@ coeffs2pEmpty() = Coefficient2p{EffectiveStrengthKind}[]
     ... computes the spin-angular coefficients of a SCALAR (rank-0) two-particle operator between the two CSF, i.e.
         the coefficients that multiply the Slater integrals of the electron-electron interaction. **Only rank 0 is
         defined**, and any other rank raises rather than returning an empty list, since an empty list would be
-        indistinguishable from an exact zero. The two CSF must have EQUAL occupations, though their couplings may
-        differ. A coeffs::Array{Coefficient2p,1} is returned.
+        indistinguishable from an exact zero. The two CSF may have EQUAL occupations (any coupling) OR differ by any
+        occupation-changing pattern a two-body operator can actually connect -- one electron moved between two
+        subshells, two electrons moved with one or both subshells doubled, or two electrons moved between four
+        distinct subshells; every other pattern returns an exact empty list rather than raising, since it is a true
+        zero. Corrected 13-Dec-2026: this docstring previously said occupations must be equal, which stopped being
+        true on 25-Aug-2026 and was never updated. A coeffs::Array{Coefficient2p,1} is returned.
 """
 function computeCoefficients(op::SpinAngular.TwoParticleOperator, leftCsf::CsfR, rightCsf::CsfR,
                              subshells::Array{Subshell,1})

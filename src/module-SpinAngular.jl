@@ -33,6 +33,18 @@
     coefficient contraction was byte-identical in allocation and within run-to-run noise in time.
 
     STATUS, 23-Aug-2026:  UNDER DEVELOPMENT. The ONE-PARTICLE problem is complete; the two-particle one is not.
+    **AMENDED 13-Dec-2026: THE TWO-PARTICLE PROBLEM IS ALSO COMPLETE, AND HAS BEEN SINCE 25-Aug-2026 -- the
+    paragraph above was never updated after the work that closed it, and the sentence "Pairs that MOVE electrons
+    between subshells still raise" below is WRONG and has been for nearly four months.** Commits `44fd6a21` through
+    `b90fc581` (24-25-Aug-2026) gave every occupation-changing topology its own assembly, and `computeCoefficients`
+    in `module-SpinAngular-inc-twoparticle.jl` dispatches to all of them; nothing in that chain raises for an
+    occupation pattern a two-body operator can actually connect. Two of its five classes (two electrons moved with
+    one subshell doubled, and with both doubled) had been verified only by scratch work at the time and never
+    received a permanent regression branch -- `examples/example-Aq.jl` branches q and r now cover them, re-run
+    13-Dec-2026 together with the three that already had branches (l/m, n, o+p): 2272+40 further pairs, 0 missing,
+    0 extra, worst ratio 1.000000000000 on top of the pre-existing 301,003-coefficient inventory. See branches q
+    and r there for the physics of each, and `module-SpinAngular-inc-twoparticle.jl`'s own `computeCoefficients`
+    docstring, corrected the same day.
 
     RANK 0 -- the diagonal case, and a single-electron substitution between subshells of the same kappa.
     RANK > 0 -- ANY number of open subshells, each holding ANY number of electrons, for CSF pairs of equal occupation
@@ -45,12 +57,16 @@
     adjacent subshells and 14 between subshells separated by two others, where the Jordan-Wigner string spans three
     subshells and so is actually tested.
 
-    TWO-PARTICLE (electron-electron) -- EQUAL-OCCUPATION pairs are COMPLETE, diagonal and off-diagonal in the
-    coupling alike: 1836 coefficients over 407 CSF pairs and nine configurations, matched 1836, missing 0, extra 0,
-    worst ratio 1.000000000000. Pairs that MOVE electrons between subshells still raise. Three terms, each settled and verified
-    separately: the direct and exchange terms between two distinct subshells at any occupations, and the same-subshell
-    term. Checked against `SpinAngular` on 1744 coefficients over nine configurations, term for term, with NOTHING
-    missing and NOTHING extra on either side and a worst ratio of 1.000000000000. Off-diagonal CSF pairs still raise.
+    TWO-PARTICLE (electron-electron) -- EVERY OCCUPATION PATTERN A TWO-BODY OPERATOR CAN CONNECT IS COVERED, not only
+    equal occupation. EQUAL-OCCUPATION pairs: 1836 coefficients over 407 CSF pairs and nine configurations, matched
+    1836, missing 0, extra 0, worst ratio 1.000000000000. Three terms, each settled and verified separately: the
+    direct and exchange terms between two distinct subshells at any occupations, and the same-subshell term. Checked
+    against `SpinAngular` on 1744 coefficients over nine configurations, term for term, with NOTHING missing and
+    NOTHING extra on either side and a worst ratio of 1.000000000000. OCCUPATION-CHANGING pairs -- one electron moved,
+    two moved with one or both subshells doubled, and two moved between four distinct subshells -- together 301,003
+    coefficients over sixteen configuration sets, 0 differing, 0 missing, 0 extra (25-Aug-2026), re-confirmed on the
+    two previously bare-regression classes 13-Dec-2026 (see the AMENDED note above). Nothing in the two-particle
+    dispatch raises for a reachable occupation pattern any more.
 
     Also part of the groundwork, and worth having on its own: the `Coefficient2p{K}` type, which encodes a hazard
     discovered the hard way -- JAC's coefficient multiplies the effective strength X^L, and the SAME coefficient serves Coulomb, Breit and

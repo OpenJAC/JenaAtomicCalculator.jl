@@ -1391,5 +1391,126 @@ elseif  true
     @printf("  TOTAL %d pairs: matched %d, missing %d, extra %d, worst ratio %.12f\n", tP, tM, tN, tX, tW)
     #
 
+elseif  true
+    # Last visit:  13-Dec-2026
+    # Last successful:  unknown ... computed, not yet judged by a human (Rule 7). Actual run, 13-Dec-2026, five
+    #                                 configuration sets (2p^2, 3d^2, 4f^2, 3d^2 4p, 3d^2 4f^2): TOTAL 2272 pairs,
+    #                                 1732 coefficients matched, 0 missing, 0 extra, worst ratio 1.000000000000.
+    #
+    # Branch q (MOVING TWO ELECTRONS BETWEEN TWO SUBSHELLS, BOTH DOUBLED): one of the two small topologies that
+    #   completed the two-particle problem on 25-Aug-2026 (commit b90fc581, "The last class, and the factor of two
+    #   that only it needs") but never received a permanent regression branch of its own -- only that commit's own
+    #   summary (2828 coefficients, 0 differing/missing/extra, over sixteen configuration sets run from scratch, never
+    #   committed) was quoted into branch p's comment block above. This branch closes that gap, the same way branch p
+    #   does for the four-distinct-subshell topology.
+    #
+    #   THE PATTERN.  Both electrons move together between exactly two subshells: occupation changes by -2 on one and
+    #   +2 on the other, nothing else. The weight reuses the four-subshell :cross13 transformation of branch p, the
+    #   pairing (S1,S2),(S1,S2) occupying slots (1,3),(2,4) of the quadruple (S1,S1,S2,S2) -- but it needs an extra
+    #   factor of ONE HALF that no other class does, because the two-body operator's own 1/2 is normally cancelled by
+    #   two DISTINCT Wick contractions contributing equally, and here both physical pairs coincide, so nothing cancels
+    #   it. Omitting it was the actual bug found on 25-Aug: every coefficient of this class came out exactly twice too
+    #   large, ratio 2.000 flat, sign already correct.
+    #
+    localSets = [(["2p^2"],       "2p^2"), (["3d^2"],      "3d^2"),      (["4f^2"],      "4f^2"),
+                 (["3d^2 4p"],    "3d^2 4p"), (["3d^2 4f^2"], "3d^2 4f^2")]
+    tP = 0;  tM = 0;  tN = 0;  tX = 0;  tW = 1.0
+    println("\n  configuration            pairs   matched  missing  extra   worst ratio")
+    for  (cfgs, tag) in localSets
+        local lRel = ConfigurationR[]
+        for  c in cfgs   append!(lRel, Basics.generateConfigurations(Basics.RelativisticConfigurations(),
+                                                                    Configuration(c)))   end
+        local lSub = Basics.generateSubshellList(lRel)
+        Defaults.setDefaults("relativistic subshell list", lSub; printout=false)
+        local lCsfs = CsfR[]
+        for  rc in lRel    append!(lCsfs, Basics.generateCsfRs(rc, lSub))    end
+        local np = 0;  local nm = 0;  local nn = 0;  local nx = 0;  local wr = 1.0
+        for  l in lCsfs,  r in lCsfs
+            l.J == r.J  &&  l.parity == r.parity   ||  continue
+            local dd = l.occupation - r.occupation
+            count(!=(0), dd) == 2  &&  sum(abs, dd) == 4   ||  continue
+            np += 1
+            old = [x for x in SpinAngularGaigalas.computeCoefficients(SpinAngularGaigalas.TwoParticleOperator(0, Basics.plus, true),
+                                                              l, r, lSub)   if abs(x.V) > 1.0e-14]
+            new = SpinAngular.computeCoefficients(SpinAngular.TwoParticleOperator(), l, r, lSub)
+            kk(x) = (x.nu, string(x.a), string(x.b), string(x.c), string(x.d))
+            dO = Dict{Any,Float64}();   for x in old   dO[kk(x)] = get(dO,kk(x),0.0) + x.V   end
+            dN = Dict{Any,Float64}();   for x in new   dN[kk(x)] = get(dN,kk(x),0.0) + x.V   end
+            for  (k,v) in dO
+                if  haskey(dN,k);   nm += 1;  rr = v/dN[k];  abs(rr-1) > abs(wr-1) && (wr = rr)
+                else   nn += 1
+                end
+            end
+            for  k in keys(dN)    haskey(dO,k) || (nx += 1)    end
+        end
+        @printf("  %-22s %7d %9d %8d %6d   %.12f\n", tag, np, nm, nn, nx, wr)
+        global tP += np;  global tM += nm;  global tN += nn;  global tX += nx
+        abs(wr-1) > abs(tW-1) && (global tW = wr)
+    end
+    println("")
+    @printf("  TOTAL %d pairs: matched %d, missing %d, extra %d, worst ratio %.12f\n", tP, tM, tN, tX, tW)
+    #
+
+elseif  true
+    # Last visit:  13-Dec-2026
+    # Last successful:  unknown ... computed, not yet judged by a human (Rule 7). Actual run, 13-Dec-2026, five
+    #                                 configuration sets (2p^2+2s3s, 3p^2+3s3d, 3d^2+3s4s, 3d^2+3p4p, 4f^2+4d5s):
+    #                                 TOTAL 40 pairs, 96 coefficients matched, 0 missing, 0 extra, worst ratio
+    #                                 1.000000000000.
+    #
+    # Branch r (MOVING TWO ELECTRONS OUT OF ONE DOUBLED SUBSHELL INTO TWO DIFFERENT SINGLE SUBSHELLS): the other small
+    #   topology that completed the two-particle problem on 25-Aug-2026 (commit 91718f99, "The doubled-subshell
+    #   topology, solved by reading rather than searching") and, like branch q, never received a permanent regression
+    #   branch of its own -- only that commit's own numbers (1318 coefficients over 554 CSF pairs, 0 differing/
+    #   missing/extra) were quoted into branch p's comment block. This branch closes that gap.
+    #
+    #   THE PATTERN.  One subshell loses two electrons (or gains two) while two OTHER, distinct subshells each gain
+    #   (or lose) exactly one -- three subshells change, the doubled one by 2 and the two singles by 1 each. The
+    #   magnitude reuses the same four-subshell transformation as branches p and q; what this class needed and the
+    #   others did not was getting three SIGNS right: the Jordan-Wigner string runs between the two SINGLE subshells
+    #   only, not over all three acting ones; which single subshell enters the phase depends on whether the doubled
+    #   subshell creates or annihilates; and a re-pairing phase (-1)^(j_x1+j_x2+1) appears when the doubled subshell
+    #   sits BETWEEN the two singles.
+    #
+    localSets = [(["2p^2","2s 3s"],    "2p^2 + 2s3s"), (["3p^2","3s 3d"], "3p^2 + 3s3d"),
+                 (["3d^2","3s 4s"],    "3d^2 + 3s4s"), (["3d^2","3p 4p"], "3d^2 + 3p4p"),
+                 (["4f^2","4d 5s"],    "4f^2 + 4d5s")]
+    tP = 0;  tM = 0;  tN = 0;  tX = 0;  tW = 1.0
+    println("\n  configuration            pairs   matched  missing  extra   worst ratio")
+    for  (cfgs, tag) in localSets
+        local lRel = ConfigurationR[]
+        for  c in cfgs   append!(lRel, Basics.generateConfigurations(Basics.RelativisticConfigurations(),
+                                                                    Configuration(c)))   end
+        local lSub = Basics.generateSubshellList(lRel)
+        Defaults.setDefaults("relativistic subshell list", lSub; printout=false)
+        local lCsfs = CsfR[]
+        for  rc in lRel    append!(lCsfs, Basics.generateCsfRs(rc, lSub))    end
+        local np = 0;  local nm = 0;  local nn = 0;  local nx = 0;  local wr = 1.0
+        for  l in lCsfs,  r in lCsfs
+            l.J == r.J  &&  l.parity == r.parity   ||  continue
+            local dd = l.occupation - r.occupation
+            count(!=(0), dd) == 3  &&  sum(abs, dd) == 4   ||  continue
+            np += 1
+            old = [x for x in SpinAngularGaigalas.computeCoefficients(SpinAngularGaigalas.TwoParticleOperator(0, Basics.plus, true),
+                                                              l, r, lSub)   if abs(x.V) > 1.0e-14]
+            new = SpinAngular.computeCoefficients(SpinAngular.TwoParticleOperator(), l, r, lSub)
+            kk(x) = (x.nu, string(x.a), string(x.b), string(x.c), string(x.d))
+            dO = Dict{Any,Float64}();   for x in old   dO[kk(x)] = get(dO,kk(x),0.0) + x.V   end
+            dN = Dict{Any,Float64}();   for x in new   dN[kk(x)] = get(dN,kk(x),0.0) + x.V   end
+            for  (k,v) in dO
+                if  haskey(dN,k);   nm += 1;  rr = v/dN[k];  abs(rr-1) > abs(wr-1) && (wr = rr)
+                else   nn += 1
+                end
+            end
+            for  k in keys(dN)    haskey(dO,k) || (nx += 1)    end
+        end
+        @printf("  %-22s %7d %9d %8d %6d   %.12f\n", tag, np, nm, nn, nx, wr)
+        global tP += np;  global tM += nm;  global tN += nn;  global tX += nx
+        abs(wr-1) > abs(tW-1) && (global tW = wr)
+    end
+    println("")
+    @printf("  TOTAL %d pairs: matched %d, missing %d, extra %d, worst ratio %.12f\n", tP, tM, tN, tX, tW)
+    #
+
 end
 #
