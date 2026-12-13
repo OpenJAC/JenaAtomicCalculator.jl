@@ -606,7 +606,51 @@ function solveWindowBySegments(kappa::Int64, matrixA::AbstractMatrix{Float64}, m
     midE         = max( (windowLo+windowHi)/2, 1.0e-6 )
     spacingAtMid = pi * sqrt(2*midE) / rbox
     nSegments    = max( 1, ceil(Int64, (windowHi-windowLo) / (targetStatesPerSegment*spacingAtMid)) )
+    # WHERE THE SEGMENT BOUNDARIES FALL CANNOT AFFECT THE RESULT, AND THAT IS WORTH STATING HERE because it
+    # looks as though it should.  A resonance hunter centres the window on the feature, so an even `nSegments`
+    # puts a boundary exactly on it -- and it was proposed, on a measurement, to force an odd count for that
+    # reason.  The proposal was WRONG.  `keptIdx` below takes each segment as the half-open `[eLo, eHi)` with
+    # only the last closing at `eHi`, which is an EXACT partition of the window;  together with the coverage
+    # test below, which guarantees a segment's solve returns every eigenvalue of its own interval, the union
+    # over segments is exactly the window's spectrum for ANY partition of it.
+    # MEASURED 13-Dec-2026, He 2s2p, rbox 200, hp 0.05: moving the boundary off the window centre (2 segments
+    # against 3, everything else held) left the output BYTE-IDENTICAL -- 114 sticks, family spacing 336.558
+    # meV, resonance 56.89266 eV, width 322.88 meV.  The 12.9 -> 19.4 meV that motivated the proposal came
+    # from NARROWING THE WINDOW from +-163 to +-87 meV, which keeps a different number of pseudostates and so
+    # builds a different CI;  the boundary moved at the same time and took the credit.  Do not re-propose a
+    # parity constraint here:  the quantity to watch is the WINDOW WIDTH.
     edges        = range(windowLo, windowHi, length=nSegments+1)
+
+    # REFUSE AN UNSATISFIABLE COVERAGE REQUIREMENT HERE, BEFORE THE FIRST SOLVE.  `covered` below needs three
+    # eigenvalues INSIDE a segment;  the states there are spaced by `pi*sqrt(2*sigma)/rbox`, which the box
+    # fixes and no basis size can change.  So a segment narrower than three spacings can never be covered, and
+    # the loop would double `nev` five times -- minutes of eigensolves on a large basis -- only to raise a
+    # message whose implied remedy is the wrong one.  At a small box the remedy is a WIDER WINDOW or a LARGER
+    # BOX, never a bigger basis.
+    # TODAY THIS CAN ONLY FIRE AT `nSegments == 1`, and that follows from how `nSegments` is DERIVED above
+    # rather than being an accident:  the derivation gives `segWidth ~ targetStatesPerSegment*spacingAtMid`,
+    # i.e. about thirty states per segment, so only the `max(1, ...)` floor can leave a segment undivided and
+    # therefore unprotected.  The test is written for a general segment all the same -- it costs nothing, it
+    # stays correct if `targetStatesPerSegment` is ever lowered toward three, and a test spelled
+    # `if nSegments == 1` would hide the quantity that actually decides the question.
+    # WHAT THIS GUARD CANNOT SEE: it predicts the state count from the free-particle law, measured to ~1 % at
+    # every box tried (register C, 12-Dec-2026).  A segment whose TRUE density of states falls far below that
+    # law -- just above a threshold, or a window edge below the continuum onset -- is still infeasible and
+    # still raises late, from the retry loop.  This converts the knowable-in-advance failure into a fast and
+    # informative one;  it does not claim to convert every failure.
+    segWidth     = (windowHi - windowLo) / nSegments
+    sigmaTop     = (edges[nSegments] + edges[nSegments+1]) / 2
+    spacingTop   = pi * sqrt(2*max(sigmaTop,1.0e-6)) / rbox
+    if  segWidth < 3*spacingTop
+        rboxNeeded   = 3*pi * sqrt(2*max(sigmaTop,1.0e-6)) / segWidth
+        windowNeeded = 3*spacingTop * nSegments
+        error("PhotoIonizationPseudostates.solveWindowBySegments(): the coverage requirement of three "         *
+              "pseudostates per segment cannot be met at this box, and NO basis size can help -- the level "    *
+              "spacing is set by pseudostateRbox, not by nev.  Segment width $(segWidth) Ha against a local "   *
+              "spacing of $(spacingTop) Ha, i.e. $(segWidth/spacingTop) states where three are needed.  "       *
+              "Either widen pseudostateWindow to at least $(windowNeeded) Ha, or raise pseudostateRbox to at "  *
+              "least $(rboxNeeded) a.u.")
+    end
 
     allValues  = Float64[];    allVectors = Vector{Float64}[]
     for  seg = 1:nSegments
