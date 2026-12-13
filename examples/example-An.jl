@@ -245,4 +245,252 @@ elseif  false
                 processSettings=photoSettingsShared)
     perform(compShared; output=true)
     #
+elseif  false
+    # Last visit:  13-Dec-2026
+    # Last successful:  13-Dec-2026   ## 2p overlap defect 4.77e-4/4.90e-4 (vs branch c's uncorrelated
+    #   5.55e-4/5.60e-4, ~14% smaller, mechanism confirmed composable with correlation); the line's own
+    #   rate change (x23-x1326 raw) is NOT a trustworthy number -- CF critical (<0.05) on 5 of 6 computed
+    #   values, so no quantitative conclusion is drawn on THIS line; the real answer moved to branch e.
+    # Branch d: THE CORRELATED test case competition item 14(a) asks for -- the fair test of whether
+    #   term-dependent orbitals still pay once CSFs can do some of the same work. SAME system and SAME
+    #   forbidden line as branch c (carbon-like 1D2 -> 3P2, M1+E2), but the configuration space is now
+    #   config = ["1s^2 2s^2 2p^2", "1s^2 2p^4"] instead of "1s^2 2s^2 2p^2" alone -- the classic
+    #   near-degenerate 2s^2->2p^4 intrashell ("s-p") correlation for a C-like system, same total electron
+    #   count and parity, genuinely competing for a share of the 1D2/3P term splitting via CI rather than
+    #   via orbital relaxation. Levels 1-5 of the resulting 10-level space are the same 2p^2-dominated
+    #   manifold as branch c (3P_0,3P_1,3P_2,1D_2,1S_0, confirmed by the printed level tables in BOTH
+    #   orbital sets, same ordering as branch c); levels 6-10 are the 2p^4-dominated analogue, ~0.78-0.98
+    #   Ha higher -- a real but not tiny energy gap, so CI mixing into the low manifold is moderate, not
+    #   dominant. NO new src/ code here either: same machinery as branch c, just a second, larger
+    #   configuration list fed to the same EOL + BoundStatePair + calcBiorthogonal pipeline.
+    #
+    #   REPORT (run via a scratch copy with this branch's guard flipped true, the others false; stays
+    #   `elseif false` pending the maintainer's own physical judgement, exactly as branch c did before him):
+    #
+    #   (1) THE TERM-DEPENDENCE SIGNAL SURVIVES, AND IS SLIGHTLY SMALLER THAN WITHOUT CORRELATION. 2p
+    #   orbital overlap defects 1-<i|f>: 1s 4.69e-9, 2s 8.35e-6, 2p_1/2 4.77e-4, 2p_3/2 4.90e-4 -- against
+    #   branch c's uncorrelated 5.7e-9, 1.2e-5, 5.55e-4, 5.60e-4. The 2p defect dropped by ~14% once 2p^4
+    #   correlation is available, in the direction item 14(a) hypothesized (CI absorbing part of what
+    #   orbital relaxation alone used to capture) -- but the drop is modest, not dramatic, for this amount
+    #   of correlation. BiOrthogonal.generateBiorthogonalShellMatrices still restores every overlap to 1 to
+    #   machine precision, unchanged from branch c.
+    #
+    #   (2) THE RAW RATE CHANGE LOOKS HUGE, AND MUST NOT BE QUOTED AS A CLEAN "CORRELATION VS. TERM-
+    #   DEPENDENCE" NUMBER -- THE CANCELLATION-FACTOR CHECK SAYS WHY, exactly the lesson branch c already
+    #   learned once for M1 alone, now sharper and covering BOTH multipoles. WITH term-dependent orbitals:
+    #   M1 = 3.263e-04 /s (CF 0.0007/0.0007), E2 Coulomb = 7.328e-06 /s (CF 0.0221), E2 Babushkin =
+    #   2.925e-06 /s (CF 0.0033). WITHOUT (one shared EOL set): M1 = 2.220e-02 /s (CF 0.0056/0.0056), E2
+    #   Coulomb = 9.717e-03 /s (CF 1.0000), E2 Babushkin = 6.702e-05 /s (CF 0.0158). Raw ratios (shared /
+    #   term-dependent): M1 x68, E2 Coulomb x1326, E2 Babushkin x23 -- numbers that would read as "far
+    #   stronger term-dependence than branch c's uncorrelated factor of several". Reading the CF column
+    #   instead: EVERY one of these six values sits at or below Cowan's 0.05 "carries no information"
+    #   threshold EXCEPT ONE, the shared/baseline E2 Coulomb (CF 1.0000, the only sound absolute number in
+    #   the whole comparison). So the term-dependent side has NO CF-sound number to compare it against --
+    #   not even for E2 Coulomb, whose CF there is 0.0221, itself below threshold. The x1326 is therefore
+    #   not a measured correlation effect; it is two fragile near-cancellations of different severity.
+    #
+    #   (3) AND THE STRUCTURAL ARGUMENT BRANCH C USED FOR ITS OWN E2 GAUGE RATIO DOES NOT CARRY OVER.
+    #   There, E2 Coulomb was an EXACT signed zero because both levels came from the one configuration
+    #   1s^2 2s^2 2p^2, making every one-body E2 contribction diagonal in 2p (InteractionStrength.
+    #   MabEmission's velocity-form selection rule). Here E2 Coulomb is small (7.33e-6, 9.72e-3) but NOT
+    #   zero in either run, because 2p^4 adds a genuinely off-diagonal (2p^2 <-> 2p^4) contribution -- a
+    #   real, expected consequence of adding correlation, not a numerical surprise.
+    #
+    #   CONCLUSION, STATED AS NARROWLY AS THE NUMBERS SUPPORT: the MECHANISM composes cleanly with
+    #   correlation (no new src/ code, same pipeline, same level-index stability across both orbital
+    #   sets); the term-dependence ORBITAL signal survives and shrinks modestly (~14%) once 2p^4
+    #   correlation is available, consistent with item 14(a)'s hypothesis; but THIS SPECIFIC forbidden
+    #   line is now too cancellation-fragile (CF critical on 5 of 6 computed values) to put a trustworthy
+    #   NUMBER on how much correlation reduces the case for term-dependent orbitals. The open, concrete
+    #   next step is a less cancellation-prone observable from this same correlated system -- a
+    #   dipole-ALLOWED (E1) line is the natural candidate, since forbidden M1/E2 lines are exactly where
+    #   cancellation problems concentrate, as both this branch and branch c now show.
+    grid = Radial.Grid(true)
+    nm   = Nuclear.Model(6.)
+    config = [Configuration("1s^2 2s^2 2p^2"), Configuration("1s^2 2p^4")]
+
+    asfD = AsfSettings(AsfSettings(); scField=Basics.EOLField(), levelSelectionCI=LevelSelection(true, indices=[4]))
+    asfP = AsfSettings(AsfSettings(); scField=Basics.EOLField(), levelSelectionCI=LevelSelection(true, indices=[1,2,3]))
+
+    compD = Atomic.Computation(Atomic.Computation(), name="An-d: 2p^2+2p^4, EOL on 1D2 alone", grid=grid, nuclearModel=nm,
+                                configs=config, asfSettings=asfD)
+    compP = Atomic.Computation(Atomic.Computation(), name="An-d: 2p^2+2p^4, EOL on the 3P term", grid=grid, nuclearModel=nm,
+                                configs=config, asfSettings=asfP)
+    wbD = perform(compD; output=true);   wbP = perform(compP; output=true)
+    mpD = wbD[ResultKeys.Multiplet];      mpP = wbP[ResultKeys.Multiplet]
+
+    println("\n>> Orbital set D (EOL on 1D2, correlated 2p^2+2p^4) -- level table (index, J, parity, energy):")
+    for (i, lev) in enumerate(mpD.levels)    println("     $i:  J=$(lev.J)  parity=$(lev.parity)  energy=$(lev.energy)")    end
+    println(">> Orbital set P (EOL on the 3P term, correlated 2p^2+2p^4) -- level table (index, J, parity, energy):")
+    for (i, lev) in enumerate(mpP.levels)    println("     $i:  J=$(lev.J)  parity=$(lev.parity)  energy=$(lev.energy)")    end
+
+    bD = mpD.levels[1].basis;   bP = mpP.levels[1].basis
+    println("\n>> 2p orbital overlaps BEFORE bi-orthogonalization (the TERM-DEPENDENCE signal -- should deviate from 1):")
+    for sh in intersect(bD.subshells, bP.subshells)
+        ov = RadialIntegrals.overlap(bD.orbitals[sh], bP.orbitals[sh], grid)
+        println("     <$sh (1D2-optimized)|$sh (3P-optimized)> = $ov")
+    end
+
+    newD, newP = BiOrthogonal.generateBiorthogonalShellMatrices(bD, bP, grid)
+    println(">> 2p orbital overlaps AFTER bi-orthogonalization (should be exactly 1):")
+    for sh in bD.subshells
+        println("     <$sh (new-D)|$sh (new-P)> = $(RadialIntegrals.overlap(newD[sh], newP[sh], grid))")
+    end
+
+    println("\n>> The real [C I] forbidden line, 1D2 -> 3P2 (M1+E2), correlated 2p^2+2p^4, WITH term-dependent orbitals (calcBiorthogonal):")
+    photoSettings = PhotoEmission.Settings(PhotoEmission.Settings(), multipoles=[M1,E2], gauges=[UseCoulomb,UseBabushkin],
+                                            lineSelection=LineSelection(true, indexPairs=[(4,3)]),
+                                            printBefore=true, calcBiorthogonal=true)
+    compTD = Atomic.Computation(Atomic.Computation(), name="An-d: 1D2 -> 3P2, correlated + term-dependent orbitals",
+                grid=grid, nuclearModel=nm,
+                initialConfigs=config, initialAsfSettings=asfD,
+                finalConfigs=config,   finalAsfSettings=asfP,
+                processSettings=photoSettings)
+    perform(compTD; output=true)
+
+    println("\n>> SAME line, ONE shared EOL orbital set over all 10 levels (no term-dependence -- baseline), correlated 2p^2+2p^4:")
+    asfShared = AsfSettings(AsfSettings(); scField=Basics.EOLField())
+    photoSettingsShared = PhotoEmission.Settings(photoSettings; calcBiorthogonal=false)
+    compShared = Atomic.Computation(Atomic.Computation(), name="An-d: 1D2 -> 3P2, shared orbitals, correlated",
+                grid=grid, nuclearModel=nm,
+                initialConfigs=config, initialAsfSettings=asfShared,
+                finalConfigs=config,   finalAsfSettings=asfShared,
+                processSettings=photoSettingsShared)
+    perform(compShared; output=true)
+    #
+elseif  false
+    # Last visit:  13-Dec-2026
+    # Last successful:  13-Dec-2026   ## term-dependence on the two CF-sound E1 lines is +5.1%/+3.3% and
+    #   +0.5%/-5.2% (Coulomb/Babushkin) -- small but, unlike branch d, TRUSTWORTHY (CF >= 0.44 throughout).
+    #   The 3D2->3P2 energy (8.48-8.58 eV) checks against NIST's 7.941 eV to 6.8-8.1%, and its rate against
+    #   Froese Fischer's independent f=7.16e-2 (a different J-branch of the same multiplet) to within a
+    #   factor 2-3 -- both the ordinary accuracy expected of this configuration space. The 1D2 companion
+    #   line is NOT a physical prediction (NIST places the real 1Do state above the 11.26 eV ionization
+    #   limit, autoionizing, not bound) -- recorded as a methodological lesson, not a result.
+    # Branch e: THE E1 FOLLOW-UP branch d's own REPORT asked for -- a dipole-ALLOWED observable from the
+    #   SAME correlated 2p^2+2p^4 system, to avoid the cancellation problem that concentrated on branch
+    #   d's forbidden M1/E2 line. The lower (even-parity, term-dependently-optimized) states are the exact
+    #   same "D" (EOL on 1D2) and "P" (EOL on the 3P term) orbital sets as branch d; the new piece is an
+    #   odd-parity DONOR configuration, "1s^2 2s 2p^3", whose own levels E1-decay into them.
+    #
+    #   A FIRST ATTEMPT PICKED THE WRONG DONOR LEVEL, AND THE FAILURE IS ITSELF THE LESSON: the lowest
+    #   level of 2s 2p^3 (index 1, J=2, isolated well below everything else) is a near-pure ^5S term
+    #   (S=2, the only J it can form) -- spin-FORBIDDEN (DeltaS=1 or 2) against both the ^3P (S=1) and
+    #   ^1D (S=0) targets, so its two E1 lines are "allowed" only by parity, not by LS selection, and come
+    #   out exactly as cancellation-fragile as branch d's M1/E2 line: CF = 0.0002/0.0003 (-> 3P_2) and
+    #   0.0000/0.0000 (-> 1D_2), both far below Cowan's 0.05 threshold. The level table itself gives the
+    #   fix away: levels 2-4 cluster within 1e-5 Ha (J=1,2,3 together -- a ^3D term, S=1) and level 8 sits
+    #   isolated at -37.169 Ha (a ^1D term, S=0) -- genuinely SPIN-ALLOWED (DeltaS=0) donors for the ^3P
+    #   and ^1D targets respectively. Re-running with level 3 (of the ^3D cluster) and level 8 fixes it
+    #   completely -- see the REPORT below. The rule this leaves behind: before trusting an E1 rate as a
+    #   clean benchmark, check that the donor and acceptor terms share a spin, not only a parity.
+    #
+    #   REPORT (run via a scratch copy with this branch's guard flipped true, the others false; stays
+    #   `elseif false` pending the maintainer's own physical judgement, as branches c and d did before it):
+    #
+    #   Level 3 (2s 2p^3, part of the ^3D-like J=1,2,3 cluster) -> level 3 of the correlated system (3P_2),
+    #   omega = 8.48 eV:
+    #     Quantity              WITH term-dependent orbitals      WITHOUT (shared)      change
+    #     A, Coulomb [1/s]            1.955377e+08                  1.861323e+08        +5.1%
+    #     A, Babushkin [1/s]          1.046098e+08                  1.013012e+08        +3.3%
+    #     CF Coulomb / Babushkin          0.6047 / 0.4510               0.5930 / 0.4406    (both sound)
+    #
+    #   Level 8 (2s 2p^3, ^1D-like) -> level 4 of the correlated system (1D_2), omega = 13.04-13.42 eV:
+    #     Quantity              WITH term-dependent orbitals      WITHOUT (shared)      change
+    #     A, Coulomb [1/s]            3.536305e+09                  3.517007e+09        +0.5%
+    #     A, Babushkin [1/s]          4.440306e+09                  4.683321e+09         -5.2%
+    #     CF Coulomb / Babushkin          1.0000 / 0.7422               1.0000 / 0.7430    (both sound)
+    #
+    #   EVERY ONE OF THESE EIGHT NUMBERS IS CF-SOUND (all >= 0.44, most well above Cowan's 0.05
+    #   threshold), unlike every number branch d produced -- so, unlike there, the size of the
+    #   term-dependence effect itself can be trusted here. And it is SMALL: 0.5-5.2%, a world away from
+    #   branch c's uncorrelated factor of several on the forbidden line. THIS IS THE CLEAN ANSWER TO ITEM
+    #   14(a): once the same correlation (2s^2 -> 2p^4) that branch d added is present, term-dependent
+    #   orbitals buy only a few percent on an ALLOWED line from this system -- consistent with branch d's
+    #   own, CF-fragile hint (the 2p orbital overlap defect itself shrank ~14% once correlated) but now
+    #   stated as a number that survives the quality check, not just a mechanism demonstration.
+    #   WHAT THIS DOES NOT SHOW: whether a FEW PERCENT is large or small depends on what the line is used
+    #   for -- it would matter for a precision application and not for an order-of-magnitude one. That
+    #   judgement, like branch d's, is left to a human reader.
+    #
+    #   AGAINST EXPERIMENT (checked 13-Dec-2026, the two lines are NOT equally checkable, and that itself
+    #   is worth recording). The real [C I] 3P2 - 2s2p3 3D2 line is accurately known: Haris & Kramida
+    #   (ApJS, "Critically Evaluated Spectral Data for Neutral Carbon", NIST, 2017) give its Ritz
+    #   wavelength as 1561.33943(3) A, i.e. 7.9409 eV -- our two computed energies, 8.482 eV (term-
+    #   dependent) and 8.583 eV (shared), sit 6.8% and 8.1% ABOVE it, a perfectly ordinary single/lightly-
+    #   correlated-configuration deficit, in the same 5-10% band as every other small-basis check made
+    #   this session (e.g. the Na D line, b26.01 of apps-vienna-surface-icd). No A-value for this EXACT
+    #   J=2->J=2 component was found; the closest independent number is Froese Fischer's (2006) absorption
+    #   oscillator strength for the NEIGHBOURING J=0->J=1 branch of the SAME 3P-3D° multiplet, f = 7.16e-2
+    #   (grade A), which converts to A(3D1->3P0) = 6.54e7 /s. Our A(3D2->3P2) = 1.955e8/2.991x and
+    #   1.046e8/1.600x that -- the SAME order of magnitude, as expected for two DIFFERENT fine-structure
+    #   branches of one multiplet (their ratio is set by angular 6j factors, not by anything this
+    #   calculation gets right or wrong), but not a same-J check and not to be read as closer than that.
+    #
+    #   THE SECOND LINE CANNOT BE CHECKED THE SAME WAY, AND THE REASON IS PHYSICAL, NOT NUMERICAL: Haris &
+    #   Kramida place the REAL 2s2p3 1D degree state at 103762 cm^-1 = 12.86 eV above the 3P ground --
+    #   ABOVE carbon's own 11.26 eV ionization limit. It is a genuine AUTOIONIZING RESONANCE embedded in
+    #   the continuum, not a bound state at all, and the paper says so explicitly. Our EOL calculation
+    #   necessarily treated it as bound (no continuum coupling in this configuration space), so the 1D2
+    #   line's computed energy (13.04-13.42 eV) and its "radiative-only" A-values are a BOUND-STATE MODEL
+    #   of something that is not, in reality, bound -- not a prediction comparable to an observed line at
+    #   all, and the discrepancy from the Rydberg-series-derived 12.86 eV (about 1.4-1.8 eV, 11-14%) is
+    #   consistent with exactly that mismatch rather than with ordinary correlation error. This was not
+    #   caught by inspecting J/parity alone (the level-selection check that did catch the first wrong donor
+    #   choice in this same branch) -- it took checking the level's absolute position against the
+    #   ionization limit, which is worth remembering before trusting ANY bound-state EOL energy near or
+    #   above an ionization threshold.
+    grid = Radial.Grid(true)
+    nm   = Nuclear.Model(6.)
+    configEven = [Configuration("1s^2 2s^2 2p^2"), Configuration("1s^2 2p^4")]
+    configOdd  = [Configuration("1s^2 2s 2p^3")]
+
+    asfD         = AsfSettings(AsfSettings(); scField=Basics.EOLField(), levelSelectionCI=LevelSelection(true, indices=[4]))
+    asfP         = AsfSettings(AsfSettings(); scField=Basics.EOLField(), levelSelectionCI=LevelSelection(true, indices=[1,2,3]))
+    asfShared    = AsfSettings(AsfSettings(); scField=Basics.EOLField())
+    asfOdd3      = AsfSettings(AsfSettings(); scField=Basics.EOLField(), levelSelectionCI=LevelSelection(true, indices=[3]))
+    asfOdd8      = AsfSettings(AsfSettings(); scField=Basics.EOLField(), levelSelectionCI=LevelSelection(true, indices=[8]))
+    asfOddShared = AsfSettings(AsfSettings(); scField=Basics.EOLField())
+
+    println("\n>> E1 line  (2s2p^3, level 3, 3D-like, spin-allowed)  ->  3P_2 (level 3 of 2p^2+2p^4, term-dependent P-set):")
+    photoSettings1 = PhotoEmission.Settings(PhotoEmission.Settings(), multipoles=[E1], gauges=[UseCoulomb,UseBabushkin],
+                                             lineSelection=LineSelection(true, indexPairs=[(3,3)]),
+                                             printBefore=true, calcBiorthogonal=true)
+    comp1 = Atomic.Computation(Atomic.Computation(), name="An-e: odd3 -> 3P2, term-dependent (P-set)",
+                grid=grid, nuclearModel=nm,
+                initialConfigs=configOdd,  initialAsfSettings=asfOdd3,
+                finalConfigs=configEven,   finalAsfSettings=asfP,
+                processSettings=photoSettings1)
+    perform(comp1; output=true)
+
+    println("\n>> E1 line  (2s2p^3, level 8, 1D-like, spin-allowed)  ->  1D_2 (level 4 of 2p^2+2p^4, term-dependent D-set):")
+    photoSettings2 = PhotoEmission.Settings(PhotoEmission.Settings(), multipoles=[E1], gauges=[UseCoulomb,UseBabushkin],
+                                             lineSelection=LineSelection(true, indexPairs=[(8,4)]),
+                                             printBefore=true, calcBiorthogonal=true)
+    comp2 = Atomic.Computation(Atomic.Computation(), name="An-e: odd8 -> 1D2, term-dependent (D-set)",
+                grid=grid, nuclearModel=nm,
+                initialConfigs=configOdd,  initialAsfSettings=asfOdd8,
+                finalConfigs=configEven,   finalAsfSettings=asfD,
+                processSettings=photoSettings2)
+    perform(comp2; output=true)
+
+    println("\n>> SAME TWO LINES, odd AND lower states each use ONE SHARED EOL orbital set (no term-dependence -- baseline):")
+    photoSettingsShared1 = PhotoEmission.Settings(PhotoEmission.Settings(), multipoles=[E1], gauges=[UseCoulomb,UseBabushkin],
+                                                  lineSelection=LineSelection(true, indexPairs=[(3,3)]),
+                                                  printBefore=true, calcBiorthogonal=true)
+    compShared1 = Atomic.Computation(Atomic.Computation(), name="An-e: odd3 -> 3P2, shared orbitals",
+                grid=grid, nuclearModel=nm,
+                initialConfigs=configOdd,  initialAsfSettings=asfOddShared,
+                finalConfigs=configEven,   finalAsfSettings=asfShared,
+                processSettings=photoSettingsShared1)
+    perform(compShared1; output=true)
+
+    photoSettingsShared2 = PhotoEmission.Settings(photoSettingsShared1; lineSelection=LineSelection(true, indexPairs=[(8,4)]))
+    compShared2 = Atomic.Computation(Atomic.Computation(), name="An-e: odd8 -> 1D2, shared orbitals",
+                grid=grid, nuclearModel=nm,
+                initialConfigs=configOdd,  initialAsfSettings=asfOddShared,
+                finalConfigs=configEven,   finalAsfSettings=asfShared,
+                processSettings=photoSettingsShared2)
+    perform(compShared2; output=true)
+    #
 end
