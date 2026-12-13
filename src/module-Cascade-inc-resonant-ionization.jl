@@ -26,7 +26,7 @@
     ... determines all step::Cascade.Step's of the resonant channels of an electron-ionization cascade; a
         stepList::Array{Cascade.Step,1} is returned.
 
-        FOUR FAMILIES OF STEP are set up, and each is needed for a different reason:
+        FIVE FAMILIES OF STEP are set up, and each is needed for a different reason:
 
         + Auger, captured(N+1) -> initial(N)
             ... the resonance decaying back whence it came.  Its rate is what gives the CAPTURE rate, by detailed
@@ -44,9 +44,28 @@
                 recombination -- but it belongs in the resonance's TOTAL WIDTH, and leaving it out would make every
                 ionization branching too large.  It is the reason a resonant-ionization computation also yields the
                 recombination branching of the same resonances.
+        + Radiative, excited(N) -> excited(N) or initial(N)
+            ... the K-alpha-type decay of the autoionizing intermediate, i.e. of 1s 2l 2l' into the bound 1s^2 nl levels
+                of the SAME charge state.  It competes with the second sequential Auger step, and it is what fixes the
+                Auger probability B^A of those intermediate levels: WITHOUT IT B^A = 1 for every Li-like K-vacancy level,
+                since the intermediate would then have no other way to go.  A block is taken to be autoionizing when its
+                mean energy lies above the lowest ionized block, and it is emitted only where `ionizedList` is non-empty,
+                there being no threshold to compare against otherwise.
 
-        Each step is set up only where it is energetically possible at all, i.e. where the mean energy of the upper
-        block exceeds that of the lower one.
+        Each step is set up only where it is energetically possible at all.  For four of the five families that test
+        compares the MEAN energies of the two blocks;  family (2) instead compares the captured block's mean energy with
+        the LOWEST LEVEL of the excited block, because a merged block such as 1s 2s^2 + 1s 2p^2 has a mean energy several
+        keV above its own lowest level at high Z, and the mean-energy test then removes the dominant M -> L step.
+
+        TWO SETTINGS ARE NOT THE DEFAULTS, AND BOTH CHANGE NUMBERS.  The Auger steps use `CoulombBreit(0.)` rather than
+        `CoulombInteraction()`, because a level whose Coulomb Auger amplitude cancels by angular algebra would otherwise
+        be given a rate of exactly ZERO -- 1s 2s 2p J = 5/2 is such a level, and with the Breit term it reproduces the
+        published rates.  The radiative steps carry `[E1, E2, M1, M2]` rather than E1 alone, for the same reason read the
+        other way: the decay of an intermediate whose E1 channel is forbidden is not a slow decay but a missing one.
+
+        AN EXCITED BLOCK EQUAL TO AN INITIAL BLOCK IS DISCARDED BEFORE ANY OF THIS.  It arises whenever the excitation's
+        target shells contain an occupied shell -- 2s for a Li-like 1s^2 2s, so that 1s 2s^2 appears in both lists -- and
+        it would double every capture step back to the initial block.
 
     + withSecondAuger  ::Bool
         ... whether family (3) is emitted.  Pass false when the impact-excitation channel runs alongside, since it emits
@@ -57,10 +76,14 @@ function determineResonantSteps(scheme::Cascade.ElectronIonizationScheme, comp::
                                 excitedList::Array{Cascade.Block,1}, ionizedList::Array{Cascade.Block,1},
                                 decayList::Array{Cascade.Block,1}; withSecondAuger::Bool=true)
     stepList = Cascade.Step[]
+    # A block that is the same as an INITIAL block is not an excited block: it appears there when the target shells of the
+    # excitation contain an occupied shell (e.g. 2s for a Li-like 1s^2 2s, so that 1s 2s^2 exists), and would double every
+    # step back to the initial block.
+    excitedList = Cascade.Block[ eb for eb in excitedList if !any( ib.confs == eb.confs  for ib in initialList ) ]
     if  comp.approach  in  [Cascade.AverageSCA(), Cascade.SCA()]
         maxKappa = length(scheme.lValues) > 0 ? maximum(scheme.lValues) + 1 : 7
-        aSettings = AutoIonization.Settings(AutoIonization.Settings(), maxKappa=maxKappa)
-        rSettings = PhotoEmission.Settings(PhotoEmission.Settings(), multipoles=[E1], gauges=[UseCoulomb, UseBabushkin])
+        aSettings = AutoIonization.Settings(AutoIonization.Settings(), maxKappa=maxKappa, operator=CoulombBreit(0.0))
+        rSettings = PhotoEmission.Settings(PhotoEmission.Settings(), multipoles=[E1, E2, M1, M2], gauges=[UseCoulomb, UseBabushkin])
 
         # (1) the resonance decaying back to the initial block; this supplies the capture rate by detailed balance
         for  capturedBlock in capturedList
@@ -74,8 +97,10 @@ function determineResonantSteps(scheme::Cascade.ElectronIonizationScheme, comp::
         # (2) the first sequential Auger step, into an autoionizing intermediate of the original charge state
         for  capturedBlock in capturedList
             for  excitedBlock in excitedList
+                #  the LOWEST level of the excited block decides (not the mean energy): a merged block such as 1s 2s^2 + 1s 2p^2
+                #  has a mean energy several keV above its lowest level at high Z, which would remove the dominant M -> L step
                 if  capturedBlock.NoElectrons == excitedBlock.NoElectrons + 1   &&
-                    Basics.determineMeanEnergy(capturedBlock.multiplet) - Basics.determineMeanEnergy(excitedBlock.multiplet) > 0.
+                    Basics.determineMeanEnergy(capturedBlock.multiplet) - minimum([lv.energy for lv in excitedBlock.multiplet.levels]) > 0.
                     push!( stepList, Cascade.Step(Basics.Auger(), aSettings, capturedBlock.confs,     excitedBlock.confs,
                                                                              capturedBlock.multiplet, excitedBlock.multiplet) )
                 end
@@ -99,6 +124,26 @@ function determineResonantSteps(scheme::Cascade.ElectronIonizationScheme, comp::
                     Basics.determineMeanEnergy(capturedBlock.multiplet) - Basics.determineMeanEnergy(decayBlock.multiplet) > 0.
                     push!( stepList, Cascade.Step(Basics.Radiative(), rSettings, capturedBlock.confs,     decayBlock.confs,
                                                                                  capturedBlock.multiplet, decayBlock.multiplet) )
+                end
+            end
+        end
+
+        # (5) radiative decay of the autoionizing (inner-shell excited) blocks of the ORIGINAL charge state into lower blocks of the
+        #     same charge state (the K-alpha-type decay of 1s2l2l' into the bound 1s^2 nl levels).  It competes with the second
+        #     Auger step and fixes the Auger probability B^A of the intermediate levels; without it B^A = 1 for every level.
+        #     A block is taken to be autoionizing when its mean energy lies above the lowest ionized block.
+        if  !isempty(ionizedList)
+            ionThreshold = minimum( [Basics.determineMeanEnergy(ib.multiplet) for ib in ionizedList] )
+            targets      = Cascade.Block[ eb for eb in excitedList ]
+            for  ib in initialList   if  !any( tb.confs == ib.confs  for tb in targets )   push!(targets, ib)   end   end
+            for  excitedBlock in excitedList
+                Basics.determineMeanEnergy(excitedBlock.multiplet) > ionThreshold   ||  continue
+                for  lowerBlock in targets
+                    if  excitedBlock.NoElectrons == lowerBlock.NoElectrons   &&
+                        Basics.determineMeanEnergy(excitedBlock.multiplet) - Basics.determineMeanEnergy(lowerBlock.multiplet) > 0.
+                        push!( stepList, Cascade.Step(Basics.Radiative(), rSettings, excitedBlock.confs,     lowerBlock.confs,
+                                                                                     excitedBlock.multiplet, lowerBlock.multiplet) )
+                    end
                 end
             end
         end
