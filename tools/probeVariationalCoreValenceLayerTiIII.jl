@@ -41,6 +41,15 @@ LinearAlgebra.BLAS.set_num_threads(1)
 # `seFrom` carries 3d as well as 3s,3p would otherwise fold a second valence layer into the fresh set:
 #
 #       capture(set)  =  E( core+valence -> set )  -  E( valence-only -> set )
+#
+# RESULT, set1a/set1b, 13-Dec-2026 (helmtop, -t 8, BLAS pinned to 1): core+valence step3 = 2914 CSFs,
+# E = -852.26680926 Ha (268.0 s); valence-only control step3 = 16 CSFs, E = -852.18031497 Ha (73.9 s).
+# Capture = -86.49429 mHa, against the three J=2 targets above (-386 to -434 mHa) -- only ~20 % of a single
+# level's own correction.  OPPOSITE DIRECTION from Cl III's set1 (17-19x its target): this smallest Ti III
+# rung is under-sized, not a superset.  Do not read this as the L route failing on Ti III -- it is one rung
+# of the same ladder that needed two rungs before Cl III's comparison became informative.  The next step is
+# this probe's own set2 (add one further fresh shell) before concluding anything.  Recorded in the challenges
+# list, S38.
 # ==========================================================================================================
 
 const Z        = 22.0
