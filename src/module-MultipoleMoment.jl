@@ -87,13 +87,23 @@ end
 
 
 """
-`MultipoleMoment.dipoleAmplitude(finalLevel::Level, initialLevel::Level, grid::Radial.Grid; display::Bool=false)`  
-        ... to compute the dipole amplitude   <(alpha_f J_f, kappa) J_i || D || alpha_i J_i>  for the given final 
+`MultipoleMoment.dipoleAmplitude(finalLevel::Level, initialLevel::Level, grid::Radial.Grid; display::Bool=false)`
+        ... to compute the dipole amplitude   <(alpha_f J_f, kappa) J_i || D || alpha_i J_i>  for the given final
         and initial level. A value::ComplexF64 is returned.
+
+        THE sqrt(2J_f+1) IS APPLIED HERE, AND UNTIL 13-Dec-2026 IT WAS NOT -- the same factor, for the same
+        reason, that `emmStaticAmplitude` gained on 15-Sep-2026 (see that docstring): `SpinAngular.
+        computeCoefficients` returns the rank-k coefficients, k=1 here, up to this factor. The gap was found
+        three times independently before being fixed -- a hydrogen rank-0..4 calibration against the exact
+        analytic reduced matrix element (22-Aug-2026), a `SuperConfigurations` one-electron test showing
+        `|amplitude|^2` short of the correct line strength by exactly `(2J_f+1)` (17-Oct-2026), and
+        `examples/example-Pb.jl` branch d calibrating against `PhotoEmission`'s independently validated Einstein
+        A (20-Oct-2026) -- and left unrepaired each time because the fix belonged to a `MultipoleMoment` task,
+        not to the one that found it.
 """
 function dipoleAmplitude(finalLevel::Level, initialLevel::Level, grid::Radial.Grid; display::Bool=false)
-    
-    if     finalLevel.parity == initialLevel.parity   
+
+    if     finalLevel.parity == initialLevel.parity
         amplitude = 0.0 + 0.0 * im
     else
         nf = length(finalLevel.basis.csfs);    ni = length(initialLevel.basis.csfs)
@@ -107,7 +117,7 @@ function dipoleAmplitude(finalLevel::Level, initialLevel::Level, grid::Radial.Gr
                 if  Defaults.saGG()
                     subshellList = initialLevel.basis.subshells
                     opa = SpinAngular.OneParticleOperator(1, Basics.multipoleParity(EmMultipole(1, true)))
-                    waG = SpinAngular.computeCoefficients(opa, finalLevel.basis.csfs[r], initialLevel.basis.csfs[s], subshellList) 
+                    waG = SpinAngular.computeCoefficients(opa, finalLevel.basis.csfs[r], initialLevel.basis.csfs[s], subshellList)
                     wa  = waG
                 end
 
@@ -117,12 +127,14 @@ function dipoleAmplitude(finalLevel::Level, initialLevel::Level, grid::Radial.Gr
                     # coeff.T arrives GRASP-dressed, so only the eMultipole form pairs correctly with it -- the same pairing
                     # the rank-k branch below already uses.
                     tamp  = InteractionStrength.eMultipole(1, finalLevel.basis.orbitals[coeff.a], initialLevel.basis.orbitals[coeff.b], grid)
-                    matrix[r,s] = matrix[r,s] + coeff.T * tamp  
+                    matrix[r,s] = matrix[r,s] + coeff.T * tamp
                 end
             end
         end
         printstyled("done. \n", color=:light_green)
-        amplitude::ComplexF64 = transpose(finalLevel.mc) * matrix * initialLevel.mc 
+        # sqrt(2J_f+1): see the docstring.  SpinAngular's rank-k coefficients give the reduced matrix element up
+        # to this factor, and it belongs here rather than at a call site (Rule 18).
+        amplitude::ComplexF64 = sqrt( Basics.twice(finalLevel.J) + 1.0 ) * transpose(finalLevel.mc) * matrix * initialLevel.mc
     end
 
     if  display
