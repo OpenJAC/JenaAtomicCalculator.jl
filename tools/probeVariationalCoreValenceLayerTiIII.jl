@@ -1,4 +1,9 @@
-using JenaAtomicCalculator, Printf
+using JenaAtomicCalculator, Printf, LinearAlgebra
+
+# Pinned explicitly, not only via the launch environment -- helmtop starts BLAS on 12 threads by default
+# (measured 13-Dec-2026, same as the 14-Nov-2026 finding this repeats), and a "one-core" worker that does not
+# pin this itself drives the load far past what was agreed.
+LinearAlgebra.BLAS.set_num_threads(1)
 
 # ==========================================================================================================
 # S38, THE EFFORT-L VARIATIONAL ROUTE -- STEP 2: THE SAME QUESTION ON TI III ITSELF, NOT ON Cl III.  13-Dec-2026.
