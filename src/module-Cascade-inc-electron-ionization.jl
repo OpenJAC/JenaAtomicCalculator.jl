@@ -113,6 +113,30 @@ end
                          confs::Array{Configuration,1}; printout::Bool=true)`
     ... generates all block::Cascade.Block's of this excitation-autoionization cascade and computes the corresponding
         multiplets.  A blockList::Array{Cascade.Block,1} is returned.
+
+        ONE BLOCK IS NOT A SINGLE CONFIGURATION, AND IT IS NAMED EXPLICITLY RATHER THAN DERIVED.  The K-vacancy
+        configuration 1s 2s^2 is merged with 1s 2p^2 into one block, because the two are near-degenerate -- the same
+        2s^2 - 2p^2 pair that mixes in the He-like and Be-like sequences -- so that 1s 2s^2 acquires the E1 route
+        1s 2p^2 -> 1s^2 2p that it does not have on its own.  The merged block is given `CoulombInteraction()` for its
+        CI, since the AverageSCA setting of `DiagonalCoulomb()` permits no mixing between configurations and would
+        leave the merge without any effect at all.
+
+        WHAT THE MERGE WAS MEANT TO FIX IS NOT WHAT IT FIXES, measured on Li-like carbon, 13-Dec-2026.  It was added
+        to keep the Auger probability B^A of these levels below 1, and it does not do that: for the 1s 2s^2 level B^A
+        goes from 0.999999984 to 0.999999992, which is the wrong direction, because the merge raises the Auger rate
+        more than the radiative one.  B^A < 1 is delivered instead by the [E1, E2, M1, M2] multipole list of the
+        radiative steps in `module-Cascade-inc-resonant-ionization.jl`: 1s 2s^2 -> 1s^2 2s is an M1/E2 transition and
+        needs no configuration mixing.  At Z = 6 the 2s^2 - 2p^2 splitting is large, so the E1 route carries only
+        ~2e-11 a.u., six orders below a K-alpha rate, and the high-Z case the merge was written for is untested here.
+
+        WHAT IT DOES DO, and this is worth keeping: it adds 8 doubly-excited levels to the Li-like block, 8 -> 16
+        three-electron levels in that run, some of them with B^A as low as 0.05, and it lowers 1s 2s^2 by 2.6 eV
+        through the mixing.  The 4-electron blocks come out bit-identical, so the merge stays where it is aimed.
+
+        THE TEST IS A LITERAL CONFIGURATION, SO THE MERGE FIRES FOR THE Li-LIKE K VACANCY AND FOR NOTHING ELSE.  It is
+        a no-op unless 1s 2s^2 is actually among `confs`, which requires 2s to be one of the scheme's excitation
+        target shells.  The near-degeneracy argument is not special to this one configuration, so a sequence other
+        than Li-like needs its own entry here; nothing derives them.
 """
 function generateBlocks(scheme::Cascade.ElectronIonizationScheme, comp::Cascade.Computation, confs::Array{Configuration,1}; printout::Bool=true)
     blockList = Cascade.Block[]
@@ -123,7 +147,9 @@ function generateBlocks(scheme::Cascade.ElectronIonizationScheme, comp::Cascade.
             sa = "\n* Generate blocks for electron-ionization (excitation-autoionization) computations: " *
                  "\n\n  In the cascade approach $(comp.approach), the following assumptions/simplifications are made: " *
                  "\n    + orbitals are generated independently for each block in a Dirac-Fock-Slater potential; " *
-                 "\n    + all blocks (multiplets) are generated from single-CSF levels and without configuration mixing; " *
+                 "\n    + all blocks (multiplets) are generated from single-CSF levels and without configuration mixing, " *
+                 "\n      with ONE exception: the K-vacancy block 1s 2s^2 is merged with 1s 2p^2 and carries the full " *
+                 "\n      Coulomb interaction in its CI; " *
                  "\n    + only the Coulomb interaction is considered for the autoionization. \n"
             println(sa)
             if  printSummary   println(iostream, sa)    end
@@ -133,11 +159,24 @@ function generateBlocks(scheme::Cascade.ElectronIonizationScheme, comp::Cascade.
             print("  Multiplet computations for $(string(confa)[1:end])   with $(confa.NoElectrons) electrons ... ")
             if  printSummary   println(iostream, "\n*  Multiplet computations for $(string(confa)[1:end])   " *
                                                  "with $(confa.NoElectrons) electrons ... ")   end
-            scfMultiplet = SelfConsistent.performSCF([confa], comp.nuclearModel, comp.grid, comp.asfSettings; printout=false)
-            multiplet    = Hamiltonian.performCIwithFrozenOrbitals([confa], scfMultiplet.levels[1].basis.orbitals, comp.nuclearModel,
-                                                                   comp.grid, Cascade.asfSettingsForApproach(comp.approach, comp.asfSettings);
-                                                                   printout=false)
-            push!( blockList, Cascade.Block(confa.NoElectrons, [confa], true, multiplet) )
+            # The K-vacancy configuration 1s 2s^2 is merged with 1s 2p^2, a near-degenerate 2s^2 - 2p^2 pair as in the
+            # He-like and Be-like sequences, so that the two mix and 1s 2s^2 acquires an E1 route (1s 2p^2 -> 1s^2 2p).
+            # MEASURED ON Li-LIKE CARBON, 13-Dec-2026, AND THE EFFECT IS NOT THE ONE THIS MERGE WAS ADDED FOR: the merge
+            # adds 8 doubly-excited levels (8 -> 16 three-electron levels) and pulls 1s 2s^2 down by 2.6 eV, while the
+            # 4-electron block is left bit-identical.  It does NOT rescue the Auger probability from 1 -- B^A of the
+            # 1s 2s^2 level goes 0.999999984 -> 0.999999992, i.e. the WRONG way.  What removes B^A = 1 is the [E1,E2,M1,M2]
+            # multipole list of the radiative steps in module-Cascade-inc-resonant-ionization.jl, since 1s 2s^2 -> 1s^2 2s
+            # is an M1/E2 transition and needs no mixing at all.  At Z = 6 the 2s^2 - 2p^2 degeneracy is weak and the E1
+            # route carries ~2e-11 a.u., six orders below a K-alpha rate; the high-Z case this was written for is untested.
+            confsBlock = confa == Configuration("1s^1 2s^2")  ?  [confa, Configuration("1s^1 2p^2")]  :  [confa]
+            scfMultiplet = SelfConsistent.performSCF(confsBlock, comp.nuclearModel, comp.grid, comp.asfSettings; printout=false)
+            asfBlock     = Cascade.asfSettingsForApproach(comp.approach, comp.asfSettings)
+            #   the AverageSCA settings use DiagonalCoulomb() for the CI, i.e. NO mixing between configurations; the merged
+            #   block needs the full Coulomb interaction in the CI, otherwise 1s 2s^2 and 1s 2p^2 do not mix at all.
+            if  length(confsBlock) > 1    asfBlock = AsfSettings(asfBlock; eeInteractionCI=CoulombInteraction())    end
+            multiplet    = Hamiltonian.performCIwithFrozenOrbitals(confsBlock, scfMultiplet.levels[1].basis.orbitals, comp.nuclearModel,
+                                                                   comp.grid, asfBlock; printout=false)
+            push!( blockList, Cascade.Block(confa.NoElectrons, confsBlock, true, multiplet) )
             println("and $(length(multiplet.levels[1].basis.csfs)) CSF done. ")
         end
     elseif  comp.approach == SCA()   error("Not yet implemented.")
