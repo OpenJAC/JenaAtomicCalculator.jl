@@ -620,8 +620,21 @@ function solveWindowBySegments(kappa::Int64, matrixA::AbstractMatrix{Float64}, m
             eig        = Bsplines.diagonalizeLocalMatrixNearEnergy(kappa, matrixA, matrixB, primitives, sigma, nev)
             keepRightEdge = seg == nSegments
             keptIdx    = findall( E -> (eLo <= E < eHi)  ||  (keepRightEdge && E == eHi),  eig.values )
-            covered    = length(keptIdx) >= 3   &&   minimum(eig.values[keptIdx]) <= eLo + localSpacing   &&
-                                                       maximum(eig.values[keptIdx]) >= eHi - localSpacing
+            # COVERAGE IS TESTED BY WHETHER THE RETURNED SPECTRUM BRACKETS THE SEGMENT, not by how close an
+            # eigenvalue happens to land to each edge.  `which=:LM` on the shift-invert returns the `nev`
+            # eigenvalues CLOSEST to sigma, so a returned set that reaches past BOTH edges provably contains
+            # every eigenvalue of the segment; that is exact rather than a tolerance, and it widens with `nev`,
+            # which is what the retry below assumes.
+            # MEASURED 13-Dec-2026 -- He 2s2p, rbox 10000, kappa = -2, segment [1.0285714, 1.0428571).  The
+            # earlier test demanded an eigenvalue within one `localSpacing` of each edge, and FAILED BY
+            # 1.03e-06 Ha -- 0.23 % of the 12.3 meV spacing -- on a spectrum correct in every other respect:
+            # 31 states inside the segment against the free-particle law's 31.6, spacing ratio 1.00, Arnoldi
+            # converged with no warning.  AND THE RETRY COULD NOT RESCUE IT, which is the worse half: the
+            # minimum and maximum over a segment are properties of the MATRIX, and came back byte-identical at
+            # nev = 48, 96 and 192, so the loop doubled a 57281-dimensional eigenproblem five times testing a
+            # quantity that cannot move, then blamed `pseudostateRbox` units.  `localSpacing` remains the right
+            # scale for the INITIAL `nev` above; it was never a sound edge tolerance.
+            covered    = length(keptIdx) >= 3   &&   minimum(eig.values) < eLo   &&   maximum(eig.values) > eHi
             if  covered
                 append!(allValues, eig.values[keptIdx]);   append!(allVectors, eig.vectors[keptIdx])
                 break
