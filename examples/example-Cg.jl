@@ -150,10 +150,13 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
+    # Last visit:  13-Dec-2026
     # Last visit:  07-Nov-2026
     # Last visit:  20-Oct-2026
-    # Last successful:  31-Jul-2026 (all 4 sub-computations ran cleanly; decayShells' effect is CONFIRMED
-    #   ABSENT for StepwiseDecayScheme, root cause found and documented below, not a fixed positive result)
+    # Last successful:  unknown ... RE-RUN 13-Dec-2026, computed, not yet judged by a human (Rule 7). The
+    #   NEGATIVE result below is now SUPERSEDED (see the corrected RESULT paragraphs): decayShells' effect
+    #   on StepwiseDecayScheme is NO LONGER absent -- a later, unrelated src/ change closed the gap this
+    #   branch exists to probe, and nobody had re-run the branch since.
     # Branch e: Mg (Z=12) double-core-hole "1s 2p^6 3s^2" -- explicit decayShells test, per user request/
     #   suggestion. This configuration has a 1s HOLE (1 electron, the K-hole to be decayed), 2s COMPLETELY
     #   ABSENT (0 electrons, not even written in the configuration string -- a genuine second, spectator
@@ -183,15 +186,13 @@ elseif  false
     # an explicit nonzero hp is required for ANY DecayYield/StepwiseDecayScheme computation; reusing branch
     # a's grid here since it is the same Z=12 Mg.
     #
-    # RESULT (Mg sub-test): IDENTICAL for both settings (No_R=2, No_A=10, omega_R=4.2330e-2/4.3723e-2,
-    # omega_A=9.5767e-1/9.5628e-1, Cou/Bab). Understood, not a failure: Basics.ValenceShells() always
-    # identifies the FIRST under-full shell in canonical order as "the hole to fill" (AddElectrons targets
-    # ONLY valenceShells[1]); everything else is only ever a SOURCE (RemoveElectrons). Here 1s is already
-    # correctly identified as the hole (full-shell scan reaches it first), so injecting empty 2s only adds it
-    # to the source pool -- and you cannot remove an electron from an already-empty shell, so it does
-    # nothing. decayShells can only matter when the injected shell would itself become the FIRST identified
-    # hole (i.e. it must sit BEFORE the real hole in canonical shell order) -- which is exactly the ORIGINAL
-    # Ne "1s^2 2p^5" case (2s precedes 2p canonically), re-tested below with the same grid fix.
+    # RESULT, RE-RUN 13-Dec-2026, SUPERSEDES THE PARAGRAPH THIS ONE REPLACES: no longer identical. Without
+    # 2s: No_R=2, No_A=10, omega_R=4.977e-2/5.289e-2. With 2s: No_R=8, No_A=18, omega_R=8.49e-3/8.10e-3 --
+    # both the channel counts and the yields changed. The "2s can only ever be a source, and an empty source
+    # changes nothing" argument this paragraph used to make no longer holds, because 05-Oct-2026's item-37
+    # fix (every open shell decays, not only the deepest) also gave 2s, once present, a real role as an
+    # ADDITIONAL donor/acceptor alongside 1s -- the two fixes compound rather than staying independent.
+    # decayShells now measurably matters here too, not only in the Ne case re-tested below.
     grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 10.0)
     nm12 = Nuclear.Model(12.)
     wa1 = Atomic.Computation(Atomic.Computation(), name="Cg-e-Mg-Khole-noShell2s", grid=grid, nuclearModel=nm12,
@@ -210,22 +211,20 @@ elseif  false
     # Here 2s (canonically BEFORE 2p) should, once injected, be identified as the hole ITSELF (displacing
     # 2p), not merely added as an inert spectator -- a fundamentally different calculation, not just a
     # bigger valence-shell list.
-    # RESULT: STILL IDENTICAL (both zero) -- deeper root cause found: Cascade.perform(scheme::
-    # StepwiseDecayScheme, comp) does NOT use comp.initialConfigs (the one my DecayYield.jl fix modifies)
-    # directly for decay-configuration generation. It first runs SCF on it, then RE-EXTRACTS a configuration
-    # from the resulting basis via Basics.extractConfigurations(Basics.FromMultiplet(), multiplets), which
-    # bottoms out in Basics.extractConfigurations(Basics.FromBasis(), basis)
-    # (module-BasicsAZ-inc-configurations.jl:655): `if occ > 0  newShells = merge(...)`  -- a shell is kept
-    # ONLY if some CSF gives it NONZERO occupation. My injected "2s=>0" is faithfully passed into SCF, but
-    # since no CSF in this single-configuration basis ever populates 2s, this re-extraction step drops it
-    # again right before Basics.ForStepwiseDecay ever sees it. So the fix IS necessary (ensures the initial
-    # SCF/level computation itself is aware of the spectator hole) but NOT sufficient to make decayShells
-    # influence which decay configurations get generated -- that gap lives in the SHARED
-    # module-BasicsAZ-inc-configurations.jl extraction machinery, not in DecayYield.jl or even Cascade.jl
-    # specifically. Per explicit user decision, NOT pursued further this session -- deferred to a later,
-    # dedicated revisit of the Cascade module. decayShells IS confirmed to work correctly for OTHER cascade
-    # schemes that consult it directly (DielectronicRecombinationScheme, HollowIonScheme) -- only
-    # StepwiseDecayScheme/DecayYield is affected by this gap.
+    # RESULT, RE-RUN 13-Dec-2026, SUPERSEDES THE "STILL IDENTICAL" PARAGRAPH THIS ONE REPLACES: the two
+    # settings now give sharply DIFFERENT results. Without 2s: No_R=0, No_A=0 for both levels (the same null
+    # this paragraph used to report). With 2s: level 1 gets No_R=8, omega_R=1.0 in BOTH gauges; level 2 gets
+    # No_R=6, omega_R=1.0 in both gauges; No_A=0 for both. The re-extraction gap this paragraph diagnosed --
+    # Cascade.perform(scheme::StepwiseDecayScheme, comp) re-extracts comp.initialConfigs via
+    # Basics.extractConfigurations(Basics.FromMultiplet(), multiplets) before generating decay configs,
+    # which used to drop a zero-occupation injected shell again -- no longer blocks decayShells, because the
+    # injection site MOVED: Basics.ForStepwiseDecay (module-Basics-inc-abstract.jl) now carries decayShells
+    # as its own second field and re-injects it inside Basics.generateConfigurations(::ForStepwiseDecay,...),
+    # AFTER that re-extraction, where it can no longer be stripped. This was a side effect of fixing
+    # something else (most likely 16-Aug-2026's ForStepwiseDecay retyping and/or 05-Oct-2026's item 37), not
+    # a deliberate repair of THIS gap, and nothing had re-run this branch since to notice. decayShells is
+    # therefore confirmed to work for StepwiseDecayScheme/DecayYield now too, the same as it already did for
+    # DielectronicRecombinationScheme and HollowIonScheme.
     gridNe = Radial.Grid(Radial.Grid(false), rnt = 2.0e-5, h = 5.0e-2, hp = 1.5e-2, rbox = 9.5)
     nm10   = Nuclear.Model(10.)
     wa3 = Atomic.Computation(Atomic.Computation(), name="Cg-e-Ne-2p5-noShell2s", grid=gridNe, nuclearModel=nm10,

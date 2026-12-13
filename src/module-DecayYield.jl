@@ -139,22 +139,17 @@ function computeOutcomes(initialConfigs::Array{Configuration,1}, asfSettings::As
 
     cApproach   = settings.approach
     decayShells = union( Basics.extractNonrelativisticShellList(initialConfigs), settings.decayShells )
-    # NOTE: Cascade.StepwiseDecayScheme.decayShells (passed below) is NOT consulted by the currently-active
-    # Basics.ForStepwiseDecay-based decay-configuration generator, which decides which shells may participate
-    # purely via haskey(conf.shells, shell) on the CONFIGURATION itself (Basics.ValenceShells()). A shell that
-    # is genuinely absent from the initial configuration (e.g. a double-core-hole's missing 2s in "1s 2p^6")
-    # therefore must be injected here directly, as an explicit zero-occupation entry, or the cascade will
-    # never consider it -- exactly mirroring what Cascade's own now-superseded (Oct-2025) decay-configuration
-    # generator used to do internally.
+    # RETIRED 13-Dec-2026: this used to pre-insert settings.decayShells as zero-occupation shells into a copy
+    # of initialConfigs here, because Cascade.StepwiseDecayScheme.decayShells (passed below) was once not
+    # consulted by the decay-configuration generator at all, so a shell genuinely absent from the initial
+    # configuration (e.g. a double-core-hole's missing 2s in "1s 2p^6") had to be injected here or the cascade
+    # would never consider it. That gap is CLOSED: Basics.ForStepwiseDecay now takes decayShells as its own
+    # second field and injects the same zero-occupation entries itself, inside generateConfigurations, AFTER
+    # the SCF/re-extraction step that used to strip them -- see that struct's docstring and
+    # module-Cascade-inc-stepwise-decay.jl. Re-verified empirically, 13-Dec-2026, on example-Cg.jl branch e's
+    # Mg and Ne sub-tests: disabling the pre-insertion left every No_R/No_A/omega_R/omega_A value unchanged,
+    # byte for byte, so it was doing nothing and has been removed rather than kept as a safety net.
     decayInitialConfigs = initialConfigs
-    if  !isempty(settings.decayShells)
-        decayInitialConfigs = Configuration[]
-        for  conf  in  initialConfigs
-            nshells = copy(conf.shells)
-            for  shell  in  settings.decayShells    if  !haskey(nshells, shell)    nshells[shell] = 0    end    end
-            push!(decayInitialConfigs, Configuration(nshells, conf.NoElectrons))
-        end
-    end
 
     println("\nPerform a cascade computation for all radiative decay channels of the levels from the initial configurations:")
     wa = JenaAtomicCalculator.Cascade.Computation(JenaAtomicCalculator.Cascade.Computation(), name="photon lines", nuclearModel=nm, grid=grid, asfSettings=asfSettings,
