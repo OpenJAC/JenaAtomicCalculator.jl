@@ -50,6 +50,8 @@ end
                                                            # four themes of displayConfiguration
         @test TestFrames.testMethod_FieldMeshes()           # added 14-Dec-2026 (item 3, clause d); the field
                                                            # meshes and the coordinates they generate
+        @test TestFrames.testMethod_OneElectronSpectrum()   # added 14-Dec-2026 (item 3, clause d); the
+                                                           # one-electron settings and the pool they imply
         @test TestFrames.testMethod_Opacities()
         @test TestFrames.testMethod_SpinAngular()
         @test TestFrames.testMethod_SpinAngularTwoParticleLS()

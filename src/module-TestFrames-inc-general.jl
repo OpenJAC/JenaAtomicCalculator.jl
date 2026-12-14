@@ -1145,6 +1145,106 @@ end
 
 
 """
+`TestFrames.testMethod_OneElectronSpectrum(; short::Bool=true)`
+    ... exercises `AtomicState.OneElectronSettings` and `AtomicState.OneElectronSpectrum`, their keyword copy-constructor
+        and the subshell pool their settings imply; returns success::Bool.
+"""
+function testMethod_OneElectronSpectrum(; short::Bool=true)
+    printstyled("\n\nTest the one-electron spectrum settings and the pool they imply  ... \n", color=:cyan)
+    # WHY THIS TEST EXISTS (added 14-Dec-2026, priority item 3 clause (d)). `AtomicState.OneElectronSettings` and
+    # `AtomicState.OneElectronSpectrum` are promised public names that the 08-Dec-2026 coverage audit found the suite
+    # never reaches. Both were clean when this test was written, so unlike its two neighbours of the same day it is
+    # PURE COVERAGE and was calibrated by INJECTION rather than by a live defect.
+    #
+    # THE PART WORTH ASSERTING IS THE POOL, not the printout. `nMax` and `lValues` decide which subshells a spectrum is
+    # generated for, and a defect there is silent in exactly the way that matters: the SCF converges, the orbitals print,
+    # and the member the caller wanted is simply absent. nMax = 3 with l = [0,1] must give the seven subshells 1s, 2s, 3s
+    # and the two spin-orbit partners each of 2p and 3p -- and l = [1] alone must drop 1s entirely, since l < n.
+    #
+    # THE COPY-CONSTRUCTOR IS CHECKED ONE KEYWORD AT A TIME, in the shape Rule 15.13's aligned guards invite getting
+    # wrong: each keyword must act on ITS OWN field and leave the other two, and a call with no keyword at all must
+    # return the settings unchanged. A swapped assignment target passes any check that only reads the field it set.
+    #
+    # WHAT THIS TEST WOULD MISS, since a check that does not say so invites being read as a verdict:
+    #   * it does NOT run `Basics.generate(::OneElectronSpectrum, rep)`, which performs a reference SCF and then solves
+    #     the B-spline problem in that mean potential. That path costs minutes and is reached by `examples/example-Ai.jl`
+    #     branch (i);  what this test covers is everything DECIDED before the first orbital is computed;
+    #   * so the generator's own guards -- that it refuses a `SeparateOrbitals` source, and that it screens the nuclear
+    #     potential with a DFS field -- are outside it;
+    #   * `levelSelectionMean` is asserted to be carried, never to be HONOURED: which mean-field level the potential is
+    #     built from is a physics judgement that only a computed spectrum can show.
+    success = true
+    #
+    # (1) the defaults
+    settings0 = AtomicState.OneElectronSettings()
+    if  settings0.nMax != 10  ||  settings0.lValues != [0, 1]
+        success = false
+        println("** OneElectronSettings() defaults to nMax = $(settings0.nMax), lValues = $(settings0.lValues)")
+    end
+    if  !settings0.levelSelectionMean.active  ||  settings0.levelSelectionMean.indices != [1]
+        success = false;   println("** OneElectronSettings() does not select the first mean-field level")
+    end
+    #
+    # (2) each keyword overwrites its OWN field and leaves the other two
+    base      = AtomicState.OneElectronSettings(6, [0, 1, 2], LevelSelection(true, indices=[1, 2]))
+    withNMax  = AtomicState.OneElectronSettings(base; nMax=4)
+    withL     = AtomicState.OneElectronSettings(base; lValues=[3])
+    withLevel = AtomicState.OneElectronSettings(base; levelSelectionMean=LevelSelection(true, indices=[5]))
+    untouched = AtomicState.OneElectronSettings(base)
+    if  withNMax.nMax != 4  ||  withNMax.lValues != base.lValues  ||
+        withNMax.levelSelectionMean.indices != base.levelSelectionMean.indices
+        success = false;   println("** the nMax keyword did not act on nMax alone")
+    end
+    if  withL.lValues != [3]  ||  withL.nMax != base.nMax  ||
+        withL.levelSelectionMean.indices != base.levelSelectionMean.indices
+        success = false;   println("** the lValues keyword did not act on lValues alone")
+    end
+    if  withLevel.levelSelectionMean.indices != [5]  ||  withLevel.nMax != base.nMax  ||  withLevel.lValues != base.lValues
+        success = false;   println("** the levelSelectionMean keyword did not act on levelSelectionMean alone")
+    end
+    if  untouched.nMax != base.nMax  ||  untouched.lValues != base.lValues  ||
+        untouched.levelSelectionMean.indices != base.levelSelectionMean.indices
+        success = false;   println("** the copy-constructor changed a field although no keyword was given")
+    end
+    #
+    # (3) the representation type wraps the settings and carries them through
+    spectrum = AtomicState.OneElectronSpectrum()
+    if  !(spectrum isa AtomicState.AbstractRepresentationType)
+        success = false;   println("** OneElectronSpectrum is not an AbstractRepresentationType")
+    end
+    if  spectrum.settings.nMax != 10   success = false;   println("** OneElectronSpectrum() does not carry the default settings")   end
+    given = AtomicState.OneElectronSpectrum(base)
+    if  given.settings.nMax != 6  ||  given.settings.lValues != [0, 1, 2]
+        success = false;   println("** OneElectronSpectrum(settings) did not keep the settings it was given")
+    end
+    io = IOBuffer();   show(io, given);   sa = String(take!(io))
+    if  !occursin("One-electron spectrum", sa)  ||  !occursin("nMax:", sa)
+        success = false;   println("** the OneElectronSpectrum printout does not show its settings:  $sa")
+    end
+    #
+    # (4) the subshell pool that nMax and lValues imply, as the generator derives it
+    poolCases = [ (3, [0, 1], [Subshell("1s_1/2"), Subshell("2s_1/2"), Subshell("3s_1/2"), Subshell("2p_1/2"),
+                               Subshell("2p_3/2"), Subshell("3p_1/2"), Subshell("3p_3/2")]),
+                  (2, [0],    [Subshell("1s_1/2"), Subshell("2s_1/2")]),
+                  (3, [1],    [Subshell("2p_1/2"), Subshell("2p_3/2"), Subshell("3p_1/2"), Subshell("3p_3/2")]) ]
+    for  (nMax, lValues, expected)  in  poolCases
+        settings  = AtomicState.OneElectronSettings(base; nMax=nMax, lValues=lValues)
+        shellList = Basics.generateShellList(1, settings.nMax, settings.lValues)
+        subshells = Subshell[]
+        for  shell in shellList     append!(subshells, Basics.shellSplitIntoSubshells(shell))    end
+        if  sort(subshells) != sort(expected)
+            success = false
+            println("** the pool for nMax = $nMax, lValues = $lValues is $(sort(subshells)), not $(sort(expected))")
+        end
+    end
+    success  &&  println("    ... the settings carry through, each keyword acts alone, and the implied subshell pool is right.")
+
+    testPrint("testMethod_OneElectronSpectrum()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testMethod_Opacities(; short::Bool=true)`
     ... asserts that the two mean opacities are the functionals they claim to be. Needs no reference data and
         no cascade: every requirement below is exact, or a textbook constant.
