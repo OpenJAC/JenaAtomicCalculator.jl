@@ -1822,8 +1822,14 @@ function Basics.generateMeshCoordinates(mesh::Basics.AbstractMesh)
         end
         coords = t
     elseif  typeof(mesh) == Basics.LinearMesh 
-        coords = Float64[];    x0 = (mesh.b - mesh.a) / (mesh.NoPoints-1);   x = mesh.a
-        for  i = 1:mesh.NoPoints    x = x + x0;    push!(coords, x)     end
+        # `mesh.a + (i-1) * x0`, not an accumulated `x = x + x0` STARTED AT a (fixed 14-Dec-2026):  the old loop
+        # incremented before pushing, so the whole mesh was shifted up by one step -- it never contained a and always
+        # overshot b by x0.  Measured on [0,1] with 5 points it returned [0.25, 0.5, 0.75, 1.0, 1.25], and with 2 points
+        # [1.0, 2.0], which leaves the interval altogether.  The indexed form also keeps both endpoints EXACT, where
+        # repeated addition accumulates rounding.  The GLegenreMesh branch above was never affected: Gauss-Legendre
+        # nodes lie strictly inside [a,b] by construction.
+        coords = Float64[];    x0 = (mesh.b - mesh.a) / (mesh.NoPoints-1)
+        for  i = 1:mesh.NoPoints    push!(coords, mesh.a + (i-1) * x0)     end
     else    error("Unknown mesh type for generating coordinates: typeof(mesh) = $(typeof(mesh))")
     end 
     

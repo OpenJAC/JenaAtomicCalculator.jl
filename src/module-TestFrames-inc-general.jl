@@ -752,6 +752,117 @@ end
 
 
 """
+`TestFrames.testMethod_FieldMeshes(; short::Bool=true)`
+    ... exercises `Basics.SphericalMesh` and its two consumers, `Basics.generateMeshCoordinates` and
+        `Basics.generateFieldCoordinates`, against the intervals and products they are defined by; returns success::Bool.
+"""
+function testMethod_FieldMeshes(; short::Bool=true)
+    printstyled("\n\nTest the field meshes and the coordinates they generate  ... \n", color=:cyan)
+    # WHY THIS TEST EXISTS (added 14-Dec-2026, priority item 3 clause (d)). `Basics.SphericalMesh` is a promised public
+    # name that the 08-Dec-2026 coverage audit found the suite never reaches. A mesh is where an observable is sampled,
+    # so a defect here moves every value computed on it WITHOUT raising -- the field is evaluated at the wrong points
+    # and returns a complete, plausible table. The live consumer is `BeamPhotoExcitation`, which samples a beam's
+    # intensity pattern on whatever mesh its observable carries.
+    #
+    # A LIVE DEFECT CALIBRATED IT, which is stronger than an injection: these assertions found, and the same commit
+    # fixes, a `LinearMesh` whose coordinates were shifted up by one step -- it never contained a and always overshot b,
+    # returning [0.25, 0.5, 0.75, 1.0, 1.25] on [0,1] with five points, and [1.0, 2.0] with two, which leaves the
+    # interval altogether. The test therefore asserts BOTH endpoints and the spacing, not merely the point count.
+    #
+    # THE INVARIANTS NEED NO REFERENCE VALUE and cost milliseconds: a Gauss-Legendre node set lies strictly inside its
+    # interval and is ordered;  a linear mesh covers its interval endpoint to endpoint in equal steps;  and a 3D mesh
+    # generates the full product of its three one-dimensional node sets, each coordinate taken from its OWN mesh. That
+    # last point is what catches a transposition -- a theta read from the phi mesh gives the right NUMBER of points.
+    #
+    # WHAT THIS TEST WOULD MISS, since a check that does not say so invites being read as a verdict:
+    #   * it says nothing about whether a given node count RESOLVES the field being sampled -- that is the mesh's
+    #     counterpart of Rule 12 and no test can settle it;
+    #   * the Gauss-Legendre WEIGHTS are computed inside `generateMeshCoordinates` and discarded, so nothing here can
+    #     check them;  a caller integrating on this mesh must obtain them separately;
+    #   * `LinearMesh(a, b, 1)` divides by zero and returns a non-finite coordinate. It is left as it stands: a
+    #     one-point linear mesh has no spacing to speak of, and what it should do is a decision, not a defect.
+    success = true
+    #
+    # (1) the Gauss-Legendre nodes lie strictly inside [a,b] and are ordered
+    for  (a, b, n)  in  [(0.0, 1.0, 4), (0.0, pi, 8), (-1.0, 1.0, 3)]
+        coords = Basics.generateMeshCoordinates(Basics.GLegenreMesh(a, b, n))
+        if  length(coords) != n    success = false;   println("** GLegenreMesh($a,$b,$n) gave $(length(coords)) nodes, not $n")   end
+        if  !issorted(coords)      success = false;   println("** GLegenreMesh($a,$b,$n) nodes are not ordered:  $coords")        end
+        if  !all(a .< coords .< b) success = false;   println("** GLegenreMesh($a,$b,$n) nodes leave the interval:  $coords")     end
+    end
+    #
+    # (2) a LinearMesh covers [a,b] endpoint to endpoint, in NoPoints equal steps
+    for  (a, b, n)  in  [(0.0, 1.0, 5), (2.0, 3.0, 3), (-1.0, 1.0, 5), (0.0, 1.0, 2)]
+        coords = Basics.generateMeshCoordinates(Basics.LinearMesh(a, b, n))
+        if  length(coords) != n            success = false;   println("** LinearMesh($a,$b,$n) gave $(length(coords)) points, not $n")   end
+        if  abs(coords[1] - a)   > 1.0e-12 success = false;   println("** LinearMesh($a,$b,$n) starts at $(coords[1]), not at a = $a")   end
+        if  abs(coords[end] - b) > 1.0e-12 success = false;   println("** LinearMesh($a,$b,$n) ends at $(coords[end]), not at b = $b")   end
+        if  length(coords) > 2
+            steps = diff(coords)
+            if  maximum(steps) - minimum(steps) > 1.0e-12
+                success = false;   println("** LinearMesh($a,$b,$n) is not equally spaced:  $coords")
+            end
+        end
+    end
+    #
+    # (3) a SphericalMesh generates the full r x theta x phi product, each coordinate from its OWN mesh
+    mesh = Basics.SphericalMesh( Basics.GLegenreMesh(0.0, 1.0, 2), Basics.GLegenreMesh(0.0, pi, 3),
+                                 Basics.GLegenreMesh(0.0, 2pi, 4) )
+    fValues = Basics.generateFieldCoordinates(mesh)
+    if  eltype(fValues) != Basics.SphericalFieldValue{Float64}
+        success = false;   println("** generateFieldCoordinates(SphericalMesh) returned $(eltype(fValues))")
+    end
+    if  length(fValues) != 2*3*4
+        success = false;   println("** the spherical product carries $(length(fValues)) points, not 2 x 3 x 4 = 24")
+    end
+    rs  = unique([v.r     for v in fValues]);    thetas = unique([v.theta for v in fValues])
+    phis = unique([v.phi  for v in fValues])
+    if  length(rs) != 2  ||  length(thetas) != 3  ||  length(phis) != 4
+        success = false
+        println("** the three coordinates are not independent:  $(length(rs)) r, $(length(thetas)) theta, $(length(phis)) phi")
+    end
+    # the LENGTH is compared before the values: `≈` on two arrays of different length RAISES a DimensionMismatch,
+    # which fails the suite without saying what broke and abandons the sections below -- measured while calibrating
+    # this test by reading theta from the phi mesh, exactly the transposition these three checks exist for.
+    for  (label, values, oneDMesh)  in  [ ("r", rs, mesh.rMesh), ("theta", thetas, mesh.thetaMesh), ("phi", phis, mesh.phiMesh) ]
+        nodes = Basics.generateMeshCoordinates(oneDMesh)
+        if       length(values) != length(nodes)
+            success = false;   println("** the $label values number $(length(values)), not the $(length(nodes)) nodes of its own mesh")
+        elseif   !(sort(values) ≈ nodes)
+            success = false;   println("** the $label values are not the nodes of its own mesh:  $(sort(values))  against  $nodes")
+        end
+    end
+    if  !all([v.val == 0.0 for v in fValues])   success = false;   println("** the generated field values do not start at zero")   end
+    #
+    # (4) the 2D meshes, whose products must not be confused with the 3D one
+    nCartesian = length( Basics.generateFieldCoordinates(Basics.Cartesian2DMesh( Basics.GLegenreMesh(0., 1., 2),
+                                                                                Basics.GLegenreMesh(0., 1., 3) )) )
+    nPolar     = length( Basics.generateFieldCoordinates(Basics.PolarMesh( Basics.GLegenreMesh(0., 1.0, 2),
+                                                                           Basics.GLegenreMesh(0., 2pi, 5) )) )
+    if  nCartesian != 6   success = false;   println("** the Cartesian2D product carries $nCartesian points, not 2 x 3 = 6")   end
+    if  nPolar    != 10   success = false;   println("** the polar product carries $nPolar points, not 2 x 5 = 10")            end
+    #
+    # (5) the default mesh, and the two refusals
+    if  !(Basics.SphericalMesh().rMesh isa Basics.GLegenreMesh)
+        success = false;   println("** the default SphericalMesh carries an rMesh of type $(typeof(Basics.SphericalMesh().rMesh))")
+    end
+    refusals = [ ("generateMeshCoordinates on a 3D mesh",  () -> Basics.generateMeshCoordinates(Basics.SphericalMesh())),
+                 ("generateFieldCoordinates on a 1D mesh", () -> Basics.generateFieldCoordinates(Basics.GLegenreMesh(0., 1., 3))) ]
+    for  (label, call)  in  refusals
+        raised = false
+        try    call()
+        catch e    raised = true
+        end
+        if  !raised   success = false;   println("** $label did not raise")   end
+    end
+    success  &&  println("    ... the node sets keep to their intervals and the 3D mesh generates the full product.")
+
+    testPrint("testMethod_FieldMeshes()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testMethod_ForStepwiseDecay(; short::Bool=true)`
     ... exercises `Basics.generateConfigurations(::Basics.ForStepwiseDecay, ...)` on the double-core-hole case that
         priority item 37 was closed by, and on the `decayShells` case whose absence is otherwise SILENT; returns
