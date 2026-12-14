@@ -1109,6 +1109,11 @@ function testMethod_RacahSphericalHarmonics(; short::Bool=true)
     #   * the conjugation phase is asserted as (-1)^(-m) because that is what the code builds;  for the INTEGER m
     #     a spherical harmonic has, (-1)^(-m) and the conventional (-1)^m are the same number, so this test cannot
     #     tell the two conventions apart and does not try to.
+    #   * section (10) cannot FAIL cleanly if the Djpq repair of 14-Dec-2026 is half reverted.  Widening the
+    #     annotation without keeping the converted wj, wp, wq in the body makes the method match itself, so the call
+    #     recurses until the stack gives out and the run is corrupted rather than reported -- the `Cascade.Block()`
+    #     failure mode.  The two halves of that repair must therefore not be separated, and this is the sentence that
+    #     says so;  no assertion here can stand in for it.
     success = true
     #
     theta = SymEngine.symbols("theta");    phi = SymEngine.symbols("phi")
@@ -1212,8 +1217,47 @@ function testMethod_RacahSphericalHarmonics(; short::Bool=true)
           success = false;   println("** differentiateYlm accepted a variable that is neither theta nor phi")
     catch e
     end
-    success  &&  println("    ... both symbolic types construct, compare and print as they should, and the theta " *
-                         "ladder terminates exactly at m = +-l.")
+    #
+    # (9) THE CONJUGATION FORM ACCEPTS EVERY ARGUMENT KIND THE FOUR-ARGUMENT FORM DOES, repaired 14-Dec-2026.  Both
+    #     `l` and `m` of the five-argument method used to read `::AngMomentum`, which reads as "anything that is an
+    #     angular momentum" and is not -- `AngMomentum` is an EMPTY MARKER STRUCT -- so the method was unreachable and
+    #     `Ylm(2, 1, theta, phi, true)` raised a MethodError while `Ylm(2, 1, theta, phi)` worked.  The conjugate of a
+    #     harmonic built from an Int must be the same object as the conjugate of one built from the matching Basic,
+    #     which is asserted rather than merely the absence of a raise.
+    #     Each call is wrapped, so an unrepaired constructor is reported as a named failure rather than thrown as a
+    #     MethodError with a stack trace: the point of the section is to say WHICH argument kind was refused.
+    reference = RacahAlgebra.Ylm(Basic(2), Basic(1), theta, phi, true)
+    for  (label, builder)  in  [ ("Int64",    () -> RacahAlgebra.Ylm(2, 1, theta, phi, true)),
+                                 ("Symbol",   () -> RacahAlgebra.Ylm(:l, :m, theta, phi, true)),
+                                 ("Rational", () -> RacahAlgebra.Ylm(1//2, 1//2, theta, phi, true)) ]
+        built = try   builder()
+                catch e
+                    success = false
+                    println("** the conjugation form Ylm(l, m, theta, phi, true) refused a $label argument: $(typeof(e))")
+                    nothing
+                end
+        if      isnothing(built)
+        elseif  !isa(built, RacahAlgebra.RacahExpression)  ||  length(built.ylms) != 1
+            success = false;   println("** the conjugate of a Ylm built from $label came back as $built")
+        elseif  label == "Int64"  &&  (built.phase != reference.phase  ||  !(built.ylms[1] == reference.ylms[1]))
+            success = false
+            println("** the conjugate built from Int64 gives phase $(built.phase) and $(built.ylms), " *
+                    "against $(reference.phase) and $(reference.ylms) from the matching Basic")
+        end
+    end
+    #
+    # (10) and the same annotation sat on Djpq, where nothing was BROKEN -- Djpq(2, 1, 0, beta) has always worked
+    #      through the struct's converting constructor -- but the dead body passed the UNCONVERTED j, p, q back to
+    #      `Djpq(...)`, so the moment the annotation accepted anything the call matched itself.  The repaired method
+    #      is now the one an Int or Symbol reaches, so these three calls exercise it.
+    if  !(RacahAlgebra.Djpq(2, 1, 0, theta) == RacahAlgebra.Djpq(Basic(2), Basic(1), Basic(0), theta))
+        success = false;   println("** Djpq built from Int64 differs from the one built from the matching Basic")
+    end
+    if  string(RacahAlgebra.Djpq(:j, :p, :q, theta)) != "d^(j)_{p, q} (theta)"
+        success = false;   println("** Djpq built from Symbol prints as \"$(string(RacahAlgebra.Djpq(:j, :p, :q, theta)))\"")
+    end
+    success  &&  println("    ... both symbolic types construct, compare and print as they should, the conjugation " *
+                         "form accepts every argument kind, and the theta ladder terminates exactly at m = +-l.")
 
     testPrint("testMethod_RacahSphericalHarmonics()::", success)
     return( success )

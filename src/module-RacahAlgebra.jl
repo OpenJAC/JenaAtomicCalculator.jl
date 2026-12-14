@@ -302,14 +302,23 @@ end
 
 
 """
-`RacahAlgebra.Ylm(l::AngMomentum, m::AngMomentum, theta::Basic, phi::Basic, star::Bool=false)`  
-    ... constructor for defining the spherical harmonic Y_lm (theta,phi) either by Julia Symbol's or SymEngine Basic variables.
-        The variable star indicates a complex-conjugate function, and which case a Racah expression is returned.
-        
-    + (l::Basic, m::Basic, theta::Basic, phi::Basic, star::Bool)
+`RacahAlgebra.Ylm(l::Union{Int64,Symbol,Rational{Int64}}, m::Union{Int64,Symbol,Rational{Int64}}, theta::Basic, phi::Basic, star::Bool)`  
+    ... constructor for defining the spherical harmonic Y_lm (theta,phi) by a Julia Int64, Symbol or Rational, which are
+        converted by RacahAlgebra.AngMomentum;  for SymEngine Basic arguments the method below applies instead.  The variable
+        star indicates a complex-conjugate function, in which case a RacahExpression is returned rather than a Ylm.
+
+        REPAIRED 14-Dec-2026.  Both argument types used to read `::AngMomentum`, which looks like "anything that is an
+        angular momentum" and is not: `AngMomentum` is an EMPTY MARKER STRUCT, so the annotation matched only an
+        `AngMomentum()` instance and never the Int64, Symbol or Rational the docstring tells a caller to pass.  The method
+        was therefore unreachable, `Ylm(2, 1, theta, phi, true)` raised a MethodError, and the conjugation form worked for
+        Basic alone while the four-argument form accepted all four kinds through the struct's own converting constructor.
+        Reached via an `AngMomentum()` it failed anyway, on its own first line, there being no `AngMomentum(::AngMomentum)`
+        -- which is what had masked the second defect, a `wm = AngMomentum(wm)` that read `wm` before assigning it.
+        The `star::Bool=false` default is deliberately NOT restored: the four-argument method it would generate is more
+        specific than the struct's converting constructor and would quietly take over a call route that already works.
 """
-function  Ylm(l::AngMomentum, m::AngMomentum, theta::Basic, phi::Basic, star::Bool=false)
-    wl = AngMomentum(l);    wm = AngMomentum(wm)  
+function  Ylm(l::Union{Int64,Symbol,Rational{Int64}}, m::Union{Int64,Symbol,Rational{Int64}}, theta::Basic, phi::Basic, star::Bool)
+    wl = AngMomentum(l);    wm = AngMomentum(m)
     if  star    rex = RacahExpression( Basic[], Integral[], -wm, Basic(1), Kronecker[], Triangle[], W3j[], W6j[], W9j[], [Ylm(wl, -wm, theta, phi)], Djpq[] )
                 return( rex )
     else        return( Ylm(wl, wm, theta, phi) )
@@ -365,13 +374,22 @@ end
 
 
 """
-`RacahAlgebra.Djpq(j::AngMomentum, p::AngMomentum, q::AngMomentum, beta::Basic)`  
-    ... constructor for defining the spherical harmonic Y_lm (theta,phi) either by Julia Symbol's or SymEngine Basic variables.
+`RacahAlgebra.Djpq(j::Union{Int64,Symbol,Rational{Int64}}, p::Union{Int64,Symbol,Rational{Int64}}, q::Union{Int64,Symbol,Rational{Int64}}, beta::Basic)`  
+    ... constructor for defining the small Wigner rotation matrix d^(j)_pq (beta) by a Julia Int64, Symbol or Rational, which
+        are converted by RacahAlgebra.AngMomentum;  for SymEngine Basic arguments the struct's own constructor applies.
         A `djpq::RacahAlgebra.Djpq` is returned.
+
+        REPAIRED 14-Dec-2026, together with the Ylm constructor above and for the same reason: the three `::AngMomentum`
+        annotations made this method unreachable, since `AngMomentum` is an empty marker struct.  Unlike the Ylm case
+        nothing was BROKEN by that -- `Djpq(2, 1, 0, beta)` has always worked through the struct's converting constructor
+        -- but the dead body passed the UNCONVERTED j, p, q straight back to `Djpq(...)`, so the moment the annotation
+        accepted anything the call would have matched itself and recursed until the stack gave out.  The conversions are
+        now used, which is what they were computed for, and the recursion cannot arise.  Its docstring also described a
+        spherical harmonic rather than a rotation matrix.
 """
-function  Djpq(j::AngMomentum, p::AngMomentum, q::AngMomentum, beta::Basic)
+function  Djpq(j::Union{Int64,Symbol,Rational{Int64}}, p::Union{Int64,Symbol,Rational{Int64}}, q::Union{Int64,Symbol,Rational{Int64}}, beta::Basic)
     wj = AngMomentum(j);    wp = AngMomentum(p);    wq = AngMomentum(q)
-    Djpq(j, p, q, beta)
+    Djpq(wj, wp, wq, beta)
 end
 
 
