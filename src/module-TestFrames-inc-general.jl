@@ -1073,7 +1073,8 @@ function testMethod_RestrictExcitations(; short::Bool=true)
     #     double-counted; this is the check that a restriction which quietly removes everything cannot pass;
     #   * `extractConfigurations` applied to the unrestricted list gives exactly what `generateConfigurations` gives
     #     with the same restriction -- the filter and the generator must agree;
-    #   * every surviving configuration violates no restriction, by `isViolated` itself.
+    #   * every surviving configuration violates no restriction, by `isViolated` itself;
+    #   * both convenience constructors accept a list of ONE restriction kind as well as a mixed one -- see (5).
     #
     # WHAT THIS TEST WOULD MISS, since a check that does not say so invites being read as a verdict:
     #   * it asserts the SET of configurations, never their order, so a reordering passes here -- which is intended,
@@ -1166,6 +1167,34 @@ function testMethod_RestrictExcitations(; short::Bool=true)
         if  violated != shouldViolate
             success = false
             println("** isViolated says $violated for '$label'; it should say $shouldViolate")
+        end
+    end
+    #
+    # (5) the two CONVENIENCE constructors accept a list of ONE restriction kind, which is what a user naturally
+    #     writes.  Until 14-Dec-2026 they did not: both named `Array{AbstractConfigurationRestriction,1}` exactly,
+    #     which `[RestrictParity(Basics.plus)]` does not match -- Julia infers an `Array{RestrictParity,1}` -- so the
+    #     obvious call raised a `MethodError` while the four-argument form beside it accepted the same list through
+    #     the default constructor's silent `convert`.  Register I's row on `Plasma.AverageAtomScheme` had settled the
+    #     shape and its remedy in October;  these were two further sites of it.  The MIXED list is asserted beside the
+    #     single-kind one deliberately, since a mixed list already inferred the abstract element type and is exactly
+    #     why every caller in this repository worked and the defect reached nobody.
+    singleKind = [ Basics.RestrictParity(Basics.plus) ]
+    mixedKinds = [ Basics.RestrictParity(Basics.plus), Basics.RestrictToShellDoubles(7, 2) ]
+    for  (label, restrictions)  in  [ ("one restriction kind", singleKind), ("two restriction kinds", mixedKinds) ]
+        for  (form, builder)  in  [ ("RestrictExcitations(restrictions)",
+                                        () -> Basics.RestrictExcitations(restrictions)),
+                                    ("RestrictExcitations(ExciteElectrons(...), restrictions)",
+                                        () -> Basics.RestrictExcitations(Basics.ExciteElectrons(1, fromShells, toShells), restrictions)) ]
+            theme = try   builder()
+                    catch e
+                        success = false
+                        println("** $form refused a list of $label ($(typeof(restrictions))): $(typeof(e))")
+                        nothing
+                    end
+            if  !isnothing(theme)  &&  length(theme.restrictions) != length(restrictions)
+                success = false
+                println("** $form kept $(length(theme.restrictions)) of $(length(restrictions)) restrictions")
+            end
         end
     end
     success  &&  println("    ... the restrictions remove what they should, keep what they should, and the filter agrees with the generator.")

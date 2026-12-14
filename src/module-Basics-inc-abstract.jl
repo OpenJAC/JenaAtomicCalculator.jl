@@ -1067,21 +1067,29 @@ end
 
 
 """
-`Basics.RestrictExcitations(restrictions::Array{AbstractConfigurationRestriction,1})`  
+`Basics.RestrictExcitations(restrictions::AbstractArray{<:AbstractConfigurationRestriction,1})`  
     ... constructor to just provide a set of restriction.
         A `restrictExcitations::Basics.RestrictExcitations` is returned.
+
+        The element type is the ABSTRACT supertype with a `<:`, and that is not decoration: a signature naming
+        `Array{AbstractConfigurationRestriction,1}` exactly is not matched by `[RestrictParity(Basics.plus)]`,
+        which Julia infers as an `Array{RestrictParity,1}`, so the obvious call raised a `MethodError` while the
+        four-argument form beside it accepted the same list through the default constructor's silent `convert`.
+        A list of SEVERAL restriction kinds already infers the abstract element type, which is why every caller
+        in this repository worked and the defect reached nobody.
 """
-function Basics.RestrictExcitations(restrictions::Array{AbstractConfigurationRestriction,1})
+function Basics.RestrictExcitations(restrictions::AbstractArray{<:AbstractConfigurationRestriction,1})
     Basics.RestrictExcitations(0, Shell[], Shell[], restrictions)
 end
 
 
 """
-`Basics.RestrictExcitations(theme::Basics.ExciteElectrons, restrictions::Array{AbstractConfigurationRestriction,1})`  
-    ... constructor to specify the paraemterss by the ExciteElectron() theme.
+`Basics.RestrictExcitations(theme::Basics.ExciteElectrons, restrictions::AbstractArray{<:AbstractConfigurationRestriction,1})`  
+    ... constructor to specify the parameters by the ExciteElectrons() theme;  see the constructor above for why the
+        element type carries a `<:`.
         A `restrictExcitations::Basics.RestrictExcitations` is returned.
 """
-function Basics.RestrictExcitations(theme::Basics.ExciteElectrons, restrictions::Array{AbstractConfigurationRestriction,1})
+function Basics.RestrictExcitations(theme::Basics.ExciteElectrons, restrictions::AbstractArray{<:AbstractConfigurationRestriction,1})
     Basics.RestrictExcitations(theme.ne, theme.fromShells, theme.intoShells, restrictions)
 end
 
