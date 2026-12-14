@@ -527,6 +527,137 @@ end
 
 
 """
+`TestFrames.testMethod_DisplayConfigurationThemes(; short::Bool=true)`
+    ... exercises the four themed methods of `Basics.displayConfiguration` -- `FineStructure`, `FineStructureLS`,
+        `HyperfineStructure` and `MeanConfiguration` -- against hand-pinned level, term and F counts, in both
+        directions; returns success::Bool.
+"""
+function testMethod_DisplayConfigurationThemes(; short::Bool=true)
+    printstyled("\n\nTest the four themes of Basics.displayConfiguration  ... \n", color=:cyan)
+    # WHY THIS TEST EXISTS (added 14-Dec-2026, priority item 3 clause (d)). `Basics.displayConfiguration` is a promised
+    # public name that the 08-Dec-2026 coverage audit found the suite never reaches. The name says "display", but each
+    # of its four themes DERIVES what it prints -- the total J's of a configuration and how many levels carry each, the
+    # Pauli-allowed LS terms, the hyperfine F = I + J for every J, and the mean occupation of every shell. A defect in
+    # any of them prints a plausible table and raises nothing.
+    #
+    # THE ASSERTIONS ARE HAND-PINNED FROM THE PHYSICS, not from a previous run of this same code, which would only
+    # record whatever it does today. p^2 carries exactly 1S0, 3P0,1,2 and 1D2, so J = 0 twice, 1 once, 2 twice;  d^2
+    # carries exactly 1S, 3P, 1D, 3F and 1G. The FORBIDDEN terms are asserted ABSENT beside the allowed ones, because a
+    # method that lost the Pauli restriction would still report every term this test asks for.
+    #
+    # TWO LIVE DEFECTS CALIBRATED IT, which is stronger than an injection: both were found BY these assertions and both
+    # are fixed in the same commit -- the hyperfine header interpolated `$theme.spinI`, naming the whole theme and the
+    # field name instead of the spin, and `MeanConfiguration` never implemented the refusal its own docstring promises,
+    # averaging 6 electrons against 3 into a "mean configuration" of 4.5.
+    #
+    # WHAT THIS TEST WOULD MISS, since a check that does not say so invites being read as a verdict:
+    #   * it asserts what each theme COMPUTES, not the layout around it -- column widths, spacing and the wording of a
+    #     header other than the hyperfine one may all change without failing here;
+    #   * it says nothing about `displayConfigurations` (plural), whose `HundsRules` theme raises "Not yet implemented"
+    #     BY DESIGN, nor about the `ByNumber` theme that selects before delegating;
+    #   * `Basics.generateShellList`'s own `>> Generated shell list ...` banner goes to stdout rather than to the given
+    #     stream on every MeanConfiguration call. That belongs to the helper, not to this method, and is not asserted.
+    success = true
+    #
+    # (1) FineStructure: the total J's of a configuration, with the number of levels carrying each
+    jCases = [ ("1s^2",            [("0", 1)]),
+               ("1s^2 2p^1",       [("1/2", 1), ("3/2", 1)]),
+               ("1s^2 2s^2 2p^2",  [("0", 2), ("1", 1), ("2", 2)]),
+               ("1s^2 2p^2",       [("0", 2), ("1", 1), ("2", 2)]) ]
+    for  (sconf, expected)  in  jCases
+        io = IOBuffer();   Basics.displayConfiguration(io, Basics.FineStructure(), Configuration(sconf))
+        sa = String(take!(io))
+        for  (sJ, count)  in  expected
+            if  !occursin("$sJ ($count)", sa)
+                success = false;   println("** FineStructure of $sconf does not report J = $sJ with $count level(s):  $sa")
+            end
+        end
+    end
+    #
+    # (1b) a J that Pauli forbids must be ABSENT:  p^2 reaches J = 2 and no further
+    io = IOBuffer();   Basics.displayConfiguration(io, Basics.FineStructure(), Configuration("1s^2 2p^2"))
+    sa = String(take!(io))
+    if  occursin("3 (", sa)   success = false;   println("** FineStructure of p^2 reports a J = 3, which Pauli forbids:  $sa")   end
+    #
+    # (2) FineStructureLS: the Pauli-allowed terms, with the forbidden ones asserted absent
+    lsCases = [ ("1s^2 2p^1",       ["^2P"],                                 ["^4P", "^2S", "^2D"]),
+                ("1s^2 2s^2 2p^2",  ["^1S", "^3P", "^1D"],                   ["^3S", "^1P", "^3D"]),
+                ("1s^2 3d^2",       ["^1S", "^3P", "^1D", "^3F", "^1G"],     ["^3S", "^1P", "^3D", "^1F", "^3G"]) ]
+    for  (sconf, allowed, forbidden)  in  lsCases
+        io = IOBuffer();   Basics.displayConfiguration(io, Basics.FineStructureLS(), Configuration(sconf))
+        sa = String(take!(io))
+        for  term in allowed
+            if  !occursin(term, sa)   success = false;   println("** FineStructureLS of $sconf omits the allowed term $term:  $sa")   end
+        end
+        for  term in forbidden
+            if   occursin(term, sa)
+                success = false;   println("** FineStructureLS of $sconf reports the Pauli-forbidden term $term:  $sa")
+            end
+        end
+    end
+    #
+    # (3) HyperfineStructure: F = I + J for every J, with the number of levels carrying each F
+    hfsCases = [ (1//2, "1s^2 2p^1", [("0", 1), ("1", 2), ("2", 1)]),
+                 (3//2, "1s^2 2p^1", [("0", 1), ("1", 2), ("2", 2), ("3", 1)]),
+                 (0//1, "1s^2 2p^1", [("1/2", 1), ("3/2", 1)]) ]
+    for  (spin, sconf, expected)  in  hfsCases
+        io = IOBuffer()
+        Basics.displayConfiguration(io, Basics.HyperfineStructure(AngularJ64(spin)), Configuration(sconf))
+        sa = String(take!(io))
+        for  (sF, count)  in  expected
+            if  !occursin("$sF ($count)", sa)
+                success = false
+                println("** HyperfineStructure(I = $spin) of $sconf does not report F = $sF with $count level(s):  $sa")
+            end
+        end
+    end
+    #
+    # (3b) the header must name the SPIN, not the theme and the field name
+    io = IOBuffer();   Basics.displayConfiguration(io, Basics.HyperfineStructure(AngularJ64(1//2)), Configuration("1s^2 2p^1"))
+    header = split(String(take!(io)), "\n")[1]
+    if  !occursin("nuclear spin 1/2", header)  ||  occursin(".spinI", header)
+        success = false;   println("** the HyperfineStructure header does not name the nuclear spin:  $header")
+    end
+    #
+    # (4) MeanConfiguration: the mean occupation of every shell, and the empty list reported as such
+    io = IOBuffer()
+    Basics.displayConfiguration(io, Basics.MeanConfiguration(),
+                                [Configuration("1s^2 2s^2 2p^2"), Configuration("1s^2 2s^1 2p^3")])
+    sa = String(take!(io))
+    for  entry in ["1s^(2.000)", "2s^(1.500)", "2p^(2.500)"]
+        if  !occursin(entry, sa)   success = false;   println("** the mean configuration omits $entry:  $sa")   end
+    end
+    io = IOBuffer();   Basics.displayConfiguration(io, Basics.MeanConfiguration(), Configuration[])
+    if  !occursin("No configurations", String(take!(io)))
+        success = false;   println("** an empty configuration list is not reported as such")
+    end
+    #
+    # (4b) a mean over DIFFERENT electron numbers must be refused, as the method's own docstring promises
+    io = IOBuffer();   refused = false
+    try    Basics.displayConfiguration(io, Basics.MeanConfiguration(),
+                                       [Configuration("1s^2 2s^2 2p^2"), Configuration("1s^2 2s^1")])
+    catch e    refused = true
+    end
+    if  !refused
+        success = false
+        println("** a mean configuration over 6 and 3 electrons was NOT refused; it returned  " *
+                strip(replace(String(take!(io)), "\n" => " ")))
+    end
+    #
+    # (5) the content reaches the GIVEN stream, and header = false suppresses the header alone
+    io = IOBuffer()
+    Basics.displayConfiguration(io, Basics.FineStructure(), Configuration("1s^2 2p^1"); header=false)
+    sa = String(take!(io))
+    if  !occursin("1s^2 2p^1", sa)         success = false;   println("** the configuration line did not reach the given stream")   end
+    if   occursin("Fine-structure of", sa)  success = false;   println("** header = false still printed a header")   end
+    success  &&  println("    ... all four themes reproduce their hand-pinned level, term and F counts, and refuse what they must.")
+
+    testPrint("testMethod_DisplayConfigurationThemes()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testMethod_DocstringPointers(; short::Bool=true)`
     ... asserts that every `Module.name` written in a docstring under src/ actually resolves. Needs no
         reference data: the requirement is exact, so the test is against zero rather than a tabulated number.

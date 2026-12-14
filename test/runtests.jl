@@ -46,6 +46,8 @@ end
                                                            # double-core-hole tree item 37 was closed on
         @test TestFrames.testMethod_RacahSphericalHarmonics()   # added 14-Dec-2026 (item 3, clause d); the
                                                            # symbolic Ylm/Djpq and the theta ladder
+        @test TestFrames.testMethod_DisplayConfigurationThemes()  # added 14-Dec-2026 (item 3, clause d); the
+                                                           # four themes of displayConfiguration
         @test TestFrames.testMethod_Opacities()
         @test TestFrames.testMethod_SpinAngular()
         @test TestFrames.testMethod_SpinAngularTwoParticleLS()

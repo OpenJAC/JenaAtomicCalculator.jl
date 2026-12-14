@@ -147,8 +147,11 @@ end
 function  Basics.displayConfiguration(stream::IO, theme::Basics.HyperfineStructure, config::Configuration; 
                                       details::String="", header::Bool=true)
     if  header
-        if  details == ""   println(stream,"  Hyperfine-structure of configuration for nuclear spin $theme.spinI:")
-        else                println(stream,"  Hyperfine-structure of configuration for nuclear spin $theme.spinI and $details:") 
+        # `$(theme.spinI)`, not `$theme.spinI` (fixed 14-Dec-2026):  Julia interpolates the VARIABLE and then appends the
+        # literal text `.spinI`, so both headers named the whole theme and the field name instead of the spin -- "for
+        # nuclear spin HyperfineStructure theme with nuclear spin 1/2..spinI:".  The F values below were never affected.
+        if  details == ""   println(stream,"  Hyperfine-structure of configuration for nuclear spin $(theme.spinI):")
+        else                println(stream,"  Hyperfine-structure of configuration for nuclear spin $(theme.spinI) and $details:") 
         end
     end
     
@@ -174,6 +177,16 @@ end
         numbers. The procedure terminates if configurations with a different number of electrons are given. Nothing is returned.
 """
 function  Basics.displayConfiguration(stream::IO, theme::Basics.MeanConfiguration, confs::Array{Configuration,1}; details::String="")
+    # THE REFUSAL THIS DOCSTRING HAS ALWAYS PROMISED, implemented 14-Dec-2026.  A mean occupation number is an average
+    # over configurations of the SAME ion, and averaging over different electron numbers yields a configuration whose
+    # own occupations do not sum to an integer -- measured on `1s^2 2s^2 2p^2` and `1s^2 2s^1`, which returned
+    # `1s^(2.000) 2s^(1.500) 2p^(1.000)`, a "mean configuration" of 4.5 electrons.  It is checked BEFORE anything is
+    # printed, so a refused call leaves no half-written header behind.
+    noElectrons = unique( Basics.extractFromConfigurations(NumberOfElectrons(), confs) )
+    if  length(noElectrons) > 1
+        error("Basics.displayConfiguration(..., MeanConfiguration(), confs):  a mean configuration is defined only for "  *
+              "configurations of the SAME number of electrons;  the given list carries $noElectrons.")
+    end
     shellList  = Basics.generateShellList(1, 10, "k");   sa = "\n   +  "
     meanShells = Dict{Shell,Float64}();    
 
