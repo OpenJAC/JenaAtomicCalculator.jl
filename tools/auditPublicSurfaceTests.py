@@ -267,6 +267,26 @@ def main():
         if byExamples:
             print(f"\n  COVERED ELSEWHERE, NOT A GAP -- ForPedestrians, whose test suite is the M-branch examples:")
             print("      " + ", ".join(byExamples))
+        if viaCaller:
+            #  PRINTED SINCE 14-Dec-2026, when the certain gaps first read ZERO and this became the only category
+            #  left to act on.  These names RUN, so a defect in one of them moves numbers -- which is the opposite
+            #  of a certain gap, where nothing runs and a defect costs nothing.  But nothing NAMES them, so no test
+            #  asserts their result directly, and clause (d) is about the assertions.  Read it as the next tier to
+            #  inject into, not as a defect list.
+            #
+            #  AND WHAT THIS CATEGORY CANNOT SEE, measured 14-Dec-2026:  a name that IS asserted without appearing.
+            #  `TotalAM` runs at module-BasicsAZ-inc-configurations.jl:69,70,158, inside the very displayConfiguration
+            #  themes whose J multisets testMethod_DisplayConfigurationThemes hand-pins, so a defect in it fails that
+            #  test -- yet the name is written nowhere in the suite and it is listed here all the same.  The MENTION
+            #  half is a proxy for "asserted" and is wrong in BOTH directions:  a name can be written in a test that
+            #  asserts nothing, and a name can be asserted by a test that never writes it.  So every entry below is
+            #  read before it is acted on.
+            print(f"\n  EXECUTED ONLY THROUGH A CALLER -- these RUN, but no test names them, so nothing asserts")
+            print(f"  their result directly.  The next tier worth injecting into:")
+            for n in (viaCaller if a.verbose else viaCaller[:25]):
+                print(f"        {n}")
+            if not a.verbose and len(viaCaller) > 25:
+                print(f"        ... and {len(viaCaller) - 25} more (--verbose)")
         print(f"\n  THE CERTAIN GAPS -- nothing in the suite runs these, and nothing names them:")
         for n in (certain if a.verbose else certain[:40]):
             print(f"      {n}")
