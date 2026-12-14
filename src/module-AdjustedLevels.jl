@@ -75,7 +75,7 @@ using Printf
 module AdjustedLevels
 
 using Printf, LinearAlgebra, ..Basics, ..Defaults, ..ManyElectron, ..Nuclear, ..Radial, ..RadialIntegrals,
-       ..InteractionStrength, ..SpinAngular, ..Hamiltonian
+       ..InteractionStrength, ..SpinAngular, ..Hamiltonian, ..LSjj
 
 
 """
@@ -378,5 +378,6 @@ end
 
 
 include("module-AdjustedLevels-inc-orthogonal.jl")
+include("module-AdjustedLevels-inc-effective-operators.jl")
 
 end # module
