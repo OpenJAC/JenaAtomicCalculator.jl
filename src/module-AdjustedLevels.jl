@@ -50,11 +50,14 @@ using Printf
         overfitting guard -- fitted values from a result at or under zero degrees of freedom should be read
         through their own per-class or per-group `determinacy`, not quoted in isolation.
 
-        Also NOT handled: the Breit interaction and QED corrections (pure Coulomb CI only -- the same
-        restriction as `settings.eeInteractionCI == CoulombInteraction()`). This is a scope decision, not an
-        oversight: Cowan's own RCE is itself a pure-Coulomb, nonrelativistic-radial-integral scheme, and nothing
-        using this module so far has needed Breit or QED in the FITTED parameters themselves (as opposed to the
-        ordinary ab initio Hamiltonian the fit starts from, which may already include them upstream).
+        Still NOT handled: QED corrections -- no route fits a QED class. The Breit interaction WAS excluded on
+        the same deliberate-scope-decision grounds (Cowan's own RCE is a pure-Coulomb, nonrelativistic-radial-
+        integral scheme), but that decision was revisited once the Uylings/Raassen "effective operator" family
+        needed it: `fitWithBreitCorrection` (`module-AdjustedLevels-inc-effective-operators.jl`) fits JAC's own
+        exact relativistic Breit interaction as its own class(es), alongside the Trees correction `alpha*L(L+1)`
+        -- see that file's own docstring for what this does and, just as importantly, does NOT reproduce
+        (Marvin's 1947 nonrelativistic spin-spin/spin-other-orbit M^k integrals, specifically). The four routes
+        above remain pure-Coulomb; this is a fifth, separate route, not a variant of any of them.
 
         WHY ONE PARAMETER MAKES THIS TRACTABLE WITHOUT A NEW DEPENDENCY. The expensive part of a CI
         calculation is building the one-body and two-body matrix elements (angular coefficients times radial
