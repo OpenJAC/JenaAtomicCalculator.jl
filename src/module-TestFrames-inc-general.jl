@@ -975,6 +975,207 @@ end
 
 
 """
+`TestFrames.testMethod_RasStoppingPolicies(; short::Bool=true)`
+    ... exercises `AtomicState.evaluateStoppingPolicy(::AtomicState.IncrementBelow, ...)` over a synthetic layer history,
+        in BOTH directions -- histories it must stop on and histories it must run on -- and asserts the `consecutive = 2`
+        default the policy's own docstring calls its safe value; returns success::Bool.
+"""
+function testMethod_RasStoppingPolicies(; short::Bool=true)
+    printstyled("\n\nTest the RAS stopping policy IncrementBelow in both directions  ... \n", color=:cyan)
+    # WHY THIS TEST EXISTS (added 14-Dec-2026, priority item 3 clause (d)). `AtomicState.IncrementBelow` is a promised
+    # public name that the 08-Dec-2026 coverage audit found the suite never reaches. It decides when a RAS ladder stops,
+    # so a defect here does not raise and does not print: it quietly stops the ladder a layer early or runs it a layer
+    # late, and the only evidence is a correlation energy that is slightly wrong.
+    #
+    # THE INVARIANT IS PURE LOGIC and needs no physics and no reference value: the policy stops exactly when the last
+    # `consecutive` layers all carry |increment| < tolerance. The history is built here from scratch, so no SCF runs and
+    # the test costs milliseconds. Both directions are asserted, because a policy only ever seen to STOP may be stopping
+    # on everything, and one only ever seen to CONTINUE may never stop at all.
+    #
+    # THE `consecutive = 2` DEFAULT IS ASSERTED SEPARATELY, and deliberately. It is not an implementation detail: the
+    # struct's docstring records a measured case in which ONE frozen-looking increment understated the remaining error by
+    # a factor of 100, and the default is what protects a caller who never reads that. A change of the default to 1 is a
+    # physics decision, and it should fail here rather than pass silently.
+    #
+    # WHAT THIS TEST WOULD MISS, since a check that does not say so invites being read as a verdict:
+    #   * it asserts the policy's VERDICT, never the wording of the reason string it carries, so a stop whose explanation
+    #     stops naming the tolerance still passes here;
+    #   * it says nothing about whether the tolerance a caller CHOOSES is the right one -- that is Rule 21's warning that
+    #     an increment is not an error bar, and no test can settle it;
+    #   * it exercises one policy, not the family. `IncrementRatioBelow`, `CostCeiling`, `FixedLayerCount` and
+    #     `CombinedPolicy` sit beside it in the same module and are reached by the suite through `testRepresentation_RasExpansion`.
+    success = true
+    #
+    # a layer verdict carrying nothing but its increment; the reference layer carries NaN by construction
+    layer(i::Int64, increment::Float64) = AtomicState.RasLayerVerdict(i, Shell[], 100, 1.0, -1.0, increment, nothing, nothing, nothing)
+    tiny = 1.0e-6;    big = 1.0e-2;    tol = 1.0e-4
+    #
+    # (1) the default must be the safe value of 2, not 1
+    if  AtomicState.IncrementBelow(tol).consecutive != 2
+        success = false
+        println("** IncrementBelow(tol).consecutive is $(AtomicState.IncrementBelow(tol).consecutive), not the safe default 2")
+    end
+    #
+    # (2) the two directions, at the default consecutive = 2
+    policy = AtomicState.IncrementBelow(tol)
+    cases  = [ (false, "an empty history",                    AtomicState.RasLayerVerdict[]),
+               (false, "the reference layer alone",           [layer(1, NaN)]),
+               (false, "one small increment only",            [layer(1, NaN), layer(2, tiny)]),
+               (true,  "two small increments",                [layer(1, NaN), layer(2, tiny), layer(3, 2*tiny)]),
+               (true,  "two small ones after a large one",    [layer(1, NaN), layer(2, big), layer(3, tiny), layer(4, 2*tiny)]),
+               (false, "a large increment last",              [layer(1, NaN), layer(2, tiny), layer(3, big)]),
+               (false, "two small ones, then a large one",    [layer(1, NaN), layer(2, tiny), layer(3, 2*tiny), layer(4, big)]),
+               (true,  "two small NEGATIVE increments",       [layer(1, NaN), layer(2, -tiny), layer(3, -2*tiny)]),
+               (false, "a NaN increment in the tail",         [layer(1, NaN), layer(2, tiny), layer(3, NaN)]) ]
+    for  (shouldStop, label, history)  in  cases
+        verdict = AtomicState.evaluateStoppingPolicy(policy, history)
+        if      shouldStop  &&  !verdict.stop   success = false;   println("** IncrementBelow did NOT stop on $label; it should")
+        elseif  !shouldStop  &&  verdict.stop   success = false;   println("** IncrementBelow STOPPED on $label; it should not")
+        end
+    end
+    #
+    # (3) `consecutive` is honoured: n small increments stop a policy asking for n and not one asking for n+1
+    for  n  in  [1, 3]
+        history = vcat( [layer(1, NaN)], [layer(1+i, tiny) for i = 1:n] )
+        if  !AtomicState.evaluateStoppingPolicy(AtomicState.IncrementBelow(tol, n), history).stop
+            success = false;   println("** IncrementBelow(tol, $n) did not stop on $n small increment(s)")
+        end
+        if   AtomicState.evaluateStoppingPolicy(AtomicState.IncrementBelow(tol, n+1), history).stop
+            success = false;   println("** IncrementBelow(tol, $(n+1)) stopped on only $n small increment(s)")
+        end
+    end
+    success  &&  println("    ... IncrementBelow stops on the histories it should, runs on the others, and keeps its safe default of 2.")
+
+    testPrint("testMethod_RasStoppingPolicies()::", success)
+    return( success )
+end
+
+
+"""
+`TestFrames.testMethod_RestrictExcitations(; short::Bool=true)`
+    ... exercises `Basics.RestrictExcitations` through both of the methods that consume it -- `Basics.generateConfigurations`
+        and `Basics.extractConfigurations` -- together with `Basics.isViolated` on every restriction kind, in BOTH directions;
+        returns success::Bool.
+"""
+function testMethod_RestrictExcitations(; short::Bool=true)
+    printstyled("\n\nTest the configuration restrictions in both directions  ... \n", color=:cyan)
+    # WHY THIS TEST EXISTS (added 14-Dec-2026, priority item 3 clause (d)). `Basics.RestrictExcitations` is a promised
+    # public name the 08-Dec-2026 coverage audit found the suite never reaches, and it has already failed once in a way
+    # nothing here would have caught: `Basics.generateConfigurations` referred to a bare `restrictions` rather than
+    # `theme.restrictions`, left behind when the signature gained a theme, so until 30-Aug-2026 every call with a
+    # restriction raised `UndefVarError` and the type could not be used at all. That regression is one line away from
+    # returning, and the case below is the one that would catch it.
+    #
+    # THE INVARIANTS ARE EXACT and need no reference value:
+    #   * with ne = 0 and no restriction the generated list IS the reference list;
+    #   * a restricted list is a SUBSET of the unrestricted one -- a restriction may only remove;
+    #   * the two complementary parity restrictions PARTITION the unrestricted list, so nothing is lost and nothing
+    #     double-counted; this is the check that a restriction which quietly removes everything cannot pass;
+    #   * `extractConfigurations` applied to the unrestricted list gives exactly what `generateConfigurations` gives
+    #     with the same restriction -- the filter and the generator must agree;
+    #   * every surviving configuration violates no restriction, by `isViolated` itself.
+    #
+    # WHAT THIS TEST WOULD MISS, since a check that does not say so invites being read as a verdict:
+    #   * it asserts the SET of configurations, never their order, so a reordering passes here -- which is intended,
+    #     since nothing downstream promises an order;
+    #   * the SUBSET and PARTITION checks alone cannot see a parity predicate inverted CONSISTENTLY, since the generator
+    #     and the check would both use the inverted one; that is why the even and odd lists are also pinned against a
+    #     parity known by hand, and it is the one place here where a fact is asserted rather than an invariant;
+    #   * `RestrictMaximumDisplacements` and `RestrictToShellDoubles` are exercised through `isViolated` only, not
+    #     through a generated list;
+    #   * it uses a two-electron reference and single excitations, so it says nothing about how the generator scales
+    #     or about double excitations into the same shell.
+    success = true
+    #
+    refConfigs = [Configuration("1s^2 2s^2")]
+    fromShells = [Shell("2s")];    toShells = [Shell("3s"), Shell("3p"), Shell("3d")]
+    even       = Basics.AbstractConfigurationRestriction[ Basics.RestrictParity(Basics.plus)  ]
+    odd        = Basics.AbstractConfigurationRestriction[ Basics.RestrictParity(Basics.minus) ]
+    none       = Basics.AbstractConfigurationRestriction[]
+    #
+    # (1) ne = 0 returns the reference configurations untouched
+    kept = Basics.generateConfigurations(Basics.RestrictExcitations(0, Shell[], Shell[], none), refConfigs)
+    if  Set(kept) != Set(refConfigs)
+        success = false;   println("** generateConfigurations at ne = 0 returned $kept, not the reference $refConfigs")
+    end
+    #
+    # (2) the unrestricted single excitations, then the two complementary parity restrictions
+    all3  = Basics.generateConfigurations(Basics.RestrictExcitations(1, fromShells, toShells, none), refConfigs)
+    evens = Basics.generateConfigurations(Basics.RestrictExcitations(1, fromShells, toShells, even), refConfigs)
+    odds  = Basics.generateConfigurations(Basics.RestrictExcitations(1, fromShells, toShells, odd ), refConfigs)
+    if  length(all3) != 3
+        success = false;   println("** one electron from 2s into 3s, 3p, 3d gave $(length(all3)) configurations, not 3")
+    end
+    if  !issubset(Set(evens), Set(all3))  ||  !issubset(Set(odds), Set(all3))
+        success = false;   println("** a parity-restricted list is not a subset of the unrestricted one; a restriction may only remove")
+    end
+    if  Set(union(evens, odds)) != Set(all3)  ||  length(evens) + length(odds) != length(all3)
+        success = false
+        println("** the two parities do not partition the list: $(length(evens)) + $(length(odds)) against $(length(all3))")
+    end
+    if  isempty(evens)  ||  isempty(odds)
+        success = false;   println("** one parity removed everything; a restriction that keeps nothing is not a restriction")
+    end
+    # and WHICH configurations, not merely how many.  The partition above cannot see a parity predicate that is inverted
+    # CONSISTENTLY, since the generator and the check would then both use the inverted one and agree with each other; so
+    # the two sides are pinned here against a parity known by hand -- 2s -> 3s keeps the configuration even, 2s -> 3p
+    # makes it odd.
+    if  !(Configuration("1s^2 2s^1 3s^1") in evens)  ||  (Configuration("1s^2 2s^1 3p^1") in evens)
+        success = false
+        println("** the even-parity list is $evens; it must hold 1s^2 2s^1 3s^1 and not 1s^2 2s^1 3p^1")
+    end
+    if  !(Configuration("1s^2 2s^1 3p^1") in odds)   ||  (Configuration("1s^2 2s^1 3s^1") in odds)
+        success = false
+        println("** the odd-parity list is $odds; it must hold 1s^2 2s^1 3p^1 and not 1s^2 2s^1 3s^1")
+    end
+    #
+    # (3) the filter and the generator agree, and nothing that survives violates its restriction
+    for  (label, restrictions, expected)  in  [ ("even parity", even, evens), ("odd parity", odd, odds) ]
+        filtered = Basics.extractConfigurations(Basics.RestrictExcitations(1, fromShells, toShells, restrictions), all3)
+        if  Set(filtered) != Set(expected)
+            success = false;   println("** extractConfigurations and generateConfigurations disagree under $label")
+        end
+        for  conf  in  filtered,  restriction  in  restrictions
+            if  Basics.isViolated(conf, restriction)
+                success = false;   println("** $conf survived the $label restriction and yet violates it")
+            end
+        end
+    end
+    #
+    # (4) isViolated itself, in both directions, on each restriction kind it supports.  Note the lmin = 10 in the two
+    #     "above n = 3" cases: `RestrictNoElectronsTo` counts a shell when n >= nmin OR l >= lmin, so an lmin of 0 counts
+    #     every shell there is and the restriction stops being about n at all -- which is the next two cases, kept here
+    #     deliberately so that the OR is asserted rather than assumed.
+    confEven = Configuration("1s^2 2s^2");    confOdd = Configuration("1s^2 2s^1 3p^1")
+    checks   = [ (false, "even parity on an even configuration",  confEven, Basics.RestrictParity(Basics.plus)),
+                 (true,  "odd parity on an even configuration",   confEven, Basics.RestrictParity(Basics.minus)),
+                 (false, "odd parity on an odd configuration",    confOdd,  Basics.RestrictParity(Basics.minus)),
+                 (true,  "no electron allowed above n = 3",       confOdd,  Basics.RestrictNoElectronsTo(0, 3, 10)),
+                 (false, "one electron allowed above n = 3",      confOdd,  Basics.RestrictNoElectronsTo(1, 3, 10)),
+                 (true,  "every electron counted, at most 3",     confOdd,  Basics.RestrictNoElectronsTo(3, 3, 0)),
+                 (false, "every electron counted, at most 4",     confOdd,  Basics.RestrictNoElectronsTo(4, 3, 0)),
+                 (true,  "at least 2 electrons wanted in 2s",     confOdd,  Basics.RequestMinimumOccupation(2, [Shell("2s")])),
+                 (false, "at least 1 electron wanted in 2s",      confOdd,  Basics.RequestMinimumOccupation(1, [Shell("2s")])),
+                 (true,  "at most 0 electrons allowed in 3p",     confOdd,  Basics.RequestMaximumOccupation(0, [Shell("3p")])),
+                 (false, "at most 1 electron allowed in 3p",      confOdd,  Basics.RequestMaximumOccupation(1, [Shell("3p")])),
+                 (false, "no displacement from itself",          confOdd,  Basics.RestrictMaximumDisplacements(confOdd,  0)),
+                 (true,  "no displacement beyond 1 from an even", confOdd,  Basics.RestrictMaximumDisplacements(confEven, 1)),
+                 (false, "two displacements from an even",        confOdd,  Basics.RestrictMaximumDisplacements(confEven, 2)) ]
+    for  (shouldViolate, label, conf, restriction)  in  checks
+        violated = Basics.isViolated(conf, restriction)
+        if  violated != shouldViolate
+            success = false
+            println("** isViolated says $violated for '$label'; it should say $shouldViolate")
+        end
+    end
+    success  &&  println("    ... the restrictions remove what they should, keep what they should, and the filter agrees with the generator.")
+
+    testPrint("testMethod_RestrictExcitations()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testMethod_SettingsCopyConstructors(; short::Bool=true)`
     ... exercises the keyword copy-constructor of EVERY submodule Settings that has one; returns success::Bool.
 """
@@ -3780,8 +3981,63 @@ function testModule_Nuclear(; short::Bool=true)
         end
     end
 
-    println(iostream, "Nuclear: axisRatio and the Fermi/deformed-Fermi radii are checked as INVERSES, and the " *
-                      "deformed shape at beta2 = 0 against the spherical limit. No reference value is used.")
+    # (5) the THREE-parameter Fermi shape, added 14-Dec-2026 for priority item 3 clause (d): the 08-Dec-2026 coverage
+    #     audit found `Nuclear.ThreeParameterFermiNucleus` among the promised names the suite never reaches, while the
+    #     docstring of `Nuclear.threeParameterFermiNucleus` already asserted that w = 0 reproduces the two-parameter
+    #     form "which is checked as a regression test". Nothing checked it. It is checked here, and it is the strongest
+    #     invariant this shape has: at w = 0 the extra weight (1 + w r^2/c^2) is identically 1, so the radius, the
+    #     c-parameter and the whole POTENTIAL must agree with Nuclear.fermiDistributedNucleus to the quadrature
+    #     tolerance -- which is a LIMIT, in the same style as (2), and needs no reference value.
+    #     What this would MISS: it says nothing about whether a FINITE w is right, only that it is continuous with
+    #     w = 0 and monotone in w; a wrong sign inside the weight would be caught, a wrong power of r/c would not.
+    for  c  in  [3.0, 4.5, 6.0, 7.5]
+        r3 = Nuclear.threeParameterFermiRrms(c, Nuclear.fermiA, 0.0);    r2 = Nuclear.fermiRrms(c)
+        if  abs(r3 - r2) > 1.0e-10 * r2
+            success = false
+            if printTest   info(iostream, "3pF radius at w = 0: c = $c gives $r3 against the two-parameter $r2")   end
+        end
+    end
+    for  w  in  [0.0, 0.05, 0.1, -0.05]
+        for  R  in  [3.5, 5.5]
+            c  = Nuclear.computeThreeParameterFermiC(R, Nuclear.fermiA, w)
+            Rx = Nuclear.threeParameterFermiRrms(c, Nuclear.fermiA, w)
+            if  abs(Rx - R) > 1.0e-8 * R
+                success = false
+                if printTest   info(iostream, "3pF radius round trip at w = $w: R = $R -> c = $c -> $Rx")   end
+            end
+        end
+    end
+    grid = Radial.Grid(Radial.Grid(false); rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 20.0)
+    for  (Z, R)  in  [(18.0, 3.4274), (54.0, 4.7859), (92.0, 5.8569)]
+        p3 = Nuclear.threeParameterFermiNucleus(R, Z, Nuclear.ThreeParameterFermiNucleus(0.0), grid)
+        p2 = Nuclear.fermiDistributedNucleus(R, Z, grid)
+        dz = maximum( abs.(p3.Zr .- p2.Zr) )
+        if  dz > 1.0e-8 * Z
+            success = false
+            if printTest   info(iostream, "3pF potential at w = 0 for Z = $Z departs from the two-parameter one by $dz")   end
+        end
+    end
+    # the shape parameter must MOVE the potential, and in the direction the parametrisation says: a positive w carries
+    # charge outward, so the charge enclosed at small r falls with w, and -- since the total is normalised to Z -- the
+    # ordering must reverse further out. Both the monotonicity and the crossing are asserted, at measured radii only.
+    zOf = Dict( w => Nuclear.threeParameterFermiNucleus(4.7859, 54.0, Nuclear.ThreeParameterFermiNucleus(w), grid).Zr
+                for  w  in  [-0.1, 0.0, 0.1] )
+    for  i  in  [20, 40, 60]
+        if  !(zOf[-0.1][i] > zOf[0.0][i] > zOf[0.1][i])
+            success = false
+            if printTest   info(iostream, "3pF Z(r) at r = $(grid.r[i]) is not decreasing in w: " *
+                                          "$(zOf[-0.1][i]), $(zOf[0.0][i]), $(zOf[0.1][i])")                 end
+        end
+    end
+    if  !(zOf[-0.1][80] < zOf[0.0][80] < zOf[0.1][80])
+        success = false
+        if printTest   info(iostream, "3pF Z(r) ordering in w never reverses out to r = $(grid.r[80]); with the total " *
+                                      "charge normalised to Z it must")                                      end
+    end
+
+    println(iostream, "Nuclear: axisRatio and the Fermi/deformed-Fermi radii are checked as INVERSES, the " *
+                      "deformed shape at beta2 = 0 and the whole three-parameter Fermi potential at w = 0 against " *
+                      "their spherical and two-parameter LIMITS. No reference value is used.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_Nuclear()::", success)
     return( success )

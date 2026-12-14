@@ -38,6 +38,10 @@ end
         @test TestFrames.testMethod_BreitInteraction()
         @test TestFrames.testMethod_CheckConfigurations()   # added 14-Dec-2026 (item 3, clause d); the
                                                            # configuration guard, in BOTH directions
+        @test TestFrames.testMethod_RasStoppingPolicies()   # added 14-Dec-2026 (item 3, clause d); the
+                                                           # IncrementBelow stopping policy, in BOTH directions
+        @test TestFrames.testMethod_RestrictExcitations()   # added 14-Dec-2026 (item 3, clause d); the
+                                                           # configuration restrictions, in BOTH directions
         @test TestFrames.testMethod_Opacities()
         @test TestFrames.testMethod_SpinAngular()
         @test TestFrames.testMethod_SpinAngularTwoParticleLS()
