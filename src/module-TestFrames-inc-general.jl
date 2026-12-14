@@ -621,6 +621,111 @@ end
 
 
 """
+`TestFrames.testMethod_ForStepwiseDecay(; short::Bool=true)`
+    ... exercises `Basics.generateConfigurations(::Basics.ForStepwiseDecay, ...)` on the double-core-hole case that
+        priority item 37 was closed by, and on the `decayShells` case whose absence is otherwise SILENT; returns
+        success::Bool.
+"""
+function testMethod_ForStepwiseDecay(; short::Bool=true)
+    printstyled("\n\nTest the stepwise-decay configuration theme  ... \n", color=:cyan)
+    # WHY THIS TEST EXISTS (added 14-Dec-2026, priority item 3 clause (d)). `Basics.ForStepwiseDecay` is a promised
+    # public name the 08-Dec-2026 coverage audit found the suite never reaches, and the code it drives carries an
+    # explicit warning against an optimisation that would undo it: until 05-Oct-2026 the filling electron went into
+    # `valenceShells[1:1]` alone -- the deepest open shell -- so for a state with TWO inner-shell holes only the
+    # deeper one was ever filled, and every channel in which the SHALLOWER hole decays while the deeper one survives
+    # as a spectator was simply absent from the cascade tree. Nothing said so. "Which hole decays first" is the
+    # question a double-core-hole measurement asks, and the answer returned was the assumption.
+    #
+    # THE REFERENCE IS THE ONE ITEM 37 WAS CLOSED ON, and it is exact rather than a tolerance: Kr(2+) with a 3p and
+    # a 3d hole, whose valence shells are [3p, 3d, 4s, 4p], gives 14 first-generation configurations, 9 filling the
+    # 3p hole and 5 filling the 3d. The SINGLE-hole control is what makes that number mean something: narrowing the
+    # loop back to the deepest shell leaves the single-hole count untouched at 9 and drops the double-hole count to
+    # 9 as well, so asserting BOTH distinguishes that specific regression from any other change of the tree.
+    #
+    # WHAT THIS TEST WOULD MISS, since a check that does not say so invites being read as a verdict:
+    #   * it counts and classifies CONFIGURATIONS, never rates, so it cannot see the 4.4 % radiative / 1.9 % Auger
+    #     share those channels carry -- that was a hand calculation and stays one;
+    #   * it checks the first generation and the electron-count bound, not the full tree at large
+    #     `maximallyReleased`, where the count grows quickly and no independent reference exists;
+    #   * it says nothing about which of the generated configurations are energetically ALLOWED, which is the
+    #     cascade's own business and not this theme's.
+    success = true
+    #
+    # Kr: 1s^2 2s^2 2p^6 3s^2 3p^6 3d^10 4s^2 4p^6.  A 3p AND a 3d hole, against a 3p hole alone as the control.
+    krDouble = Configuration("1s^2 2s^2 2p^6 3s^2 3p^5 3d^9 4s^2 4p^6")
+    krSingle = Configuration("1s^2 2s^2 2p^6 3s^2 3p^5 3d^10 4s^2 4p^6")
+    #
+    # (1) the valence shells the loop reads off must be the four this case is about
+    valence = Basics.extractFromConfiguration(Basics.ValenceShells(), krDouble)
+    if  valence != [Shell("3p"), Shell("3d"), Shell("4s"), Shell("4p")]
+        success = false;   println("** the valence shells of Kr(2+) 3p^-1 3d^-1 came out as $valence, not [3p, 3d, 4s, 4p]")
+    end
+    #
+    # (2) the item-37 reference, and the single-hole control beside it
+    double = Basics.generateConfigurations(Basics.ForStepwiseDecay(1), [krDouble])
+    single = Basics.generateConfigurations(Basics.ForStepwiseDecay(1), [krSingle])
+    if  length(double) != 14
+        success = false;   println("** Kr(2+) 3p^-1 3d^-1 gave $(length(double)) first-generation configurations, not 14")
+    end
+    if  length(single) != 9
+        success = false;   println("** the single-hole control gave $(length(single)) configurations, not 9")
+    end
+    #
+    # (3) BOTH holes decay, which is the whole content of item 37: 9 of the 14 fill 3p and 5 fill 3d
+    n3p = count( c -> get(c.shells, Shell("3p"), 0) == 6,  double )
+    n3d = count( c -> get(c.shells, Shell("3d"), 0) == 10, double )
+    if  n3p != 9  ||  n3d != 5
+        success = false
+        println("** of the 14 configurations $n3p fill the 3p hole and $n3d the 3d; it must be 9 and 5, or the " *
+                "shallower hole has stopped decaying while the deeper one survives as a spectator")
+    end
+    if  n3d == 0
+        println("** NO configuration fills the 3d hole -- this is exactly the state item 37 closed, and the " *
+                "`valenceShells[1:1]` narrowing has returned")
+    end
+    #
+    # (4) a decay never ADDS an electron and never loses more than `maximallyReleased`
+    for  nRel  in  [1, 2]
+        confs = Basics.generateConfigurations(Basics.ForStepwiseDecay(nRel), [krDouble])
+        for  conf  in  confs
+            if  conf.NoElectrons > krDouble.NoElectrons  ||  conf.NoElectrons < krDouble.NoElectrons - nRel
+                success = false
+                println("** a decay configuration carries $(conf.NoElectrons) electrons from a start of " *
+                        "$(krDouble.NoElectrons) at maximallyReleased = $nRel; that is outside the possible range")
+            end
+        end
+    end
+    #
+    # (5) the decayShells clause, whose absence is SILENT.  A shell that does not occur in a configuration cannot
+    #     take part in its decay, the participating shells being read off the configuration below -- so
+    #     `1s^2 2p^4` alone offers only 2p and yields NOTHING AT ALL, at every `maximallyReleased`, rather than
+    #     complaining.  Listing 2s makes it visible with zero occupation, and the tree then saturates at five.
+    conf2p = Configuration("1s^2 2p^4")
+    for  nRel  in  [0, 1, 2, 3]
+        bare = Basics.generateConfigurations(Basics.ForStepwiseDecay(nRel), [conf2p])
+        if  !isempty(bare)
+            success = false
+            println("** 1s^2 2p^4 without decayShells gave $(length(bare)) configurations at " *
+                    "maximallyReleased = $nRel; with only 2p visible there is nothing to fill from")
+        end
+    end
+    for  (nRel, expected)  in  [ (1, 2), (2, 5), (3, 5) ]
+        listed = Basics.generateConfigurations(Basics.ForStepwiseDecay(nRel, [Shell("2s")]), [conf2p])
+        if  length(listed) != expected
+            success = false
+            println("** 1s^2 2p^4 with decayShells = [2s] gave $(length(listed)) configurations at " *
+                    "maximallyReleased = $nRel, not $expected")
+        end
+    end
+    success  &&  println("    ... both holes of a double-core-hole state decay (9 filling 3p, 5 filling 3d of 14), " *
+                         "the single-hole control is unchanged, and a listed decay shell becomes visible.")
+
+    testPrint("testMethod_ForStepwiseDecay()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testMethod_HydrogenicRates(; short::Bool=true)`
     ... known-answer test of DielectronicRecombination.computeHydrogenicRate(ni, li, nf, lf, Zeff), the
         Infeld-Hull recursion that supplies the whole physical content of the HydrogenicCorrections and of the
@@ -970,6 +1075,147 @@ function testMethod_OrbitalOrthonormality(; short::Bool=true)
     end
 
     testPrint("testMethod_OrbitalOrthonormality()::", success)
+    return( success )
+end
+
+
+"""
+`TestFrames.testMethod_RacahSphericalHarmonics(; short::Bool=true)`
+    ... exercises the two symbolic angular types `RacahAlgebra.Ylm` and `RacahAlgebra.Djpq` -- construction from each
+        argument kind, equality in both directions, printed form -- and `RacahAlgebra.differentiateYlm` against the
+        closed form of Varshalovich Eq. 5.8.5, including the LADDER TERMINATION; returns success::Bool.
+"""
+function testMethod_RacahSphericalHarmonics(; short::Bool=true)
+    printstyled("\n\nTest the symbolic spherical harmonic and rotation matrix  ... \n", color=:cyan)
+    # WHY THIS TEST EXISTS (added 14-Dec-2026, priority item 3 clause (d)). `RacahAlgebra.Ylm` and
+    # `RacahAlgebra.Djpq` are two of the promised public names the 08-Dec-2026 coverage audit found the suite never
+    # reaches. Both are symbolic markers that the Racah machinery carries through a derivation and prints into it,
+    # so a defect in their equality or their printed form corrupts a derivation silently rather than raising.
+    #
+    # THE SHARP CHECK IS THE LADDER TERMINATION, and it needs no reference value and no numerics.  The theta
+    # derivative of Y_lm is a sum of a RAISING and a LOWERING term with coefficients
+    # (1/2) sqrt(l(l+1) - m(m+-1)), so at the top of the ladder m = l the raising coefficient is exactly
+    # sqrt(l(l+1) - l(l+1)) = 0 -- Y_{l,l+1} does not exist and must not contribute -- and at m = -l the lowering
+    # one is. For l = m = 0 BOTH vanish, which is the statement that Y_00 is constant in theta. Those are exact
+    # symbolic zeros, not small numbers, so the test compares against zero and not against a tolerance.
+    #
+    # WHAT THIS TEST WOULD MISS, since a check that does not say so invites being read as a verdict:
+    #   * it asserts the STRUCTURE of the derivative -- how many terms, which Y_{l,m+-1} each carries, and which
+    #     coefficients vanish -- not the numerical value of a coefficient that does NOT vanish. That half was
+    #     settled separately on 22-Nov-2026 by finite difference against `AngularMomentum.sphericalYlm`, and
+    #     repeating it here would duplicate a check that already exists rather than add one.
+    #   * it says nothing about the sum and integral rules in the sibling `-inc-` files, which are pattern matches
+    #     that may legitimately fail to apply and are covered by the `testEvaluation_` methods.
+    #   * the conjugation phase is asserted as (-1)^(-m) because that is what the code builds;  for the INTEGER m
+    #     a spherical harmonic has, (-1)^(-m) and the conventional (-1)^m are the same number, so this test cannot
+    #     tell the two conventions apart and does not try to.
+    success = true
+    #
+    theta = SymEngine.symbols("theta");    phi = SymEngine.symbols("phi")
+    #
+    # (1) the four-argument form converts every argument kind a caller may reasonably pass
+    for  (label, built)  in  [ ("SymEngine Basic", RacahAlgebra.Ylm(Basic(2), Basic(1), theta, phi)),
+                               ("Int64",           RacahAlgebra.Ylm(2, 1, theta, phi)),
+                               ("Rational",        RacahAlgebra.Ylm(1//2, 1//2, theta, phi)),
+                               ("Symbol",          RacahAlgebra.Ylm(:l, :m, theta, phi)) ]
+        if  !isa(built, RacahAlgebra.Ylm)  ||  built.theta != theta  ||  built.phi != phi
+            success = false;   println("** Ylm built from $label is $(typeof(built)) with angles $(built.theta), $(built.phi)")
+        end
+    end
+    for  (label, built)  in  [ ("SymEngine Basic", RacahAlgebra.Djpq(Basic(2), Basic(1), Basic(0), theta)),
+                               ("Int64",           RacahAlgebra.Djpq(2, 1, 0, theta)),
+                               ("Symbol",          RacahAlgebra.Djpq(:j, :p, :q, theta)) ]
+        if  !isa(built, RacahAlgebra.Djpq)  ||  built.beta != theta
+            success = false;   println("** Djpq built from $label is $(typeof(built)) with angle $(built.beta)")
+        end
+    end
+    #
+    # (2) equality, in BOTH directions, on every field of each type
+    ylm = RacahAlgebra.Ylm(Basic(2), Basic(1), theta, phi)
+    if  !(ylm == RacahAlgebra.Ylm(Basic(2), Basic(1), theta, phi))
+        success = false;   println("** two identically built Ylm do not compare equal")
+    end
+    for  (field, other)  in  [ ("l",     RacahAlgebra.Ylm(Basic(3), Basic(1), theta, phi)),
+                               ("m",     RacahAlgebra.Ylm(Basic(2), Basic(0), theta, phi)),
+                               ("theta", RacahAlgebra.Ylm(Basic(2), Basic(1), phi,   phi)),
+                               ("phi",   RacahAlgebra.Ylm(Basic(2), Basic(1), theta, theta)) ]
+        if  ylm == other   success = false;   println("** two Ylm differing in $field compare equal")   end
+    end
+    djpq = RacahAlgebra.Djpq(Basic(2), Basic(1), Basic(0), theta)
+    if  !(djpq == RacahAlgebra.Djpq(Basic(2), Basic(1), Basic(0), theta))
+        success = false;   println("** two identically built Djpq do not compare equal")
+    end
+    for  (field, other)  in  [ ("j",    RacahAlgebra.Djpq(Basic(3), Basic(1), Basic(0), theta)),
+                               ("p",    RacahAlgebra.Djpq(Basic(2), Basic(2), Basic(0), theta)),
+                               ("q",    RacahAlgebra.Djpq(Basic(2), Basic(1), Basic(1), theta)),
+                               ("beta", RacahAlgebra.Djpq(Basic(2), Basic(1), Basic(0), phi)) ]
+        if  djpq == other   success = false;   println("** two Djpq differing in $field compare equal")   end
+    end
+    #
+    # (3) the printed form, which is what a reader of a derivation actually sees
+    if  string(ylm) != "Y_{2, 1} (theta, phi)"
+        success = false;   println("** a Ylm prints as \"$(string(ylm))\", not \"Y_{2, 1} (theta, phi)\"")
+    end
+    if  string(djpq) != "d^(2)_{1, 0} (theta)"
+        success = false;   println("** a Djpq prints as \"$(string(djpq))\", not \"d^(2)_{1, 0} (theta)\"")
+    end
+    #
+    # (4) the conjugation identity Y*_lm = (-1)^(-m) Y_{l,-m}, which keeps the result a RacahExpression the algebra
+    #     can go on simplifying rather than an opaque conjugate
+    rex = RacahAlgebra.Ylm(Basic(2), Basic(1), theta, phi, true)
+    if  !isa(rex, RacahAlgebra.RacahExpression)
+        success = false;   println("** a conjugated Ylm returned a $(typeof(rex)), not a RacahExpression")
+    elseif  rex.phase != Basic(-1)  ||  length(rex.ylms) != 1  ||  rex.ylms[1].m != Basic(-1)
+        success = false
+        println("** the conjugate of Y_{2,1} came back with phase $(rex.phase) and harmonics $(rex.ylms); " *
+                "it must carry the phase (-1)^(-m) and the single harmonic Y_{2,-1}")
+    end
+    #
+    # (5) d/dphi is one term carrying i m and the SAME harmonic
+    dphi = RacahAlgebra.differentiateYlm(ylm, phi)
+    if  length(dphi) != 1
+        success = false;   println("** d/dphi of a Ylm returned $(length(dphi)) terms, not 1")
+    elseif  length(dphi[1].ylms) != 1  ||  !(dphi[1].ylms[1] == ylm)
+        success = false;   println("** d/dphi changed the harmonic to $(dphi[1].ylms); it must leave Y_lm as it is")
+    end
+    #
+    # (6) d/dtheta is two terms, raising then lowering, carrying Y_{l,m+1} and Y_{l,m-1}
+    dtheta = RacahAlgebra.differentiateYlm(ylm, theta)
+    if  length(dtheta) != 2
+        success = false;   println("** d/dtheta of a Ylm returned $(length(dtheta)) terms, not 2")
+    else
+        if  dtheta[1].ylms[1].m != Basic(2)   success = false;   println("** the raising term carries m = $(dtheta[1].ylms[1].m), not m+1 = 2")   end
+        if  dtheta[2].ylms[1].m != Basic(0)   success = false;   println("** the lowering term carries m = $(dtheta[2].ylms[1].m), not m-1 = 0")   end
+    end
+    #
+    # (7) THE LADDER TERMINATES, exactly.  At m = l the raising coefficient is zero, at m = -l the lowering one,
+    #     and for l = m = 0 both -- Y_00 does not depend on theta.
+    for  (l, m, raisingZero, loweringZero)  in  [ (2,  2, true,  false), (2, -2, false, true),
+                                                  (3,  3, true,  false), (3, -3, false, true),
+                                                  (2,  1, false, false), (0,  0, true,  true) ]
+        terms = RacahAlgebra.differentiateYlm(RacahAlgebra.Ylm(Basic(l), Basic(m), theta, phi), theta)
+        isZero = [ string(SymEngine.expand(t.weight)) == "0"  for t in terms ]
+        if  isZero[1] != raisingZero
+            success = false
+            println("** for l = $l, m = $m the RAISING coefficient " * (isZero[1] ? "vanishes" : "does not vanish") *
+                    "; sqrt(l(l+1) - m(m+1)) says it " * (raisingZero ? "must" : "must not"))
+        end
+        if  isZero[2] != loweringZero
+            success = false
+            println("** for l = $l, m = $m the LOWERING coefficient " * (isZero[2] ? "vanishes" : "does not vanish") *
+                    "; sqrt(l(l+1) - m(m-1)) says it " * (loweringZero ? "must" : "must not"))
+        end
+    end
+    #
+    # (8) a variable that is neither theta nor phi must be REFUSED, not differentiated against silently
+    try   RacahAlgebra.differentiateYlm(ylm, SymEngine.symbols("zeta"))
+          success = false;   println("** differentiateYlm accepted a variable that is neither theta nor phi")
+    catch e
+    end
+    success  &&  println("    ... both symbolic types construct, compare and print as they should, and the theta " *
+                         "ladder terminates exactly at m = +-l.")
+
+    testPrint("testMethod_RacahSphericalHarmonics()::", success)
     return( success )
 end
 
