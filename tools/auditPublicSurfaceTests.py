@@ -256,7 +256,16 @@ def main():
         certain = sorted(notExecuted - mentioned - pedestrian)
         byExamples = sorted((notExecuted - mentioned) & pedestrian)
         suspicious = sorted(notExecuted & mentioned)
-        viaCaller = sorted(executed - mentioned)
+        #  `- pedestrian` ADDED 14-Dec-2026:  the Rule 9 exclusion was applied to `certain` on the line above and
+        #  NOT here, so `computeCrossSections` -- a ForPedestrians name, whose test suite is the M-branch examples
+        #  and not `runtests.jl` -- was reported as a via-caller gap while its eleven siblings were correctly
+        #  excluded.  One set subtraction missing from one of two sibling lines;  the tier was 18 and is 17.
+        viaCaller = sorted(executed - mentioned - pedestrian)
+        #  and the names that subtraction removes are PRINTED rather than dropped:  a ForPedestrians name that the
+        #  suite DOES execute belongs in neither `certain` nor `byExamples` (both of which partition the
+        #  not-executed half), so without this set it would leave the ledger silently -- the same shape of loss the
+        #  subtraction above was added to fix.
+        pedestrianRun = sorted((executed - mentioned) & pedestrian)
         print(f"  EXPORTED FUNCTIONS, {len(executed) + len(notExecuted)} with a readable body")
         print(f"      executed by the suite                      {len(executed)}")
         print(f"      NOT executed and NOT mentioned  -- A GAP   {len(certain)}")
@@ -267,6 +276,9 @@ def main():
         if byExamples:
             print(f"\n  COVERED ELSEWHERE, NOT A GAP -- ForPedestrians, whose test suite is the M-branch examples:")
             print("      " + ", ".join(byExamples))
+        if pedestrianRun:
+            print(f"\n  ALSO ForPedestrians (Rule 9), and the suite happens to RUN these through a caller:")
+            print("      " + ", ".join(pedestrianRun))
         if viaCaller:
             #  PRINTED SINCE 14-Dec-2026, when the certain gaps first read ZERO and this became the only category
             #  left to act on.  These names RUN, so a defect in one of them moves numbers -- which is the opposite
