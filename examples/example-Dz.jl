@@ -191,6 +191,20 @@ elseif  false
     #                                SEPARATE, still-open pseudostate-density problem. `Last successful`
     #                                deliberately left blank: a genuine lineshape judgement needs the density
     #                                fix first, not merely this one.
+    # WITHDRAWN, 14-Dec-2026, AND THE 06-Nov NOTE ABOVE IS LEFT STANDING SO THE CORRECTION CAN BE READ AGAINST
+    #   IT.  Both numbers that note quotes -- the 0.133 peak at omega=56.7656 eV and the 2.5e-7 near-total zero
+    #   at omega=56.9056 eV -- ARE ARTEFACTS OF THE NORMALIZATION rather than consequences of the coupling.
+    #   Priority item 4's control probe (`tools/probe-pseudostateStickTable.jl`, ONE diagonalization with both
+    #   divisors printed side by side, so the columns differ only in the divisor) shows the peak came from a
+    #   7.9x divisor on a single stick whose POOLED neighbours belong to the other channel family, and the
+    #   near-zero from interpolating ACROSS the resonant stick itself (`weightOnReference` = 0.9576, its own
+    #   sigma 6.09e-10, some 3e7 below the background).  So the sentence "pooling by symmetry ... is what makes
+    #   the resonance FEATURE VISIBLE AT ALL" does not survive.  THE COUPLING ITSELF DOES, and is what halves
+    #   the Fe background in the branch above, where no stick lies nearby and no divisor question arises.
+    #   NO DATE MOVES AND NONE IS ERASED: the 06-Nov visit did happen, and this branch deliberately never
+    #   carried a `Last successful`.  The honest form of the claim is priority item 38's feasibility condition,
+    #   enforced in the module since 13-Dec-2026 -- at this box ONE stick carries 0.9576 of the reference
+    #   weight, so the PROFILE cannot be read here at all, whatever the scan step.
     # Branch c: THE TEXTBOOK CASE -- He 1s^2 -> 2s2p ^1P deg (Madden & Codling 1963: q ~ -2.75), S29's own
     #   named validation target, left unsolved by Dy's own amplitude-ratio route (branch d there: q = 0.568,
     #   not a reproduction). Reused setup: SAME iConfigs/mConfigs/fConfigs/grid/EOL settings as example-Dy.jl
