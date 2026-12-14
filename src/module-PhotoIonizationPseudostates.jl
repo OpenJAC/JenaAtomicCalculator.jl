@@ -139,10 +139,21 @@
     to pseudostate DENSITY, not to this approximation). He 2s2p (branch c) is the striking case: **the coupled
     scan shows a SHARP, asymmetric feature that was completely ABSENT from the old split-and-add scan at the
     SAME box and density** -- rising to sigma=0.133 at omega=56.7656 eV, then falling to a near-total
-    destructive ZERO, sigma=2.5e-7, at omega=56.9056 eV, close to the resonance's own 56.8856 eV. Coupling the
-    partial waves was not merely a quantitative correction here; it is what makes the resonance feature VISIBLE
-    AT ALL at this density. The scan is still far too coarse (one point per 0.02 eV against Gamma ~ 38 meV) to
-    read off q or Gamma -- that is the separate, still-open density problem below.
+    destructive ZERO, sigma=2.5e-7, at omega=56.9056 eV, close to the resonance's own 56.8856 eV. The scan is
+    still far too coarse (one point per 0.02 eV against Gamma ~ 38 meV) to read off q or Gamma -- that is the
+    separate density problem below.
+
+    **AND THE SENTENCE THAT USED TO STAND HERE IS WITHDRAWN, 13-Dec-2026: BOTH HALVES OF THAT He FEATURE WERE
+    ARTEFACTS OF THE NORMALIZATION RATHER THAN CONSEQUENCES OF THE COUPLING.** It read that coupling the partial
+    waves "is what makes the resonance feature VISIBLE AT ALL at this density", and the control probe built for
+    priority item 4 (`tools/probe-pseudostateStickTable.jl`, ONE diagonalization with both divisors printed side
+    by side, so the columns differ only in the divisor) shows otherwise: the 0.133 peak came from a 7.9x divisor
+    on a single stick whose POOLED neighbours belong to the other channel family, and the near-total zero came
+    from interpolating ACROSS the resonant stick itself (`weightOnReference` = 0.9576, its own sigma 6.09e-10,
+    some 3e7 below the background). The COUPLING itself is not in doubt and remains right -- it is what halves
+    the Fe background above, where no stick lies nearby and no divisor question arises. What is withdrawn is only
+    the claim about what it made visible at THIS density, and the honest version of that claim is the feasibility
+    condition stated below.
 
     **SO THE RECOMMENDED NEXT STEPS, IN ORDER (held at challenges-list S29):**
     1. ~~Couple same-symmetry kappas into one diagonalization~~ -- DONE, 06-Nov-2026, above.
@@ -177,6 +188,28 @@
     This is a DIFFERENT fix from the missing-prefactor one above, found the same way (a real example, not the
     toys) and independent of it. It does NOT touch the second limitation (the shared-grid one): a window with
     zero pseudostates in it, or one far coarser than Gamma, has nothing to interpolate between either.
+
+    **THE FEASIBILITY CONDITION FOR A LINESHAPE, WHICH IS NOW ENFORCED AND NOT MERELY RECORDED -- priority item
+    38, closed by its route (b) on 13-Dec-2026.** A resonance of width Gamma is carried by about `Gamma/spacing`
+    eigenstates of a box whose own local level spacing is `spacing ~ pi*sqrt(2E)/pseudostateRbox`, so reading a
+    PROFILE needs the box to put roughly three sticks inside Gamma -- and nothing other than the box can supply
+    them. A finer radial mesh does not: it refines the B-spline representation of each state, not the energies
+    the box quantizes. A bigger basis does not either, nor does the segmented shift-invert solve of
+    `solveWindowBySegments`, which makes a WIDE window affordable and leaves the spacing inside it exactly where
+    the box put it. Two guards state the condition in the only two places it can be stated:
+    `checkWidthFeasibility` REFUSES before the first solve when `expectedResonanceWidth` has been declared and
+    the box cannot meet it, and `checkResonanceSampling` WARNS after the diagonalization whenever the reference
+    weight sits on fewer than three sticks -- the second needs no declaration, which is why it is the one that
+    fires on a run nobody prepared for it.
+
+    **WHAT IS DELIBERATELY NOT DONE IS TO SPREAD A RESONANT STATE'S STRENGTH OVER THE CHANNEL FAMILIES**, which
+    was route (a) of that item. Once a resonance IS sampled by several sticks, interpolation within whichever
+    family those sticks belong to carries the profile and the sum over families adds the smooth background, so
+    the family assignment stops deciding anything: the shortage was never the assignment but the sampling, and a
+    cleverer assignment would have hidden that. **An under-sampled resonance still gives a sound POSITION and a
+    sound BACKGROUND** -- what it cannot give is the profile, and the He 2s2p case at rbox 200 is the worked
+    example, where one stick carries `weightOnReference` = 0.9576 and the resonance is therefore narrower than
+    the spacing it sits in.
 """
 module PhotoIonizationPseudostates
 
@@ -223,6 +256,15 @@ using  Printf, SparseArrays, ..Basics, ..Bsplines, ..Continuum, ..Defaults, ..Ha
                                                             `finalAsfSettings.scField`, since this entry point is handed a
                                                             `Level` rather than an `AsfSettings`.
     + printBefore              ::Bool                   ... True, if the combined-basis CI is printed before diagonalization.
+    + expectedResonanceWidth   ::Union{Nothing,Float64} ... Expected width Gamma [a.u.] of the resonance whose PROFILE is
+                                                            wanted, declared so that a box which cannot resolve it is REFUSED
+                                                            before the first solve rather than diagnosed hours afterwards
+                                                            (`checkWidthFeasibility`): a profile needs roughly three pseudostates
+                                                            inside Gamma, and the level spacing is set by pseudostateRbox alone --
+                                                            neither a finer mesh nor a bigger basis can change it. `nothing` --
+                                                            the default -- declares nothing and refuses nothing, and the
+                                                            after-the-fact warning of `checkResonanceSampling` still applies,
+                                                            since that one needs no declared width.
 """
 struct Settings  <:  AbstractProcessSettings
     multipoles                 ::Array{EmMultipole,1}
@@ -233,6 +275,7 @@ struct Settings  <:  AbstractProcessSettings
     pseudostateRbox                  ::Union{Nothing,Float64}
     continuumExchange                  ::Union{Nothing,Bool}
     printBefore                          ::Bool
+    expectedResonanceWidth                 ::Union{Nothing,Float64}
 end
 
 
@@ -241,7 +284,7 @@ end
     ... constructor for an `empty` instance of PhotoIonizationPseudostates.Settings; a settings::Settings is returned.
 """
 function Settings()
-    Settings( EmMultipole[E1], UseGauge[UseCoulomb], Float64[], [0,1,2,3,4,5], (0., 1.), nothing, nothing, false )
+    Settings( EmMultipole[E1], UseGauge[UseCoulomb], Float64[], [0,1,2,3,4,5], (0., 1.), nothing, nothing, false, nothing )
 end
 
 
@@ -254,10 +297,12 @@ end
                                       pseudostateWindow::Union{Nothing,Tuple{Float64,Float64}}=nothing,
                                       pseudostateRbox::Union{Nothing,Float64}=nothing,
                                       continuumExchange::Union{Nothing,Bool}=nothing,
-                                      printBefore::Union{Nothing,Bool}=nothing)`
+                                      printBefore::Union{Nothing,Bool}=nothing,
+                                      expectedResonanceWidth::Union{Nothing,Float64}=nothing)`
 
         multipoles=..,          gauges=..,              photonEnergies=..,       lValues=..,
-        pseudostateWindow=..,   pseudostateRbox=..,     continuumExchange=..,   printBefore=..)
+        pseudostateWindow=..,   pseudostateRbox=..,     continuumExchange=..,   printBefore=..,
+        expectedResonanceWidth=..)
 
     ... keyword copy-constructor for re-defining selected values of a settings::PhotoIonizationPseudostates.Settings; a
         settings::Settings is returned.
@@ -267,7 +312,7 @@ function Settings(set::PhotoIonizationPseudostates.Settings;
     photonEnergies::Union{Nothing,Array{Float64,1}}=nothing,        lValues::Union{Nothing,Array{Int64,1}}=nothing,
     pseudostateWindow::Union{Nothing,Tuple{Float64,Float64}}=nothing,
     pseudostateRbox::Union{Nothing,Float64}=nothing,                 continuumExchange::Union{Nothing,Bool}=nothing,
-    printBefore::Union{Nothing,Bool}=nothing)
+    printBefore::Union{Nothing,Bool}=nothing,                        expectedResonanceWidth::Union{Nothing,Float64}=nothing)
 
     if  isnothing(multipoles)          multipolesx         = set.multipoles         else   multipolesx         = multipoles         end
     if  isnothing(gauges)              gaugesx             = set.gauges             else   gaugesx             = gauges             end
@@ -277,9 +322,10 @@ function Settings(set::PhotoIonizationPseudostates.Settings;
     if  isnothing(pseudostateRbox)     pseudostateRboxx    = set.pseudostateRbox    else   pseudostateRboxx    = pseudostateRbox    end
     if  isnothing(continuumExchange)   continuumExchangex  = set.continuumExchange  else   continuumExchangex  = continuumExchange  end
     if  isnothing(printBefore)         printBeforex        = set.printBefore        else   printBeforex        = printBefore        end
+    if  isnothing(expectedResonanceWidth)   expectedResonanceWidthx = set.expectedResonanceWidth   else   expectedResonanceWidthx = expectedResonanceWidth   end
 
     Settings( multipolesx, gaugesx, photonEnergiesx, lValuesx, pseudostateWindowx, pseudostateRboxx, continuumExchangex,
-              printBeforex )
+              printBeforex, expectedResonanceWidthx )
 end
 
 
@@ -293,6 +339,7 @@ function Base.show(io::IO, settings::PhotoIonizationPseudostates.Settings)
     println(io, "pseudostateRbox:          $(settings.pseudostateRbox)  ")
     println(io, "continuumExchange:        $(settings.continuumExchange)  ")
     println(io, "printBefore:              $(settings.printBefore)  ")
+    println(io, "expectedResonanceWidth:   $(settings.expectedResonanceWidth)  ")
 end
 
 
@@ -593,7 +640,8 @@ end
         spacing, so there is no separate code path for that common, near-threshold case. Each segment's own
         `nev` is estimated the SAME way from its OWN midpoint, since spacing itself varies with E, and
         doubled, up to 5 times, if the returned eigenvalues do not cover the segment -- fewer than 3 kept, or
-        the kept range falls short of either edge by more than one local spacing. A
+        the returned set failing to reach PAST both edges, which is an exact test rather than a tolerance and
+        replaced an edge tolerance that was never sound (see the comment at the test itself). A
         `(values::Array{Float64,1}, vectors::Array{Vector{Float64},1})` pair, sorted by value and covering the
         whole window, is returned.
 """
@@ -980,6 +1028,129 @@ end
 
 
 """
+`PhotoIonizationPseudostates.checkResonanceSampling(spectrum::PhotoIonizationPseudostates.Spectrum, rbox::Float64)`
+    ... WARNS, once the diagonalization is done, when a bound-dominated (autoionizing) eigenstate of this spectrum is
+        carried by too FEW sticks for any lineshape to be read off it -- priority item 38, route (b). Nothing is
+        returned; the warning itself is the whole output, and silence is the ordinary case.
+
+        **THE QUANTITY THAT DECIDES IT IS `weightOnReference` AT ITS MAXIMUM, AND IT NEEDS NO DECLARED WIDTH, WHICH
+        IS WHY THIS CHECK AND NOT `checkWidthFeasibility` IS THE ONE THAT FIRES ON A RUN NOBODY PREPARED.** A bound,
+        autoionizing state carries one unit of reference weight, spread over however many sticks lie inside its own
+        width Gamma; a resonance sampled by three sticks therefore puts at most about a THIRD of that unit on any one
+        of them, so a stick carrying MORE than a third says directly that fewer than three sticks share it -- and
+        `1/weightOnReference` is then the effective number of sticks the resonance lives on. No energy clustering and
+        no threshold on a spacing is involved, which matters because the window can hold SEVERAL bound-dominated
+        states (the He case holds two, the 2s2p singlet and its triplet partner) and a criterion that counted sticks
+        above half the maximum would have conflated two separate resonances with one resonance spread over two sticks.
+
+        MEASURED, He 1s^2 -> 2s2p at rbox 200, hp 0.01 (13-Dec-2026): 114 sticks, of which the resonant one carries
+        **0.9576** -- an effective 1.04 sticks -- against a median of 7.4e-05 and a minimum of 1.3e-06 over the whole
+        spectrum. The threshold of a third therefore sits some three orders of magnitude above the background, and
+        nothing in this spectrum lies between 0.2129 and 0.0532. What the warning cannot offer is a SHARP box
+        requirement: one stick per unit weight says only that Gamma is below the local spacing, hence that the box
+        must grow by at least a factor of three, and by more in proportion as Gamma is smaller -- for the sharp
+        number the caller has to declare Gamma, which is what `expectedResonanceWidth` is for.
+
+        **AND THE SPACING THIS WARNING QUOTES IS A LOCAL ONE, SMALLER THAN THE MEAN, FOR A REASON WORTH KNOWING:**
+        an autoionizing state embedded in the ladder IS an extra level, so the two sticks straddling it sit closer
+        together than the family's mean spacing -- measured 0.340 eV at the He resonance, against 0.62 eV averaged
+        over that same family (57 states across the 1.3 Ha window) and 0.648 eV from the free-particle law. A reader
+        comparing this number with either should expect it to be lower on exactly that account, and it is
+        `localSpacing`, the same quantity `crossSectionAt` divides by, which is why it rather than the mean is the
+        one reported here.
+
+        **WHAT THIS CHECK CANNOT SEE, stated because a detector owes the sentence: IT IS SILENT IN TWO OPPOSITE
+        SITUATIONS.** A well-sampled resonance is silent, and so is a window holding NO bound-dominated state at all
+        -- a resonance outside the window, or a window placed wrongly -- because there is then no large
+        `weightOnReference` anywhere and nothing to warn about. Those two are told apart by looking at the stick
+        table, not by this function. It is also silent on everything downstream of sampling: a scan step coarser than
+        Gamma, a window edge too close to the feature, or a profile distorted by the single-CSF ion core.
+"""
+function checkResonanceSampling(spectrum::PhotoIonizationPseudostates.Spectrum, rbox::Float64)
+    states = spectrum.states
+    length(states) < 2   &&   return( nothing )
+    weights = [ st.weightOnReference  for st in states ]
+    kRes    = argmax(weights);    wMax = weights[kRes]
+    # THREE STICKS INSIDE Gamma PUT AT MOST A THIRD OF ONE UNIT OF REFERENCE WEIGHT ON EACH -- see the docstring.
+    wMax <= 1/3   &&   return( nothing )
+
+    nEff      = 1.0 / wMax
+    nShared   = count( w -> w > wMax/2, weights )
+    # THE PHOTON ENERGY, not the eigenstate's total energy, because that is the axis the caller scans and reads.
+    omegaEv   = Defaults.convertUnits("energy: from atomic to eV", states[kRes].energy - spectrum.initialLevel.energy)
+    spacingEv = Defaults.convertUnits("energy: from atomic to eV", states[kRes].localSpacing)
+    @warn("PhotoIonizationPseudostates.checkResonanceSampling(): this box does not SAMPLE the resonance it "        *
+          "contains.  The eigenstate at a photon energy of $(omegaEv) eV carries $(wMax) of the bound, "            *
+          "autoionizing reference weight -- an effective $(nEff) sticks, with $(nShared) of the "                    *
+          "$(length(states)) sticks "                                                                                *
+          "within a factor two of it -- so its width lies BELOW the local level spacing of $(spacingEv) eV in its "  *
+          "own channel family.  The resonance POSITION and the background around it are unaffected and remain "     *
+          "usable;  what cannot be read off is the PROFILE, and crossSectionAt will interpolate across the "         *
+          "feature rather than through it.  The only remedy is a LARGER pseudostateRbox -- at least "               *
+          "$(3*rbox) a.u. to put three sticks inside a width equal to the present spacing, and proportionally "     *
+          "more for a narrower one -- since neither a finer radial mesh nor a bigger basis changes the level "      *
+          "spacing at all.  Declare expectedResonanceWidth to have an infeasible box REFUSED before the run "       *
+          "instead of diagnosed after it.")
+
+    return( nothing )
+end
+
+
+"""
+`PhotoIonizationPseudostates.checkWidthFeasibility(rbox::Float64, settings::PhotoIonizationPseudostates.Settings)`
+    ... RAISES, before the first eigensolve, when `settings.expectedResonanceWidth` has been declared and the box
+        cannot put about three pseudostates inside that width -- priority item 38, route (b), in the shape of
+        `solveWindowBySegments`' own coverage refusal. Nothing is returned, and nothing at all happens when no width
+        has been declared.
+
+        **THE POINT IS THE HOURS, NOT THE DIAGNOSIS.** A pseudostate run at a resonance-matched box is a matter of
+        hours and tens of gigabytes, and `checkResonanceSampling` can only report the shortage once that has been
+        spent -- whereas the condition is decidable from three numbers known before anything is built: the window's
+        own midpoint E, the box, and Gamma. The local level spacing is `pi*sqrt(2E)/rbox`, fixed by the box alone,
+        so the required box follows in closed form as `3*pi*sqrt(2E)/Gamma` and is quoted in the message. The
+        remedy is named as a NUMBER for the same reason the segment-coverage refusal names one: a message that
+        merely says the box is too small invites the two changes that cannot help, a finer mesh and a bigger basis.
+
+        **THE LAW IS CALIBRATED AGAINST TWO INDEPENDENT MEASUREMENTS, not assumed.** At the He window's own midpoint
+        E = 1.15 Ha it gives 12.96 meV at rbox 10000, against the 13.08 meV measured there (0.9 %), and 23.82 meV at
+        rbox 200, against a mean family spacing of 1.3 Ha / 57 states = 22.8 meV (4 %). The box it then demands for
+        the He 2s2p width of 38 meV is **10235 a.u.** -- which is the box the width-axis probe had independently
+        settled on, and that agreement is the calibration rather than a coincidence: three sticks inside 38 meV asks
+        for a spacing of 12.7 meV, and rbox 10000 delivers 13.08.
+
+        **WHAT THIS CHECK CANNOT SEE: it is OPTIONAL, so it is silent on every call that does not declare a width**
+        -- which is every call written before this existed, including the one that found the defect. It also trusts
+        the free-particle spacing law, calibrated above but an over-estimate of the true density of states just above
+        a threshold, and it judges the window's MIDPOINT rather than wherever the resonance actually sits, which
+        differ once the window is wide. **Where it errs it errs toward REFUSING a feasible run**, since a law that
+        over-states the spacing over-states the box needed -- so the quoted box is an upper bound, and a caller who
+        knows better can simply not declare a width.
+"""
+function checkWidthFeasibility(rbox::Float64, settings::PhotoIonizationPseudostates.Settings)
+    isnothing(settings.expectedResonanceWidth)   &&   return( nothing )
+    gamma = settings.expectedResonanceWidth
+    gamma > 0.   ||
+        error("PhotoIonizationPseudostates.checkWidthFeasibility(): expectedResonanceWidth = $gamma is not a " *
+              "positive width [a.u.];  use nothing to declare no expectation at all.")
+    windowLo, windowHi = settings.pseudostateWindow
+    midE     = max( (windowLo+windowHi)/2, 1.0e-6 )
+    spacing  = pi * sqrt(2*midE) / rbox
+    if  3*spacing > gamma
+        rboxNeeded = 3*pi * sqrt(2*midE) / gamma
+        error("PhotoIonizationPseudostates.checkWidthFeasibility(): a resonance of the declared width "            *
+              "$(gamma) Ha cannot be RESOLVED at this box, and no basis size or radial mesh can help -- the "      *
+              "level spacing is set by pseudostateRbox alone.  At the window's midpoint $(midE) Ha the local "     *
+              "spacing is $(spacing) Ha, so the width holds $(gamma/spacing) pseudostates where about three are "  *
+              "needed for a profile.  Raise pseudostateRbox to at least $(rboxNeeded) a.u., or drop "              *
+              "expectedResonanceWidth if the POSITION and the background -- which this box does give correctly "   *
+              "-- are what is wanted.")
+    end
+
+    return( nothing )
+end
+
+
+"""
 `PhotoIonizationPseudostates.computeSpectrum(initialLevel::Level, finalIonLevel::Level, kappas::Array{Int64,1},
         symmetry::LevelSymmetry, nm::Nuclear.Model, grid::Radial.Grid,
         settings::PhotoIonizationPseudostates.Settings)`
@@ -1006,6 +1177,10 @@ function computeSpectrum(initialLevel::Level, finalIonLevel::Level, kappas::Arra
     # not grid, so the pseudostate ladder's full extent is correctly integrated over wherever it actually reaches.
     ladderGrid = PhotoIonizationPseudostates.ladderGridFor(grid, settings)
     PhotoIonizationPseudostates.checkFrozenOrbitalConsistency(initialLevel, finalIonLevel, ladderGrid)
+    # REFUSE AN UNRESOLVABLE WIDTH HERE, BEFORE THE FIRST LADDER IS BUILT -- priority item 38. This is the last
+    # point at which nothing expensive has happened yet and the box is already known, and the whole value of the
+    # check is that it costs the caller seconds instead of hours. It does nothing unless a width was declared.
+    PhotoIonizationPseudostates.checkWidthFeasibility(ladderGrid.r[end], settings)
     # ONE ladder PER kappa, kept separate here (not yet merged) so the CSF index range each kappa contributes to
     # combinedCsfs, below, can be recorded for weightByKappa -- Subshell(1000+k, kappa) never collides ACROSS
     # kappas, since kappa itself is part of a Subshell's identity, so merging the ladders themselves is safe.
@@ -1120,8 +1295,13 @@ function computeSpectrum(initialLevel::Level, finalIonLevel::Level, kappas::Arra
     for  n = 1:length(energies)
         push!( states, StickState(energies[n], strengths[n], spacings[n], weightsRef[n], weightsKap[n], familyOf[n]) )
     end
+    # AND SAY SO IF THE SPECTRUM HOLDS A RESONANCE IT CANNOT SAMPLE -- priority item 38. Unlike the refusal above
+    # this one needs nothing declared, so it is what fires on an ordinary call; it only ever warns, because the
+    # position and the background the run does deliver are worth having even where the profile is not.
+    spectrum = Spectrum(symmetry, kappas, initialLevel, finalIonLevel, states)
+    PhotoIonizationPseudostates.checkResonanceSampling(spectrum, ladderGrid.r[end])
 
-    return( Spectrum(symmetry, kappas, initialLevel, finalIonLevel, states) )
+    return( spectrum )
 end
 
 

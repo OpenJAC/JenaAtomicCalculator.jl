@@ -19,7 +19,13 @@ setDefaults("print summary: open", "zzz-PhotoIonizationPseudostates.sum")
 
 
 if  true
-    # Last visit:  12-Dec-2026
+    # Last visit:  13-Dec-2026
+    # Last reproduced:  13-Dec-2026   # 4 of 4 numbers on the claim line again, after priority item 38 added the
+    #                                   two resonance-sampling guards to this module: sigma=9.100366e-02,
+    #                                   ratio=1.0068, both gauges identical, JAC PhotoIonization=9.039010e-02.
+    #                                   AND THIS BRANCH IS ALSO THE GUARDS' SILENT CASE, which is half of what
+    #                                   makes them worth having: hydrogen holds no bound autoionizing state in
+    #                                   the window, so checkResonanceSampling prints nothing at all here.
     # Last reproduced:  12-Dec-2026   # 4 of 4 numbers on the claim line, after priority item 4 changed the
     #                                   density-of-states normalization of this very module: sigma=9.100366e-02,
     #                                   ratio=1.0068, both gauges identical, JAC PhotoIonization=9.039010e-02.
