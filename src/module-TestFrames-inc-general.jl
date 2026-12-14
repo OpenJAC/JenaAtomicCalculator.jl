@@ -320,6 +320,61 @@ end
 
 
 """
+`TestFrames.testMethod_CheckConfigurations(; short::Bool=true)`
+    ... exercises the configuration guard `Basics.checkConfigurations(::Basics.NumberOfElectrons, ...)` in BOTH directions --
+        a list it must accept and a list it must refuse -- for each of its two methods; returns success::Bool.
+"""
+function testMethod_CheckConfigurations(; short::Bool=true)
+    printstyled("\n\nTest the configuration guard in both directions  ... \n", color=:cyan)
+    # WHY THIS TEST EXISTS (added 14-Dec-2026, priority item 3 clause (d)). `Basics.checkConfigurations` is the guard that
+    # stops a user from mixing configurations with different electron numbers, and 15 call sites in ForPedestrians depend on
+    # it. The 08-Dec-2026 public-surface coverage audit found that NOTHING in the suite named it: a guard reached by nothing
+    # is indistinguishable from a guard that accepts everything, which is the specific failure this test removes.
+    #
+    # THE INVARIANT IS DECIDABLE and needs no physics judgement: a list whose configurations carry the same electron count
+    # is accepted, one that mixes counts is refused, and for the two-argument method the second list must carry exactly one
+    # electron fewer than the first. Both directions are asserted, because a guard only ever seen to FIRE may be firing on
+    # everything, and one only ever seen to PASS may be asserting nothing.
+    #
+    # WHAT THIS TEST WOULD MISS, since a check that does not say so invites being read as a verdict:
+    #   * it asserts THAT the guard refuses, never WHICH message it prints, so a refusal whose diagnostic stops naming the
+    #     offending configurations still passes here. Matching on message text would make the test brittle instead.
+    #   * the two gaps it documents below rather than asserts, both of which are open questions for the maintainer and not
+    #     this test's to decide.
+    success = true
+    #
+    # (1) the one-argument method: same electron count accepted, mixed counts refused
+    accepted = [Configuration("1s^2"), Configuration("1s^1 2s^1")]
+    mixed    = [Configuration("1s^2"), Configuration("1s^2 2s^1")]
+    try   Basics.checkConfigurations(Basics.NumberOfElectrons(), accepted)
+    catch e
+        success = false;   println("** checkConfigurations REFUSED a list of equal electron count (2 and 2): $e")
+    end
+    try   Basics.checkConfigurations(Basics.NumberOfElectrons(), mixed)
+          success = false;   println("** checkConfigurations ACCEPTED a list mixing 2 and 3 electrons; the guard is not guarding")
+    catch e
+    end
+    #
+    # (2) the two-argument method: the second list must hold exactly one electron fewer
+    minus1 = [Configuration("1s^2")]
+    try   Basics.checkConfigurations(Basics.NumberOfElectrons(), [Configuration("1s^2 2s^1")], minus1)
+    catch e
+        success = false;   println("** checkConfigurations REFUSED a correct N / N-1 pair (3 and 2): $e")
+    end
+    for  (confs, label) in [ ([Configuration("1s^1 2s^1")], "N and N"), ([Configuration("1s^2 2s^2")], "N and N-2") ]
+        try   Basics.checkConfigurations(Basics.NumberOfElectrons(), confs, minus1)
+              success = false;   println("** checkConfigurations ACCEPTED a $label pair; only N / N-1 is consistent")
+        catch e
+        end
+    end
+    success  &&  println("    ... the configuration guard accepts what it should and refuses what it should, in both methods.")
+
+    testPrint("testMethod_CheckConfigurations()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testMethod_CsfRLabelling(; short::Bool=true)`
     ... tests that a printed CSF is named by the subshell list it actually belongs to, and never by whatever the session-global
         standard subshell list happens to hold at the moment of printing;  returns success::Bool.

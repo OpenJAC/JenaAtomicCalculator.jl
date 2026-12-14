@@ -36,6 +36,8 @@ end
         @test TestFrames.testMethod_HydrogenicRates()
         @test TestFrames.testMethod_OrbitalOrthonormality()
         @test TestFrames.testMethod_BreitInteraction()
+        @test TestFrames.testMethod_CheckConfigurations()   # added 14-Dec-2026 (item 3, clause d); the
+                                                           # configuration guard, in BOTH directions
         @test TestFrames.testMethod_Opacities()
         @test TestFrames.testMethod_SpinAngular()
         @test TestFrames.testMethod_SpinAngularTwoParticleLS()
