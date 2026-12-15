@@ -35,6 +35,9 @@ end
         @test TestFrames.testMethod_Wigner_3j()
         @test TestFrames.testMethod_HydrogenicRates()
         @test TestFrames.testMethod_OrbitalOrthonormality()
+        @test TestFrames.testMethod_OrbitalPhaseConvention()  # added 15-Dec-2026 (item 3, clause d); the orbital
+                                                           # phase convention, which an injection showed no other
+                                                           # test asserts
         @test TestFrames.testMethod_BreitInteraction()
         @test TestFrames.testMethod_CheckConfigurations()   # added 14-Dec-2026 (item 3, clause d); the
                                                            # configuration guard, in BOTH directions

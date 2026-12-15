@@ -1422,6 +1422,111 @@ end
 
 
 """
+`TestFrames.testMethod_OrbitalPhaseConvention(; short::Bool=true)`  
+    ... asserts the orbital PHASE CONVENTION that `Basics.analyze(orbitals::Dict{Subshell, Orbital})` enforces on every
+        self-consistent field: each orbital is returned so that its large component starts positive, and all four
+        components are negated together where a sign has to be changed. Needs no reference data -- every assertion is a
+        sign or an exact array comparison.
+
+        Nothing else in the suite performs this check, measured 15-Dec-2026 by injection: with the phase fixing
+        DISABLED ENTIRELY, testModule_Einstein, testModule_Hfs and testModule_LandeZeeman all still reported [OK],
+        because rates, hyperfine constants and Lande factors are built from |amplitude|^2 or from diagonal expectation
+        values and are phase-insensitive by construction. That is also why priority item 57 was found by a BUILD
+        difference -- a blank line inserted in an SCF source file moved a density-matrix sum in the 9th digit -- rather
+        than by a test.
+
+        Case (4) is the one that guards item 57's repair. The threshold deciding which grid point fixes the sign is
+        RELATIVE to the orbital's own maximum, 1.0e-3 * max|P|, where it was an absolute 1.0e-5 until 28-Aug-2026, so
+        the decision must not depend on the overall scale of the orbital. An absolute threshold does not merely give a
+        different answer on the down-scaled case: it finds no point above the threshold at all and RAISES.
+
+        What this test does NOT assert, deliberately: WHICH point decides for an orbital whose large component changes
+        sign along the way. Whether that should be the first point above the threshold or the dominant lobe is a
+        convention and the maintainer's, and pinning the present choice here would make a considered change look like a
+        regression. Returns success::Bool.
+"""
+function testMethod_OrbitalPhaseConvention(; short::Bool=true)
+    success = true
+    printstyled("\n\nTest the orbital phase convention enforced by Basics.analyze(orbitals): \n", color=:light_green)
+    printstyled(  "---------------------------------------------------------------------- \n", color=:light_green)
+
+    grid = Radial.Grid()
+
+    # (1) an orbital that already starts positive is returned untouched
+    sha = Subshell("2s_1/2")
+    Pa  = zeros(50);    Pa[7] = 3.0e-2;    Pa[25] = 8.0e-1
+    oa  = Radial.Orbital( sha, true, true, -1.5, Pa, 2.0 .* Pa, 3.0 .* Pa, 4.0 .* Pa, grid)
+    wa  = Basics.analyze( Dict(sha => oa) )[sha]
+    if  wa.P != oa.P  ||  wa.Q != oa.Q  ||  wa.Pprime != oa.Pprime  ||  wa.Qprime != oa.Qprime
+        success = false
+        println("  *** (1) an orbital that already starts positive was modified:  P[25] = $(wa.P[25]) ")
+    else
+        println("  (1) an orbital starting positive is returned unchanged:  P[25] = $(wa.P[25]) ")
+    end
+
+    # (2) an orbital that starts negative is flipped, and all four components with it
+    shb = Subshell("2p_3/2")
+    Pb  = -1.0 .* Pa
+    ob  = Radial.Orbital( shb, true, true, -0.4, Pb, 2.0 .* Pb, 3.0 .* Pb, 4.0 .* Pb, grid)
+    wb  = Basics.analyze( Dict(shb => ob) )[shb]
+    if      wb.P != -1.0 .* ob.P  ||  wb.Q != -1.0 .* ob.Q  ||  wb.Pprime != -1.0 .* ob.Pprime  ||
+            wb.Qprime != -1.0 .* ob.Qprime
+        success = false
+        println("  *** (2) the four components of a flipped orbital did not all change sign:  P[25] = $(wb.P[25]), " *
+                "Q[25] = $(wb.Q[25]), Pprime[25] = $(wb.Pprime[25]), Qprime[25] = $(wb.Qprime[25]) ")
+    elseif  wb.subshell != shb  ||  wb.energy != -0.4  ||  !wb.isBound  ||  !wb.useStandardGrid
+        success = false
+        println("  *** (2) flipping the orbital changed its subshell, energy, boundedness or grid flag. ")
+    else
+        println("  (2) an orbital starting negative is flipped in P, Q, Pprime and Qprime alike:  P[25] = $(wb.P[25]) ")
+    end
+
+    # (3) an all-zero orbital carries no phase at all, so it must pass through rather than raise
+    shc = Subshell("3d_5/2")
+    Pc  = zeros(50)
+    oc  = Radial.Orbital( shc, true, true, -0.1, Pc, Pc, Pc, Pc, grid)
+    try
+        wc = Basics.analyze( Dict(shc => oc) )[shc]
+        if  wc.P != Pc
+            success = false;    println("  *** (3) an all-zero orbital was modified. ")
+        else
+            println("  (3) an all-zero orbital is passed through unchanged. ")
+        end
+    catch  err
+        success = false;        println("  *** (3) an all-zero orbital raised:  $err ")
+    end
+
+    # (4) the decision must not depend on the SCALE of the orbital -- the guard on priority item 57
+    shd       = Subshell("4f_7/2")
+    Pd        = zeros(50);    Pd[6] = -2.0e-3;    Pd[30] = 1.0
+    decisions = Float64[]
+    for  scale  in  [1.0e-6, 1.0, 1.0e+6]
+        Ps = scale .* Pd
+        os = Radial.Orbital( shd, true, true, -0.05, Ps, Ps, Ps, Ps, grid)
+        try
+            ws = Basics.analyze( Dict(shd => os) )[shd]
+            push!( decisions, sign(ws.P[30] / Ps[30]) )
+        catch  err
+            success = false
+            println("  *** (4) the orbital scaled by $scale raised:  $err ")
+            push!( decisions, 0.)
+        end
+    end
+    println("  (4) sign decision at the scales 1.0e-6, 1.0 and 1.0e+6:  $decisions ")
+    if  length(unique(decisions)) != 1  ||  decisions[1] == 0.
+        success = false
+        println("  *** (4) the phase decision depends on the overall scale of the orbital.  The threshold deciding " *
+                "which grid point fixes the sign must be relative to max|P|;  an absolute one lets a rounding " *
+                "difference anywhere upstream flip a whole orbital, which is what made an SCF result depend on the " *
+                "BUILD (priority item 57).")
+    end
+
+    testPrint("testMethod_OrbitalPhaseConvention()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testMethod_RacahSphericalHarmonics(; short::Bool=true)`
     ... exercises the two symbolic angular types `RacahAlgebra.Ylm` and `RacahAlgebra.Djpq` -- construction from each
         argument kind, equality in both directions, printed form -- and `RacahAlgebra.differentiateYlm` against the
