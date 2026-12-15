@@ -526,7 +526,8 @@ function Basics.perform(computation::Atomic.Computation; output::Bool=false)
             outcome = CoulombExcitation.computeLines(finalMultiplet, initialMultiplet, computation.grid, computation.processSettings) 
             if output    results = Base.merge( results, Dict("Coulomb excitation lines:" => outcome) )                   end
         elseif  typeof(computation.processSettings) == RadiativeAuger.Settings
-            outcome = RadiativeAuger.computeLines(finalMultiplet, initialMultiplet, computation.grid, computation.processSettings) 
+            outcome = RadiativeAuger.computeLines(finalMultiplet, initialMultiplet, nModel, computation.grid, 
+                                                  computation.processSettings) 
             if output    results = Base.merge( results, Dict("radiative Auger sharings:" => outcome) )                   end
         elseif  typeof(computation.processSettings) == PhotoRecombination.Settings
             # The captured electron approaches the INITIAL ion (see PhotoRecombination.computeAmplitudesProperties), so

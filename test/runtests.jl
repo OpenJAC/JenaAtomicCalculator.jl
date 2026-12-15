@@ -248,6 +248,9 @@ end
         @test TestFrames.testModule_AutoIonization_partialWaveDivision()
         @test TestFrames.testModule_DielectronicRecombination()  
         @test TestFrames.testModule_HyperfineInduced()
+        @test TestFrames.testModule_RadiativeAuger()        # added 15-Dec-2026; the K-LL radiative Auger decay of
+                                                           # 1s-photoionized neon.  Four exact invariants, no
+                                                           # reference data -- the rates are not yet validated
         @test TestFrames.testModule_RayleighCompton()
         @test TestFrames.testModule_MultiPhotonTransition()
         @test TestFrames.testModule_PhotonPair()                      ## added 04-Dec-2026; identities and closed

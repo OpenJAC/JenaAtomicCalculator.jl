@@ -1573,6 +1573,118 @@ end
 
 
 """
+`TestFrames.testModule_RadiativeAuger(; short::Bool=true)`  
+    ... tests the `RadiativeAuger` module on the K-LL radiative Auger decay of 1s-photoionized neon, in which one photon and
+        one electron share the transition energy continuously. Needs no reference data: the four assertions are exact
+        invariants of the computation rather than tabulated numbers, which is what makes them worth having while the
+        absolute rates are still unvalidated.
+
+        (1) ENERGY CONSERVATION, sharing by sharing: `omega + epsilon` must equal `E_i - E_f` to machine precision. A
+            bookkeeping error anywhere between `determineEnergySharings` and the `Sharing` struct breaks this and nothing
+            else in the suite would notice.
+        (2) THE TWO TABLES MUST AGREE: the total rate this module prints is the Gauss-Legendre sum of the differential
+            rates it prints beside it, so `totalRate == sum(weight * differentialRate)` is a consistency check between
+            `displayTotalRates` and `displayDifferentialRates`. It is also what fails if the evaluated line list is ever
+            again replaced by the unevaluated one, which is the defect repaired on 15-Dec-2026.
+        (3) THE RATES ARE FINITE AND POSITIVE in both gauges -- a second-order sum over a Green expansion returns NaN as
+            readily as a number when an energy denominator is mishandled.
+        (4) THE PHOTON BAND LIES BELOW THE DIAGRAM LINE, which is the defining signature of the process: the largest
+            `omega` must be smaller than the Ne K-alpha energy of 848.6 eV, since the electron always carries some of
+            the transition energy away. Equivalently, the band's upper edge sits at the K-LL AUGER electron energy.
+
+        WHAT THIS TEST CANNOT SEE: whether the rates are RIGHT. Every assertion above holds for an amplitude that is
+        wrong by any constant factor, and the Coulomb and Babushkin totals of this very case disagree by a factor of
+        about 30, which is not asserted here because it is not yet understood. The published target for validation is
+        Baptista's second-order K-MM rate for free argon, 4 % of the Kbeta_1,3 rate. Returns success::Bool.
+"""
+function testModule_RadiativeAuger(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-RadiativeAuger-new.sum")
+    printstyled("\n\nTest the RadiativeAuger module with ASF from an internally generated initial- and final-state multiplet: \n",
+                color=:light_green)
+    printstyled(  "------------------------------------------------------------------------------------------------------- \n",
+                color=:light_green)
+    success = true
+    # NO setDefaults for the continuum method or its normalization here.  Those are GLOBAL and would leak into every test
+    # that follows this one in runtests.jl:  on 15-Dec-2026 a "pure sine" set here and not restored made
+    # testModule_ParticleScattering raise in its own normalization guard eleven tests later.  JAC's defaults -- the
+    # B-spline Galerkin solution with Coulomb-function normalization -- are what this test runs on, and the four
+    # assertions below are invariants rather than numbers, so they do not depend on that choice.
+    grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 8.0)
+
+    # The Green expansion must carry BOTH J = 1/2 parities: the two time orderings of the amplitude need the symmetry of
+    # the scattering state and the symmetry of the initial level respectively (see RadiativeAuger.amplitude).
+    refConfigs      = [Configuration("1s 2s^2 2p^6")]
+    levelSymmetries = [LevelSymmetry(1//2, Basics.minus), LevelSymmetry(1//2, Basics.plus)]
+    greenSettings   = GreenSettings(2, [0, 1], 0.01, true, LevelSelection())
+    greenRep        = Representation("radiative Auger decay of 1s photoionized neon", Nuclear.Model(10.), Radial.Grid(true),
+                                     refConfigs, GreenExpansion( AtomicState.DampedSpaceCI(), Basics.DeExciteSingleElectron(),
+                                                                 levelSymmetries, 2, greenSettings) )
+    raGreen         = generate(greenRep, output=true)[ResultKeys.GreenChannels]
+
+    raSettings = RadiativeAuger.Settings([E1], [Basics.UseCoulomb, Basics.UseBabushkin], raGreen, 2, 1, false,
+                                         CoulombInteraction(), LineSelection(true, indexPairs=[(1,1)]))
+    wa = Atomic.Computation(Atomic.Computation(), name="Ne K-LL radiative Auger", grid=grid, nuclearModel=Nuclear.Model(10.),
+                            initialConfigs=[Configuration("1s 2s^2 2p^6")],
+                            finalConfigs  =[Configuration("1s^2 2s^2 2p^4")], processSettings = raSettings )
+    lines = perform(wa, output=true)[RadiativeAuger.Settings]
+
+    if  length(lines) == 0
+        success = false
+        println("  *** No radiative-Auger line was computed at all;  the remaining assertions have nothing to test.")
+        testPrint("testModule_RadiativeAuger()::", success)
+        Defaults.setDefaults("print summary: close", "")
+        return( success )
+    end
+
+    for  line  in  lines
+        energy   = line.initialLevel.energy - line.finalLevel.energy
+        worstDev = 0.;    sumC = 0.;    sumB = 0.;    maxOmega = 0.
+        for  sharing  in  line.sharings
+            worstDev = max( worstDev, abs(sharing.omega + sharing.epsilon - energy) )
+            sumC     = sumC + sharing.weight * sharing.differentialRate.Coulomb
+            sumB     = sumB + sharing.weight * sharing.differentialRate.Babushkin
+            maxOmega = max( maxOmega, sharing.omega )
+            if  !isfinite(sharing.differentialRate.Coulomb)  ||  !isfinite(sharing.differentialRate.Babushkin)  ||
+                sharing.differentialRate.Coulomb <= 0.       ||  sharing.differentialRate.Babushkin <= 0.
+                success = false
+                println("  *** A differential rate is not finite and positive:  omega = $(sharing.omega), " *
+                        "rate = $(sharing.differentialRate) ")
+            end
+        end
+        # (1) energy conservation
+        println("  (1) worst |omega + epsilon - (E_i - E_f)| over $(length(line.sharings)) sharings:  $worstDev ")
+        if  worstDev > 1.0e-10
+            success = false
+            println("  *** The photon and the electron do not share exactly the transition energy. ")
+        end
+        # (2) the printed total is the Gauss-Legendre sum of the printed differential rates
+        devC = abs(line.totalRate.Coulomb   - sumC) / max(abs(line.totalRate.Coulomb),   1.0e-30)
+        devB = abs(line.totalRate.Babushkin - sumB) / max(abs(line.totalRate.Babushkin), 1.0e-30)
+        println("  (2) total rate against the weighted sum of the differential rates:  Coulomb $devC,  Babushkin $devB ")
+        if  devC > 1.0e-12  ||  devB > 1.0e-12
+            success = false
+            println("  *** The total rate is not the weighted sum of the differential rates;  the two printed tables " *
+                    "describe different quantities. ")
+        end
+        # (3) and (4)
+        println("  (3) total rate:  Coulomb $(line.totalRate.Coulomb),  Babushkin $(line.totalRate.Babushkin)  [a.u.] ")
+        kAlpha = Defaults.convertUnits("energy: to atomic", 848.6)
+        println("  (4) largest omega:  " *
+                "$(Defaults.convertUnits("energy: from atomic", maxOmega)) eV,  against the Ne K-alpha line at 848.6 eV ")
+        if  maxOmega >= kAlpha
+            success = false
+            println("  *** A radiative-Auger photon carries at least the full diagram-line energy, which leaves the " *
+                    "electron with none;  the energy sharing is not being applied. ")
+        end
+    end
+
+    testPrint("testModule_RadiativeAuger()::", success)
+    Defaults.setDefaults("print summary: close", "")
+    return( success )
+end
+
+
+"""
 `TestFrames.testModule_RayleighCompton(; short::Bool=true)`  ... tests on module RayleighCompton.
 """
 function testModule_RayleighCompton(; short::Bool=true)
