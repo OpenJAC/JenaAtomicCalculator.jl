@@ -1621,7 +1621,7 @@ function testModule_RadiativeAuger(; short::Bool=true)
                                                                  levelSymmetries, 2, greenSettings) )
     raGreen         = generate(greenRep, output=true)[ResultKeys.GreenChannels]
 
-    raSettings = RadiativeAuger.Settings([E1], [Basics.UseCoulomb, Basics.UseBabushkin], raGreen, 2, 1, false,
+    raSettings = RadiativeAuger.Settings([E1], [Basics.UseCoulomb, Basics.UseBabushkin], raGreen, 2, 2.0, 1, false,
                                          CoulombInteraction(), LineSelection(true, indexPairs=[(1,1)]))
     wa = Atomic.Computation(Atomic.Computation(), name="Ne K-LL radiative Auger", grid=grid, nuclearModel=Nuclear.Model(10.),
                             initialConfigs=[Configuration("1s 2s^2 2p^6")],

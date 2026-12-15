@@ -30,14 +30,27 @@
     forms the yield relative to the parent diagram line, which is the quantity experiment reports, and it localises the fault:
     the Ne K-alpha rate comes out at 1.72880e-04 a.u., a radiative width of 4.7e-03 eV against the 4.5e-03 eV implied by the
     measured K fluorescence yield, with the two gauges 3.7 % apart -- so the one-photon operator and the gauge machinery are
-    SOUND, and whatever is wrong is wrong in the SECOND-ORDER SUM. There the Babushkin yield of 3.1 % is the right order
+    SOUND, and whatever is wrong is wrong in the SECOND-ORDER SUM. There the Babushkin yield of 2.6 % is the right order
     (measured light-element yields 1e-3 .. 1e-2; krypton K-MM 0.77 % of Kalpha_1,3; argon K-MM 4 % of Kbeta_1,3) while the
-    COULOMB yield of 64 % IS UNPHYSICAL, since a satellite cannot carry two thirds of its parent line. USE THE BABUSHKIN
-    COLUMN AND DISREGARD THE COULOMB ONE until that is understood. The sharing quadrature is not converged either: 6 to 10
-    sharings moved the band by 25 %, so a yield from this module is a LOWER BOUND, and a mesh clustered near the band's
-    high-energy edge is what it needs. DO NOT READ THE ACTIVITY OF 15-Dec-2026 AS VALIDATION: the four invariants above all
-    hold for an amplitude wrong by any constant factor, and no `Last successful` date in `examples/example-Dk.jl` was earned
-    or written.
+    COULOMB yield of 55 % IS UNPHYSICAL, since a satellite cannot carry half of its parent line. USE THE BABUSHKIN COLUMN
+    AND DISREGARD THE COULOMB ONE until that is understood.
+
+    THE SHARING QUADRATURE, WHICH THIS BLOCK CALLED UNCONVERGED ON THE MORNING OF 15-Dec-2026, IS CONVERGED SINCE THAT
+    AFTERNOON, and the sentence calling the yield a LOWER BOUND is WITHDRAWN. What it rested on -- "6 to 10 sharings moved
+    the band by 25 %" -- was true and had two causes rather than one, which is why fixing only the mesh would not have been
+    enough: about 15 % of it was the plain quadrature missing the photon-rich edge where this process keeps almost all of
+    its strength, and the rest was an asymptotic-sine normalization inflating the slowest-electron node as that node crept
+    toward threshold. So `gradingPower` (above) and the Coulomb-function normalization had to arrive together. The evidence
+    that it is now settled is two INDEPENDENT rules agreeing rather than one rule repeating itself: the plain rule at 24
+    sharings gives 4.550138e-06 a.u. and the graded rule at 16 gives 4.550136e-06, from differently placed nodes and
+    differently weighted sums, while ten graded sharings reach that to 7e-5. The full table is in branch (d) of the example.
+
+    AND CONVERGED IS NOT CORRECT -- the distinction matters more here than anywhere else in this module. The sum is now
+    being FORMED properly; the gauge ratio of about 20 is untouched by any of it, the absolute scale remains unvalidated,
+    and the fault stays where it was localised, in the second-order sum. DO NOT READ THE ACTIVITY OF 15-Dec-2026 AS
+    VALIDATION: the four invariants of the test all hold for an amplitude wrong by any constant factor, two quadrature
+    rules agreeing says only that they integrate the same function, and no `Last successful` date in
+    `examples/example-Dk.jl` was earned or written.
 """
 module RadiativeAuger
 
@@ -52,6 +65,9 @@ using Printf, ..AngularMomentum, ..AtomicState, ..AutoIonization, ..Basics, ..Bs
     + gauges                  ::Array{UseGauge}         ... Specifies the gauges to be included into the computations.
     + green                   ::Array{GreenChannel,1}   ... Precalculated and user-specified Green function of the ion.
     + NoEnergySharings        ::Int64                   ... Number of energy sharings that are used in the computations for each line.
+    + gradingPower            ::Float64                 ... Grading of the energy-sharing quadrature toward the photon-rich end of the
+                                                            band, where this process puts almost all of its strength; 1.0 is the plain
+                                                            Gauss-Legendre rule and 2.0 the default. See the note below the struct.
     + maxKappa                ::Int64                   ... Maximum kappa value of partial waves to be included.
     + printBefore             ::Bool                    ... True, if all energies and lines are printed before their evaluation.
     + operator                ::AbstractEeInteraction   ... Auger operator that is to be used for evaluating the Auger amplitudes: 
@@ -63,6 +79,7 @@ struct Settings  <:  AbstractProcessSettings
     gauges                    ::Array{UseGauge}
     green                     ::Array{GreenChannel,1}
     NoEnergySharings          ::Int64 
+    gradingPower              ::Float64
     maxKappa                  ::Int64  
     printBefore               ::Bool   
     operator                  ::AbstractEeInteraction 
@@ -70,12 +87,40 @@ struct Settings  <:  AbstractProcessSettings
 end 
 
 
+# WHY `gradingPower` DEFAULTS TO 2.0 HERE AND TO 1.0 IN `Basics.determineEnergySharings`, measured 15-Dec-2026 on the
+# K-LL band of 1s-photoionized neon.  This process puts almost all of its strength where the ELECTRON is slow and the
+# photon carries nearly the whole transition energy:  over 24 sharings the differential rate climbs eleven orders of
+# magnitude, and the last five nodes alone carry 94 % of the integral.  A plain Gauss-Legendre rule never samples the
+# top few per cent of the band -- its outermost node sits at a fixed fraction of the range -- so, MEASURED DIRECTLY on
+# the band rather than estimated from its shape, it reads 14.89 % low at 6 sharings and 1.47 % low at 10 against a
+# reference of 4.550138e-06 a.u. (the plain rule itself at 24).  At `gradingPower = 2.0` the same counts read 1.17 %
+# and 0.007 % low, so SIX graded sharings already beat TEN plain ones and ten match twenty-four.  The Basics default
+# stays 1.0 because three other processes call that routine and none of them was measured here;  the choice belongs to
+# the process, which is why it is a field.
+#
+# TWO EARLIER STATEMENTS OF MINE ARE SUPERSEDED HERE and are named so that neither is quoted again.  Figures of 17.6 %
+# and 3.1 % appear in the `Basics.determineEnergySharings` docstring: those came from integrating an INTERPOLATION of
+# a 24-point scan, not from running the module, and the direct numbers above replace them for this band.  And the
+# 25 % that moved between 6 and 10 sharings when this module was first built was NOT all quadrature -- about 15 % was,
+# and the remainder was the asymptotic-sine normalization inflating the slowest-electron node.  Which is exactly why
+# the paragraph below is not an aside.
+#
+# AND IT MUST NOT BE RAISED FREELY.  The nodes the grading moves inward are CONTINUUM energies, and a slow electron
+# needs a box to oscillate in.  At 2.0 with 6 sharings the smallest electron energy on an 810.7 eV band is 0.92 eV,
+# which is 0.41 of one oscillation inside a 10 a.u. box;  there the asymptotic-sine conventions are already wrong by
+# tens of per cent, measured as a factor 2.3 against the Coulomb-function convention at 0.60 oscillations, while the
+# two agree to 0.4 % above about four.  So run this module under
+# `setDefaults("method: normalization, Coulomb functions")`, which is exempt from both box guards and was measured
+# box-insensitive;  under a sine convention a higher power converges FASTER TO A WORSE NUMBER.  `Basics.
+# determineEnergySharings` carries the formula for the smallest share a given power produces.
+
+
 """
 `RadiativeAuger.Settings()`  ... constructor for the default values of RadiativeAuger line computations
         A `settings::RadiativeAuger.Settings` is returned.
 """
 function Settings()
-    Settings(EmMultipole[], UseGauge[], GreenChannel[], 0, 3, false, CoulombInteraction(), LineSelection())
+    Settings(EmMultipole[], UseGauge[], GreenChannel[], 0, 2.0, 3, false, CoulombInteraction(), LineSelection())
 end
 
 
@@ -85,6 +130,7 @@ end
                         gauges::Union{Nothing,Array{UseGauge,1}} = nothing,
                         green::Union{Nothing,Array{GreenChannel,1}} = nothing,
                         NoEnergySharings::Union{Nothing,Int64} = nothing,
+                        gradingPower::Union{Nothing,Float64} = nothing,
                         maxKappa::Union{Nothing,Int64} = nothing,
                         printBefore::Union{Nothing,Bool} = nothing,
                         operator::Union{Nothing,AbstractEeInteraction} = nothing,
@@ -98,6 +144,7 @@ function Settings(set::RadiativeAuger.Settings;
                         gauges::Union{Nothing,Array{UseGauge,1}} = nothing,
                         green::Union{Nothing,Array{GreenChannel,1}} = nothing,
                         NoEnergySharings::Union{Nothing,Int64} = nothing,
+                        gradingPower::Union{Nothing,Float64} = nothing,
                         maxKappa::Union{Nothing,Int64} = nothing,
                         printBefore::Union{Nothing,Bool} = nothing,
                         operator::Union{Nothing,AbstractEeInteraction} = nothing,
@@ -107,12 +154,13 @@ function Settings(set::RadiativeAuger.Settings;
     if  isnothing(gauges)             gaugesx           = set.gauges             else   gaugesx           = gauges             end
     if  isnothing(green)              greenx            = set.green              else   greenx            = green              end
     if  isnothing(NoEnergySharings)   NoEnergySharingsx = set.NoEnergySharings   else   NoEnergySharingsx = NoEnergySharings   end
+    if  isnothing(gradingPower)       gradingPowerx     = set.gradingPower       else   gradingPowerx     = gradingPower       end
     if  isnothing(maxKappa)           maxKappax         = set.maxKappa           else   maxKappax         = maxKappa           end
     if  isnothing(printBefore)        printBeforex      = set.printBefore        else   printBeforex      = printBefore        end
     if  isnothing(operator)           operatorx         = set.operator           else   operatorx         = operator           end
     if  isnothing(lineSelection)      lineSelectionx    = set.lineSelection      else   lineSelectionx    = lineSelection      end
 
-    Settings( multipolesx, gaugesx, greenx, NoEnergySharingsx, maxKappax, printBeforex, operatorx,
+    Settings( multipolesx, gaugesx, greenx, NoEnergySharingsx, gradingPowerx, maxKappax, printBeforex, operatorx,
               lineSelectionx )
 end
 
@@ -122,6 +170,7 @@ function Base.show(io::IO, settings::RadiativeAuger.Settings)
     println(io, "gauges:                       $(settings.gauges)  ")
     println(io, "green:                         (settings.green)  ")
     println(io, "NoEnergySharings:             $(settings.NoEnergySharings)  ")
+    println(io, "gradingPower:                 $(settings.gradingPower)  ")
     println(io, "maxKappa:                     $(settings.maxKappa)  ")
     println(io, "printBefore:                  $(settings.printBefore)  ")
     println(io, "operator :                    $(settings.operator )  ")
@@ -413,7 +462,8 @@ end
         account the particular settings of for this computation; an Array{RadiativeAuger.Sharing,1} is returned.
 """
 function determineSharingsAndChannels(finalLevel::Level, initialLevel::Level, energy::Float64, settings::RadiativeAuger.Settings)
-    sharings = RadiativeAuger.Sharing[];    eSharings = Basics.determineEnergySharings(energy, settings.NoEnergySharings) 
+    sharings  = RadiativeAuger.Sharing[]
+    eSharings = Basics.determineEnergySharings(energy, settings.NoEnergySharings, gradingPower=settings.gradingPower) 
     for  es in eSharings
         omega     = es[1];    epsilon = es[2];    weight = es[3] 
         channels  = RadiativeAuger.ReducedChannel[];   

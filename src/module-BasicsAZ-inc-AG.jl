@@ -267,15 +267,23 @@ end
         the last few per cent of it: `NoEnergySharings` of 6, 10 and 24 leave the minor share no smaller than 27.4,
         10.6 and 1.95 eV on a band of 810.7 eV, and that floor falls only as 1/N^2. Where the differential quantity
         RISES toward one end -- the radiative Auger band does, as eps^(-0.34) measured on Ne K-LL -- the unsampled
-        edge carries a real part of the integral and the total converges slowly FROM BELOW: measured against that
-        band's own shape, the plain rule is 17.6 % low at N = 6 and 3.1 % low at N = 10.
+        edge carries a real part of the integral and the total converges slowly FROM BELOW: measured on that band by
+        running the process itself, the plain rule is 14.89 % low at N = 6 and 1.47 % low at N = 10 against its own
+        value at N = 24.
 
         `gradingPower` maps the Gauss-Legendre variable by  x = energy*(1 - (1-u)^gradingPower),  so the weights
         carry the Jacobian  energy*gradingPower*(1-u)^(gradingPower-1)/2  and still sum to `energy` exactly for an
         integer power. `gradingPower = 1.0`, THE DEFAULT, is the plain rule and is reproduced BIT FOR BIT; the
         branch in the body below exists for that and no other reason, since `1 - (1 - u)` is not `u` in floating
-        point and agrees with it only to a few ulp. Measured on the same band, `gradingPower = 2.0` at N = 6 is
-        1.0 % HIGH -- it reaches at six nodes what the plain rule needs twenty-four for.
+        point and agrees with it only to a few ulp. Measured on the same band, `gradingPower = 2.0` reads 1.17 % low
+        at N = 6 and 0.007 % low at N = 10, so six graded nodes beat ten plain ones and ten match twenty-four.
+
+        THE FIGURES ABOVE REPLACE A WEAKER SET AND THE DIFFERENCE IS WORTH THE WARNING. They first came from
+        integrating a log-log INTERPOLATION of a 24-point scan of the band, which gave 17.6 % and 3.1 % for the plain
+        rule and `1.0 % HIGH` for the graded one at N = 6 -- the last of those has the WRONG SIGN against the direct
+        measurement, because an interpolant through the plain rule's own nodes flatters the plain rule and the graded
+        rule samples between them. Such a test ranks candidate rules usefully and must not be quoted as a result; the
+        numbers here are from running the process.
 
         AND THE GRADING TRADES QUADRATURE ERROR FOR CONTINUUM ERROR, which is why it is not the default and why a
         higher power is not free. The nodes it moves inward are CONTINUUM ENERGIES, and a slow electron needs a
