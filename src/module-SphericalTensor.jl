@@ -195,7 +195,6 @@ end
     ... defines an abstract type to comprise various (external and electron-independent) field operators.
 
     + UVector                   ... to represent a u^(1) polarization (unit) vector.
-    + TwistedU                  ... to represent a u^(1, twisted) unit vector.
 """
 abstract type  AbstractSphericalField   <:  AbstractSphericalTensor  end
 
@@ -241,20 +240,47 @@ end
     + tensor2       ::AbstractSphericalTensor  ... spherical tensor T2.
 """
 struct   TensorProduct  <:  AbstractSphericalTensor
-    star            ::Bool 
+    star            ::Bool
     k               ::Basic
     tensor1         ::AbstractSphericalTensor
     tensor2         ::AbstractSphericalTensor
+    function TensorProduct(star::Bool, k::Basic, tensor1::AbstractSphericalTensor, tensor2::AbstractSphericalTensor)
+        SphericalTensor.checkTriangle( SphericalTensor.getRank(tensor1), SphericalTensor.getRank(tensor2), k )
+        new(star, k, tensor1, tensor2)
+    end
 end
 
 
 """
-`SphericalTensor.TensorProduct(k::Basic, tensor1::AbstractSphericalTensor, tensor2::AbstractSphericalTensor)`  
+`SphericalTensor.TensorProduct(k::Basic, tensor1::AbstractSphericalTensor, tensor2::AbstractSphericalTensor)`
     ... constructor for just setting the tensor product (star = false).
         A `tensorProduct::SphericalTensor.TensorProduct` is returned.
 """
 function TensorProduct(k::Basic, tensor1::AbstractSphericalTensor, tensor2::AbstractSphericalTensor)
     TensorProduct(false, k, tensor1, tensor2)
+end
+
+
+"""
+`SphericalTensor.checkTriangle(k1::Basic, k2::Basic, k::Basic)`
+    ... checks the triangle condition |k1-k2| <= k <= k1+k2 for the coupling of two tensor operators of rank k1
+        and k2 into a tensor of rank k, as every `TensorProduct` construction now does. The check is SKIPPED,
+        silently, whenever k1, k2 or k is not (yet) a plain number -- i.e. whenever the coupling is still
+        symbolic, as in a Racah-algebra derivation where the ranks are themselves free quantum numbers -- since
+        the condition is then not yet decidable. Raises an error naming the three ranks if it fails for concrete
+        numbers. Returns `nothing`.
+"""
+function checkTriangle(k1::Basic, k2::Basic, k::Basic)
+    if  !isempty(SymEngine.free_symbols(k1))  ||  !isempty(SymEngine.free_symbols(k2))  ||  !isempty(SymEngine.free_symbols(k))
+        return( nothing )
+    end
+    k1n = SymEngine.N(k1);   k2n = SymEngine.N(k2);   kn = SymEngine.N(k)
+    if  !( abs(k1n - k2n) <= kn <= k1n + k2n )
+        error("SphericalTensor.TensorProduct: the triangle condition |k1-k2| <= k <= k1+k2 fails for " *
+              "k1=$k1, k2=$k2, k=$k.")
+    end
+
+    return( nothing )
 end
 
 
@@ -602,11 +628,14 @@ conjugate(tn::SphericalTensor.UVector)         = SphericalTensor.UVector( !tn.st
 
 
 """
-`SphericalTensor.expandSphericalMatrixElements(mes::Array{SphericalTensor.SphericalMatrixElement,1})`  
-    ... expand the (product of) spherical matrix elements into a reduced spherical amplitude; it separates the scalar constants from the 
-        field operators and the reduced (electron) matrix elements. The Wigner-Eckardt theorem is applied to reduce the spherical
-        matrix elements and a Clebsch-Gordan expansion for each product of tensor operators. All additional magnetic quantum numbers,
-        that are needed for this expansion, are derived from the corresponding tensor ranks. The Clebsch-Gordan/Wigner symbols are
+`SphericalTensor.expandSphericalMatrixElements(mes::Array{SphericalTensor.SphericalMatrixElement,1})`
+    ... expands the (product of) spherical matrix elements by separating out the scalar constants and the field-operator components, and by
+        applying a Clebsch-Gordan expansion to every coupled tensor product; this is the step that turns a matrix element of a COUPLED
+        operator into an (unreduced) `ProductMatrixElement` of its UNCOUPLED factors, still carrying explicit magnetic quantum numbers. It
+        does NOT itself apply the Wigner-Eckart theorem -- that is a separate, later step, done per uncoupled operator component by
+        `SphericalTensor.reduceMatrixElement`, since reducing a COUPLED product operator needs its own recoupling formula that this function
+        does not attempt. All additional magnetic quantum numbers needed for the Clebsch-Gordan expansion are introduced as fresh symbols
+        (`SphericalTensor.freshComponentIndex`), derived from the corresponding tensor ranks, and the Clebsch-Gordan/Wigner symbols are
         'collected' in a Racah expression for further simplification. A sphericalAmp::SphericalTensor.SphericalAmplitude is returned.
 """
 function expandSphericalMatrixElements(mes::Array{SphericalTensor.SphericalMatrixElement,1})
@@ -614,14 +643,17 @@ function expandSphericalMatrixElements(mes::Array{SphericalTensor.SphericalMatri
     constants   = AbstractSphericalConstant[]
     fieldComps  = SphericalFieldComp[]
     productMes  = ProductMatrixElement[]
-    
+    usedNames   = Set{String}()
+
     for  mex in mes
         # Always work with the non-conjugated form of spherical ME
         if  mex.star  me = SphericalTensor.conjugate(mex)    else   me = mex     end
         # 'Add' the constants
         if me.constant.symbol != Basic(1)    push!(constants, me.constant)   end
-        # Decompose the spherical operator recusively
-        wa, wb, wc, wd = SphericalTensor.expandSphericalTensorComponent(me.tensor, me.q)
+        # Decompose the spherical operator recusively; `usedNames` is shared across ALL mes of this call, not just
+        # within one, so that two DIFFERENT matrix elements in the same array (e.g. a conjugate pair) cannot be
+        # assigned the same fresh summation index by coincidence.
+        wa, wb, wc, wd = SphericalTensor.expandSphericalTensorComponent(me.tensor, me.q; usedNames=usedNames)
         rex = rex * wa;    append!(constants, wb);    append!(fieldComps, wc)
         if  me.leftState.star  ||  me.rightState.star   error("SphericalState() assumes non-conjugated spherical states.")     end
         prodMe = SphericalTensor.ProductMatrixElement( me.leftState, wd, me.rightState)
@@ -634,20 +666,22 @@ end
 
 
 """
-`SphericalTensor.expandSphericalTensorComponent(tn::SphericalTensor.AbstractSphericalTensor, q::Basic)`  
+`SphericalTensor.expandSphericalTensorComponent(tn::SphericalTensor.AbstractSphericalTensor, q::Basic; usedNames::Set{String}=Set{String}())`
     ... expand a coupled product of spherical tensors into its (uncoupled) tensor components by means of a Clebsch-Gordan expansion.
-        All necessary magnetic quantum numbers are 'derived' from the corresponding tensor ranks: K -> qK, 2 -> q2,  0 -> 0.
-        No expansion is made for elementary spherical tensors. The tensor components of this expansion is returned by (the tuple of)
-        three variables: (rex::RacahExpression, fields::Array{SphericalTensor.AbstractSphericalField,1}, 
-                            operators::Array{SphericalTensor.AbstractSphericalOperator,1}).
+        All necessary magnetic quantum numbers are introduced as FRESH symbols, named after the rank they belong to (k -> qk) and
+        de-duplicated against `usedNames` -- which every caller of this function shares across one whole (possibly nested) expansion,
+        so that two different coupling levels of one tensor product can never be assigned the SAME summation symbol by accident; see
+        `SphericalTensor.freshComponentIndex`. No expansion is made for elementary spherical tensors. The tensor components of this
+        expansion is returned by (the tuple of) four variables: (rex::RacahExpression, constants::Array{AbstractSphericalConstant,1},
+        fields::Array{SphericalTensor.SphericalFieldComp,1}, operators::Array{SphericalTensor.SphericalOperatorComp,1}).
 """
-function expandSphericalTensorComponent(tn::SphericalTensor.AbstractSphericalTensor, q::Basic)
+function expandSphericalTensorComponent(tn::SphericalTensor.AbstractSphericalTensor, q::Basic; usedNames::Set{String}=Set{String}())
     rex           = RacahAlgebra.RacahExpression()
     constants     = SphericalTensor.AbstractSphericalConstant[]
     fieldComps    = SphericalTensor.SphericalFieldComp[]
     operatorComps = SphericalTensor.SphericalOperatorComp[]
-    
-    if  typeof(tn) in [SphericalTensor.CkOperator, SphericalTensor.CoulombOperator, SphericalTensor.DipoleOperator, 
+
+    if  typeof(tn) in [SphericalTensor.CkOperator, SphericalTensor.CoulombOperator, SphericalTensor.DipoleOperator,
                         SphericalTensor.TkOperator]
         push!(operatorComps, SphericalOperatorComp(tn,q) )
     elseif   typeof(tn) in [SphericalTensor.ScalarConstant]
@@ -656,20 +690,39 @@ function expandSphericalTensorComponent(tn::SphericalTensor.AbstractSphericalTen
         push!(fieldComps, SphericalFieldComp(tn,q) )
     elseif   typeof(tn) in [SphericalTensor.TensorProduct]
         B0  = Basic(0)
-        k1  = getRank(tn.tensor1);   if  k1 == B0 q1 = B0   else   q1 = Basic("q" * string(k1) * "_" *string(floor(10000*rand()))[1:2]) end
-        k2  = getRank(tn.tensor2);   if  k2 == B0 q2 = B0   else   q2 = Basic("q" * string(k2) * "_" *string(floor(10000*rand()))[1:2]) end
-        kk  = getRank(tn);           if  kk == B0 qq = B0   else   qq = Basic("q" * string(kk) * "_" *string(floor(10000*rand()))[1:2]) end
-        
-        rx1, cx1, fx1, ox1 = SphericalTensor.expandSphericalTensorComponent(tn.tensor1, q1)
-        rx2, cx2, fx2, ox2 = SphericalTensor.expandSphericalTensorComponent(tn.tensor2, q2)
+        k1  = getRank(tn.tensor1);   if  k1 == B0 q1 = B0   else   q1 = freshComponentIndex(usedNames, k1) end
+        k2  = getRank(tn.tensor2);   if  k2 == B0 q2 = B0   else   q2 = freshComponentIndex(usedNames, k2) end
+        kk  = getRank(tn);           if  kk == B0 qq = B0   else   qq = freshComponentIndex(usedNames, kk) end
+
+        rx1, cx1, fx1, ox1 = SphericalTensor.expandSphericalTensorComponent(tn.tensor1, q1; usedNames=usedNames)
+        rx2, cx2, fx2, ox2 = SphericalTensor.expandSphericalTensorComponent(tn.tensor2, q2; usedNames=usedNames)
         rex = rex * rx1 * rx2 * RacahAlgebra.ClebschGordanExpansion(k1, q1, k2, q2, kk, qq)
         append!(constants,  cx1);      append!(constants,  cx2)
         append!(fieldComps, fx1);      append!(fieldComps, fx2)
         append!(operatorComps, ox1);   append!(operatorComps, ox2)
     else     error("stop a")
     end
-    
-    return( rex, constants, fieldComps, operatorComps )    
+
+    return( rex, constants, fieldComps, operatorComps )
+end
+
+
+"""
+`SphericalTensor.freshComponentIndex(usedNames::Set{String}, k::Basic)`
+    ... returns a fresh q-component symbol for a tensor of rank k ("q" * string(k), with a "_1", "_2", ... suffix added only if
+        that name is already in `usedNames`), adds the chosen name to `usedNames`, and returns it as a Basic. Replaces the earlier
+        scheme of gluing two random digits onto the rank, which could -- on an unlucky draw -- assign the SAME symbol to two
+        different coupling levels of one nested tensor product and silently corrupt the Clebsch-Gordan summation; this version is
+        deterministic and collision-free by construction, in the same spirit as `RacahAlgebra.freshIndex`.
+"""
+function freshComponentIndex(usedNames::Set{String}, k::Basic)
+    base = "q" * string(k);   name = base;   n = 0
+    while  name in usedNames
+        n = n + 1;   name = base * "_$n"
+    end
+    push!(usedNames, name)
+
+    return( Basic(Symbol(name)) )
 end
 
 
@@ -685,12 +738,42 @@ getRank(tn::SphericalTensor.TensorProduct)   = tn.k
 
 
 """
-`SphericalTensor.getWignerEckardtFactor(leftState::SphericalState, k::Basic, q::Basic, rightState::SphericalState)`  
-    ... Returns the pre-factor from the Wigner-Eckardt theorem. A rex::RacahAlgebra.RacahExpression is returned.
+`SphericalTensor.getWignerEckardtFactor(leftState::SphericalState, k::Basic, q::Basic, rightState::SphericalState)`
+    ... returns the geometric (Clebsch-Gordan) pre-factor of the Wigner-Eckart theorem in the convention
+            <ja ma| T^(k)_q |jb mb>  =  getWignerEckardtFactor(...)  *  <ja || T^(k) || jb> ,
+        i.e.  <jb mb; k q | ja ma> / sqrt(2 ja + 1)  -- the standard Racah/Wigner convention. This is stated
+        explicitly because the placement of the sqrt(2 ja + 1) factor is a genuine convention choice, not
+        settled uniformly in the literature (compare CLAUDE.md Rule 18's analogous, explicit ruling for JAC's
+        many-electron subshell coefficients): here it is folded into this geometric factor rather than left
+        implicit in the reduced matrix element, so the reduced matrix element of the identity operator is
+        simply sqrt(2 ja + 1) and a wrong convention is visible by eye rather than silently absorbed. A
+        rex::RacahAlgebra.RacahExpression is returned.
 """
 function getWignerEckardtFactor(leftState::SphericalState, k::Basic, q::Basic, rightState::SphericalState)
-    rex = RacahAlgebra.ClebschGordan(rightState.j, rightState.m, k, q, leftState.j, leftState.j)
-    return( rex )    
+    cg  = RacahAlgebra.ClebschGordan(rightState.j, rightState.m, k, q, leftState.j, leftState.m)
+    rex = RacahAlgebra.RacahExpression(cg; weight = cg.weight / sqrt(2*leftState.j + 1))
+
+    return( rex )
+end
+
+
+"""
+`SphericalTensor.reduceMatrixElement(leftState::SphericalState, tensor::SphericalTensor.AbstractSphericalOperator, q::Basic, rightState::SphericalState)`
+    ... applies the Wigner-Eckart theorem (see `getWignerEckardtFactor`) to an UNREDUCED matrix element of a
+        single, definite-rank spherical tensor operator -- one of CkOperator, CoulombOperator, DipoleOperator or
+        TkOperator. A coupled `TensorProduct` is deliberately NOT accepted here: reducing the matrix element of a
+        coupled product operator needs a recoupling formula of its own (a 6j/9j sum, and one that depends on
+        whether the two factors act on the same or on different parts of the system), which this function does
+        not attempt. This is the path from a `SphericalMatrixElement` to an actual, constructed
+        `ReducedMatrixElement` that this module used to declare the type for but never built. A
+        (factor::RacahAlgebra.RacahExpression, rme::SphericalTensor.ReducedMatrixElement) tuple is returned.
+"""
+function reduceMatrixElement(leftState::SphericalState, tensor::SphericalTensor.AbstractSphericalOperator, q::Basic, rightState::SphericalState)
+    k      = getRank(tensor)
+    factor = getWignerEckardtFactor(leftState, k, q, rightState)
+    rme    = ReducedMatrixElement( ReducedState(leftState.j), AbstractSphericalTensor[tensor], ReducedState(rightState.j) )
+
+    return( factor, rme )
 end
 
 end # module

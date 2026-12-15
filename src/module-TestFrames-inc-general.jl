@@ -1607,6 +1607,112 @@ end
 
 
 """
+`TestFrames.testMethod_SphericalTensor(; short::Bool=true)`
+    ... exercises the `SphericalTensor` module's re-thought core (challenges-list S37, 14-Dec-2026): the triangle-
+        rule guard now enforced by every `TensorProduct`, the Wigner-Eckart factor returned by
+        `getWignerEckardtFactor` (a real bug, fixed the same day -- see the function's own docstring), the
+        `reduceMatrixElement` path that constructs an actual `ReducedMatrixElement` for the first time, and the
+        collision-free fresh q-component naming (`freshComponentIndex`) that replaced a scheme able to assign the
+        SAME summation symbol twice. Returns success::Bool.
+"""
+function testMethod_SphericalTensor(; short::Bool=true)
+    printstyled("\n\nTest the re-thought SphericalTensor core  ... \n", color=:cyan)
+    # WHY THIS TEST EXISTS (added 14-Dec-2026, challenges-list S37). `SphericalTensor` was the one module in all
+    # of `src/` the suite never executed at all -- a full coverage run found not one of its lines reached. The
+    # module itself was also, independently, INCOMPLETE: `ReducedMatrixElement` was declared but nothing ever
+    # constructed one, `expandSphericalMatrixElements`'s own docstring claimed to apply the Wigner-Eckart theorem
+    # while the code never did, and `getWignerEckardtFactor` passed `leftState.j` where `leftState.m` belongs --
+    # a bug that the module's OWN worked example (`examples/example-Ge.jl` branch b) had certified as correct,
+    # because its comment named the right answer in prose while describing the wrong printed form. None of this
+    # is covered by asserting the OLD surface; it needed the surface itself repaired first.
+    success = true
+
+    # (1) THE TRIANGLE CONDITION |k1-k2| <= k <= k1+k2 is now enforced for CONCRETE ranks, and is impossible to
+    #     bypass since the check sits in TensorProduct's own inner constructor -- not only in a convenience
+    #     wrapper a caller could route around. Rank 3 cannot be coupled from two rank-1 operators; rank 2 can;
+    #     and a SYMBOLIC rank (as every Racah-algebra derivation needs) must not raise at all.
+    try
+        SphericalTensor.TensorProduct(Basic(3), SphericalTensor.TkOperator(Basic(1)), SphericalTensor.TkOperator(Basic(1)))
+        success = false;   println("** TensorProduct(3, T^(1), T^(1)) should have raised (3 is outside the triangle of 1,1)")
+    catch err
+        if  !(err isa ErrorException)
+            success = false;   println("** TensorProduct(3, T^(1), T^(1)) raised the wrong exception type: $(typeof(err))")
+        end
+    end
+    try
+        SphericalTensor.TensorProduct(Basic(2), SphericalTensor.TkOperator(Basic(1)), SphericalTensor.TkOperator(Basic(1)))
+    catch err
+        success = false;   println("** TensorProduct(2, T^(1), T^(1)) should NOT have raised, but did: $(typeof(err))")
+    end
+    try
+        SphericalTensor.TensorProduct(Basic(:K), SphericalTensor.TkOperator(Basic(:k1)), SphericalTensor.TkOperator(Basic(:k2)))
+    catch err
+        success = false;   println("** a symbolic-rank TensorProduct should never raise, but did: $(typeof(err))")
+    end
+
+    # (2) THE WIGNER-ECKART FACTOR, cross-checked against the INDEPENDENT AngularMomentum.ClebschGordan -- not
+    #     against RacahAlgebra's own machinery, which this factor is built from and so cannot validate itself.
+    #     Convention: <ja ma| T^(k)_q |jb mb> = getWignerEckardtFactor(...) * <ja || T^(k) || jb>, with
+    #     getWignerEckardtFactor returning <jb mb; k q | ja ma> / sqrt(2 ja + 1).
+    for  (ja,ma, jb,mb, k,q)  in  [ (1,0, 0,0, 1,0), (1,1, 0,0, 1,0), (2,1, 1,0, 1,1), (3//2,1//2, 1//2,1//2, 1,0) ]
+        leftState  = SphericalTensor.SphericalState(Basic(ja), Basic(ma))
+        rightState = SphericalTensor.SphericalState(Basic(jb), Basic(mb))
+        rex    = SphericalTensor.getWignerEckardtFactor(leftState, Basic(k), Basic(q), rightState)
+        numVal = RacahAlgebra.evaluateNumerical(rex)
+        mine   = Float64((-1)^numVal.phase) * Float64(numVal.weight)
+        expected = AngularMomentum.ClebschGordan(Float64(jb), Float64(mb), Float64(k), Float64(q), Float64(ja), Float64(ma)) / sqrt(2*Float64(ja)+1)
+        if  abs(mine - expected) > 1.0e-10
+            success = false
+            println("** getWignerEckardtFactor(ja=$ja,ma=$ma, k=$k,q=$q, jb=$jb,mb=$mb) gives $mine, " *
+                    "independent cross-check gives $expected")
+        end
+    end
+
+    # (3) THE RANK-0 (IDENTITY) SELF-CONSISTENCY: with <j||1||j>=sqrt(2j+1) -- this convention's own definition of
+    #     the reduced matrix element of the identity -- the UNREDUCED <jm|1|jm> must come out exactly 1, for every
+    #     j. A convention error of the kind Rule 18 discusses (the sqrt(2j+1) misplaced or omitted) would move
+    #     this number away from 1, not merely rescale some other result.
+    for  jtest  in  [ Basic(1//2), Basic(1), Basic(3//2), Basic(2) ]
+        ls  = SphericalTensor.SphericalState(jtest, jtest)
+        rex = SphericalTensor.getWignerEckardtFactor(ls, Basic(0), Basic(0), ls)
+        nv  = RacahAlgebra.evaluateNumerical(rex)
+        unreducedME = Float64((-1)^nv.phase) * Float64(nv.weight) * sqrt(2*Float64(jtest)+1)
+        if  abs(unreducedME - 1.0) > 1.0e-10
+            success = false;   println("** <jm|1|jm> at j=$jtest came out $unreducedME, not 1")
+        end
+    end
+
+    # (4) reduceMatrixElement NOW CONSTRUCTS A REAL ReducedMatrixElement -- the type existed before this date and
+    #     nothing in the module ever built one.
+    ja, ma, jb, mb, q = Basic(:ja), Basic(:ma), Basic(:jb), Basic(:mb), Basic(:q)
+    factor, rme = SphericalTensor.reduceMatrixElement( SphericalTensor.SphericalState(ja, ma), SphericalTensor.DipoleOperator(), q,
+                                                         SphericalTensor.SphericalState(jb, mb) )
+    if  !isa(rme, SphericalTensor.ReducedMatrixElement)  ||  rme.leftState.j != ja  ||  rme.rightState.j != jb  ||  length(rme.tensors) != 1
+        success = false;   println("** reduceMatrixElement did not construct the expected ReducedMatrixElement: $rme")
+    end
+
+    # (5) THE COLLISION THAT USED TO BE POSSIBLE: a conjugate pair of matrix elements of the SAME coupled product,
+    #     expanded TOGETHER (exactly example-Ge.jl's wm5/wm6), must never assign the same fresh summation symbol
+    #     to two logically different indices. Before 14-Dec-2026 this held only by luck of the random draw.
+    uV  = SphericalTensor.UVector();   Dop = SphericalTensor.DipoleOperator()
+    prod2 = SphericalTensor.TensorProduct(Basic(0), uV, Dop)
+    meA = SphericalTensor.SphericalMatrixElement(true,  SphericalTensor.SphericalState(ja,ma), SphericalTensor.ScalarConstant(false, Basic(:g)), prod2, q, SphericalTensor.SphericalState(jb,mb))
+    meB = SphericalTensor.SphericalMatrixElement(false, SphericalTensor.SphericalState(ja,ma), SphericalTensor.ScalarConstant(false, Basic(:g)), prod2, q, SphericalTensor.SphericalState(jb,mb))
+    amp = SphericalTensor.expandSphericalMatrixElements([meA, meB])
+    if  length(amp.rex.summations) != length(unique(amp.rex.summations))
+        success = false;   println("** expandSphericalMatrixElements assigned a summation symbol twice: $(amp.rex.summations)")
+    end
+
+    success  &&  println("    ... the triangle guard fires exactly where it must, the Wigner-Eckart factor matches an " *
+                         "independent Clebsch-Gordan evaluation and the rank-0 identity check, reduceMatrixElement " *
+                         "builds a real ReducedMatrixElement, and a conjugate pair never shares a summation symbol.")
+
+    testPrint("testMethod_SphericalTensor()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testMethod_RasStoppingPolicies(; short::Bool=true)`
     ... exercises `AtomicState.evaluateStoppingPolicy(::AtomicState.IncrementBelow, ...)` over a synthetic layer history,
         in BOTH directions -- histories it must stop on and histories it must run on -- and asserts the `consecutive = 2`

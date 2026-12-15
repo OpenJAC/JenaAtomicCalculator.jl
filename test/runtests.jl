@@ -46,6 +46,9 @@ end
                                                            # double-core-hole tree item 37 was closed on
         @test TestFrames.testMethod_RacahSphericalHarmonics()   # added 14-Dec-2026 (item 3, clause d); the
                                                            # symbolic Ylm/Djpq and the theta ladder
+        @test TestFrames.testMethod_SphericalTensor()       # added 14-Dec-2026 (challenges-list S37); the
+                                                           # re-thought core -- triangle rule, Wigner-Eckart,
+                                                           # reduceMatrixElement, collision-free q-naming
         @test TestFrames.testMethod_DisplayConfigurationThemes()  # added 14-Dec-2026 (item 3, clause d); the
                                                            # four themes of displayConfiguration
         @test TestFrames.testMethod_FieldMeshes()           # added 14-Dec-2026 (item 3, clause d); the field
