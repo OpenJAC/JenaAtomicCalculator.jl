@@ -221,6 +221,39 @@ function Basics.analyzeGrid(shells::Array{Shell,1}, nm::Nuclear.Model, grid::Rad
     return( nothing )
 end
 
+
+"""
+`Basics.channelGauges(multipole::EmMultipole, gauges::Array{UseGauge,1})`  
+    ... translates a user's gauge REQUEST into the gauges that a channel list must actually carry for the given
+        multipole. `UseGauge` and `EmGauge` are deliberately different types -- a request is not a label, and four of
+        the six `EmGauge` values (`NoGauge`, `Magnetic`, `Velocity`, `Length`) are meaningless as a request -- so every
+        module that builds channels has to translate between the two. An `emGauges::Array{EmGauge,1}` is returned, in
+        the order the request names them: `[Coulomb]`, `[Babushkin]` or `[Coulomb, Babushkin]` for an ELECTRIC
+        multipole, and the single `[Magnetic]` for a magnetic one however many gauges the request names, since a
+        magnetic multipole has no gauge freedom and must contribute its channel exactly ONCE. An empty request yields
+        an empty list for either kind, which is what the zero-argument `Settings()` of each process relies on.
+
+        A call site therefore loops over this list instead of over `settings.gauges`, and needs no `hasMagnetic`
+        bookkeeping of its own. That is what this replaces, and the places which wrote the translation out by hand
+        had already drifted apart in two ways: two different tests for whether a multipole is electric --
+        `mp.electric` against string surgery on the printed name, `string(mp)[1] == 'E'` -- and three different ways
+        of emitting the magnetic channel only once, one of which, in `RadiativeAuger.determineSharingsAndChannels`,
+        was no guard at all, so that with the usual request `[UseCoulomb, UseBabushkin]` every magnetic channel was
+        pushed twice.
+"""
+function Basics.channelGauges(multipole::EmMultipole, gauges::Array{UseGauge,1})
+    if  isempty(gauges)        return( EmGauge[] )                 end
+    if  !multipole.electric    return( EmGauge[Basics.Magnetic] )   end
+    emGauges = EmGauge[]
+    for  gauge  in  gauges
+        if      gauge == Basics.UseCoulomb    &&  !(Basics.Coulomb   in emGauges)    push!(emGauges, Basics.Coulomb)
+        elseif  gauge == Basics.UseBabushkin  &&  !(Basics.Babushkin in emGauges)    push!(emGauges, Basics.Babushkin)
+        end
+    end
+
+    return( emGauges )
+end
+
     
 
 """

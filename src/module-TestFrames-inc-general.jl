@@ -320,6 +320,55 @@ end
 
 
 """
+`TestFrames.testMethod_ChannelGauges(; short::Bool=true)`  
+    ... asserts the contract of `Basics.channelGauges(multipole::EmMultipole, gauges::Array{UseGauge,1})`, which every
+        process module uses to turn a user's gauge REQUEST into the gauges its channel list must carry. Needs no
+        reference data: each case is an exact list comparison. The cases are chosen so that each one fails on its own
+        kind of defect -- the electric mapping, the order the request names, a duplicated request, the empty request
+        that `Settings()` relies on, and above all the MAGNETIC rule, where a magnetic multipole must contribute its
+        channel exactly ONCE however many gauges are requested, since it has no gauge freedom.
+
+        That last case is why the function exists. Nine modules wrote the translation out by hand and had drifted
+        apart, one of them emitting every magnetic channel TWICE whenever both gauges were requested; this test is
+        what keeps the single remaining copy honest.
+
+        What it cannot see: whether a given call SITE uses the function. A module that keeps its own ladder passes
+        this test untouched, so `grep -n "settings.gauges" src/*.jl` remains the check for that, and it is a
+        different question from the one asked here. Returns success::Bool.
+"""
+function testMethod_ChannelGauges(; short::Bool=true)
+    success = true
+    printstyled("\n\nTest the gauge request -> channel gauge translation of Basics.channelGauges(): \n", color=:light_green)
+    printstyled(  "---------------------------------------------------------------------------- \n", color=:light_green)
+
+    cases = [ ("E1, both gauges requested",   E1, UseGauge[UseCoulomb, UseBabushkin], Basics.EmGauge[Basics.Coulomb, Basics.Babushkin]),
+              ("E1, the order is kept",       E1, UseGauge[UseBabushkin, UseCoulomb], Basics.EmGauge[Basics.Babushkin, Basics.Coulomb]),
+              ("E1, Coulomb alone",           E1, UseGauge[UseCoulomb],               Basics.EmGauge[Basics.Coulomb]),
+              ("E1, a duplicated request",    E1, UseGauge[UseCoulomb, UseCoulomb],   Basics.EmGauge[Basics.Coulomb]),
+              ("E1, an empty request",        E1, UseGauge[],                         Basics.EmGauge[]),
+              ("E2, both gauges requested",   E2, UseGauge[UseCoulomb, UseBabushkin], Basics.EmGauge[Basics.Coulomb, Basics.Babushkin]),
+              ("M1, both gauges requested",   M1, UseGauge[UseCoulomb, UseBabushkin], Basics.EmGauge[Basics.Magnetic]),
+              ("M1, Coulomb alone",           M1, UseGauge[UseCoulomb],               Basics.EmGauge[Basics.Magnetic]),
+              ("M1, an empty request",        M1, UseGauge[],                         Basics.EmGauge[]),
+              ("M2, both gauges requested",   M2, UseGauge[UseCoulomb, UseBabushkin], Basics.EmGauge[Basics.Magnetic]) ]
+
+    for  (name, mp, request, expected)  in  cases
+        obtained = Basics.channelGauges(mp, request)
+        if  obtained == expected
+            println("  " * rpad(name, 30) * " -> " * string( map(string, obtained) ) )
+        else
+            success = false
+            println("  *** " * rpad(name, 30) * " -> " * string( map(string, obtained) ) *
+                    "  where " * string( map(string, expected) ) * " is required. ")
+        end
+    end
+
+    testPrint("testMethod_ChannelGauges()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testMethod_CheckConfigurations(; short::Bool=true)`
     ... exercises the configuration guard `Basics.checkConfigurations(::Basics.NumberOfElectrons, ...)` in BOTH directions --
         a list it must accept and a list it must refuse -- for each of its two methods; returns success::Bool.

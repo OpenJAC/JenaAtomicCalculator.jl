@@ -27,6 +27,7 @@ function addZerosToCsfR                                         end
 function analyze                                                end
 function analyzeConvergence                                     end
 function analyzeGrid                                            end
+function channelGauges                                          end
 function checkConfigurations                                    end
 function checkGridConvergence                                   end
 function compute                                                end

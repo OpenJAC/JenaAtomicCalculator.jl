@@ -39,6 +39,8 @@ end
                                                            # phase convention, which an injection showed no other
                                                            # test asserts
         @test TestFrames.testMethod_BreitInteraction()
+        @test TestFrames.testMethod_ChannelGauges()         # added 15-Dec-2026; the gauge request -> channel
+                                                           # gauge translation, magnetic exactly ONCE
         @test TestFrames.testMethod_CheckConfigurations()   # added 14-Dec-2026 (item 3, clause d); the
                                                            # configuration guard, in BOTH directions
         @test TestFrames.testMethod_RasStoppingPolicies()   # added 14-Dec-2026 (item 3, clause d); the
