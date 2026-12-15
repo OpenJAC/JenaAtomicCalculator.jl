@@ -1595,7 +1595,7 @@ end
         WHAT THIS TEST CANNOT SEE: whether the rates are RIGHT. Every assertion above holds for an amplitude that is
         wrong by any constant factor, and the Coulomb and Babushkin totals of this very case disagree by a factor of
         about 30, which is not asserted here because it is not yet understood. The published target for validation is
-        Baptista's second-order K-MM rate for free argon, 4 % of the Kbeta_1,3 rate. Returns success::Bool.
+        Kostroun and Baptista's 1976 second-order K-MM rate for free argon, 4 % of the Kbeta_1,3 rate. Returns success::Bool.
 """
 function testModule_RadiativeAuger(; short::Bool=true)
     Defaults.setDefaults("print summary: open", "test-RadiativeAuger-new.sum")

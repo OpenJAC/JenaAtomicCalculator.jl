@@ -2,6 +2,42 @@
 """
 `module  JAC.RadiativeAuger`  
 ... a submodel of JAC that contains all methods for computing radiative Auger and autoionization amplitudes and rates.
+
+    In the radiative Auger effect an inner-shell vacancy is filled while ONE photon and ONE electron share the transition energy
+    continuously, `omega + epsilon = E_i - E_f`. The final state carries the same two outer-shell holes as a normal Auger decay,
+    so the photon band ends at the energy of the corresponding Auger ELECTRON and lies below the diagram X-ray line, with a
+    typical intensity of 1e-3 .. 1e-2 of it. The amplitude is second order and is formed over a Green expansion.
+
+    STATUS, 15-Dec-2026: THE PARKING IS LIFTED BY THE MAINTAINER, and the module computes for the first time. It may be used,
+    with the one reservation in the closing paragraph. What was wrong until this date is worth stating, because it was not a
+    missing feature: the channel and energy-sharing machinery was complete and `computeAmplitudesProperties` was a STUB that
+    returned a hard-coded `phase = 1.3`, an `amplitude = 1.0im` and an `EmProperty(-1., -1.)`, while `computeLines` handed the
+    UNEVALUATED line list to all four of its display calls -- so every rate this module printed was the `EmProperty(0., 0.)`
+    written at initialization, whatever had been computed. Three further faults made it unreachable or wrong on its face:
+    `Settings` was a bare struct rather than `<: AbstractProcessSettings`, so `Basics.perform` could not dispatch on it at all;
+    `displayDifferentialRates` formed the transition energy as final minus initial where every sibling method forms it the
+    other way, so the two printed tables carried opposite signs for one line; and the nuclear model never reached the module,
+    so no continuum orbital could be generated.
+
+    WHAT IS NOW KNOWN, measured on 1s-photoionized neon (`examples/example-Dk.jl`): the K-LL band's upper edge comes out at
+    8.1069e+02 eV, which is the K-LL Auger electron energy and correctly below the Ne K-alpha line at 848.6 eV; the
+    differential rate rises four orders of magnitude across the band and piles up at that edge, which is the shape the process
+    must have; and `testModule_RadiativeAuger` holds four exact invariants of the computation -- energy conservation per
+    sharing, the printed total against the Gauss-Legendre sum of the printed differential rates, finite positive rates in both
+    gauges, and the band lying below the diagram line.
+
+    AND WHAT IS NOT: THE ABSOLUTE SCALE, AND THE COULOMB COLUMN IS WORSE THAN UNCONVERGED. Branch (d) of the example file
+    forms the yield relative to the parent diagram line, which is the quantity experiment reports, and it localises the fault:
+    the Ne K-alpha rate comes out at 1.72880e-04 a.u., a radiative width of 4.7e-03 eV against the 4.5e-03 eV implied by the
+    measured K fluorescence yield, with the two gauges 3.7 % apart -- so the one-photon operator and the gauge machinery are
+    SOUND, and whatever is wrong is wrong in the SECOND-ORDER SUM. There the Babushkin yield of 3.1 % is the right order
+    (measured light-element yields 1e-3 .. 1e-2; krypton K-MM 0.77 % of Kalpha_1,3; argon K-MM 4 % of Kbeta_1,3) while the
+    COULOMB yield of 64 % IS UNPHYSICAL, since a satellite cannot carry two thirds of its parent line. USE THE BABUSHKIN
+    COLUMN AND DISREGARD THE COULOMB ONE until that is understood. The sharing quadrature is not converged either: 6 to 10
+    sharings moved the band by 25 %, so a yield from this module is a LOWER BOUND, and a mesh clustered near the band's
+    high-energy edge is what it needs. DO NOT READ THE ACTIVITY OF 15-Dec-2026 AS VALIDATION: the four invariants above all
+    hold for an amplitude wrong by any constant factor, and no `Last successful` date in `examples/example-Dk.jl` was earned
+    or written.
 """
 module RadiativeAuger
 
@@ -187,10 +223,11 @@ end
         The intermediate sum runs over the levels of the given Green expansion, and `value::ComplexF64` is returned.
         With `printout=true` the two orderings are reported separately, which is the only way to see their relative size.
 
-        NOT YET VALIDATED AGAINST ANY REFERENCE, 15-Dec-2026. The published target to aim at is Baptista's second-order
-        K-MM calculation for free argon, which gives a total radiative-Auger rate of 2.68e-04 (in units of hbar eV), or
-        4 % of the Kbeta_1,3 rate of 6.7e-03; see `examples/example-Dk.jl`. Until a number of that kind is reproduced,
-        treat every rate from this module as an order-of-magnitude statement.
+        NOT YET VALIDATED AGAINST ANY REFERENCE, 15-Dec-2026. The published target to aim at is Kostroun and Baptista's
+        1976 second-order K-MM calculation for free argon, which gives a total radiative-Auger rate of 2.68e-04 (in units
+        of hbar eV), or 4 % of the Kbeta_1,3 rate of 6.7e-03; the measured K-MM yield of krypton is 0.77 % of its
+        Kalpha_1,3 line. Branch (d) of `examples/example-Dk.jl` forms the corresponding ratio for neon. Until a number of
+        that kind is reproduced, treat every rate from this module as an order-of-magnitude statement.
 """
 function amplitude(channel::RadiativeAuger.ReducedChannel, continuumLevel::Level, green::Array{GreenChannel,1},
                    initialLevel::Level, operator::AbstractEeInteraction, grid::Radial.Grid; printout::Bool=false)

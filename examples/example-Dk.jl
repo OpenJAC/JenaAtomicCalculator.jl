@@ -72,6 +72,73 @@ elseif true
     # band, which is the shape a radiative-Auger satellite must have.  The Coulomb column is zero throughout because
     # only UseBabushkin was requested;  that is Basics.channelGauges doing its work, not a missing amplitude.
     #
+elseif true
+    # Last visit:  15-Dec-2026
+    # Last successful:  unknown ...
+    # THE ONE COMPARABLE NUMBER THIS FILE OFFERS:  the radiative-Auger YIELD relative to its parent diagram line.  That
+    # ratio, and not an absolute rate, is what experiment reports -- an RAE satellite is always measured against the
+    # K-alpha or K-beta line it sits below -- and both halves of it are formed here from the same orbitals on the same
+    # grid, so the comparison does not depend on a separate normalization:
+    #   (i)  the Ne K-alpha diagram rate,   Ne+ 1s 2s^2 2p^6  ->  Ne+ 1s^2 2s^2 2p^5,  summed over both final levels
+    #   (ii) the K-LL radiative Auger rate, Ne+ 1s 2s^2 2p^6  ->  Ne^2+ 1s^2 2s^2 2p^4 + photon + electron,
+    #        summed over all 2p^4 final levels and integrated over the sharing band
+    # Three published numbers bracket what (ii)/(i) should be.  Measured:  the K-MM yield of krypton is 0.77 % of its
+    # K-alpha_1,3 line, and radiative-Auger yields of 1e-3 .. 1e-2 are the rule for light elements.  Calculated:  Kostroun
+    # and Baptista (1976) obtain 2.68e-04 hbar eV for the K-MM band of free argon, 4 % of that element's K-beta_1,3 rate
+    # of 6.7e-03 hbar eV -- the one second-order calculation of this process to compare a second-order code against.
+    # Ten energy sharings are used rather than the two of branch (b), since the band spans four orders of magnitude and a
+    # two-point Gauss-Legendre rule cannot integrate that.
+    if  !@isdefined(raGreen)   error("Run branch (a) of this file first; it defines `raGreen`.")   end
+    #
+    # (i) the diagram line
+    kaSettings = PhotoEmission.Settings(PhotoEmission.Settings(), multipoles=[E1], gauges=[JAC.UseCoulomb, JAC.UseBabushkin],
+                                        printBefore=false)
+    waKa = Atomic.Computation(Atomic.Computation(), name="Ne K-alpha diagram line", grid=grid, nuclearModel=Nuclear.Model(10.),
+                              initialConfigs=[Configuration("1s 2s^2 2p^6")],
+                              finalConfigs  =[Configuration("1s^2 2s^2 2p^5")],
+                              processSettings = kaSettings )
+    kaLines = perform(waKa, output=true)[PhotoEmission.Settings]
+    kaC     = sum( line.photonRate.Coulomb    for line in kaLines )
+    kaB     = sum( line.photonRate.Babushkin  for line in kaLines )
+    #
+    # (ii) the radiative-Auger band
+    raSettings = RadiativeAuger.Settings([E1], [JAC.UseCoulomb, JAC.UseBabushkin], raGreen, 10, 1, false, CoulombInteraction(),
+                                         LineSelection())
+    waRa = Atomic.Computation(Atomic.Computation(), name="Ne K-LL radiative Auger band", grid=grid, nuclearModel=Nuclear.Model(10.),
+                              initialConfigs=[Configuration("1s 2s^2 2p^6")],
+                              finalConfigs  =[Configuration("1s^2 2s^2 2p^4")],
+                              processSettings = raSettings )
+    raLines = perform(waRa, output=true)[RadiativeAuger.Settings]
+    raC     = sum( line.totalRate.Coulomb    for line in raLines )
+    raB     = sum( line.totalRate.Babushkin  for line in raLines )
+    #
+    println("\n\n  Radiative-Auger yield of 1s-photoionized neon, relative to its parent diagram line ")
+    println(  "  ------------------------------------------------------------------------------------ ")
+    @printf("  K-alpha diagram rate, summed over %d line(s):   Coulomb %.5e,  Babushkin %.5e  [a.u.] \n",
+            length(kaLines), kaC, kaB)
+    @printf("  K-LL radiative Auger rate, summed over %d line(s): Coulomb %.5e,  Babushkin %.5e  [a.u.] \n",
+            length(raLines), raC, raB)
+    @printf("  radiative Auger / K-alpha:                       Coulomb %.3e,  Babushkin %.3e \n", raC/kaC, raB/kaB)
+    @printf("  the same band in hbar eV:                        Coulomb %.3e,  Babushkin %.3e \n",
+            Defaults.convertUnits("energy: from atomic", raC), Defaults.convertUnits("energy: from atomic", raB))
+    println(  "  against 1e-3 .. 1e-2 from experiment for light elements, and Kostroun and Baptista's 2.68e-04 hbar eV for argon K-MM ")
+    # Computed 15-Dec-2026, NOT a validated claim, and the most informative run this file contains:
+    #   K-alpha diagram rate      Coulomb 1.66708e-04,  Babushkin 1.72880e-04  a.u.
+    #   K-LL radiative Auger      Coulomb 1.06323e-04,  Babushkin 5.35269e-06  a.u.
+    #   ratio                     Coulomb 6.378e-01,    Babushkin 3.096e-02
+    # THE DIAGRAM HALF IS RIGHT, which is what makes the rest readable:  1.72880e-04 a.u. is a radiative width of
+    # 4.7e-03 eV, against a K fluorescence yield of 0.018 times a Ne K width of some 0.25 eV, i.e. 4.5e-03 eV -- about
+    # 5 % apart -- and the two gauges agree with each other to 3.7 %.  So the one-photon operator and the gauge
+    # machinery are sound here, and whatever is wrong is wrong in the SECOND-ORDER SUM.
+    # THE BABUSHKIN YIELD OF 3.1 % is the right order:  measured light-element yields are 1e-3 .. 1e-2, krypton's K-MM
+    # is 0.77 % of its K-alpha_1,3, and Kostroun and Baptista's argon K-MM is 4 % of K-beta_1,3.
+    # THE COULOMB COLUMN IS UNPHYSICAL and must not be used:  a satellite cannot carry 64 % of its parent line.  That is
+    # a stronger statement than "the gauges disagree", and it is the concrete form of the module's STATUS warning.
+    # AND THE SHARING QUADRATURE IS NOT CONVERGED EITHER, so the yield above is a LOWER BOUND:  going from 6 to 10
+    # sharings raised the Babushkin band from 4.27372e-06 to 5.35269e-06 a.u., a rise of 25 %, while the K-alpha half
+    # stayed identical to every digit.  A Gauss-Legendre rule on a linear omega mesh under-resolves an integrand that
+    # climbs four orders of magnitude toward its edge;  a mesh that clusters near the edge is what this needs.
+    #
 end
 #
 setDefaults("print summary: close", "")
