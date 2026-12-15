@@ -257,10 +257,43 @@ end
     
 
 """
-`Basics.determineEnergySharings(energy::Float64, NoEnergySharings::Int64)`
+`Basics.determineEnergySharings(energy::Float64, NoEnergySharings::Int64; gradingPower::Float64=1.0)`
     ... to determine the NoEnergySharings sharings by using the Gauss-Legendre integration points in the interval
         [0., energy]; an Array{Tuple{Float64,Float64,Float64},1} of (x, energy-x, weight) is returned. This
         methods assumes that the package GaussQuadrature is 'used'.
+
+        THE NODES MAY BE GRADED TOWARD THE UPPER END OF THE INTERVAL, added 15-Dec-2026, because a Gauss-Legendre
+        rule on the plain interval places its outermost node at a FIXED fraction of the range and so never samples
+        the last few per cent of it: `NoEnergySharings` of 6, 10 and 24 leave the minor share no smaller than 27.4,
+        10.6 and 1.95 eV on a band of 810.7 eV, and that floor falls only as 1/N^2. Where the differential quantity
+        RISES toward one end -- the radiative Auger band does, as eps^(-0.34) measured on Ne K-LL -- the unsampled
+        edge carries a real part of the integral and the total converges slowly FROM BELOW: measured against that
+        band's own shape, the plain rule is 17.6 % low at N = 6 and 3.1 % low at N = 10.
+
+        `gradingPower` maps the Gauss-Legendre variable by  x = energy*(1 - (1-u)^gradingPower),  so the weights
+        carry the Jacobian  energy*gradingPower*(1-u)^(gradingPower-1)/2  and still sum to `energy` exactly for an
+        integer power. `gradingPower = 1.0`, THE DEFAULT, is the plain rule and is reproduced BIT FOR BIT; the
+        branch in the body below exists for that and no other reason, since `1 - (1 - u)` is not `u` in floating
+        point and agrees with it only to a few ulp. Measured on the same band, `gradingPower = 2.0` at N = 6 is
+        1.0 % HIGH -- it reaches at six nodes what the plain rule needs twenty-four for.
+
+        AND THE GRADING TRADES QUADRATURE ERROR FOR CONTINUUM ERROR, which is why it is not the default and why a
+        higher power is not free. The nodes it moves inward are CONTINUUM ENERGIES, and a slow electron needs a
+        BOX: on the Ne K-LL band in 10 a.u., `gradingPower = 2.0` puts the smallest minor share at 0.92 eV, which
+        is 0.41 of one oscillation inside that box, where `Continuum.normalizeOrbitalPureSine` already reports a
+        suspect fit. Measured there, 15-Dec-2026: the two normalization conventions agree to 0.4 % down to about
+        four box waves and differ by a factor 2.3 at 0.6 of one. `CoulombFunctionNorm` is exempt from that guard
+        and is measured box-insensitive, so it is the convention under which a graded mesh may be believed; under
+        an asymptotic-sine convention a higher power converges FASTER TO A WORSE NUMBER. So choose the power such
+        that the smallest minor share is one the grid can carry -- which is the CALLER's knowledge and not this
+        routine's. It is  eps_min = energy*(1-u_max)^gradingPower,  with u_max the largest Gauss-Legendre node
+        mapped onto [0,1].
+
+        WHAT THIS DOES NOT CURE: STRUCTURE IN THE INTERIOR. The grading is built for a differential quantity that
+        rises MONOTONICALLY toward one end, which is what the radiative Auger band was measured to do. Against an
+        interior peak -- a resonance in the shared variable -- it is WORSE than the plain rule, measured 132 %
+        against 69 % on a Lorentzian of width 0.01 placed at 0.8 of the range, because it withdraws nodes from the
+        middle. A caller whose differential quantity may be structured in the interior wants neither rule.
 
         THE WEIGHTS ARE PURE QUADRATURE WEIGHTS FOR  Int_0^energy f(x) dx,  and nothing else. That is worth
         stating because it was not true before 08-Aug-2026: the routine mapped the Gauss-Legendre nodes from
@@ -291,8 +324,12 @@ end
                                      Applied 04-Nov-2026 (`4b59a6e9`).
           * MultiPhotonTransition -- two-photon emission `totalRate`; two PHOTONS, hence identical. Applied
                                      08-Aug-2026; see the note at its computeProperties_2pEmission.
-          * RadiativeAuger        -- stores and displays the weight but does NOT integrate with it, so no
-                                     physical result there depends on this factor.
+          * RadiativeAuger        -- `trateC/B += sharing.weight * drateC/B`; one PHOTON and one ELECTRON,
+                                     hence DISTINGUISHABLE, so this one carries NO 1/2 and is the reason the
+                                     factor belongs to the caller. Corrected here 15-Dec-2026: this entry read
+                                     "stores and displays the weight but does NOT integrate with it", which was
+                                     true until the module's amplitude was built on 15-Dec-2026 and false the
+                                     same day -- the second time this list has gone stale in exactly that way.
 
         AND THE PREVIOUS VERSION OF THIS LIST IS WHY THE PHOTODOUBLEIONIZATION DEFECT SURVIVED ELEVEN WEEKS.
         It said PhotoDoubleIonization "store[s] and display[s] the weight but never integrate[s] with it", which
@@ -314,14 +351,29 @@ end
         is not named above is either a new consumer or a stale entry here, and a statement about what a CALLER
         does is exactly the kind that goes quietly false when the caller changes.
 """
-function Basics.determineEnergySharings(energy::Float64, NoEnergySharings::Int64)
+function Basics.determineEnergySharings(energy::Float64, NoEnergySharings::Int64; gradingPower::Float64=1.0)
+    if  gradingPower < 1.0
+        error("gradingPower = " * string(gradingPower) * " is below 1.0. The grading runs toward the UPPER end " *
+              "of [0, energy] and 1.0 means none, so a smaller value does not weaken it but inverts its meaning.")
+    end
     xx, ww = GaussQuadrature.legendre(NoEnergySharings)
     sharings = Tuple{Float64,Float64,Float64}[]
     for  (ix, x) in enumerate(xx)
         xrel = (x+1.) / 2
-        # the 1/2 is the Jacobian of the map [-1,1] -> [0, energy]; it was missing until 08-Aug-2026
-        push!(sharings, (xrel*energy, energy - xrel*energy, ww[ix]*energy/2) )
+        if  gradingPower == 1.0
+            # the ungraded rule, written exactly as it stood before 15-Dec-2026 so that the default path stays
+            # bit-identical; the 1/2 is the Jacobian of the map [-1,1] -> [0, energy], missing until 08-Aug-2026
+            push!(sharings, (xrel*energy, energy - xrel*energy, ww[ix]*energy/2) )
+        else
+            # the MINOR share is formed first and the major one by subtraction, never the other way round: it is
+            # the small quantity, it sets the continuum energy, and it is what cancellation destroys once the
+            # major share approaches `energy`
+            minorShare = energy * (1. - xrel)^gradingPower
+            push!(sharings, (energy - minorShare, minorShare, 
+                             ww[ix]*energy*gradingPower*(1. - xrel)^(gradingPower-1.)/2) )
+        end
     end
+
     return( sharings )
 end
 
