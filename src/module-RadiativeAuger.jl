@@ -260,19 +260,12 @@ function determineSharingsAndChannels(finalLevel::Level, initialLevel::Level, en
         channels  = RadiativeAuger.ReducedChannel[];   
         symi      = LevelSymmetry(initialLevel.J, initialLevel.parity);    symf = LevelSymmetry(finalLevel.J, finalLevel.parity) 
         for  mp in settings.multipoles
-            for  gauge in settings.gauges
+            for  gauge in Basics.channelGauges(mp, settings.gauges)
                 symList = AngularMomentum.allowedMultipoleSymmetries(symi, mp)
                 for  symt in symList
                     kappaList = AngularMomentum.allowedKappaSymmetries(symt, symf)
                     for  kappa in kappaList
-                        # Include further restrictions if appropriate
-                        if     string(mp)[1] == 'E'  &&   gauge == Basics.UseCoulomb      
-                            push!(channels, ReducedChannel(mp, Basics.Coulomb,   omega, epsilon, kappa, 0., symt, Complex(0.)) )
-                        elseif string(mp)[1] == 'E'  &&   gauge == Basics.UseBabushkin    
-                            push!(channels, ReducedChannel(mp, Basics.Babushkin, omega, epsilon, kappa, 0., symt, Complex(0.)) )  
-                        elseif string(mp)[1] == 'M'                                
-                            push!(channels, ReducedChannel(mp, Basics.Magnetic,  omega, epsilon, kappa, 0., symt, Complex(0.)) ) 
-                        end 
+                        push!(channels, ReducedChannel(mp, gauge, omega, epsilon, kappa, 0., symt, Complex(0.)) )
                     end
                 end
             end

@@ -449,14 +449,8 @@ function determineChannels(finalLevel::Level, initialLevel::Level, settings::Two
     symi = LevelSymmetry(initialLevel.J, initialLevel.parity);    symf = LevelSymmetry(finalLevel.J, finalLevel.parity) 
     for  mp in settings.multipoles
         if   AngularMomentum.isAllowedMultipole(symi, mp, symf)
-            hasMagnetic = false
-            for  gauge in settings.gauges
-                # Include further restrictions if appropriate
-                if     string(mp)[1] == 'E'  &&   gauge == Basics.UseCoulomb    push!(channels, TwoElectronOnePhoton.Channel(mp, Basics.Coulomb,   c0) )
-                elseif string(mp)[1] == 'E'  &&   gauge == Basics.UseBabushkin  push!(channels, TwoElectronOnePhoton.Channel(mp, Basics.Babushkin, c0) )  
-                elseif string(mp)[1] == 'M'  &&   !(hasMagnetic)                push!(channels, TwoElectronOnePhoton.Channel(mp, Basics.Magnetic,  c0) );
-                                                    hasMagnetic = true; 
-                end 
+            for  gauge in Basics.channelGauges(mp, settings.gauges)
+                push!(channels, TwoElectronOnePhoton.Channel(mp, gauge, c0) )
             end
         end
     end

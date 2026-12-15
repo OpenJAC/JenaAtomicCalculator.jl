@@ -120,14 +120,9 @@ function determinePairCreationChannels(finalLevel::Level, initialLevel::Level, s
         for  symt in AngularMomentum.allowedMultipoleSymmetries(symf, mp)
             for  kappa in AngularMomentum.allowedKappaSymmetries(symt, symi)
                 if  abs(kappa) > settings.maxKappa    continue    end
-                for  gauge in settings.gauges
-                    if      mp.electric  &&  gauge == Basics.UseCoulomb
-                        push!( channels, PhotonScattering.Channel(kappa, mp, mp, Basics.Coulomb,   PhotonScattering.NoTimeOrdering(), symt, ComplexF64(0.)) )
-                    elseif  mp.electric  &&  gauge == Basics.UseBabushkin
-                        push!( channels, PhotonScattering.Channel(kappa, mp, mp, Basics.Babushkin, PhotonScattering.NoTimeOrdering(), symt, ComplexF64(0.)) )
-                    elseif  !mp.electric &&  gauge == settings.gauges[1]
-                        push!( channels, PhotonScattering.Channel(kappa, mp, mp, Basics.Magnetic,  PhotonScattering.NoTimeOrdering(), symt, ComplexF64(0.)) )
-                    end
+                for  gauge in Basics.channelGauges(mp, settings.gauges)
+                    push!( channels, PhotonScattering.Channel(kappa, mp, mp, gauge, PhotonScattering.NoTimeOrdering(), symt,
+                                                              ComplexF64(0.)) )
                 end
             end
         end

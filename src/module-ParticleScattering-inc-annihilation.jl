@@ -329,14 +329,8 @@ function determineAnnihilationChannels(finalLevel::Level, initialLevel::Level, s
         for  symt in AngularMomentum.allowedMultipoleSymmetries(symi, mp)
             for  kappa in AngularMomentum.allowedKappaSymmetries(symt, symf)
                 if  abs(kappa) > settings.maxL + 1    continue    end
-                for  gauge in settings.gauges
-                    if      mp.electric  &&  gauge == Basics.UseCoulomb
-                        push!( channels, ParticleScattering.AnnihilationChannel(kappa, mp, Basics.Coulomb,   symt, ComplexF64(0.)) )
-                    elseif  mp.electric  &&  gauge == Basics.UseBabushkin
-                        push!( channels, ParticleScattering.AnnihilationChannel(kappa, mp, Basics.Babushkin, symt, ComplexF64(0.)) )
-                    elseif  !mp.electric &&  gauge == settings.gauges[1]
-                        push!( channels, ParticleScattering.AnnihilationChannel(kappa, mp, Basics.Magnetic,  symt, ComplexF64(0.)) )
-                    end
+                for  gauge in Basics.channelGauges(mp, settings.gauges)
+                    push!( channels, ParticleScattering.AnnihilationChannel(kappa, mp, gauge, symt, ComplexF64(0.)) )
                 end
             end
         end

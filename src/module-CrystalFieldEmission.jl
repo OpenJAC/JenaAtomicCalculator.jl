@@ -244,13 +244,7 @@ function computeLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, gr
 
             channels = Channel[]
             for  mp in settings.multipoles
-                hasMagnetic = false
-                for  useGauge in settings.gauges
-                    if      string(mp)[1] == 'E'  &&  useGauge == Basics.UseCoulomb      gauge = Basics.Coulomb
-                    elseif  string(mp)[1] == 'E'  &&  useGauge == Basics.UseBabushkin    gauge = Basics.Babushkin
-                    elseif  string(mp)[1] == 'M'  &&  !hasMagnetic                       gauge = Basics.Magnetic;   hasMagnetic = true
-                    else    continue
-                    end
+                for  gauge in Basics.channelGauges(mp, settings.gauges)
                     amp = computeLineAmplitude(mp, gauge, fCfLevel, iCfLevel, grid)
                     push!(channels, Channel(mp, gauge, amp))
                 end

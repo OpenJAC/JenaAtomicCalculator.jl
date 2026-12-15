@@ -402,16 +402,8 @@ function determineChannels(finalLevel::Hfs.HfLevel, initialLevel::Hfs.HfLevel, s
     symf = LevelSymmetry(finalLevel.F,   finalLevel.parity)
     for  mp in settings.multipoles
         if  AngularMomentum.isAllowedMultipole(symi, mp, symf)
-            hasMagnetic = false
-            for  gauge in settings.gauges
-                if      gauge == Basics.UseCoulomb    &&  mp.electric
-                    push!(channels, HyperfineInduced.Channel(mp, Basics.Coulomb,   ComplexF64(0.), 0.) )
-                elseif  gauge == Basics.UseBabushkin  &&  mp.electric
-                    push!(channels, HyperfineInduced.Channel(mp, Basics.Babushkin, ComplexF64(0.), 0.) )
-                elseif  !(mp.electric)  &&  !hasMagnetic
-                    push!(channels, HyperfineInduced.Channel(mp, Basics.Magnetic,  ComplexF64(0.), 0.) )
-                    hasMagnetic = true
-                end
+            for  gauge in Basics.channelGauges(mp, settings.gauges)
+                push!(channels, HyperfineInduced.Channel(mp, gauge, ComplexF64(0.), 0.) )
             end
         end
     end
