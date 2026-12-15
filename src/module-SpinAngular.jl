@@ -111,6 +111,16 @@
         module-CrystalField.jl           374
         module-InternalConversion.jl     386
 
+    **AMENDED 15-Dec-2026: the five `module-Hfs.jl`/`module-CrystalField.jl` sites above are now ONE function,
+    `SpinAngular.contractNonScalar` (see its own docstring just above `isAllowed1p`), rather than five hand-written
+    divisions -- `module-InternalConversion.jl:386` is untouched and still divides by hand.** Found while
+    extracting that shared builder: `nonScalarGeneral`/`nonScalarSubstitution` type their output
+    `Coefficient1p{ReducedKind}` while the VALUE still carries the extra `sqrt(2j_a+1)` these five sites divide
+    back out -- so the type alone does not yet mean "ready for `SpinAngular.contract`", and a caller that
+    trusted the tag and called `contract` directly here would get a silently wrong answer with no `MethodError`
+    to catch it. `contractNonScalar` is the one place that knows this; do not call `contract` on
+    `computeCoefficientsNonScalar`'s raw output.
+
     THE COMPENSATION IS NOT ALWAYS AT THE CALL SITE, and this is the trap that would break a careful migration.
     `module-LandeZeeman.jl:227` uses `coeff.T` BARE with a rank-1 operator and is nonetheless CORRECT, because
     `InteractionStrength.zeeman_n1` carries the 1/sqrt(2j_a+1) inside the integral itself -- "the former
@@ -277,6 +287,26 @@ ReducedMe(f)  = OneElectronMe{ReducedKind,  typeof(f)}(f)
 function contract(coeffs::Array{Coefficient1p{K},1}, me::OneElectronMe{K})  where K<:AbstractOneElectronKind
     wa = 0.0
     for  c in coeffs    wa = wa + c.T * me.f(c.a, c.b)    end
+
+    return( wa )
+end
+
+
+"""
+`SpinAngular.contractNonScalar(coeffs::Array{Coefficient1p{ReducedKind},1}, me::OneElectronMe{ReducedKind,F})  where F`
+    ... combines the coefficients `computeCoefficientsNonScalar` (rank k > 0) returns with the REDUCED one-electron
+        matrix elements `me` belongs to, completing a conversion those particular coefficients still need: each
+        `coeff.T` there carries an extra `sqrt(2*j_a+1)` from the shell-level formula `nonScalarGeneral`/
+        `nonScalarSubstitution` use (see `nonScalarGeneral`'s own docstring and the migration inventory above).
+        Plain `SpinAngular.contract` assumes NO further factor once both sides agree on `ReducedKind`, so calling
+        it directly on this particular output would be silently wrong by `sqrt(2*j_a+1)` -- the type alone does
+        not catch it, since both sides already agree on the SAME kind. This is the division `module-Hfs.jl` and
+        `module-CrystalField.jl` used to perform by hand at five separate call sites; written once here instead
+        (consolidated 15-Dec-2026). A value::Float64 is returned.
+"""
+function contractNonScalar(coeffs::Array{Coefficient1p{ReducedKind},1}, me::OneElectronMe{ReducedKind,F})  where F
+    wa = 0.0
+    for  c in coeffs    wa = wa + c.T / sqrt(Basics.subshell_2j(c.a) + 1) * me.f(c.a, c.b)    end
 
     return( wa )
 end

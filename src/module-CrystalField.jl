@@ -374,12 +374,12 @@ end
         by looping over all CSF pairs of the two levels' own basis, obtaining the many-electron
         spin-angular coefficients from SpinAngular.computeCoefficients(...) for a
         SpinAngular.OneParticleOperator(k, ...), contracting each with
-        CrystalField.electrostaticIntegral(...) and finally sandwiching the resulting CSF x CSF
-        matrix between the two levels' mixing vectors -- following exactly the pattern of
-        Hfs.amplitude (module-Hfs.jl). As in Hfs.amplitude, each coeff.T is divided by
-        sqrt(2*j_a+1) to undo the internal "GRASP-like" normalization that
-        SpinAngular.computeCoefficients applies for rank>0 one-particle operators (see the note on
-        Hfs.amplitude). No same-parity restriction is imposed here: for odd k the l_a+l_b+k
+        CrystalField.electrostaticIntegral(...) via SpinAngular.contractNonScalar -- which divides
+        by sqrt(2*j_a+1) to undo the internal "GRASP-like" normalization that
+        SpinAngular.computeCoefficients applies for rank>0 one-particle operators, exactly as
+        Hfs.amplitude (module-Hfs.jl) needs for the same reason; see SpinAngular.contractNonScalar's
+        own docstring -- and finally sandwiching the resulting CSF x CSF matrix between the two
+        levels' mixing vectors. No same-parity restriction is imposed here: for odd k the l_a+l_b+k
         selection rule already built into CL_reduced_me allows rLevel and sLevel to belong to
         different overall parities, which is exactly the "ASF mixing with different parities"
         capability described in the Program Summary of Gaigalas & Kato. A value::Float64 is returned.
@@ -397,13 +397,8 @@ function reducedMatrixElement(k::Int64, rLevel::Level, sLevel::Level, grid::Radi
         for  s = 1:ns
             subshellList = sLevel.basis.subshells
             wa = SpinAngular.computeCoefficients(opa, rLevel.basis.csfs[r], sLevel.basis.csfs[s], subshellList)
-            me = 0.
-            for  coeff in wa
-                ja2  = Basics.subshell_2j(coeff.a)
-                tamp = electrostaticIntegral(k, rLevel.basis.orbitals[coeff.a], sLevel.basis.orbitals[coeff.b], grid)
-                me   = me + coeff.T / sqrt(ja2 + 1) * tamp
-            end
-            matrix[r,s] = me
+            matrix[r,s] = SpinAngular.contractNonScalar(wa, SpinAngular.ReducedMe(
+                              (a,b) -> electrostaticIntegral(k, rLevel.basis.orbitals[a], sLevel.basis.orbitals[b], grid)))
         end
     end
     return  transpose(rLevel.mc) * matrix * sLevel.mc

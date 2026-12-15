@@ -366,16 +366,16 @@ end
         expects. Use Hfs.reducedMeElectronic for the latter; building a 6-j directly on this function is what left
         computeHyperfineRepresentation too small by sqrt(2J+1) until 05-Aug-2026.
 
-        Note (26-Jul-2026): coeff.T, for rank>0 one-particle operators, is returned by SpinAngular.computeCoefficientsNonScalar already in
-        "GRASP-like" convention, i.e. with an internal factor sqrt(2*j_a+1) applied (see the active "GRASP like spin-angular coefficient"
-        step in that function) -- this is NOT what the paper's Eq. (48)-type reduced-matrix-element sum <leftCsf||W^(k)||rightCsf> = sum_ab
-        d^k_ab [n_a kappa_a||w^(k)||n_b kappa_b] needs (the "pure" coefficient, without that factor). By contrast, IsotopeShift.amplitude's
+        Note (26-Jul-2026, consolidated 15-Dec-2026): coeff.T, for rank>0 one-particle operators, is returned by
+        SpinAngular.computeCoefficientsNonScalar already in "GRASP-like" convention, i.e. with an internal factor sqrt(2*j_a+1) applied --
+        this is NOT what the paper's Eq. (48)-type reduced-matrix-element sum <leftCsf||W^(k)||rightCsf> = sum_ab d^k_ab
+        [n_a kappa_a||w^(k)||n_b kappa_b] needs (the "pure" coefficient, without that factor). By contrast, IsotopeShift.amplitude's
         rank-0 case uses SpinAngular.computeCoefficientsScalar, where the equivalent conversion step is deliberately commented out, and
         IsotopeShift.amplitude applies its own sqrt(2j_a+1) factor externally to match its formula. This function previously used coeff.T
         directly with no compensating division, leaving an uncorrected sqrt(2j_a+1) factor in every M1/E2/M3 hyperfine amplitude --
         confirmed for H(1s) M1: the A-constant was too large by ~1.42 (= sqrt(2), the j=1/2 value) after the separate missing-alpha fix in
-        InteractionStrength.hfs_tM1. Fixed by dividing each term by sqrt(2*j_a+1), undoing the internal GRASP-like conversion, matching
-        IsotopeShift's convention.
+        InteractionStrength.hfs_tM1. Fixed then by dividing each term by sqrt(2*j_a+1) by hand, matching IsotopeShift's convention; now
+        done via SpinAngular.contractNonScalar, which performs the identical division -- see its own docstring.
 """
 function  amplitude(mp::EmMultipole, rLevel::Level, sLevel::Level, grid::Radial.Grid; printout::Bool=true)
     # E3 ADDED 06-Aug-2026, and with it the operator-dependent parity rule below. InteractionStrength.hfs_tE3 had existed all along
@@ -405,11 +405,8 @@ function  amplitude(mp::EmMultipole, rLevel::Level, sLevel::Level, grid::Radial.
             end
             subshellList = sLevel.basis.subshells
             wa           = SpinAngular.computeCoefficients(opa, rLevel.basis.csfs[r], sLevel.basis.csfs[s], subshellList)
-            for  coeff in wa
-                tamp  = hfsFunc(rLevel.basis.orbitals[coeff.a], sLevel.basis.orbitals[coeff.b], grid)
-                ja2   = Basics.subshell_2j(coeff.a)
-                me = me + coeff.T / sqrt(ja2 + 1) * tamp
-            end
+            me           = SpinAngular.contractNonScalar(wa, SpinAngular.ReducedMe(
+                               (a,b) -> hfsFunc(rLevel.basis.orbitals[a], sLevel.basis.orbitals[b], grid)))
             matrix[r,s] = me
         end
     end
@@ -758,10 +755,10 @@ end
     ... to compute the T^M1 and/or T^E2 interaction matrices for the given basis, i.e. (<csf_r || T^(n)) || csf_s>). An
         im::Hfs.InteractionMatrix is returned.
 
-        Note (26-Jul-2026): each coeff.T here is divided by sqrt(2*j_a+1), undoing the "GRASP-like" sqrt(2*j_a+1) factor that
-        SpinAngular.computeCoefficientsNonScalar applies internally for rank>0 one-particle operators -- see the matching note on
-        Hfs.amplitude for the full explanation. Applies uniformly to the M1, E2, and M3 blocks below (all use the same rank>0 SpinAngular
-        path).
+        Note (26-Jul-2026, consolidated 15-Dec-2026): each term here goes through SpinAngular.contractNonScalar, which divides by
+        sqrt(2*j_a+1) to undo the "GRASP-like" factor SpinAngular.computeCoefficientsNonScalar applies internally for rank>0
+        one-particle operators -- see the matching note on Hfs.amplitude and SpinAngular.contractNonScalar's own docstring.
+        Applies uniformly to the M1, E2, and M3 blocks below (all use the same rank>0 SpinAngular path).
 """
 function  computeInteractionMatrix(basis::Basis, grid::Radial.Grid, settings::Hfs.Settings)
 
@@ -775,14 +772,10 @@ function  computeInteractionMatrix(basis::Basis, grid::Radial.Grid, settings::Hf
                 # Calculate the spin-angular coefficients
                 subshellList = basis.subshells
                 opa = SpinAngular.OneParticleOperator(1, plus)
-                wa  = SpinAngular.computeCoefficients(opa, basis.csfs[r], basis.csfs[s], subshellList) 
+                wa  = SpinAngular.computeCoefficients(opa, basis.csfs[r], basis.csfs[s], subshellList)
 
-                for  coeff in wa
-                    ja   = Basics.subshell_2j(basis.orbitals[coeff.a].subshell)
-                    jb   = Basics.subshell_2j(basis.orbitals[coeff.b].subshell)
-                    tamp = InteractionStrength.hfs_tM1(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid)
-                    matrixM1[r,s] = matrixM1[r,s] + coeff.T / sqrt(ja + 1) * tamp
-                end
+                matrixM1[r,s] = matrixM1[r,s] + SpinAngular.contractNonScalar(wa, SpinAngular.ReducedMe(
+                                    (a,b) -> InteractionStrength.hfs_tM1(basis.orbitals[a], basis.orbitals[b], grid)))
             end
         end
     else   
@@ -797,14 +790,10 @@ function  computeInteractionMatrix(basis::Basis, grid::Radial.Grid, settings::Hf
                  # Calculate the spin-angular coefficients
                 subshellList = basis.subshells
                 opa = SpinAngular.OneParticleOperator(2, plus)
-                wa  = SpinAngular.computeCoefficients(opa, basis.csfs[r], basis.csfs[s], subshellList) 
+                wa  = SpinAngular.computeCoefficients(opa, basis.csfs[r], basis.csfs[s], subshellList)
 
-                for  coeff in wa
-                    ja   = Basics.subshell_2j(basis.orbitals[coeff.a].subshell)
-                    jb   = Basics.subshell_2j(basis.orbitals[coeff.b].subshell)
-                    tamp  = InteractionStrength.hfs_tE2(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid)
-                    matrixE2[r,s] = matrixE2[r,s] + coeff.T / sqrt(ja + 1) * tamp
-                end
+                matrixE2[r,s] = matrixE2[r,s] + SpinAngular.contractNonScalar(wa, SpinAngular.ReducedMe(
+                                    (a,b) -> InteractionStrength.hfs_tE2(basis.orbitals[a], basis.orbitals[b], grid)))
             end
         end
     else   
@@ -819,14 +808,10 @@ function  computeInteractionMatrix(basis::Basis, grid::Radial.Grid, settings::Hf
                  # Calculate the spin-angular coefficients
                 subshellList = basis.subshells
                 opa = SpinAngular.OneParticleOperator(3, plus)
-                wa  = SpinAngular.computeCoefficients(opa, basis.csfs[r], basis.csfs[s], subshellList) 
+                wa  = SpinAngular.computeCoefficients(opa, basis.csfs[r], basis.csfs[s], subshellList)
 
-                for  coeff in wa
-                    ja   = Basics.subshell_2j(basis.orbitals[coeff.a].subshell)
-                    jb   = Basics.subshell_2j(basis.orbitals[coeff.b].subshell)
-                    tamp  = InteractionStrength.hfs_tM3(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid)
-                    matrixM3[r,s] = matrixM3[r,s] + coeff.T / sqrt(ja + 1) * tamp
-                end
+                matrixM3[r,s] = matrixM3[r,s] + SpinAngular.contractNonScalar(wa, SpinAngular.ReducedMe(
+                                    (a,b) -> InteractionStrength.hfs_tM3(basis.orbitals[a], basis.orbitals[b], grid)))
             end
         end
     else   
