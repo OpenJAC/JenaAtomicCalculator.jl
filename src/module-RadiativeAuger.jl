@@ -32,8 +32,8 @@
     measured K fluorescence yield, with the two gauges 3.7 % apart -- so the one-photon operator and the gauge machinery are
     SOUND, and whatever is wrong is wrong in the SECOND-ORDER SUM. There the Babushkin yield of 2.6 % is the right order
     (measured light-element yields 1e-3 .. 1e-2; krypton K-MM 0.77 % of Kalpha_1,3; argon K-MM 4 % of Kbeta_1,3) while the
-    COULOMB yield of 55 % IS UNPHYSICAL, since a satellite cannot carry half of its parent line. USE THE BABUSHKIN COLUMN
-    AND DISREGARD THE COULOMB ONE until that is understood.
+    COULOMB yield of 55 % IS UNPHYSICAL, since a satellite cannot carry half of its parent line. THAT IS NOW UNDERSTOOD --
+    see the closing paragraphs, dated 16-Dec-2026 -- and the Coulomb column is no longer printed.
 
     THE SHARING QUADRATURE, WHICH THIS BLOCK CALLED UNCONVERGED ON THE MORNING OF 15-Dec-2026, IS CONVERGED SINCE THAT
     AFTERNOON, and the sentence calling the yield a LOWER BOUND is WITHDRAWN. What it rested on -- "6 to 10 sharings moved
@@ -51,6 +51,40 @@
     VALIDATION: the four invariants of the test all hold for an amplitude wrong by any constant factor, two quadrature
     rules agreeing says only that they integrate the same function, and no `Last successful` date in
     `examples/example-Dk.jl` was earned or written.
+
+    THE GAUGE RATIO IS EXPLAINED, 16-Dec-2026, AND IT IS A DEFECT OF THIS MODULE AND NOT A LIMIT OF THE APPROXIMATION:
+    THE SECOND TIME ORDERING IS IDENTICALLY ZERO AND ALWAYS HAS BEEN. `RadiativeAuger.amplitude` summed the electron-first
+    term over the Green levels carrying the symmetry of the INITIAL level, and every one of its photon factors
+    `<(f, epsilon kappa) || O^(gamma,L) || n>` came back exactly 0.0 -- measured over all 11 such levels, in both gauges and
+    at every sharing. The reason holds for every line this module can ever compute and owes nothing to neon or to the size
+    of the expansion: a level `n` of the initial ion still carries the inner-shell VACANCY, the final state has it FILLED
+    and an electron in the CONTINUUM, so the two differ by TWO electron jumps where a one-particle operator moves one. The
+    electron factor of that same term was wrong as well and the zero concealed it: `AutoIonization.amplitude` was handed a
+    BOUND level in the slot that must hold an ion plus a free electron, and returned an ordinary bound-bound two-body matrix
+    element of 1.2 to 3.0 a.u., orders above every amplitude in the live term. BOTH HALVES WERE WRONG AND THEIR PRODUCT WAS
+    ZERO, which is why only one of the two errors was ever visible.
+
+    AND THE MISSING TERM IS PRECISELY WHAT THE GAUGE RATIO MEASURES, which is what makes that ratio the right test of the
+    repair rather than a nuisance. The two orderings sit off the energy shell by `(E_i - E_n)` and `(E_n - E_t)`, which SUM
+    TO `omega`, so each is built to cancel the other's error. Measured off-shell on the Ne K-alpha pair,
+    `|A_Coulomb / A_Babushkin| = 0.982 * (E_i - E_f) / omega` to four digits across a hundredfold range of `omega`: the
+    length form is strictly proportional to the photon energy it is given, the velocity form changes by one part in a
+    thousand while that energy changes a hundredfold, and at the physical energy the two agree to 1.8 % -- which squares to
+    the 3.7 % already seen in the K-alpha rate. With one ordering dead nothing cancels, so the velocity form keeps the whole
+    mismatch, about `((E_i - E_f) / omega)^2` at the top of the band, and that is the 20.
+
+    SO THE COULOMB COLUMN IS NO LONGER DISPLAYED, while both components are still COMPUTED AND STORED in every
+    `sharing.differentialRate` and `line.totalRate`. That is deliberate rather than a half measure: gauge agreement is the
+    one test of this amplitude that needs no external reference, so `line.totalRate.Coulomb` is the diagnostic that will
+    show whether a correct electron-first term has been built. THE DISABLED TERM IS NOT TO BE PATCHED AT ITS CALL SITE. It
+    needs a Green expansion over the FINAL ion -- one electron fewer than the one `examples/example-Dk.jl` branch (a) builds
+    -- with the emitted electron coupled in as a spectator and recoupled, which touches the `Settings` struct and the
+    example, and is NOT to be started without asking.
+
+    ONE CONSEQUENCE LEFT STANDING ON PURPOSE: the example file and `TestFrames.testModule_RadiativeAuger` both ask the Green
+    expansion for BOTH J = 1/2 parities, because the dead ordering was believed to need the initial level's symmetry. Only
+    the scattering state's symmetry is read, so the second parity is built and never used -- wasted time, no wrong number.
+    It stays, because the correct second ordering will need it.
 """
 module RadiativeAuger
 
@@ -260,17 +294,36 @@ end
             <(alpha_f J_f, epsilon kappa) J_t || A || alpha_i J_i>,
             A  =  Sum_n  [ V^(e-e) |n> <n| O^(gamma, L)  +  O^(gamma, L) |n> <n| V^(e-e) ] / (E_i - E_carried - E_n),
 
-        in which ONE photon of multipolarity L and ONE electron share the transition energy. The two terms are the two
-        TIME ORDERINGS and both are required: in the first the photon is emitted and the remaining perturbation shakes the
-        electron into the continuum, in the second the electron leaves first and the photon is emitted afterwards. They
-        differ in which energy has already been carried away at the intermediate stage, so their denominators are
-        `E_i - omega - E_n` and `E_i - epsilon - E_n` respectively, and in which symmetry the intermediate level must
-        carry: the electron-electron interaction is a scalar, so the first ordering needs `symmetry(n) == symmetry(J_t)`
-        and the second `symmetry(n) == symmetry(J_i)`. A Green expansion must therefore supply BOTH symmetries, which is
-        why `examples/example-Dk.jl` asks for J = 1/2 of both parities.
+        in which ONE photon of multipolarity L and ONE electron share the transition energy. The two terms are the two TIME
+        ORDERINGS -- in the first the photon is emitted and the remaining perturbation shakes the electron into the continuum,
+        in the second the electron leaves first and the photon is emitted afterwards -- and both are REQUIRED by the physics.
 
-        The intermediate sum runs over the levels of the given Green expansion, and `value::ComplexF64` is returned.
-        With `printout=true` the two orderings are reported separately, which is the only way to see their relative size.
+        ONLY THE FIRST IS EVALUATED. The second is disabled in the body, with its code kept, because as it stood it returned
+        EXACTLY ZERO for every channel, every sharing and both gauges, and would do so for every line this module can compute.
+        The reason is structural rather than numerical: an intermediate level `n` drawn from a Green expansion of the INITIAL
+        ion still carries the inner-shell VACANCY, while the final state `(f, epsilon kappa)` has that vacancy FILLED and an
+        electron in the CONTINUUM. Two electrons must therefore move, and the one-particle operator `O^(gamma,L)` moves one.
+        Its other factor was wrong as well, hidden behind that zero: `AutoIonization.amplitude` received the bound `nLevel`
+        where an ion PLUS a free electron belongs, and returned an ordinary bound-bound two-body matrix element of 1.2 to
+        3.0 a.u. -- orders of magnitude above every amplitude in the surviving term. A CORRECT electron-first term needs a
+        Green expansion over the FINAL ion, one electron fewer, with the emitted electron carried along as a spectator and
+        recoupled; that is new work and is NOT to be started without asking.
+
+        SO THE SURVIVING SUM RUNS OVER THE LEVELS CARRYING `symmetry(n) == symmetry(J_t)` ALONE, its denominator is
+        `E_i - omega - E_n`, and `value::ComplexF64` is returned. The second symmetry that `examples/example-Dk.jl` and
+        `TestFrames.testModule_RadiativeAuger` still request of the Green expansion is built and never read; it is left in
+        place because the correct second ordering will need it.
+
+        AND THE MISSING TERM IS WHAT THE GAUGE RATIO MEASURES, which makes that ratio the natural test of the repair. The two
+        orderings sit off the energy shell by `(E_i - E_n)` and `(E_n - E_t)`, which SUM TO `omega`, so each one's off-shell
+        error is built to cancel against the other's. Measured on the Ne K-alpha pair,
+        `|A_Coulomb / A_Babushkin| = 0.982 * (E_i - E_f) / omega` to four digits over a hundredfold range of `omega`: the
+        length form is strictly proportional to the photon energy it is handed, the velocity form barely responds to it, and
+        at the physical energy the two agree to 1.8 %. With one ordering dead nothing cancels, so the velocity form keeps the
+        whole mismatch -- which is the factor of about 20 seen in the Ne K-LL yield.
+
+        With `printout=true` the surviving ordering is reported with its term count, and the disabled one is named as
+        disabled rather than shown as a zero that could be mistaken for a physical cancellation.
 
         NOT YET VALIDATED AGAINST ANY REFERENCE, 15-Dec-2026. The published target to aim at is Kostroun and Baptista's
         1976 second-order K-MM calculation for free argon, which gives a total radiative-Auger rate of 2.68e-04 (in units
@@ -306,6 +359,18 @@ function amplitude(channel::RadiativeAuger.ReducedChannel, continuumLevel::Level
                     noPhotonFirst = noPhotonFirst + 1
                 end
             end
+            #== (b) THE ELECTRON-FIRST ORDERING IS DISABLED, 16-Dec-2026: as written below it is IDENTICALLY ZERO for
+                every line this module can compute, and it was measured to be so -- all 11 contributing Green levels, both
+                gauges, every sharing.  The photon factor cannot be anything else:  an intermediate level `n` of the INITIAL
+                ion still carries the inner-shell vacancy, while `(f, epsilon kappa)` has that vacancy FILLED and an electron
+                in the continuum, so the two differ by TWO electron jumps and the one-particle operator O^(gamma,L) cannot
+                connect them.  The electron factor is wrong as well and the zero concealed it:  `AutoIonization.amplitude`
+                is handed the BOUND level `nLevel` in the slot that must hold an ion PLUS a free electron, and returns an
+                ordinary bound-bound two-body matrix element of 1.2 to 3.0 a.u., orders above every amplitude in the live
+                term.  The code is kept rather than deleted because the correct form has this shape;  what it needs is a
+                Green expansion over the FINAL ion with the emitted electron coupled in as a spectator.  See the module
+                docstring, and do not re-enable it as it stands.
+
             # (b) the electron is emitted first:  i --V^(e-e)--> n --O^(gamma,L)--> (f, epsilon kappa)
             if  greenChannel.symmetry == symi
                 den = eni - channel.epsilon - nLevel.energy
@@ -319,18 +384,20 @@ function amplitude(channel::RadiativeAuger.ReducedChannel, continuumLevel::Level
                     noElectronFirst = noElectronFirst + 1
                 end
             end
+            ==#
         end
     end
 
     if  printout
         println(">>> RadiativeAuger amplitude for $(channel.multipole) $(channel.gauge), kappa = $(channel.kappa):  " *
-                "photon first = $photonFirst ($noPhotonFirst terms),  electron first = $electronFirst " *
-                "($noElectronFirst terms). ")
+                "photon first = $photonFirst ($noPhotonFirst terms);  the electron-first ordering is DISABLED and " *
+                "contributes nothing at all ($noElectronFirst terms), see the module docstring. ")
     end
     if  noPhotonFirst + noElectronFirst == 0
         println(">>> RadiativeAuger.amplitude(): the Green expansion contributes NO intermediate level to this channel; " *
-                "it carries neither the symmetry $symt (photon emitted first) nor $symi (electron emitted first), " *
-                "so this amplitude is zero for want of a Green channel rather than for a physical reason.")
+                "it carries no level of the symmetry $symt that the photon-first ordering needs, so this amplitude is " *
+                "zero for want of a Green channel rather than for a physical reason. The electron-first ordering, which " *
+                "would have drawn on $symi, is disabled and is NOT what makes this count zero.")
     end
     if  noNearPole > 0
         println(">>> RadiativeAuger.amplitude(): $noNearPole intermediate level(s) lie within $thr a.u. of a pole of " *
@@ -350,7 +417,12 @@ end
         symmetry, and the second-order amplitude is formed by `RadiativeAuger.amplitude`.
 
         The differential rate of a sharing is `2 pi Sum_channels |A|^2`, and the total rate is the Gauss-Legendre sum over the
-        sharings, exactly as for the double-Auger case. It carries NO factor 1/2: the photon and the electron are
+        sharings, exactly as for the double-Auger case. BOTH GAUGE COMPONENTS ARE COMPUTED AND STORED in every
+        `sharing.differentialRate` and in `line.totalRate`, but only the Babushkin (length) one is TABULATED by the display
+        methods: with the electron-first ordering disabled the velocity form carries the entire off-shell gauge error of the
+        surviving term and is not a rate. It is kept rather than discarded because gauge agreement is the one test of this
+        amplitude that needs no external reference, so `line.totalRate.Coulomb` is what will show whether a correct
+        electron-first term has been built. The rate carries NO factor 1/2: the photon and the electron are
         DISTINGUISHABLE, so the sharing integral counts each physical final state once, where the two electrons of
         `DoubleAutoIonization` make it count each twice. `Basics.determineEnergySharings` supplies no statistics factor of its
         own -- the 1/2 in its weights is the Jacobian of [-1,1] -> [0, energy] -- so nothing is to be compensated here.
@@ -492,7 +564,7 @@ end
 function  displayDifferentialRates(stream::IO, lines::Array{RadiativeAuger.Line,1}, settings::RadiativeAuger.Settings)
 
     # First, print lines and sharings
-    nx = 130
+    nx = 116
     println(stream, " ")
     println(stream, "  Energy-differential rates of selected radiative-Auger lines:")
     println(stream, " ")
@@ -503,9 +575,11 @@ function  displayDifferentialRates(stream::IO, lines::Array{RadiativeAuger.Line,
     sa = sa * TableStrings.flushleft(38, "Energies (all in " * TableStrings.inUnits("energy") * ")"; na=4);              
     sb = sb * TableStrings.flushleft(38, "  i -- f          omega        epsilon"; na=4)
     sa = sa * TableStrings.center(14, "Weight"; na=0);                            sb = sb * TableStrings.hBlank(14)
-    sa = sa * TableStrings.center(34, "Cou -- diff. rate -- Bab"; na=3)      
-    sb = sb * TableStrings.center(34, TableStrings.inUnits("rate") * "        " * 
-                                        TableStrings.inUnits("rate"); na=3)
+    # ONE RATE COLUMN, the length form. The velocity-form component is still computed and still stored in every
+    # `sharing.differentialRate`, but it is not tabulated: with the electron-first ordering disabled it carries the whole
+    # off-shell gauge error of the surviving term and is not a rate. See the module docstring.
+    sa = sa * TableStrings.center(20, "diff. rate (length)"; na=3)
+    sb = sb * TableStrings.center(20, TableStrings.inUnits("rate"); na=3)
     println(stream, sa);    println(stream, sb);    println(stream, "  ", TableStrings.hLine(nx)) 
 
     for  line in lines
@@ -524,7 +598,6 @@ function  displayDifferentialRates(stream::IO, lines::Array{RadiativeAuger.Line,
             sb = sb * @sprintf("%.4e", Defaults.convertUnits("energy: from atomic", sharing.omega))                    * "    "
             sb = sb * @sprintf("%.4e", Defaults.convertUnits("energy: from atomic", sharing.epsilon))                  * "    "
             sb = sb * @sprintf("%.4e",                                              sharing.weight)                    * "       "
-            sb = sb * @sprintf("%.5e", Defaults.convertUnits("rate: from atomic", sharing.differentialRate.Coulomb))   * "   "
             sb = sb * @sprintf("%.5e", Defaults.convertUnits("rate: from atomic", sharing.differentialRate.Babushkin)) * "   "
             println(stream,  sb )
         end
@@ -591,7 +664,7 @@ end
 function  displayTotalRates(stream::IO, lines::Array{RadiativeAuger.Line,1}, settings::RadiativeAuger.Settings)
 
     # First, print lines and sharings
-    nx = 88
+    nx = 74
     println(stream, " ")
     println(stream, "  Total rates of selected radiative-Auger lines:")
     println(stream, " ")
@@ -601,9 +674,10 @@ function  displayTotalRates(stream::IO, lines::Array{RadiativeAuger.Line,1}, set
     sa = sa * TableStrings.center(18, "i--J^P--f"; na=2);                         sb = sb * TableStrings.hBlank(21)
     sa = sa * TableStrings.center(12, "i--Energy--f"; na=3)               
     sb = sb * TableStrings.center(12,TableStrings.inUnits("energy"); na=3)
-    sa = sa * TableStrings.center(30, "Cou --   total rate   -- Bab"; na=4)      
-    sb = sb * TableStrings.center(30, TableStrings.inUnits("rate") * "          " * 
-                                        TableStrings.inUnits("rate"); na=3)
+    # ONE RATE COLUMN, as in displayDifferentialRates above and for the same reason; `line.totalRate.Coulomb` is still
+    # computed and stored.
+    sa = sa * TableStrings.center(20, "total rate (length)"; na=4)
+    sb = sb * TableStrings.center(20, TableStrings.inUnits("rate"); na=3)
     println(stream, sa);    println(stream, sb);    println(stream, "  ", TableStrings.hLine(nx)) 
 
     for  line in lines
@@ -614,8 +688,7 @@ function  displayTotalRates(stream::IO, lines::Array{RadiativeAuger.Line,1}, set
         energy = line.initialLevel.energy - line.finalLevel.energy
         sa = sa * @sprintf("%.4e", Defaults.convertUnits("energy: from atomic", energy))                 * "      "
 
-        sb = sa * @sprintf("%.5e", Defaults.convertUnits("rate: from atomic", line.totalRate.Coulomb))   * "     "
-        sb = sb * @sprintf("%.5e", Defaults.convertUnits("rate: from atomic", line.totalRate.Babushkin)) * "   "
+        sb = sa * @sprintf("%.5e", Defaults.convertUnits("rate: from atomic", line.totalRate.Babushkin)) * "   "
         println(stream,  sb )
     end
     println(stream, "  ", TableStrings.hLine(nx))
