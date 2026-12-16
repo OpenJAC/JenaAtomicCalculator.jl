@@ -11,15 +11,23 @@
 # This file is included from module-Empirical.jl and shares its namespace; it supplies ONLY the data
 # table, read by Empirical.freeFreeGauntFactor in module-Empirical-inc-plasma-rates.jl.
 
-# The grid is the EXACT analytic log10 sequence, not the file's own rounded ASCII values: log10(u) in
-# [-4.0,4.0] step 0.2 (41 points), log10(gamma^2) in [-4.0,4.0] step 0.1 (81 points); the file's own values
-# agree with this analytic grid to a relative error below 2e-6 (measured when this table was generated).
-# FREEFREE_GAUNT_TABLE[i][j] is one row (fixed u, 81 gamma^2 values); i is the fast FREEFREE_LOG10_U_GRID
-# index, j the fast FREEFREE_LOG10_G2_GRID index -- i.e. FREEFREE_GAUNT_TABLE[i][j] belongs to
-# (FREEFREE_LOG10_U_GRID[i], FREEFREE_LOG10_G2_GRID[j]).
+# The grid is the EXACT analytic log10 sequence, not the file's own rounded ASCII values: log10(gamma^2) in
+# [-4.0,4.0] step 0.2 (41 points), log10(u) in [-4.0,4.0] step 0.1 (81 points); the file's own values agree
+# with this analytic grid to a relative error below 2e-6 (measured when this table was generated).
+# FREEFREE_GAUNT_TABLE[i][j] is one row (fixed gamma^2, 81 u values); i is the fast FREEFREE_LOG10_G2_GRID
+# index, j the fast FREEFREE_LOG10_U_GRID index -- i.e. FREEFREE_GAUNT_TABLE[i][j] belongs to
+# (FREEFREE_LOG10_G2_GRID[i], FREEFREE_LOG10_U_GRID[j]).
 
-const FREEFREE_LOG10_U_GRID    = range(-4.0, 4.0, length=41)
-const FREEFREE_LOG10_G2_GRID   = range(-4.0, 4.0, length=81)
+# FOUND AND FIXED 16-Dec-2026: these two grids were NAMED the wrong way round from 19-Oct-2026 (when this
+# table was built) until today -- the 41-point, 0.2-step axis was called FREEFREE_LOG10_U_GRID and the
+# 81-point, 0.1-step axis FREEFREE_LOG10_G2_GRID, exactly backwards from how Empirical.freeFreeGauntFactor
+# (module-Empirical-inc-plasma-rates.jl) needs to read them. The DATA in FREEFREE_GAUNT_TABLE itself was
+# never touched and needed no change; verified against van Hoof et al. (2014, MNRAS 444, 420) Table 3 at
+# four asymmetric (u,gamma^2) points, matching van Hoof's gff(u,gamma^2) only after the rename, never
+# before it. See Empirical.freeFreeGauntFactor's own docstring for what this changed in practice.
+
+const FREEFREE_LOG10_G2_GRID   = range(-4.0, 4.0, length=41)
+const FREEFREE_LOG10_U_GRID    = range(-4.0, 4.0, length=81)
 
 const FREEFREE_GAUNT_TABLE = [
     [  ## u = 10^-4.0

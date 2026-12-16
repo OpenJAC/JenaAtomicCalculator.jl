@@ -445,9 +445,12 @@ end
         route than `Plasma.freeFreeOpacityContribution` itself uses, to machine precision. Also checks (a)
         turning free-free on leaves the bound-bound-only spectrum UNCHANGED, (b) the TOTAL spectrum is
         exactly bound-bound+free-free, (c) the ORIGINAL (no `freeFreeIncluded`) mixture carries NONE of the
-        new keys, and (d) two literal values of the embedded Sutherland (1998) Gaunt-factor table against
-        the downloaded file itself -- a data-transcription check independent of the physics above. A
-        success::Bool is returned.
+        new keys, (d) two literal values of the embedded Sutherland (1998) Gaunt-factor table against the
+        downloaded file itself -- a data-transcription check independent of the physics above, and (e,
+        added 16-Dec-2026) one ASYMMETRIC spot value against van Hoof et al. (2014, MNRAS 444, 420) Table 3
+        -- an INDEPENDENT source, needed because (d)'s two points both sit on the u==gamma^2 diagonal and
+        so cannot tell the table's two axes apart; this is what caught them once having been swapped (found
+        and fixed the same day). A success::Bool is returned.
 """
 function testModule_SuperConfigurationMixtureOpacity(; short::Bool=true)
     printstyled("\n\nTest the module  Plasma (SuperConfigurationMixtureOpacityScheme)  ... \n", color=:cyan)
@@ -647,9 +650,13 @@ function testModule_SuperConfigurationMixtureOpacity(; short::Bool=true)
     #     own balance population, EXACTLY the quantity Plasma.freeFreeOpacityContribution computes, built
     #     here by a different route. Also checks (a) turning it on leaves the bound-bound-only spectrum
     #     UNCHANGED, (b) total = bound-bound + free-free exactly, (c) the ORIGINAL (freeFreeIncluded=false)
-    #     mixture carries NONE of the new keys, and (d) two literal values of the embedded Sutherland (1998)
+    #     mixture carries NONE of the new keys, (d) two literal values of the embedded Sutherland (1998)
     #     Gaunt-factor table -- a transcription check independent of the physics above, since a wrong digit
-    #     anywhere in 3321 embedded numbers would not necessarily show up as an obviously wrong cross section.
+    #     anywhere in 3321 embedded numbers would not necessarily show up as an obviously wrong cross section
+    #     -- and (e, added 16-Dec-2026) one ASYMMETRIC spot value against van Hoof et al. (2014) Table 3:
+    #     (d)'s two points both sit on the u==gamma^2 diagonal, invariant under swapping the table's two
+    #     axes, which is exactly the defect that sat here from this table's creation until found and fixed
+    #     the same day this check was added.
     ffScheme = Plasma.SuperConfigurationMixtureOpacityScheme([nmC], [[stageA, stageB]], [1.0], omegas,
                                                                  nothing, true)
     waFF = Plasma.Computation(wa; scheme=ffScheme, settings=settingsIon)
@@ -697,6 +704,23 @@ function testModule_SuperConfigurationMixtureOpacity(; short::Bool=true)
         success = false
         println("  ** embedded Sutherland table spot check failed: gff(1e-4,1e-4) = $gffCorner " *
                  "(expect 5.524282), gff(1,1) = $gffCenter (expect 1.293904)")
+    end
+
+    # ASYMMETRIC spot check, added 16-Dec-2026, after FOUR MONTHS in which the two checks above could not
+    # have caught the real defect that was there: both (1e-4,1e-4) and (1,1) sit on the u==gamma^2 DIAGONAL,
+    # which is exactly invariant under swapping the two axes -- so a table whose u and gamma^2 grids were
+    # named backwards (as FREEFREE_LOG10_U_GRID and FREEFREE_LOG10_G2_GRID were, from this table's creation
+    # on 19-Oct-2026 until found and fixed 16-Dec-2026) passed this test throughout. An asymmetric point,
+    # away from the diagonal, is the only shape of check that can tell the two axes apart. (u,gamma^2) =
+    # (100.0, 1.0e-3) is an EXACT node of both grids (no interpolation), and its value is cross-checked
+    # here against van Hoof et al. (2014, MNRAS 444, 420) Table 3, gff(u=10^2,gamma^2=10^-3) = 0.10796 --
+    # an INDEPENDENT source, not Sutherland's own file, so this is the one check in this test that would
+    # catch the two axes being swapped again.
+    gffAsym = Empirical.freeFreeGauntFactor(1.0e2, 1.0e-3)
+    if  abs(gffAsym - 0.107962) > 1.0e-5
+        success = false
+        println("  ** embedded Sutherland table ASYMMETRIC spot check failed: gff(100,1e-3) = $gffAsym " *
+                 "(expect 0.107962, matching van Hoof et al. 2014 Table 3's 0.10796)")
     end
 
     testPrint("testModule_SuperConfigurationMixtureOpacity()::", success)

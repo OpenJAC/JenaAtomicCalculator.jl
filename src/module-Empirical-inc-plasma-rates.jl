@@ -81,6 +81,13 @@ end
         outside the table's own log10 range [-4,4] x [-4,4] are CLAMPED to the nearest edge rather than
         extrapolated, since the table gives no information on the function's behaviour beyond it. A
         gff::Float64 is returned.
+
+        FIXED 16-Dec-2026: from the table's creation on 19-Oct-2026 until today, this function indexed
+        u into the table's gamma^2 axis and gamma^2 into its u axis -- i.e. it silently returned
+        gff(gamma2,u) rather than gff(u,gamma2) for every u != gamma2. Found by comparing the table
+        against van Hoof et al. (2014) Table 3 at asymmetric (u,gamma^2) points: the swapped reading
+        matched van Hoof to 4-6 significant figures, the direct reading did not match at all. The table
+        itself needed no change, only which of its two axes u and gamma2 are read against.
 """
 function freeFreeGauntFactor(u::Float64, gamma2::Float64)
     ( u > 0.0  &&  gamma2 > 0.0 )   ||
@@ -88,16 +95,16 @@ function freeFreeGauntFactor(u::Float64, gamma2::Float64)
     logU  = clamp( log10(u),      FREEFREE_LOG10_U_GRID[1],  FREEFREE_LOG10_U_GRID[end]  )
     logG2 = clamp( log10(gamma2), FREEFREE_LOG10_G2_GRID[1], FREEFREE_LOG10_G2_GRID[end] )
 
-    dU  = step(FREEFREE_LOG10_U_GRID);    dG2 = step(FREEFREE_LOG10_G2_GRID)
-    i   = clamp( 1 + floor(Int64, (logU  - FREEFREE_LOG10_U_GRID[1])  / dU),  1, length(FREEFREE_LOG10_U_GRID)-1  )
-    j   = clamp( 1 + floor(Int64, (logG2 - FREEFREE_LOG10_G2_GRID[1]) / dG2), 1, length(FREEFREE_LOG10_G2_GRID)-1 )
-    tU  = (logU  - FREEFREE_LOG10_U_GRID[i])  / dU
-    tG2 = (logG2 - FREEFREE_LOG10_G2_GRID[j]) / dG2
+    dG2 = step(FREEFREE_LOG10_G2_GRID);    dU  = step(FREEFREE_LOG10_U_GRID)
+    i   = clamp( 1 + floor(Int64, (logG2 - FREEFREE_LOG10_G2_GRID[1]) / dG2), 1, length(FREEFREE_LOG10_G2_GRID)-1 )
+    j   = clamp( 1 + floor(Int64, (logU  - FREEFREE_LOG10_U_GRID[1])  / dU),  1, length(FREEFREE_LOG10_U_GRID)-1  )
+    tG2 = (logG2 - FREEFREE_LOG10_G2_GRID[i]) / dG2
+    tU  = (logU  - FREEFREE_LOG10_U_GRID[j])  / dU
 
     g00 = FREEFREE_GAUNT_TABLE[i][j];        g01 = FREEFREE_GAUNT_TABLE[i][j+1]
     g10 = FREEFREE_GAUNT_TABLE[i+1][j];      g11 = FREEFREE_GAUNT_TABLE[i+1][j+1]
 
-    return( (1-tU)*(1-tG2)*g00 + (1-tU)*tG2*g01 + tU*(1-tG2)*g10 + tU*tG2*g11 )
+    return( (1-tG2)*(1-tU)*g00 + (1-tG2)*tU*g01 + tG2*(1-tU)*g10 + tG2*tU*g11 )
 end
 
 

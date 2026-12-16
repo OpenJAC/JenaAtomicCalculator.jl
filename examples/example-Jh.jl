@@ -295,6 +295,17 @@ elseif  false
     #                                    [a0^2] (free-free already 10x larger at the NEXT point past the
     #                                    crossing, omega = 1.0: 6.5e-11 vs 8.6e-9)
     #
+    # THE NUMBERS ABOVE NO LONGER REPRODUCE, AND THE REASON IS KNOWN, NOT A REGRESSION TO CHASE:
+    #   Empirical.freeFreeGauntFactor had its u and gamma^2 axes swapped in the embedded table lookup, from
+    #   the table's creation (19-Oct-2026) until found and fixed 16-Dec-2026 -- see FREEFREE_GAUNT_TABLE's
+    #   own comment and freeFreeGauntFactor's docstring in module-Empirical-inc-plasma-rates.jl for the
+    #   external check (van Hoof et al. 2014, MNRAS 444, 420, Table 3) that found it. Re-run 16-Dec-2026
+    #   with the fix in place: crossover STILL at omega = 0.95 Ha (that point is set mainly by the
+    #   bound-bound/free-free magnitude ratio, not by gff's fine shape), bound-bound unchanged at 1.0e-9,
+    #   free-free now 1.08e-8 (was 9.8e-9, about 10 % higher at this particular u,gamma^2); at omega = 1.0,
+    #   free-free now 9.4e-9 (was 8.6e-9). This is a corrected claim, not a verified one -- the maintainer's
+    #   own physical judgement of these new numbers still needs to set a fresh `Last successful` date.
+    #
     # Branch e: FREE-FREE, on the SAME C2+/C3+ two-stage mixture, now with freeFreeIncluded = true
     #   (boundFreeApprox left at nothing, to isolate free-free alone). CHECK, NEEDING NO EXTERNAL
     #   REFERENCE: unlike bound-free, free-free has NO threshold -- it is present at every omega down to
