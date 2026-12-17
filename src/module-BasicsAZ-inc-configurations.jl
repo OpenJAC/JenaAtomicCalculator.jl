@@ -7,22 +7,28 @@
         electrons > 0.
 """
 function  Basics.checkConfigurations(theme::Basics.NumberOfElectrons, confs::Array{Configuration,1})
+    isempty(confs)   &&   error("Basics.checkConfigurations(): an empty list of configurations was given; " *
+                                 "there is nothing to check.")
+
     was   = Basics.extractFromConfigurations(theme, confs)
     wcs   = unique(was)
     freqs = Dict(x => count(==(x), was) for x in unique(was))
-    wbs   = Int64[];   for (k,v) in freqs   push!(wbs, v)   end;    mbs = maximum(wbs) 
+    wbs   = Int64[];   for (k,v) in freqs   push!(wbs, v)   end;    mbs = maximum(wbs)
     wa    = 0;         for (k,v) in freqs   if  freqs[k] == mbs     wa  = k;   break   end   end
     # wa ... is the most frequent number of electrons
     if  length(wcs) != 1
         println("Configurations found with a different number of electron; problems may arise for:")
         for  i = 1:length(was)
-            if  was[i] != wa    println("> $(confs[i])")   end 
-        end 
+            if  was[i] != wa    println("> $(confs[i])")   end
+        end
         error("\n ... the executation terminates. ")
     end
-    
+
+    wa <= 0   &&   error("Basics.checkConfigurations(): the given configurations have $wa electrons, not > 0 " *
+                          "as required.")
+
     return( nothing )
-end   
+end
 
     
 """

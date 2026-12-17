@@ -388,8 +388,10 @@ function testMethod_CheckConfigurations(; short::Bool=true)
     # WHAT THIS TEST WOULD MISS, since a check that does not say so invites being read as a verdict:
     #   * it asserts THAT the guard refuses, never WHICH message it prints, so a refusal whose diagnostic stops naming the
     #     offending configurations still passes here. Matching on message text would make the test brittle instead.
-    #   * the two gaps it documents below rather than asserts, both of which are open questions for the maintainer and not
-    #     this test's to decide.
+    #
+    # TWO FURTHER CASES, FIXED 17-Dec-2026 (item 58): an empty list used to reach `maximum()` on an empty collection and
+    # raise an opaque ArgumentError instead of this guard's own message, and a configuration with 0 electrons used to pass
+    # outright although the docstring promises electron counts "> 0". Both now refuse, and are asserted below.
     success = true
     #
     # (1) the one-argument method: same electron count accepted, mixed counts refused
@@ -415,6 +417,18 @@ function testMethod_CheckConfigurations(; short::Bool=true)
               success = false;   println("** checkConfigurations ACCEPTED a $label pair; only N / N-1 is consistent")
         catch e
         end
+    end
+    #
+    # (3) an empty list is refused outright, not via an ArgumentError out of maximum() on an empty collection
+    try   Basics.checkConfigurations(Basics.NumberOfElectrons(), Configuration[])
+          success = false;   println("** checkConfigurations ACCEPTED an empty list of configurations")
+    catch e
+    end
+    #
+    # (4) a configuration with 0 electrons is refused, as the docstring's own "> 0" promises
+    try   Basics.checkConfigurations(Basics.NumberOfElectrons(), [Configuration("1s^0")])
+          success = false;   println("** checkConfigurations ACCEPTED a configuration with 0 electrons")
+    catch e
     end
     success  &&  println("    ... the configuration guard accepts what it should and refuses what it should, in both methods.")
 
