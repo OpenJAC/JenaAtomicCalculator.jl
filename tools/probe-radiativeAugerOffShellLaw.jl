@@ -60,6 +60,22 @@ setDefaults("unit: rate", "a.u.")
 #  too coarse, while jumps between ADJACENT fine points mean it is not the sampling.  Pass a bare integer to set it.
 const _nshareArgs = [parse(Int, a)  for a in ARGS  if  occursin(r"^[0-9]+$", a)]
 const NSHARE      = isempty(_nshareArgs) ? 12 : _nshareArgs[1]
+
+#  THE WIDTH IS GIVEN IN eV ON THE COMMAND LINE, `width=0.05`, and converted here;  eV because that is the unit an
+#  autoionization width is quoted in, and a. u. is what the denominator wants.  Zero leaves the sum undamped, which is
+#  what every run of this probe before the width existed did.  The levels that produce the resonance of this band sit
+#  about 93 eV above the final ground state, hence in the VALENCE block rather than the 1s-hole block at 869-941 eV;
+#  they are 1s^2 2s^2 2p^3 3l states lying above the Ne^3+ threshold, so they autoionize and carry widths of order
+#  0.01 to 0.1 eV -- which is 4e-4 to 4e-3 a.u., squarely comparable to the smallest denominator of 2.66e-4 a.u.  The
+#  width is therefore not a numerical fudge at this scale but the quantity that decides the answer.
+#  SEVERAL WIDTHS MAY BE GIVEN, `width=0.05,0.5,2.5`, and they are swept in ONE run over ONE pair of Green
+#  expansions -- which is the whole economy of it, since generating those costs more than an arm does.  A sweep is what
+#  the question needs rather than a single value: at 0.05 eV the resonance of this band was damped by only 13 %, because
+#  the smallest denominator is 2.7e-4 a.u. while the CLUSTER around it reaches out to 8.5e-2, so a width that covers the
+#  nearest level leaves the other eight almost untouched.  Whether the enhancement is then physical or not is decided by
+#  how it SCALES with Gamma, and that takes more than one point.
+const _widthArgs = [parse.(Float64, split(replace(a, "width=" => ""), ","))  for a in ARGS  if  startswith(a, "width=")]
+const WIDTHSEV   = isempty(_widthArgs) ? [0.0] : _widthArgs[1]
 grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 10.0)
 nm   = Nuclear.Model(10.)
 
@@ -113,9 +129,9 @@ println(@sprintf(">>> FINAL-ION EXPANSIONS:  arm B has %d channels / %d levels; 
                  length(greenWide),  isempty(greenWide) ? 0 : sum(length(c.gMultiplet.levels)  for c in greenWide)))
 flush(stdout)
 
-function runLine(label::String, gFinal::Array{GreenChannel,1})
-    sett = RadiativeAuger.Settings([E1], [JAC.UseCoulomb, JAC.UseBabushkin], green, gFinal, NSHARE, 1.0, 1, false,
-                                   CoulombInteraction(), LineSelection(true, indexPairs=[(1,1)]))
+function runLine(label::String, gFinal::Array{GreenChannel,1}; widthEv::Float64 = 0.0)
+    sett = RadiativeAuger.Settings([E1], [JAC.UseCoulomb, JAC.UseBabushkin], green, gFinal, widthEv/27.211386, NSHARE,
+                                   1.0, 1, false, CoulombInteraction(), LineSelection(true, indexPairs=[(1,1)]))
     comp = Atomic.Computation(Atomic.Computation(), name="Ne K-LL radiative Auger, " * label, grid=grid,
                               nuclearModel=nm, initialConfigs=[Configuration("1s 2s^2 2p^6")],
                               finalConfigs  =[Configuration("1s^2 2s^2 2p^4")], processSettings = sett )
@@ -126,9 +142,14 @@ function runLine(label::String, gFinal::Array{GreenChannel,1})
     return( line )
 end
 
-lineA = runLine("A (one ordering)",     GreenChannel[])
-lineB = runLine("B (both, 138 levels)", greenFinal)
-lineC = RUNWIDE ? runLine("C (both, 445 levels)", greenWide) : nothing
+println(@sprintf(">>> INTERMEDIATE WIDTHS TO SWEEP [eV]:  %s", join(WIDTHSEV, ", ")))
+flush(stdout)
+
+lineA  = runLine("A (one ordering)", GreenChannel[])
+#  arm B is run once per width;  the FIRST width is the one the tables (1)-(3) report, the rest feed the sweep.
+linesB = [runLine(@sprintf("B (both, 138 levels, Gamma = %.4f eV)", w), greenFinal; widthEv=w)  for w in WIDTHSEV]
+lineB  = linesB[1]
+lineC  = RUNWIDE ? runLine("C (both, 445 levels)", greenWide; widthEv=WIDTHSEV[1]) : nothing
 
 #  `key` is what pairs a Coulomb channel with its Babushkin partner.  The gauge is deliberately NOT part of it;
 #  everything else that distinguishes a channel is, so a pair is the SAME channel seen in the two gauges.
@@ -229,6 +250,7 @@ function report(lineA, lineB, lineC)
     end
 
     reportMagnitudes(lineA, lineB)
+    reportWidthSweep(lineA, linesB)
     println("="^136)
 
     return( nothing )
@@ -278,6 +300,54 @@ function reportMagnitudes(lineA, lineB)
             println(row)
         end
     end
+
+    return( nothing )
+end
+
+
+#  (4) HOW THE RESONANCE SCALES WITH THE WIDTH, which is what decides whether it is physics or arithmetic.
+#
+#  A pole regularised by a width contributes |1/(den + i Gamma/2)|, so a sharing sitting EXACTLY on one has its
+#  contribution fall as 1/Gamma while a sharing far from any pole does not move at all.  Between those two the
+#  behaviour says which it is:
+#    * the resonant sharing's RATE falls roughly as 1/Gamma^2 (a rate being an amplitude squared) and the others stand
+#      still                   -> the enhancement was the POLE, and the width is doing exactly its job;
+#    * the resonant sharing barely moves across a decade of Gamma
+#                              -> the enhancement is NOT carried by the near-degenerate level but by the CLUSTER around
+#                                 it, which no width of physical size reaches;  the resonance is then a real feature of
+#                                 the process -- a cascade through those levels -- and is to be REPORTED as physics
+#                                 rather than damped away;
+#    * the BAND TOTAL moves strongly with Gamma
+#                              -> no band-integrated number is meaningful at any width yet, because the quadrature is
+#                                 sampling a Lorentzian it cannot resolve.
+#  THE THIRD READING IS THE ONE TO WATCH, and it is the easiest to mistake for the first.  A 12-point Gauss rule over an
+#  810 eV band cannot resolve a feature 0.05 eV wide, so a band total that depends on Gamma is telling us about the GRID
+#  and not about the atom.
+function reportWidthSweep(lineA, linesB)
+    length(linesB) < 2  &&  return( nothing )
+    println("\n  (4) THE WIDTH SWEEP.  Babushkin differential rate per sharing, one column per Gamma;  `vs A` is the")
+    println("      two-ordering rate over the one-ordering rate at the same sharing, so 1.00 means the second ordering")
+    println("      changed nothing there.")
+    hdr = @sprintf("  %11s | %13s |", "omega [eV]", "A, undamped")
+    for  w  in  WIDTHSEV    hdr = hdr * @sprintf(" %13s %7s |", @sprintf("G=%.3f eV", w), "vs A")    end
+    println(hdr)
+    tA = sum(sh.weight * sh.differentialRate.Babushkin  for sh in lineA.sharings)
+    for  i  in  1:length(lineA.sharings)
+        rA  = lineA.sharings[i].differentialRate.Babushkin
+        row = @sprintf("  %11.2f | %13.6e |", lineA.sharings[i].omega*27.211386, rA)
+        for  line  in  linesB
+            rB  = line.sharings[i].differentialRate.Babushkin
+            row = row * @sprintf(" %13.6e %7.3f |", rB, rA > 0.0 ? rB/rA : NaN)
+        end
+        println(row)
+    end
+    println("  " * "-"^(29 + 23*length(linesB)))
+    row = @sprintf("  %11s | %13.6e |", "BAND TOTAL", tA)
+    for  line  in  linesB
+        tB  = sum(sh.weight * sh.differentialRate.Babushkin  for sh in line.sharings)
+        row = row * @sprintf(" %13.6e %7.3f |", tB, tA > 0.0 ? tB/tA : NaN)
+    end
+    println(row)
 
     return( nothing )
 end

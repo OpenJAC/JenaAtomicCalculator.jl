@@ -119,6 +119,13 @@ using Printf, ..AngularMomentum, ..AtomicState, ..AutoIonization, ..Basics, ..Bs
                                                             electron-first time ordering is summed.  An EMPTY list leaves that ordering out
                                                             and says so in every printout;  it is the default, so a caller that knows
                                                             nothing of this field keeps exactly the behaviour of 16-Dec-2026.
+    + greenFinalWidth         ::Float64                 ... Width Gamma (a.u.) of the intermediate levels of the electron-first ordering,
+                                                            entering its denominator as `E_i - epsilon - E_n' + i Gamma/2`.  It is needed
+                                                            because that denominator vanishes whenever the photon energy equals an
+                                                            excitation energy of the final ion, where the intermediate is a REAL cascade
+                                                            step rather than a virtual one and carries a lifetime.  ZERO is the default and
+                                                            leaves the sum undamped, which reproduces every earlier number exactly and is
+                                                            sound only away from those resonances;  a warning fires where it is not.
     + NoEnergySharings        ::Int64                   ... Number of energy sharings that are used in the computations for each line.
     + gradingPower            ::Float64                 ... Grading of the energy-sharing quadrature toward the photon-rich end of the
                                                             band, where this process puts almost all of its strength; 1.0 is the plain
@@ -134,6 +141,7 @@ struct Settings  <:  AbstractProcessSettings
     gauges                    ::Array{UseGauge}
     green                     ::Array{GreenChannel,1}
     greenFinal                ::Array{GreenChannel,1}
+    greenFinalWidth           ::Float64
     NoEnergySharings          ::Int64 
     gradingPower              ::Float64
     maxKappa                  ::Int64  
@@ -176,7 +184,7 @@ end
         A `settings::RadiativeAuger.Settings` is returned.
 """
 function Settings()
-    Settings(EmMultipole[], UseGauge[], GreenChannel[], GreenChannel[], 0, 2.0, 3, false, CoulombInteraction(),
+    Settings(EmMultipole[], UseGauge[], GreenChannel[], GreenChannel[], 0.0, 0, 2.0, 3, false, CoulombInteraction(),
              LineSelection())
 end
 
@@ -188,13 +196,30 @@ end
     ... constructor for the nine fields this struct carried before `greenFinal` was added on 17-Dec-2026, so that a caller written against
         the earlier struct still works unchanged.  `greenFinal` is left EMPTY, which leaves the electron-first time ordering out of the
         amplitude -- the behaviour of every run before that date -- and every printout says so rather than passing the omission over in
-        silence.  Give the ten-field constructor, or the keyword constructor above, to request that ordering.  A
-        `settings::RadiativeAuger.Settings` is returned.
+        silence, and `greenFinalWidth` is zero for the same reason.  Give the eleven-field constructor, or the keyword constructor above, to
+        request that ordering.  A `settings::RadiativeAuger.Settings` is returned.
 """
 function Settings(multipoles::Array{EmMultipole}, gauges::Array{UseGauge}, green::Array{GreenChannel,1},
                   NoEnergySharings::Int64, gradingPower::Float64, maxKappa::Int64, printBefore::Bool,
                   operator::AbstractEeInteraction, lineSelection::LineSelection)
-    Settings(multipoles, gauges, green, GreenChannel[], NoEnergySharings, gradingPower, maxKappa, printBefore,
+    Settings(multipoles, gauges, green, GreenChannel[], 0.0, NoEnergySharings, gradingPower, maxKappa, printBefore,
+             operator, lineSelection)
+end
+
+
+"""
+`RadiativeAuger.Settings(multipoles::Array{EmMultipole}, gauges::Array{UseGauge}, green::Array{GreenChannel,1},
+                        greenFinal::Array{GreenChannel,1}, NoEnergySharings::Int64, gradingPower::Float64,
+                        maxKappa::Int64, printBefore::Bool, operator::AbstractEeInteraction, lineSelection::LineSelection)`
+    ... constructor for the ten fields this struct carried between 17-Dec-2026 and the addition of `greenFinalWidth` later the same day, so
+        that a caller written against that form still works unchanged.  The width is left at ZERO, which leaves the electron-first sum
+        UNDAMPED;  that is sound away from the resonances `greenFinalWidth` exists for and is reported rather than passed over where it is
+        not.  A `settings::RadiativeAuger.Settings` is returned.
+"""
+function Settings(multipoles::Array{EmMultipole}, gauges::Array{UseGauge}, green::Array{GreenChannel,1},
+                  greenFinal::Array{GreenChannel,1}, NoEnergySharings::Int64, gradingPower::Float64, maxKappa::Int64,
+                  printBefore::Bool, operator::AbstractEeInteraction, lineSelection::LineSelection)
+    Settings(multipoles, gauges, green, greenFinal, 0.0, NoEnergySharings, gradingPower, maxKappa, printBefore,
              operator, lineSelection)
 end
 
@@ -205,6 +230,7 @@ end
                         gauges::Union{Nothing,Array{UseGauge,1}} = nothing,
                         green::Union{Nothing,Array{GreenChannel,1}} = nothing,
                         greenFinal::Union{Nothing,Array{GreenChannel,1}} = nothing,
+                        greenFinalWidth::Union{Nothing,Float64} = nothing,
                         NoEnergySharings::Union{Nothing,Int64} = nothing,
                         gradingPower::Union{Nothing,Float64} = nothing,
                         maxKappa::Union{Nothing,Int64} = nothing,
@@ -220,6 +246,7 @@ function Settings(set::RadiativeAuger.Settings;
                         gauges::Union{Nothing,Array{UseGauge,1}} = nothing,
                         green::Union{Nothing,Array{GreenChannel,1}} = nothing,
                         greenFinal::Union{Nothing,Array{GreenChannel,1}} = nothing,
+                        greenFinalWidth::Union{Nothing,Float64} = nothing,
                         NoEnergySharings::Union{Nothing,Int64} = nothing,
                         gradingPower::Union{Nothing,Float64} = nothing,
                         maxKappa::Union{Nothing,Int64} = nothing,
@@ -231,6 +258,7 @@ function Settings(set::RadiativeAuger.Settings;
     if  isnothing(gauges)             gaugesx           = set.gauges             else   gaugesx           = gauges             end
     if  isnothing(green)              greenx            = set.green              else   greenx            = green              end
     if  isnothing(greenFinal)         greenFinalx       = set.greenFinal         else   greenFinalx       = greenFinal         end
+    if  isnothing(greenFinalWidth)    greenFinalWidthx  = set.greenFinalWidth    else   greenFinalWidthx  = greenFinalWidth    end
     if  isnothing(NoEnergySharings)   NoEnergySharingsx = set.NoEnergySharings   else   NoEnergySharingsx = NoEnergySharings   end
     if  isnothing(gradingPower)       gradingPowerx     = set.gradingPower       else   gradingPowerx     = gradingPower       end
     if  isnothing(maxKappa)           maxKappax         = set.maxKappa           else   maxKappax         = maxKappa           end
@@ -238,8 +266,8 @@ function Settings(set::RadiativeAuger.Settings;
     if  isnothing(operator)           operatorx         = set.operator           else   operatorx         = operator           end
     if  isnothing(lineSelection)      lineSelectionx    = set.lineSelection      else   lineSelectionx    = lineSelection      end
 
-    Settings( multipolesx, gaugesx, greenx, greenFinalx, NoEnergySharingsx, gradingPowerx, maxKappax, printBeforex,
-              operatorx, lineSelectionx )
+    Settings( multipolesx, gaugesx, greenx, greenFinalx, greenFinalWidthx, NoEnergySharingsx, gradingPowerx, maxKappax,
+              printBeforex, operatorx, lineSelectionx )
 end
 
 
@@ -248,6 +276,7 @@ function Base.show(io::IO, settings::RadiativeAuger.Settings)
     println(io, "gauges:                       $(settings.gauges)  ")
     println(io, "green:                        $(settings.green)  ")
     println(io, "greenFinal:                   $(settings.greenFinal)  ")
+    println(io, "greenFinalWidth:              $(settings.greenFinalWidth)  ")
     println(io, "NoEnergySharings:             $(settings.NoEnergySharings)  ")
     println(io, "gradingPower:                 $(settings.gradingPower)  ")
     println(io, "maxKappa:                     $(settings.maxKappa)  ")
@@ -333,7 +362,8 @@ end
 
 """
 `RadiativeAuger.amplitude(channel::RadiativeAuger.ReducedChannel, continuumLevel::Level, green::Array{GreenChannel,1},
-                          greenFinal::Array{GreenChannel,1}, initialLevel::Level, operator::AbstractEeInteraction,
+                          greenFinal::Array{GreenChannel,1}, greenFinalWidth::Float64, initialLevel::Level,
+                          operator::AbstractEeInteraction,
                           grid::Radial.Grid; printout::Bool=false)`  
     ... to compute the second-order radiative-Auger amplitude
 
@@ -390,7 +420,8 @@ end
         that kind is reproduced, treat every rate from this module as an order-of-magnitude statement.
 """
 function amplitude(channel::RadiativeAuger.ReducedChannel, continuumLevel::Level, green::Array{GreenChannel,1},
-                   greenFinal::Array{GreenChannel,1}, initialLevel::Level, operator::AbstractEeInteraction,
+                   greenFinal::Array{GreenChannel,1}, greenFinalWidth::Float64, initialLevel::Level,
+                   operator::AbstractEeInteraction,
                    grid::Radial.Grid; printout::Bool=false)
     symi = LevelSymmetry(initialLevel.J, initialLevel.parity)
     symt = LevelSymmetry(continuumLevel.J, continuumLevel.parity)
@@ -398,10 +429,15 @@ function amplitude(channel::RadiativeAuger.ReducedChannel, continuumLevel::Level
     photonFirst   = ComplexF64(0.);    noPhotonFirst   = 0
     electronFirst = ComplexF64(0.);    noElectronFirst = 0
     noNearPole    = 0;                 noUncoupled     = 0
+    #  `noInCore` counts the terms lying inside the Lorentzian core, i.e. within `widest` of a pole.  With a width given,
+    #  `widest` IS that width and the count says how much of the answer rests on one level's energy and lifetime;  with no
+    #  width it is a fixed 0.1 a.u., the scale at which a term starts to outweigh an ordinary one by more than tenfold.
+    noInCore      = 0
     # The denominator may come arbitrarily close to zero where a Green level sits at the energy left after the photon or
     # the electron has been emitted. Such a term is NOT dropped silently -- it is counted and reported, since a near-pole
     # is a statement about the Green expansion rather than about the physics of this line.
-    thr = 1.0e-6
+    thr    = 1.0e-6
+    widest = greenFinalWidth > 0.0 ? greenFinalWidth : 0.1
 
     for  greenChannel  in  green
         for  nLevel  in  greenChannel.gMultiplet.levels
@@ -454,16 +490,30 @@ function amplitude(channel::RadiativeAuger.ReducedChannel, continuumLevel::Level
                     continue
                 end
                 den = eni - channel.epsilon - nLevel.energy
-                if  abs(den) < thr    noNearPole = noNearPole + 1
+                #  `den` is `omega - (E_n' - E_f)` exactly, since the sharing fixes `epsilon = (E_i - E_f) - omega`, so it
+                #  VANISHES whenever the photon energy equals an excitation energy of the final ion.  There the
+                #  intermediate is not virtual at all but a REAL cascade step -- Auger emission into n', then radiative
+                #  decay n' -> f -- and a real level carries a lifetime, which is what `greenFinalWidth` supplies.
+                abs(den) < widest  &&  (noInCore = noInCore + 1)
+                if  greenFinalWidth > 0.0
+                    #  the resonant Lorentzian;  nothing is ever dropped, because the width removes the pole itself
+                    denX = Complex(den, 0.5*greenFinalWidth)
+                elseif  abs(den) < thr
+                    noNearPole = noNearPole + 1
+                    continue
                 else
-                    nPlusE = Basics.generateLevelWithExtraElectron(cOrbital, symi, nLevel)
-                    amEe   = AutoIonization.amplitude(operator, channel.kappa, channel.phase, nPlusE, initialLevel, grid;
-                                                      printout=false)
-                    amPh   = PhotoEmission.amplitude(Emission(), channel.multipole, channel.gauge, channel.omega,
-                                                     continuumLevel, nPlusE, grid)
-                    electronFirst   = electronFirst + amPh * amEe / den
-                    noElectronFirst = noElectronFirst + 1
+                    #  THE UNDAMPED BRANCH IS KEPT SEPARATE AND REAL on purpose:  dividing by `Complex(den, 0.0)` is not
+                    #  guaranteed to reproduce a real division bit for bit, and every number computed before the width
+                    #  existed came through this line.
+                    denX = den
                 end
+                nPlusE = Basics.generateLevelWithExtraElectron(cOrbital, symi, nLevel)
+                amEe   = AutoIonization.amplitude(operator, channel.kappa, channel.phase, nPlusE, initialLevel, grid;
+                                                  printout=false)
+                amPh   = PhotoEmission.amplitude(Emission(), channel.multipole, channel.gauge, channel.omega,
+                                                 continuumLevel, nPlusE, grid)
+                electronFirst   = electronFirst + amPh * amEe / denX
+                noElectronFirst = noElectronFirst + 1
             end
         end
         Defaults.setDefaults("relativistic subshell list", savedSubshells; printout=false)
@@ -496,6 +546,23 @@ function amplitude(channel::RadiativeAuger.ReducedChannel, continuumLevel::Level
     if  noNearPole > 0
         println(">>> RadiativeAuger.amplitude(): $noNearPole intermediate level(s) lie within $thr a.u. of a pole of " *
                 "this amplitude and were left out;  the Green expansion is not suited to this energy sharing.")
+    end
+    #  THE RESONANCE GUARD.  `den` = omega - (E_n' - E_f) vanishes on a real cascade step, so this is not a defect of the
+    #  expansion but a feature of the process, and the two cases must be reported differently:  WITH a width the answer is
+    #  finite and rests on the energy and lifetime of the few levels inside the Lorentzian core;  WITHOUT one it rests on
+    #  nothing at all, and that message is NOT suppressible by `printout` for the same reason the two-photon omega guard
+    #  is not -- a number nobody was warned about is the failure both guards exist to prevent.
+    if  noInCore > 0  &&  !isempty(greenFinal)
+        if  greenFinalWidth > 0.0
+            println(">>> RadiativeAuger.amplitude(): $noInCore intermediate level(s) lie within the width "               *
+                    "$greenFinalWidth a.u. of a pole, so this amplitude is carried by the Lorentzian core and is only "   *
+                    "as good as the energy AND the lifetime of those levels.")
+        else
+            println(">>> RadiativeAuger.amplitude(): $noInCore intermediate level(s) lie within $widest a.u. of a pole "  *
+                    "and `Settings.greenFinalWidth` is ZERO, so the electron-first sum is UNDAMPED where it is "          *
+                    "resonant and this amplitude is not a physical number.  Set a width:  the intermediate is a real "    *
+                    "cascade step there and carries a lifetime.")
+        end
     end
 
     return( photonFirst + electronFirst )
@@ -542,7 +609,8 @@ function  computeAmplitudesProperties(line::RadiativeAuger.Line, nm::Nuclear.Mod
             cLevel    = Basics.generateLevelWithExtraElectron(cOrbital, ch.tSymmetry, newfLevel)
             amplitude = RadiativeAuger.amplitude(RadiativeAuger.ReducedChannel(ch.multipole, ch.gauge, ch.omega, ch.epsilon, 
                                                                               ch.kappa, phase, ch.tSymmetry, ComplexF64(0.)), 
-                                                 cLevel, settings.green, settings.greenFinal, newiLevel, settings.operator,
+                                                 cLevel, settings.green, settings.greenFinal, settings.greenFinalWidth,
+                                                 newiLevel, settings.operator,
                                                  grid)
             push!( newChannels, ReducedChannel(ch.multipole, ch.gauge, ch.omega, ch.epsilon, ch.kappa, phase, ch.tSymmetry, 
                                                amplitude) )
