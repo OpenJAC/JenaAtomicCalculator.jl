@@ -462,34 +462,77 @@ end
 
 
 """
-`RadialIntegrals.rkDiagonal(k::Int64, a::Radial.Orbital, b::Radial.Orbital, grid::Radial.Grid)`  
+`RadialIntegrals.plateauDiagonalSum(k::Int64, a::Radial.Orbital, b::Radial.Orbital, grid::Radial.Grid, mtp::Int64;
+                                    step::Int64=10, relTol::Float64=0.01, holdSteps::Int64=3, fallbackM0::Int64=10)`
+    ... computes the diagonal r^k integral [P_a P_b + Q_a Q_b] r^k for k == -3, where a FIXED near-origin
+        cutoff cannot serve every orbital alike (TRIED AND REVERTED 17-Dec-2026, priority item 4/61: raising
+        a shared constant m0 10->150 converges a diffuse kappa<=-(l+1) valence orbital, e.g. Ca II 3d_5/2, but
+        regresses an already-converged compact one, e.g. Fe 3p_3/2 -- the needed cutoff depends on how
+        compact THIS orbital is, not on k alone). Instead of a fixed m0, the tail sum S(i) = sum_{j=i}^{mtp}
+        term(j) is formed once for every i, and the SMALLEST i is accepted for which `holdSteps` consecutive
+        advances of `step` grid points each change S by less than `relTol` relative -- a genuine plateau,
+        not one quiet step. A compact, well-resolved orbital plateaus almost immediately (small i, no real
+        density lost); a diffuse kappa<=-(l+1) orbital plateaus far later, once the near-origin noise has
+        decayed away. If NO such plateau is found before the scan exhausts the orbital -- the diffuse,
+        high-Z case this does not yet solve, e.g. Sr II's valence 4d_5/2 -- a warning is printed naming the
+        orbital pair, and the OLD fixed cutoff `fallbackM0` is used so behaviour for that case is unchanged
+        rather than guessed. A value::Float64 is returned.
+"""
+function plateauDiagonalSum(k::Int64, a::Radial.Orbital, b::Radial.Orbital, grid::Radial.Grid, mtp::Int64;
+                            step::Int64=10, relTol::Float64=0.01, holdSteps::Int64=3, fallbackM0::Int64=10)
+    term(i) = (a.P[i] * b.P[i] + a.Q[i] * b.Q[i]) * (grid.r[i]^k) * grid.wr[i]
+
+    S = zeros(Float64, mtp)
+    S[mtp] = term(mtp)
+    for  i = (mtp-1):-1:1   S[i] = S[i+1] + term(i)   end
+
+    i = 2
+    while  i + holdSteps*step <= mtp
+        ok = true
+        for  h = 1:holdSteps
+            s1 = S[i + (h-1)*step];   s2 = S[i + h*step]
+            if  abs(s1) < 1.0e-300  ||  abs(s1 - s2) / abs(s1) > relTol
+                ok = false;   break
+            end
+        end
+        ok   &&   return( S[i] )
+        i = i + step
+    end
+
+    println(">>> RadialIntegrals.plateauDiagonalSum(): no near-origin plateau found for " *
+             "<$(a.subshell)|r^$k|$(b.subshell)> within $relTol relative tolerance -- using the old fixed " *
+             "cutoff m0=$fallbackM0; this orbital pair is NOT trustworthy at this rank (a diffuse kappa<=-(l+1) " *
+             "valence orbital at high Z, cf. priority item 4/61 -- still an open defect, not a guess).")
+
+    return( S[fallbackM0] )
+end
+
+
+"""
+`RadialIntegrals.rkDiagonal(k::Int64, a::Radial.Orbital, b::Radial.Orbital, grid::Radial.Grid)`
     ... computes the (radial and diagonal) integral of r^k for two radial orbital functions.
 
-+ (k::Int64, a::Radial.Orbital, b::Radial.Orbital, grid::Radial.Grid)`  
++ (k::Int64, a::Radial.Orbital, b::Radial.Orbital, grid::Radial.Grid)`
     ... computes this integral for two relativistic orbitals:   < r^k >_ab = int_0^\\infty  dr  [P_a P_b + Q_a Q_b]  r^k
         A value::Float64 is returned.
 """
 function rkDiagonal(k::Int64, a::Radial.Orbital, b::Radial.Orbital, grid::Radial.Grid)
     mtp = min(size(a.P, 1), size(b.P, 1))
 
-    wa = 0.
     # Don't allow too small r-values -- graduated with how negative k is, since r^k for very negative k
     # blows up catastrophically at the innermost grid points, amplifying any tiny residual imprecision
     # in the tabulated P/Q there (see project_zeeman_hfs_bugs.md, 30-Jul-2026, for the kappa<=-3 case
     # this matters most for; k<=-4 is not fully resolved even at m0=18 for kappa<=-3 orbitals -- a known,
     # documented residual, not chased further this session).
-    # TRIED AND REVERTED, 17-Dec-2026 (priority item 4/61): raising m0 10->150 for k==-3 does fix a DIFFUSE
-    # kappa<=-3 valence orbital (Ca II 3d_5/2 converges to 0.72 by m0=150..200, not m0=10's wrong 18.6), but
-    # it regresses a COMPACT kappa=-2 orbital that was already fine at m0=10 (Fe 3p_3/2, <r>=0.75 a.u.: 79.55
-    # at m0=10, already converged, vs 79.22 at m0=150 and 57.19 at m0=200 -- real density lost, not noise
-    # removed), which is exactly what broke testModule_Hfs. So the near-origin cutoff this orbital needs is
-    # NOT a property of k alone, it is a property of how compact THIS orbital is, and no single constant
-    # serves both a diffuse valence d5/2 and a compact core/valence p3/2 on the same grid. A real fix needs a
-    # cutoff tied to the orbital's own scale (or a convergence-detected stop), not a bigger shared m0 -- see
-    # priority item 4/61 for the fuller record and project apps/apps-lorenzo-jac-grasp-comparison/jac_runs/.
-    if      k > -3   m0 = 2
-    elseif  k == -3  m0 = 10
-    else             m0 = 18   end
+    # k == -3 USES A CONVERGENCE-DETECTED CUTOFF, 17-Dec-2026 (priority item 4/61) -- see
+    # RadialIntegrals.plateauDiagonalSum's own docstring for why a fixed m0 cannot serve every orbital alike.
+    if  k == -3
+        return( RadialIntegrals.plateauDiagonalSum(k, a, b, grid, mtp) )
+    end
+
+    wa = 0.
+    if  k > -3   m0 = 2
+    else         m0 = 18   end
     for  i = m0:mtp   wa = wa + (a.P[i] * b.P[i] + a.Q[i] * b.Q[i]) * (grid.r[i]^k) * grid.wr[i]   end
     return( wa )
 end
