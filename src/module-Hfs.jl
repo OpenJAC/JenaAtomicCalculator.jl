@@ -418,8 +418,79 @@ end
 
 
 """
-`Hfs.computeAmplitudesProperties(outcome::Hfs.Outcome, nm::Nuclear.Model, grid::Radial.Grid, settings::Hfs.Settings, 
-                                      im::Hfs.InteractionMatrix)`  
+`Hfs.computeKappaBlockDecomposition(mp::EmMultipole, level::Level, nm::Nuclear.Model, grid::Radial.Grid; printout::Bool=true)`
+    ... decomposes the diagonal hyperfine constant A (mp = M1) or B (mp = E2) of the given level into contributions from
+        pairs of relativistic angular symmetries (kappa_a, kappa_b), and -- within each block -- into the individual
+        orbital pairs {a,b}, mirroring the relativistic kappa-block / orbital-pair decomposition of Nezosi et al.
+        (unpublished GRASPGx benchmark note, Eq. 14), built for the GRASP/JAC hyperfine comparison
+        (apps/apps-lorenzo-jac-grasp-comparison, b26.02; priority item 4). M3 is not supported: its radial integral
+        is not yet trustworthy for every kappa (see priority item 4's own text).
+
+        Uses the SAME SpinAngular coefficients and radial integrals Hfs.amplitude itself sums over -- the CSF-pair
+        loop below is structurally the same one, binning each SpinAngular.Coefficient1p by its own (c.a, c.b) instead
+        of accumulating directly into one scalar -- so the blocks and the ordinary A (or B) agree by construction,
+        not by a second, independently-written formula; this is verified in testModule_Hfs by summing the returned
+        blocks and comparing against Hfs.amplitude's own total. Each block/pair value is in the SAME physical units
+        as the printed "A" or "B" column (MHz), already carrying the nuclear moment and the Hartree-to-MHz
+        conversion, exactly as the HFS parameters table's own "Prepare A"/"Prepare B" lines do.
+
+    + mp        ::EmMultipole      ... M1 (gives the A-constant blocks) or E2 (gives the B-constant blocks).
+    + level     ::Level            ... the (fine-structure) level whose diagonal hyperfine constant is decomposed.
+    + nm        ::Nuclear.Model    ... supplies the nuclear moment (mu for M1, Q for E2) and the spin I.
+    + grid      ::Radial.Grid
+
+        A tuple (kappaBlocks::Dict{Tuple{Int64,Int64},Float64}, pairs::Dict{Tuple{Subshell,Subshell},Float64},
+        total::Float64) is returned: kappaBlocks sums each unordered (kappa_a,kappa_b) pair's contribution, pairs
+        keeps every individual orbital pair, and total is the ordinary A or B value these two decompose (summing
+        either dict's values reproduces it).
+"""
+function computeKappaBlockDecomposition(mp::EmMultipole, level::Level, nm::Nuclear.Model, grid::Radial.Grid; printout::Bool=true)
+    if        mp == M1    opa = SpinAngular.OneParticleOperator(1, plus);  hfsFunc = InteractionStrength.hfs_tM1
+    elseif    mp == E2    opa = SpinAngular.OneParticleOperator(2, plus);  hfsFunc = InteractionStrength.hfs_tE2
+    else      error("Hfs.computeKappaBlockDecomposition(): unsupported nuclear multipole $mp; implemented are M1 and E2.")
+    end
+
+    J  = AngularMomentum.oneJ(level.J)
+    we = Defaults.convertUnits("energy: from atomic to Hz", 1.0) / 1.0e6                          # energy factor into MHz
+    if  mp == M1   wx = Defaults.convertUnits("moment: from nuclear magneton to atomic", 1.0) * nm.mu / nm.spinI.num * nm.spinI.den * we /
+                        sqrt( J * (J+1) )
+    else           wx = Defaults.convertUnits("cross section: from barn to atomic unit", 1.0) * 2 * sqrt( (2J-1) / ((J+1)*(2J+3)) ) * nm.Q * we
+    end
+
+    kappaBlocks = Dict{Tuple{Int64,Int64}, Float64}();    pairs = Dict{Tuple{Subshell,Subshell}, Float64}()
+    nr           = length(level.basis.csfs);              subshellList = level.basis.subshells
+    for  r = 1:nr
+        for  s = 1:nr
+            level.basis.csfs[r].parity != level.parity  &&   continue
+            level.basis.csfs[s].parity != level.parity  &&   continue
+            wa = SpinAngular.computeCoefficients(opa, level.basis.csfs[r], level.basis.csfs[s], subshellList)
+            w  = level.mc[r] * level.mc[s]
+            for  c in wa
+                contribution = w * c.T / sqrt(Basics.subshell_2j(c.a) + 1) * hfsFunc(level.basis.orbitals[c.a], level.basis.orbitals[c.b], grid) * wx
+                ka = c.a.kappa;    kb = c.b.kappa;    key = ka <= kb  ?  (ka,kb)  :  (kb,ka)
+                kappaBlocks[key]        = get(kappaBlocks, key, 0.0) + contribution
+                pairs[(c.a, c.b)]       = get(pairs, (c.a, c.b), 0.0) + contribution
+            end
+        end
+    end
+    total = sum(values(kappaBlocks))
+
+    if  printout
+        println("\n  Relativistic kappa-block decomposition of " * (mp == M1 ? "A" : "B") * " [MHz] for level " *
+                 "$(TableStrings.level(level.index))  $(string(LevelSymmetry(level.J, level.parity))):")
+        for  (key, value) in sort(collect(kappaBlocks), by = x -> -abs(x[2]))
+            @printf("    kappa = (%3i, %3i)   %14.6e\n", key[1], key[2], value)
+        end
+        @printf("    %-20s %14.6e   (sum of blocks; the ordinary A/B value)\n", "total", total)
+    end
+
+    return( (kappaBlocks, pairs, total) )
+end
+
+
+"""
+`Hfs.computeAmplitudesProperties(outcome::Hfs.Outcome, nm::Nuclear.Model, grid::Radial.Grid, settings::Hfs.Settings,
+                                      im::Hfs.InteractionMatrix)`
     ... to compute all amplitudes and properties of for a given level; an outcome::Hfs.Outcome is returned for which the amplitudes and
         properties are evaluated explicitly.
 """

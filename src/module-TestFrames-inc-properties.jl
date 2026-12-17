@@ -668,7 +668,7 @@ function testModule_Hfs(; short::Bool=true)
                             # used the field names of a retired type.  All four are repaired, so the test now
                             # covers the F-resolved multiplet as well.
 
-    wb = perform(wa)
+    wb = perform(wa; output=true)
     ###
     Defaults.setDefaults("print summary: close", "")
     println("aaa  ")
@@ -681,6 +681,28 @@ function testModule_Hfs(; short::Bool=true)
               testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-Hfs-b-approved.sum"),
                                 joinpath(@__DIR__, "..", "test", "test-Hfs-b-new.sum"),
                                 "Selected (non-) diagonal hyperfine amplitudes:", 15)
+    #
+    # Hfs.computeKappaBlockDecomposition (added 17-Dec-2026, priority item 4): check that summing its own
+    # kappa-blocks reproduces the ordinary A and B this same outcome already carries, on a system with TWO
+    # open subshells (3s and 3p, both kappa=-1/-2 present together) so cross-terms genuinely occur, not
+    # only the trivial single-subshell case. This is the decisive check: a formula that only matched on a
+    # one-orbital system could still be missing a cross-term factor of two, which the richer case would
+    # catch and this one does not let slip through unnoticed.
+    nm = wa.nuclearModel;   we = Defaults.convertUnits("energy: from atomic to Hz", 1.0) / 1.0e6
+    for  outcome in wb[Hfs.Settings]
+        aExpected = outcome.AIoverMu / nm.spinI.num * nm.spinI.den * nm.mu * we
+        bExpected = outcome.BoverQ * nm.Q * we
+        (_, _, aTotal) = Hfs.computeKappaBlockDecomposition(Basics.M1, outcome.Jlevel, nm, wa.grid; printout=false)
+        (_, _, bTotal) = Hfs.computeKappaBlockDecomposition(Basics.E2, outcome.Jlevel, nm, wa.grid; printout=false)
+        if  abs(aTotal - aExpected) > 1.0e-8 * max(abs(aExpected), 1.0)
+            success = false
+            println("  ** Hfs.computeKappaBlockDecomposition(M1) sums to $aTotal, expected $aExpected")
+        end
+        if  abs(bTotal - bExpected) > 1.0e-8 * max(abs(bExpected), 1.0)
+            success = false
+            println("  ** Hfs.computeKappaBlockDecomposition(E2) sums to $bTotal, expected $bExpected")
+        end
+    end
     testPrint("testModule_Hfs()::", success)
     return(success)
 end
