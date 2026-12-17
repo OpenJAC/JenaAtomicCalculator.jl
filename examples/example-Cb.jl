@@ -172,6 +172,17 @@ elseif  false
     #   LandeZeeman's zeeman_n1/CL_reduced_me_rb), not investigated further per the user's explicit request
     #   to keep this pass at "runs and is reasonable", not a deep dive. Only the J=3/2 result above is dated;
     #   J=5/2's E2/M3 numbers are NOT to be trusted (Rule 7).
+    #
+    # E2 (B) HALF OF THE OPEN BUG FIXED 17-Dec-2026 (priority item 4/61, module-RadialIntegrals.jl's
+    #   rkDiagonal(-3,...) convergence-detected near-origin cutoff, found while running the GRASP/JAC
+    #   comparison in apps/apps-lorenzo-jac-grasp-comparison). Re-run with the fix in place, J=5/2: B/Q now
+    #   115.47 (target 151.4, -23.7%), inside the SAME ~20-30% single-CSF-vs-Dirac-Fock ballpark as every
+    #   other constant on this branch -- no longer the ~1.7e5x-off number quoted above. A/mu is unchanged
+    #   (M1 was never touched). C/Omega (M3, rank -4, rkNonDiagonal) is UNTOUCHED by this fix and remains
+    #   exactly as catastrophically wrong as before (-1.309e-4 vs target 7.8e-8) -- still the harder, still
+    #   open half (item 4/61's own text covers only E2; M3 would need the same convergence-detection idea
+    #   applied to rkNonDiagonal's k<=-4 branch, not done). This is a corrected claim, not a verified one --
+    #   the maintainer's own judgement still sets whatever `Last successful` date this deserves.
     nm = Nuclear.Model(21., FermiNucleus(), 45., 3.6, AngularJ64(7//2), 0.0, 0.0, 0.0)
     wa = Atomic.Computation(Atomic.Computation(), name="Cb-e-Sc3d4s2-DFS", grid=Radial.Grid(true),
                             nuclearModel=nm,
