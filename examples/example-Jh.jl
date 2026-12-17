@@ -289,6 +289,7 @@ elseif  false
     println(">>> a line-only spectrum. Bound-free supplies the physical floor that makes it meaningful.")
     #
 elseif  false
+    # Last visit:  16-Dec-2026
     # Last visit:  07-Nov-2026
     # Last visit:  20-Oct-2026
     # Last successful:  19-Oct-2026   ## crossover at omega = 0.95 Ha: bound-bound 1.0e-9, free-free 9.8e-9
