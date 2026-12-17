@@ -1590,6 +1590,133 @@ end
 
 
 """
+`TestFrames.testMethod_PseudostateResonanceGuards(; short::Bool=true)`
+    ... exercises the two guards that `PhotoIonizationPseudostates` gained with priority item 38's route (b):
+        `checkWidthFeasibility`, which REFUSES before the first solve when a declared resonance width cannot be
+        resolved by the given box, and `checkResonanceSampling`, which WARNS after the diagonalization whenever the
+        bound reference weight sits on fewer than three sticks. Both are asserted in both directions -- firing where
+        they must and staying SILENT where they must -- and the box the refusal RECOMMENDS is itself checked for
+        feasibility. Returns success::Bool.
+"""
+function testMethod_PseudostateResonanceGuards(; short::Bool=true)
+    printstyled("\n\nTest the pseudostate resonance-sampling guards  ... \n", color=:cyan)
+    # WHY THIS TEST EXISTS (added 17-Dec-2026, priority item 38 route (b), committed 14-Dec-2026 as 56028b80).  Both
+    # guards were shown to FIRE once, by hand, on the He 1s^2 -> 2s2p case, and then nothing in the suite reached
+    # either of them:  a guard that is never exercised stops guarding silently, and this one protects a conclusion
+    # rather than a number -- without it a box too coarse to sample a resonance returns a smooth ramp that reads as
+    # a physical absence of structure.
+    #
+    # WHAT THIS TEST WOULD NOT SEE, stated because a detector owes the sentence:  it asserts only that the guards
+    # fire and fall silent at the right places, given the weights and spacings handed to them.  It does NOT check
+    # that `weightOnReference` or `localSpacing` are themselves computed correctly;  a wrong weight would pass every
+    # check below while making both guards meaningless, and only a real diagonalization can test that.
+    success = true
+
+    # (1) NO DECLARATION, NO REFUSAL.  expectedResonanceWidth = nothing is the default, and a caller who has not
+    #     declared a width must never be stopped -- however coarse the box.  The POSITION and the background are
+    #     correct at any box, and only the profile is at stake, so refusing by default would be wrong.
+    setNone = PhotoIonizationPseudostates.Settings(PhotoIonizationPseudostates.Settings(); pseudostateWindow=(2.0, 2.2))
+    try
+        PhotoIonizationPseudostates.checkWidthFeasibility(10.0, setNone)
+    catch err
+        success = false;   println("** checkWidthFeasibility refused an undeclared width at rbox = 10: $(typeof(err))")
+    end
+
+    # (2) THE THRESHOLD, FROM BOTH SIDES.  The condition is 3 * spacing > Gamma with spacing = pi sqrt(2 E) / rbox at
+    #     the window's midpoint, so for E = 2.1 Ha and Gamma = 1.4e-3 Ha (about 38 meV, the He 2s2p width) the box
+    #     must reach rbox = 3 pi sqrt(4.2) / 1.4e-3 = 1.3797e4 a.u.  Bracketing that closed form is what makes this a
+    #     test of the CRITERION rather than of one hand-picked case:  a one-sided check passes for any guard that
+    #     refuses everything.
+    gammaHe   = 1.4e-3
+    midE      = 2.1
+    setHe     = PhotoIonizationPseudostates.Settings(PhotoIonizationPseudostates.Settings();
+                                                    pseudostateWindow=(2.0, 2.2), expectedResonanceWidth=gammaHe)
+    rboxNeeded = 3pi * sqrt(2*midE) / gammaHe
+    for  (rbox, mustRefuse)  in  [ (200.0, true), (13000.0, true), (14000.0, false), (1.0e5, false) ]
+        refused = false
+        try
+            PhotoIonizationPseudostates.checkWidthFeasibility(rbox, setHe)
+        catch err
+            refused = true
+            if  !(err isa ErrorException)
+                success = false;   println("** checkWidthFeasibility raised the wrong exception type at rbox = $rbox: $(typeof(err))")
+            end
+        end
+        if  refused != mustRefuse
+            success = false
+            println("** checkWidthFeasibility at rbox = $rbox gave refused = $refused, expected $mustRefuse " *
+                    "(the closed form puts the threshold at $(rboxNeeded) a.u.)")
+        end
+    end
+
+    # (3) THE REMEDY THE REFUSAL QUOTES MUST ITSELF WORK.  The error names a `rboxNeeded`;  an error whose advice is
+    #     still infeasible is worse than no error, since the caller follows it and is refused again.  Equality is the
+    #     boundary -- the test is `3*spacing > gamma`, so the exact threshold passes -- and the nudge upward keeps
+    #     this from turning on the last bit of a float.
+    try
+        PhotoIonizationPseudostates.checkWidthFeasibility(rboxNeeded * (1 + 1.0e-9), setHe)
+    catch err
+        success = false
+        println("** checkWidthFeasibility still refuses at the box its own message recommends, $(rboxNeeded) a.u.")
+    end
+
+    # (4) A NON-POSITIVE DECLARED WIDTH IS AN ERROR, not a silent pass.  `nothing` is how a caller says "no
+    #     expectation";  a zero or negative Gamma is a mistake, and taking it for a declaration would make the
+    #     comparison meaningless in a way no later output would reveal.
+    for  badGamma  in  [ 0.0, -1.0e-3 ]
+        setBad = PhotoIonizationPseudostates.Settings(PhotoIonizationPseudostates.Settings();
+                                                     pseudostateWindow=(2.0, 2.2), expectedResonanceWidth=badGamma)
+        raised = false
+        try    PhotoIonizationPseudostates.checkWidthFeasibility(1.0e6, setBad)
+        catch  err    raised = true
+        end
+        if  !raised
+            success = false;   println("** checkWidthFeasibility accepted expectedResonanceWidth = $badGamma as a width")
+        end
+    end
+
+    # (5) THE SAMPLING GUARD, WHICH NEEDS NO DECLARATION AT ALL and is therefore the one that fires on a run nobody
+    #     prepared for it.  Its criterion: one unit of bound reference weight shared by three sticks puts at most a
+    #     third on any one of them, so a stick carrying MORE than a third says fewer than three share it.  A
+    #     synthetic spectrum is enough here -- the guard reads only the weights, the energies and the spacings.
+    stick(e, w) = PhotoIonizationPseudostates.StickState(e, EmProperty(0., 0.), 1.0e-2, w, Dict{Int64,Float64}(), -2)
+    spectrumOf(ws) = PhotoIonizationPseudostates.Spectrum(LevelSymmetry(AngularJ64(1), Basics.minus), [-2, 1],
+                                                          Level(), Level(),
+                                                          [ stick(2.0 + 0.01*k, ws[k])  for k = 1:length(ws) ])
+    warnedOn(spectrum) = begin
+        buf = IOBuffer()
+        Base.CoreLogging.with_logger(Base.CoreLogging.SimpleLogger(buf, Base.CoreLogging.Warn)) do
+            PhotoIonizationPseudostates.checkResonanceSampling(spectrum, 200.0)
+        end
+        occursin("checkResonanceSampling", String(take!(buf)))
+    end
+    #     THE He CASE AS MEASURED (0.9576 on one stick of 114), a bare majority, the exact boundary 1/3 which must
+    #     stay SILENT since the test is `wMax <= 1/3`, a well-sampled resonance, and a single-stick spectrum that the
+    #     early return must leave alone -- a guard able to fire where there is nothing to judge is noise.
+    cases = [ (vcat([0.9576], fill(4.0e-4, 113)), true,  "the He 2s2p case as measured"),
+              ([0.40, 0.30, 0.20, 0.10],          true,  "a bare majority on one stick"),
+              ([1/3, 1/3, 1/3],                   false, "the exact boundary, three sticks sharing equally"),
+              ([0.30, 0.28, 0.24, 0.18],          false, "a resonance spread over four sticks"),
+              ([0.99],                            false, "a one-stick spectrum, below the early return") ]
+    for  (ws, mustWarn, what)  in  cases
+        got = warnedOn(spectrumOf(ws))
+        if  got != mustWarn
+            success = false
+            println("** checkResonanceSampling on $what gave warned = $got, expected $mustWarn")
+        end
+    end
+
+    success  &&  println("    ... the feasibility refusal brackets its own closed-form threshold between 13000 and 14000 a.u. " *
+                         "and the box it recommends is feasible, a non-positive declared width raises, and the sampling " *
+                         "warning fires on one dominant stick while staying silent at the 1/3 boundary and on a one-stick " *
+                         "spectrum.")
+
+    testPrint("testMethod_PseudostateResonanceGuards()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testMethod_RacahSphericalHarmonics(; short::Bool=true)`
     ... exercises the two symbolic angular types `RacahAlgebra.Ylm` and `RacahAlgebra.Djpq` -- construction from each
         argument kind, equality in both directions, printed form -- and `RacahAlgebra.differentiateYlm` against the

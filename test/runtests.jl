@@ -35,6 +35,9 @@ end
         @test TestFrames.testMethod_Wigner_3j()
         @test TestFrames.testMethod_HydrogenicRates()
         @test TestFrames.testMethod_OrbitalOrthonormality()
+        @test TestFrames.testMethod_PseudostateResonanceGuards()  # added 17-Dec-2026 (item 38, route (b)); the two
+                                                           # guards that refuse, and warn about, a box too coarse
+                                                           # to sample the resonance it contains
         @test TestFrames.testMethod_OrbitalPhaseConvention()  # added 15-Dec-2026 (item 3, clause d); the orbital
                                                            # phase convention, which an injection showed no other
                                                            # test asserts
