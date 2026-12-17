@@ -478,6 +478,15 @@ function rkDiagonal(k::Int64, a::Radial.Orbital, b::Radial.Orbital, grid::Radial
     # in the tabulated P/Q there (see project_zeeman_hfs_bugs.md, 30-Jul-2026, for the kappa<=-3 case
     # this matters most for; k<=-4 is not fully resolved even at m0=18 for kappa<=-3 orbitals -- a known,
     # documented residual, not chased further this session).
+    # TRIED AND REVERTED, 17-Dec-2026 (priority item 4/61): raising m0 10->150 for k==-3 does fix a DIFFUSE
+    # kappa<=-3 valence orbital (Ca II 3d_5/2 converges to 0.72 by m0=150..200, not m0=10's wrong 18.6), but
+    # it regresses a COMPACT kappa=-2 orbital that was already fine at m0=10 (Fe 3p_3/2, <r>=0.75 a.u.: 79.55
+    # at m0=10, already converged, vs 79.22 at m0=150 and 57.19 at m0=200 -- real density lost, not noise
+    # removed), which is exactly what broke testModule_Hfs. So the near-origin cutoff this orbital needs is
+    # NOT a property of k alone, it is a property of how compact THIS orbital is, and no single constant
+    # serves both a diffuse valence d5/2 and a compact core/valence p3/2 on the same grid. A real fix needs a
+    # cutoff tied to the orbital's own scale (or a convergence-detected stop), not a bigger shared m0 -- see
+    # priority item 4/61 for the fuller record and project apps/apps-lorenzo-jac-grasp-comparison/jac_runs/.
     if      k > -3   m0 = 2
     elseif  k == -3  m0 = 10
     else             m0 = 18   end
