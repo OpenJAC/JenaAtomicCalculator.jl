@@ -232,7 +232,9 @@ elseif true
     # Every number moves the right way and the gauge rate ratio has come down from 20.1 to 5.18, but NEITHER COLUMN HAS
     # REACHED THE PHYSICS:  a satellite still cannot carry 25 % of its parent line, so the Coulomb column remains
     # unusable, and 4.6 % Babushkin sits above the 1e-3 .. 1e-2 rule for light elements -- level with Kostroun and
-    # Baptista's CALCULATED 4 % for argon K-MM, well above krypton's MEASURED 0.77 %.
+    # Baptista's CALCULATED 4 % for argon K-MM, well above krypton's MEASURED 0.77 %.  The three gauge rate ratios in
+    # that table are quoted to three figures only to show the TREND;  the last of them is not converged, for the
+    # reason set out under the quadrature below.
     #
     # TWO THINGS THIS RUN DOES SETTLE, and they are what the missing-ordering question was for.
     # (1) THE ONE-ORDERING OFF-SHELL LAW HOLDS, AND THE TWO-ORDERING AMPLITUDE BREAKS IT.  With one ordering the gauge
@@ -274,10 +276,31 @@ elseif true
     # smoothly and monotonically over eleven orders, most of it the omega^3 phase-space factor that Gauss-Legendre
     # integrates exactly;  the two-ordering band DIPS BY MORE THAN TWO ORDERS IN THE MIDDLE of the range -- see branch
     # (c), where it is plainest -- and a graded rule withdraws its nodes from exactly there.
-    # WHAT IS MEASURED SO FAR:  ten graded sharings reproduce to every printed digit when re-run in a separate process,
-    # and a DIP IS NOT A PEAK -- a cancellation minimum contributes little to the integral, so missing it costs little,
-    # where a missed resonance peak would cost everything.  That is an argument for expecting the rules still to agree,
-    # not a measurement that they do;  the two-rule re-run belongs in this table and is not yet in it.
+    # SO IT WAS RE-MEASURED ON THE TWO-ORDERING INTEGRAND, 18-Dec-2026, and the two gauges part company.  Same three
+    # rules, same `raGamma = 0.1 eV`, all five lines, the independent PLAIN rule at 24 nodes as the reference:
+    #
+    #                                                   Coulomb                   Babushkin          pole hits
+    #     graded (p = 2.0)   10 sharings      4.119101e-05   -5.874 %    7.958241e-06   +0.057 %          0
+    #                        16 sharings      4.292380e-05   -1.914 %    7.954855e-06   +0.015 %          8
+    #     plain  (p = 1.0)   24 sharings      4.376135e-05    reference  7.953670e-06    reference       10
+    #
+    # THE BABUSHKIN BAND IS CONVERGED AND THE CLAIM NOW RESTS ON MEASUREMENT RATHER THAN ON THE ARGUMENT ABOVE:  the
+    # graded rule at 16 and the plain rule at 24 agree to 0.015 % from differently placed nodes and differently
+    # weighted sums, and the TEN graded sharings this branch uses reach that to 0.057 %.  So the yield is 4.60 %
+    # whichever rule forms it, and the dip in the middle of the band is indeed benign.  It is also stable across meshes
+    # that DO and DO NOT sample the poles, which disposes of the obvious worry: the resonance is negligible here.
+    #
+    # THE COULOMB BAND IS NOT CONVERGED -- 4.119, 4.292, 4.376e-05, still climbing, 5.9 % across the three.  Where the
+    # length amplitude has its cancellation DIP near 239 eV the gauge ratio spikes to 249, so the velocity amplitude
+    # has a relative BUMP there;  a dip in the middle is benign and a BUMP in the middle is exactly what no rule
+    # handles, since grading withdraws its nodes from precisely that region.  The column that must not be used on
+    # physical grounds is therefore also the one the quadrature cannot integrate, for one shared cause.
+    #
+    # WHICH MEANS THE GAUGE RATIO CARRIES THAT ERROR AND MUST NOT BE QUOTED AS CONVERGED:  it is 5.18 at ten graded
+    # sharings and 5.40 at sixteen.  Read it as "about five and still moving with the mesh", not as a number.  The
+    # `pole hits` column above is also why: branch (d)'s own mesh never enters the Lorentzian core while the two
+    # denser ones do, so the resonance and the interior structure are entangled in the Coulomb column and only a
+    # width sweep at FIXED node count separates them.
     # BUT CONVERGED IS NOT CORRECT, and the two must not be confused:  the sum is formed properly, both time orderings
     # are present, the recoupling survives the one test that can see it -- and the absolute scale is still wrong by
     # something like a factor of five.  NO `Last successful` DATE IS EARNED HERE.
