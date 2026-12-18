@@ -232,9 +232,9 @@ elseif true
     # Every number moves the right way and the gauge rate ratio has come down from 20.1 to 5.18, but NEITHER COLUMN HAS
     # REACHED THE PHYSICS:  a satellite still cannot carry 25 % of its parent line, so the Coulomb column remains
     # unusable, and 4.6 % Babushkin sits above the 1e-3 .. 1e-2 rule for light elements -- level with Kostroun and
-    # Baptista's CALCULATED 4 % for argon K-MM, well above krypton's MEASURED 0.77 %.  The three gauge rate ratios in
-    # that table are quoted to three figures only to show the TREND;  the last of them is not converged, for the
-    # reason set out under the quadrature below.
+    # Baptista's CALCULATED 4 % for argon K-MM, well above krypton's MEASURED 0.77 %.  All three gauge rate ratios in
+    # that table are converged in the mesh;  see the quadrature discussion below, and in particular why a FINER mesh
+    # makes the Coulomb one look worse rather than better.
     #
     # TWO THINGS THIS RUN DOES SETTLE, and they are what the missing-ordering question was for.
     # (1) THE ONE-ORDERING OFF-SHELL LAW HOLDS, AND THE TWO-ORDERING AMPLITUDE BREAKS IT.  With one ordering the gauge
@@ -290,17 +290,30 @@ elseif true
     # whichever rule forms it, and the dip in the middle of the band is indeed benign.  It is also stable across meshes
     # that DO and DO NOT sample the poles, which disposes of the obvious worry: the resonance is negligible here.
     #
-    # THE COULOMB BAND IS NOT CONVERGED -- 4.119, 4.292, 4.376e-05, still climbing, 5.9 % across the three.  Where the
-    # length amplitude has its cancellation DIP near 239 eV the gauge ratio spikes to 249, so the velocity amplitude
-    # has a relative BUMP there;  a dip in the middle is benign and a BUMP in the middle is exactly what no rule
-    # handles, since grading withdraws its nodes from precisely that region.  The column that must not be used on
-    # physical grounds is therefore also the one the quadrature cannot integrate, for one shared cause.
+    # THE COULOMB COLUMN APPEARS TO CLIMB -- 4.119, 4.292, 4.376e-05, 5.9 % across the three -- AND THE RISING SERIES
+    # IS THE ARTIFACT, NOT THE COARSE MESH.  That was settled the same day by repeating the series with the width
+    # raised 25-fold to 2.5 eV, which damps the poles:  the drift with node count falls from +6.240 % to +0.246 %,
+    # while Babushkin moves by -0.057 % at BOTH widths.  Read the `pole hits` column beside it -- 0, 8, 10 -- and the
+    # mechanism is plain.
     #
-    # WHICH MEANS THE GAUGE RATIO CARRIES THAT ERROR AND MUST NOT BE QUOTED AS CONVERGED:  it is 5.18 at ten graded
-    # sharings and 5.40 at sixteen.  Read it as "about five and still moving with the mesh", not as a number.  The
-    # `pole hits` column above is also why: branch (d)'s own mesh never enters the Lorentzian core while the two
-    # denser ones do, so the resonance and the interior structure are entangled in the Coulomb column and only a
-    # width sweep at FIXED node count separates them.
+    #                                     Coulomb, Gamma = 0.1     Coulomb, Gamma = 2.5    ratio
+    #     graded (p = 2.0)   10               4.119101e-05             4.121075e-05       1.00048
+    #                        16               4.292380e-05             4.151943e-05       0.96728
+    #     plain  (p = 1.0)   24               4.376135e-05             4.131195e-05       0.94403
+    #
+    # A 0.1 eV LORENTZIAN CANNOT BE RESOLVED BY ANY MESH THIS PROCESS WILL EVER USE, and that is the whole of it:  the
+    # feature is 1.2e-4 of an 810 eV band, while 24 nodes leave some 34 eV between neighbours.  A node that lands in
+    # the core is therefore handed 34 eV of weight for a feature whose true integral is about 0.16 eV times its peak --
+    # an OVERCOUNT by two orders of magnitude.  So a finer mesh does not resolve the resonance, it merely has more
+    # chances to trip over it, and the band total rises for a reason that has nothing to do with accuracy.
+    # BOTH BANDS ARE THEREFORE CONVERGED:  Coulomb at about 4.12e-05 and Babushkin at 7.955e-06.  The ten graded
+    # sharings this branch uses give 4.119101e-05, which agrees with the pole-damped converged 4.131195e-05 to 0.3 %
+    # -- not by luck, but because both correctly leave out a feature too narrow to matter to the integral.
+    # THE GAUGE RATE RATIO IS THEN 5.18 AND IS CONVERGED;  the 5.40 that sixteen graded sharings give is the same
+    # over-weighted node seen from the other side.
+    # AND THE GENERAL LESSON IS WORTH MORE THAN THIS BAND:  a FINER sharing mesh can give a WORSE total whenever the
+    # integrand carries a pole narrower than the node spacing, and the module's own resonance guard is the detector for
+    # it -- a run whose guard fires has put a node where no quadrature rule can be trusted.
     # BUT CONVERGED IS NOT CORRECT, and the two must not be confused:  the sum is formed properly, both time orderings
     # are present, the recoupling survives the one test that can see it -- and the absolute scale is still wrong by
     # something like a factor of five.  NO `Last successful` DATE IS EARNED HERE.
