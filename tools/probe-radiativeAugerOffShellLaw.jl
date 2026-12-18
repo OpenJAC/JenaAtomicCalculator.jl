@@ -131,7 +131,7 @@ flush(stdout)
 
 function runLine(label::String, gFinal::Array{GreenChannel,1}; widthEv::Float64 = 0.0)
     sett = RadiativeAuger.Settings([E1], [JAC.UseCoulomb, JAC.UseBabushkin], green, gFinal, widthEv/27.211386, NSHARE,
-                                   1.0, 1, false, CoulombInteraction(), LineSelection(true, indexPairs=[(1,1)]))
+                                   1.0, false, CoulombInteraction(), LineSelection(true, indexPairs=[(1,1)]))
     comp = Atomic.Computation(Atomic.Computation(), name="Ne K-LL radiative Auger, " * label, grid=grid,
                               nuclearModel=nm, initialConfigs=[Configuration("1s 2s^2 2p^6")],
                               finalConfigs  =[Configuration("1s^2 2s^2 2p^4")], processSettings = sett )

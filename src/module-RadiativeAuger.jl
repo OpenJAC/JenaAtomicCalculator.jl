@@ -130,7 +130,6 @@ using Printf, ..AngularMomentum, ..AtomicState, ..AutoIonization, ..Basics, ..Bs
     + gradingPower            ::Float64                 ... Grading of the energy-sharing quadrature toward the photon-rich end of the
                                                             band, where this process puts almost all of its strength; 1.0 is the plain
                                                             Gauss-Legendre rule and 2.0 the default. See the note below the struct.
-    + maxKappa                ::Int64                   ... Maximum kappa value of partial waves to be included.
     + printBefore             ::Bool                    ... True, if all energies and lines are printed before their evaluation.
     + operator                ::AbstractEeInteraction   ... Auger operator that is to be used for evaluating the Auger amplitudes: 
                                                             allowed values are: CoulombInteraction(), BreitInteraction(), ...
@@ -144,7 +143,6 @@ struct Settings  <:  AbstractProcessSettings
     greenFinalWidth           ::Float64
     NoEnergySharings          ::Int64 
     gradingPower              ::Float64
-    maxKappa                  ::Int64  
     printBefore               ::Bool   
     operator                  ::AbstractEeInteraction 
     lineSelection             ::LineSelection 
@@ -184,25 +182,26 @@ end
         A `settings::RadiativeAuger.Settings` is returned.
 """
 function Settings()
-    Settings(EmMultipole[], UseGauge[], GreenChannel[], GreenChannel[], 0.0, 0, 2.0, 3, false, CoulombInteraction(),
+    Settings(EmMultipole[], UseGauge[], GreenChannel[], GreenChannel[], 0.0, 0, 2.0, false, CoulombInteraction(),
              LineSelection())
 end
 
 
 """
 `RadiativeAuger.Settings(multipoles::Array{EmMultipole}, gauges::Array{UseGauge}, green::Array{GreenChannel,1},
-                        NoEnergySharings::Int64, gradingPower::Float64, maxKappa::Int64, printBefore::Bool,
+                        NoEnergySharings::Int64, gradingPower::Float64, printBefore::Bool,
                         operator::AbstractEeInteraction, lineSelection::LineSelection)`
-    ... constructor for the nine fields this struct carried before `greenFinal` was added on 17-Dec-2026, so that a caller written against
-        the earlier struct still works unchanged.  `greenFinal` is left EMPTY, which leaves the electron-first time ordering out of the
-        amplitude -- the behaviour of every run before that date -- and every printout says so rather than passing the omission over in
-        silence, and `greenFinalWidth` is zero for the same reason.  Give the eleven-field constructor, or the keyword constructor above, to
-        request that ordering.  A `settings::RadiativeAuger.Settings` is returned.
+    ... constructor for the fields this struct carried before `greenFinal` was added on 17-Dec-2026, so that a caller written against the
+        earlier struct still works unchanged -- less `maxKappa`, which was retired on 18-Dec-2026 because nothing read it.  `greenFinal` is
+        left EMPTY, which leaves the electron-first time ordering out of the amplitude -- the behaviour of every run before that date -- and
+        every printout says so rather than passing the omission over in silence, and `greenFinalWidth` is zero for the same reason.  Give
+        the ten-field constructor, or the keyword constructor above, to request that ordering.
+        A `settings::RadiativeAuger.Settings` is returned.
 """
 function Settings(multipoles::Array{EmMultipole}, gauges::Array{UseGauge}, green::Array{GreenChannel,1},
-                  NoEnergySharings::Int64, gradingPower::Float64, maxKappa::Int64, printBefore::Bool,
+                  NoEnergySharings::Int64, gradingPower::Float64, printBefore::Bool,
                   operator::AbstractEeInteraction, lineSelection::LineSelection)
-    Settings(multipoles, gauges, green, GreenChannel[], 0.0, NoEnergySharings, gradingPower, maxKappa, printBefore,
+    Settings(multipoles, gauges, green, GreenChannel[], 0.0, NoEnergySharings, gradingPower, printBefore,
              operator, lineSelection)
 end
 
@@ -210,17 +209,40 @@ end
 """
 `RadiativeAuger.Settings(multipoles::Array{EmMultipole}, gauges::Array{UseGauge}, green::Array{GreenChannel,1},
                         greenFinal::Array{GreenChannel,1}, NoEnergySharings::Int64, gradingPower::Float64,
-                        maxKappa::Int64, printBefore::Bool, operator::AbstractEeInteraction, lineSelection::LineSelection)`
-    ... constructor for the ten fields this struct carried between 17-Dec-2026 and the addition of `greenFinalWidth` later the same day, so
+                        printBefore::Bool, operator::AbstractEeInteraction, lineSelection::LineSelection)`
+    ... constructor for the fields this struct carried between 17-Dec-2026 and the addition of `greenFinalWidth` later the same day, so
         that a caller written against that form still works unchanged.  The width is left at ZERO, which leaves the electron-first sum
         UNDAMPED;  that is sound away from the resonances `greenFinalWidth` exists for and is reported rather than passed over where it is
         not.  A `settings::RadiativeAuger.Settings` is returned.
 """
 function Settings(multipoles::Array{EmMultipole}, gauges::Array{UseGauge}, green::Array{GreenChannel,1},
-                  greenFinal::Array{GreenChannel,1}, NoEnergySharings::Int64, gradingPower::Float64, maxKappa::Int64,
+                  greenFinal::Array{GreenChannel,1}, NoEnergySharings::Int64, gradingPower::Float64,
                   printBefore::Bool, operator::AbstractEeInteraction, lineSelection::LineSelection)
-    Settings(multipoles, gauges, green, greenFinal, 0.0, NoEnergySharings, gradingPower, maxKappa, printBefore,
+    Settings(multipoles, gauges, green, greenFinal, 0.0, NoEnergySharings, gradingPower, printBefore,
              operator, lineSelection)
+end
+
+
+"""
+`RadiativeAuger.Settings(multipoles::Array{EmMultipole}, gauges::Array{UseGauge}, green::Array{GreenChannel,1},
+                        greenFinal::Array{GreenChannel,1}, NoEnergySharings::Int64, gradingPower::Float64,
+                        maxKappa::Int64, printBefore::Bool, operator::AbstractEeInteraction,
+                        lineSelection::LineSelection)`
+    ... REFUSES the pre-18-Dec-2026 argument order and says why.  `maxKappa` was retired on that date because nothing in this module read it
+        -- the channel list comes from `AngularMomentum.allowedKappaSymmetries`, which returns every angular-momentum-allowed partial wave
+        and no more, so there was never anything for the field to truncate.  THIS METHOD EXISTS BECAUSE SILENCE HERE WOULD BE WORSE THAN AN
+        ERROR:  with `maxKappa` gone the old ten-argument call matches the ten-field constructor instead, and Julia converts between `Int64`
+        and `Float64` without complaint, so `(..., greenFinal, 2, 2.0, 1, false, ...)` would quietly load `greenFinalWidth = 2.0 a.u.` --
+        54 eV, enough to damp every resonance in the sum -- together with `gradingPower = 1.0` in place of 2.0.  It never returns.
+"""
+function Settings(multipoles::Array{EmMultipole}, gauges::Array{UseGauge}, green::Array{GreenChannel,1},
+                  greenFinal::Array{GreenChannel,1}, NoEnergySharings::Int64, gradingPower::Float64,
+                  maxKappa::Int64, printBefore::Bool, operator::AbstractEeInteraction,
+                  lineSelection::LineSelection)
+    error("RadiativeAuger.Settings: the `maxKappa` argument was retired on 18-Dec-2026 -- nothing read it, and the "  *
+          "partial-wave sum is already exhaustive by `AngularMomentum.allowedKappaSymmetries`.  Drop it:  "           *
+          "Settings(multipoles, gauges, green, greenFinal, NoEnergySharings, gradingPower, printBefore, operator, "   *
+          "lineSelection), or give `greenFinalWidth` before `NoEnergySharings` for the full form.")
 end
 
 
@@ -233,7 +255,6 @@ end
                         greenFinalWidth::Union{Nothing,Float64} = nothing,
                         NoEnergySharings::Union{Nothing,Int64} = nothing,
                         gradingPower::Union{Nothing,Float64} = nothing,
-                        maxKappa::Union{Nothing,Int64} = nothing,
                         printBefore::Union{Nothing,Bool} = nothing,
                         operator::Union{Nothing,AbstractEeInteraction} = nothing,
                         lineSelection::Union{Nothing,LineSelection} = nothing )`
@@ -249,7 +270,6 @@ function Settings(set::RadiativeAuger.Settings;
                         greenFinalWidth::Union{Nothing,Float64} = nothing,
                         NoEnergySharings::Union{Nothing,Int64} = nothing,
                         gradingPower::Union{Nothing,Float64} = nothing,
-                        maxKappa::Union{Nothing,Int64} = nothing,
                         printBefore::Union{Nothing,Bool} = nothing,
                         operator::Union{Nothing,AbstractEeInteraction} = nothing,
                         lineSelection::Union{Nothing,LineSelection} = nothing )
@@ -261,12 +281,11 @@ function Settings(set::RadiativeAuger.Settings;
     if  isnothing(greenFinalWidth)    greenFinalWidthx  = set.greenFinalWidth    else   greenFinalWidthx  = greenFinalWidth    end
     if  isnothing(NoEnergySharings)   NoEnergySharingsx = set.NoEnergySharings   else   NoEnergySharingsx = NoEnergySharings   end
     if  isnothing(gradingPower)       gradingPowerx     = set.gradingPower       else   gradingPowerx     = gradingPower       end
-    if  isnothing(maxKappa)           maxKappax         = set.maxKappa           else   maxKappax         = maxKappa           end
     if  isnothing(printBefore)        printBeforex      = set.printBefore        else   printBeforex      = printBefore        end
     if  isnothing(operator)           operatorx         = set.operator           else   operatorx         = operator           end
     if  isnothing(lineSelection)      lineSelectionx    = set.lineSelection      else   lineSelectionx    = lineSelection      end
 
-    Settings( multipolesx, gaugesx, greenx, greenFinalx, greenFinalWidthx, NoEnergySharingsx, gradingPowerx, maxKappax,
+    Settings( multipolesx, gaugesx, greenx, greenFinalx, greenFinalWidthx, NoEnergySharingsx, gradingPowerx,
               printBeforex, operatorx, lineSelectionx )
 end
 
@@ -279,7 +298,6 @@ function Base.show(io::IO, settings::RadiativeAuger.Settings)
     println(io, "greenFinalWidth:              $(settings.greenFinalWidth)  ")
     println(io, "NoEnergySharings:             $(settings.NoEnergySharings)  ")
     println(io, "gradingPower:                 $(settings.gradingPower)  ")
-    println(io, "maxKappa:                     $(settings.maxKappa)  ")
     println(io, "printBefore:                  $(settings.printBefore)  ")
     println(io, "operator :                    $(settings.operator )  ")
     println(io, "lineSelection:                $(settings.lineSelection)  ")

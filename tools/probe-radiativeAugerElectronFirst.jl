@@ -62,7 +62,7 @@ end
 
 #  (3) the two runs.  `runLine` differs between them in `greenFinal` alone.
 function runLine(label::String, gFinal::Array{GreenChannel,1})
-    settings = RadiativeAuger.Settings([E1], [JAC.UseCoulomb, JAC.UseBabushkin], green, gFinal, 2, 2.0, 1, false,
+    settings = RadiativeAuger.Settings([E1], [JAC.UseCoulomb, JAC.UseBabushkin], green, gFinal, 2, 2.0, false,
                                        CoulombInteraction(), LineSelection(true, indexPairs=[(1,1)]))
     comp = Atomic.Computation(Atomic.Computation(), name="Ne K-LL radiative Auger, " * label, grid=grid, nuclearModel=nm,
                               initialConfigs=[Configuration("1s 2s^2 2p^6")],

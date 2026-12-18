@@ -85,7 +85,7 @@ elseif true
         error("Run branch (a) of this file first; it defines `raGreen` and `raGreenFinal`.")
     end
     raSettings = RadiativeAuger.Settings([E1], [JAC.UseCoulomb, JAC.UseBabushkin], raGreen, raGreenFinal, raGamma,
-                                         2, 2.0, 1, true, CoulombInteraction(),
+                                         2, 2.0, true, CoulombInteraction(),
                                          LineSelection(true, indexPairs=[(1,1)]))
 
     wa = Atomic.Computation(Atomic.Computation(), name="Ne K-LL radiative Auger", grid=grid, nuclearModel=Nuclear.Model(10.), 
@@ -123,7 +123,7 @@ elseif true
     # spreads its four nodes across the whole of it, where the graded rule of the other branches would put all four near
     # the photon-rich end -- better for the integral, and a worse picture of the spectrum.
     raSettings = RadiativeAuger.Settings([E1], [JAC.UseBabushkin], raGreen, raGreenFinal, raGamma,
-                                         4, 1.0, 1, false, CoulombInteraction(),
+                                         4, 1.0, false, CoulombInteraction(),
                                          LineSelection(true, indexPairs=[(1,1), (1,2)]))
 
     wa = Atomic.Computation(Atomic.Computation(), name="Ne radiative Auger band", grid=grid, nuclearModel=Nuclear.Model(10.), 
@@ -185,7 +185,7 @@ elseif true
     #
     # (ii) the radiative-Auger band
     raSettings = RadiativeAuger.Settings([E1], [JAC.UseCoulomb, JAC.UseBabushkin], raGreen, raGreenFinal, raGamma,
-                                         10, 2.0, 1, false, CoulombInteraction(),
+                                         10, 2.0, false, CoulombInteraction(),
                                          LineSelection())
     waRa = Atomic.Computation(Atomic.Computation(), name="Ne K-LL radiative Auger band", grid=grid, nuclearModel=Nuclear.Model(10.),
                               initialConfigs=[Configuration("1s 2s^2 2p^6")],

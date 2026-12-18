@@ -66,7 +66,7 @@ function oneArm(nMax::Int, lValues::Array{Int64,1})
                                           3, GreenSettings(nMax, lValues, 0.01, true, LevelSelection()) ) )
     gf    = generate(fRep, output=true)[ResultKeys.GreenChannels]
     tGen  = time() - t0
-    sett  = RadiativeAuger.Settings([E1], [JAC.UseCoulomb, JAC.UseBabushkin], green, gf, 2, 2.0, 1, false,
+    sett  = RadiativeAuger.Settings([E1], [JAC.UseCoulomb, JAC.UseBabushkin], green, gf, 2, 2.0, false,
                                     CoulombInteraction(), LineSelection(true, indexPairs=[(1,1)]))
     comp  = Atomic.Computation(Atomic.Computation(), name="Ne K-LL radiative Auger", grid=grid, nuclearModel=nm,
                                initialConfigs=[Configuration("1s 2s^2 2p^6")],

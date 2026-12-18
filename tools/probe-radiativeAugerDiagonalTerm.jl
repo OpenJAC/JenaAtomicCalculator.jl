@@ -77,7 +77,7 @@ end
 noLevels(gc::Array{GreenChannel,1}) = sum(Int[length(c.gMultiplet.levels) for c in gc]; init=0)
 
 function runLine(label::String, gFinal::Array{GreenChannel,1})
-    settings = RadiativeAuger.Settings([E1], [JAC.UseCoulomb, JAC.UseBabushkin], green, gFinal, 2, 2.0, 1, false,
+    settings = RadiativeAuger.Settings([E1], [JAC.UseCoulomb, JAC.UseBabushkin], green, gFinal, 2, 2.0, false,
                                        CoulombInteraction(), LineSelection(true, indexPairs=[(1,1)]))
     comp = Atomic.Computation(Atomic.Computation(), name="Ne K-LL radiative Auger, arm " * label, grid=grid,
                               nuclearModel=nm, initialConfigs=[Configuration("1s 2s^2 2p^6")],
