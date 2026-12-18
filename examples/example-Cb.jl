@@ -124,7 +124,9 @@ elseif  false
     perform(wa4)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  17-Dec-2026
+    # Last reproduced:  17-Dec-2026 (J=3/2 claim line, after the grid fix below: A/mu 58.47, B/Q 103.24,
+    #   C/Omega 2.433e-7 against the recorded 58.41/103.11/2.429e-7 -- unchanged to <1%, not drift)
     # Last successful:  30-Jul-2026 (J=3/2/kappa=+2 level ONLY -- see OPEN BUG below for J=5/2/kappa=-3)
     # Branch e (M3 fix verification): Sc (Z=21) [Ar] 3d 4s^2 ^2D_3/2,5/2 -- a single-open-subshell (3d^1)
     #   system, same structural class as branch b/c's Na 3s, chosen specifically to verify TWO bugs just
@@ -173,20 +175,32 @@ elseif  false
     #   to keep this pass at "runs and is reasonable", not a deep dive. Only the J=3/2 result above is dated;
     #   J=5/2's E2/M3 numbers are NOT to be trusted (Rule 7).
     #
-    # E2 (B) HALF OF THE OPEN BUG FIXED 17-Dec-2026 (priority item 4/61, module-RadialIntegrals.jl's
+    # E2 (B) HALF OF THE OPEN BUG FIXED 17-Dec-2026 (priority item 4, module-RadialIntegrals.jl's
     #   rkDiagonal(-3,...) convergence-detected near-origin cutoff, found while running the GRASP/JAC
     #   comparison in apps/apps-lorenzo-jac-grasp-comparison). Re-run with the fix in place, J=5/2: B/Q now
     #   115.47 (target 151.4, -23.7%), inside the SAME ~20-30% single-CSF-vs-Dirac-Fock ballpark as every
     #   other constant on this branch -- no longer the ~1.7e5x-off number quoted above. A/mu is unchanged
-    #   (M1 was never touched). C/Omega (M3, rank -4, rkNonDiagonal) is UNTOUCHED by this fix and remains
-    #   exactly as catastrophically wrong as before (-1.309e-4 vs target 7.8e-8) -- still the harder, still
-    #   open half (item 4/61's own text covers only E2; M3 would need the same convergence-detection idea
-    #   applied to rkNonDiagonal's k<=-4 branch, not done). This is a corrected claim, not a verified one --
-    #   the maintainer's own judgement still sets whatever `Last successful` date this deserves.
+    #   (M1 was never touched).
+    #
+    # THE REMAINING "CATASTROPHIC" M3 NUMBER WAS THE GRID, NOT rkNonDiagonal -- FOUND AND FIXED 17-Dec-2026.
+    #   This branch used `grid=Radial.Grid(true)`, a generic box never sized for THIS configuration -- Rule
+    #   12's "too large" failure mode for the diffuse 3d_5/2 valence orbital, exactly the kind of thing that
+    #   "looks like a kappa-sign bug and is not". Swapped to `Basics.recommendedGrid`, EVERYTHING else held
+    #   fixed: J=5/2 C/Omega goes from -1.309e-4 (target 7.8e-8, the number above) to **+9.916e-08** --
+    #   right sign, 27% off, the SAME ~20-30% ballpark as every other constant on this branch. B/Q similarly
+    #   improves to 113.12 (target 151.4, -25.3%). So M1, E2 AND M3 are ALL fine for kappa=-3 once the box
+    #   is correct -- the convergence-detector did not need porting to `rkNonDiagonal` after all, at least
+    #   not at this Z (see priority item 4 and register_D_grids_continuum.md for the full investigation,
+    #   including why Bsplines.checkOrbitalConsistency stayed silent on this box: it compares the two kappa
+    #   partners against EACH OTHER, not against an absolute scale, so a box too large for the whole shell
+    #   degrades both together and they can still look mutually consistent).
+    #   This is a corrected claim, not a verified one -- the maintainer's own judgement still sets whatever
+    #   `Last successful` date the J=5/2 numbers deserve; the J=3/2 claim above is unaffected (reproduces).
     nm = Nuclear.Model(21., FermiNucleus(), 45., 3.6, AngularJ64(7//2), 0.0, 0.0, 0.0)
-    wa = Atomic.Computation(Atomic.Computation(), name="Cb-e-Sc3d4s2-DFS", grid=Radial.Grid(true),
+    confsCb = [Configuration("[Ar] 3d 4s^2")]
+    wa = Atomic.Computation(Atomic.Computation(), name="Cb-e-Sc3d4s2-DFS", grid=Basics.recommendedGrid(confsCb, nm),
                             nuclearModel=nm,
-                            configs=[Configuration("[Ar] 3d 4s^2")],
+                            configs=confsCb,
                             propertySettings=[ Hfs.Settings(calcM1=true, calcE2=true, calcM3=true, printBefore=true) ] )
 
     wb = perform(wa)
