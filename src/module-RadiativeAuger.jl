@@ -30,10 +30,14 @@
     forms the yield relative to the parent diagram line, which is the quantity experiment reports, and it localises the fault:
     the Ne K-alpha rate comes out at 1.72880e-04 a.u., a radiative width of 4.7e-03 eV against the 4.5e-03 eV implied by the
     measured K fluorescence yield, with the two gauges 3.7 % apart -- so the one-photon operator and the gauge machinery are
-    SOUND, and whatever is wrong is wrong in the SECOND-ORDER SUM. There the Babushkin yield of 2.6 % is the right order
-    (measured light-element yields 1e-3 .. 1e-2; krypton K-MM 0.77 % of Kalpha_1,3; argon K-MM 4 % of Kbeta_1,3) while the
-    COULOMB yield of 55 % IS UNPHYSICAL, since a satellite cannot carry half of its parent line. THAT IS NOW UNDERSTOOD --
-    see the closing paragraphs, dated 16-Dec-2026 -- and the Coulomb column is no longer printed.
+    SOUND, and whatever is wrong is wrong in the SECOND-ORDER SUM. The yields this block quoted on 15-Dec-2026 -- Babushkin
+    2.6 %, Coulomb 55 % -- ARE SUPERSEDED TWICE OVER, by the second time ordering of 17-Dec and by the rate prefactor of
+    19-Dec; the current figures stand in the closing STATUS block. WHAT DOES STAND IS THE BAR THEY WERE JUDGED AGAINST, AND
+    IT MUST BE READ ON ONE DENOMINATOR. The reported light-element yields of 1e-3 .. 1e-2 are fractions of the K-alpha
+    DIAGRAM LINE, as is krypton K-MM at 0.77 % of Kalpha_1,3. THE OFTEN-QUOTED ARGON K-MM FIGURE OF 4 % IS A FRACTION OF
+    Kbeta_1,3 AND NOT OF Kalpha: reduced to a common K-alpha denominator it is 0.52 %, so it AGREES with that band to a
+    factor 1.5 rather than widening it. Quoted among K-alpha fractions it makes a yield of several per cent look
+    corroborated, and that is the one way this block has misled a reader.
 
     THE SHARING QUADRATURE, WHICH THIS BLOCK CALLED UNCONVERGED ON THE MORNING OF 15-Dec-2026, IS CONVERGED SINCE THAT
     AFTERNOON, and the sentence calling the yield a LOWER BOUND is WITHDRAWN. What it rested on -- "6 to 10 sharings moved
@@ -101,6 +105,39 @@
     read, which cost time and no accuracy. The electron-first term reaches the other, so that request has stopped being
     waste -- but note that it is `greenFinal`, the FINAL-ion expansion, that the new term consumes, and neither file builds
     one yet.
+
+    STATUS, 19-Dec-2026: PARKED BY THE MAINTAINER UNTIL A REAL APPLICATION FOR THIS PROCESS ARISES. Nothing here is broken in
+    the way the blocks above describe -- the module computes, both time orderings are in, the sharing quadrature is converged
+    and the rate conversion is right since this date. What is missing is the last factor of about two in the ABSOLUTE SCALE,
+    and it is not worth hunting while nobody is waiting for the number. DO NOT PICK THIS UP WITHOUT ASKING: not to re-measure
+    the yield, not to widen an expansion, and above all not to adjust any factor until the published band is reached, which
+    is the one action that would destroy the evidence the next reader needs.
+
+    WHAT IS KNOWN, so that it can be resumed from. The repair of 17-Dec was to be judged by two tests, and they came out
+    differently. (1) THE OFF-SHELL LAW HAD TO FAIL, and it does: with the photon-first ordering alone the channel-summed
+    `sqrt(rate_Coulomb/rate_Babushkin) / ((E_i - E_f)/omega)` plateaus at 2.486 to four digits over a hundredfold range of
+    `omega`, which is the signature of one term acting alone; with both orderings there is no plateau at all (2.13, 1.81,
+    1.31, 1.22, 1.60, 4.71 over that same range). So the second term is doing what a second term must. (2) THE ABSOLUTE
+    YIELD HAD TO LAND IN THE PUBLISHED BAND, AND IT DOES NOT: 1s-photoionized neon gives a K-LL band of 1.911e-02 of its
+    parent K-alpha in the length form and 9.811e-02 in the velocity form, against the 1e-3 .. 1e-2 reported for light
+    elements -- so 1.9 times the top of that band, a width of 8.99e-05 hbar eV, with the two gauges still a factor 4.95
+    apart.
+
+    THE THREE CANDIDATES NAMED FOR THAT GAP ARE ALL CLOSED, which is why the item was parked rather than continued. The
+    `n' = f` diagonal term of the electron-first sum CANNOT CONTRIBUTE HERE and was measured dead: its photon factor carries
+    the SAME continuum orbital on both sides, so an E1 operator needs parity(n') != parity(f), and the neon final
+    configuration `1s^2 2s^2 2p^4` is even -- every even-parity electron-first channel is identically zero, confirmed to six
+    digits by removing the level and by splitting the sum by parity. The expansions were widened and the band moved by a
+    factor 2.99 before settling. The sharing-to-level accounting was checked term by term. Whatever carries the remaining
+    factor of two has not been named, and naming it is the work this item is waiting for.
+
+    AND DO NOT READ THE EDIT OF 19-Dec-2026 AS PROGRESS TOWARD THAT BAND. It corrected a DIMENSIONAL defect -- the sharing
+    rate was formed with the `2 pi` of `DoubleAutoIonization`, where it is correct, instead of the photon's own
+    `8 pi alpha omega/(2J_i+1)` -- and it was verified to multiply every differential rate by exactly `4 alpha omega/(2J_i+1)`
+    and nothing else, over 45 sharings spanning omega = 20.8 to 807.0 eV. That it happens to move the yield toward the band
+    is a consequence of the correction and not evidence for it; a factor of any size would have moved it too. The four
+    invariants of `testModule_RadiativeAuger` continue to hold for an amplitude wrong by any constant factor, and no
+    `Last successful` date in `examples/example-Dk.jl` has been earned.
 """
 module RadiativeAuger
 

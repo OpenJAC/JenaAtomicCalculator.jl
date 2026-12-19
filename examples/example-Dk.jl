@@ -153,7 +153,7 @@ elseif true
     # in the numbers is never a change in where they were sampled.
     #
 elseif true
-    # Last visit:  18-Dec-2026
+    # Last visit:  19-Dec-2026
     # Last successful:  unknown ...
     # THE ONE COMPARABLE NUMBER THIS FILE OFFERS:  the radiative-Auger YIELD relative to its parent diagram line.  That
     # ratio, and not an absolute rate, is what experiment reports -- an RAE satellite is always measured against the
@@ -166,6 +166,9 @@ elseif true
     # K-alpha_1,3 line, and radiative-Auger yields of 1e-3 .. 1e-2 are the rule for light elements.  Calculated:  Kostroun
     # and Baptista (1976) obtain 2.68e-04 hbar eV for the K-MM band of free argon, 4 % of that element's K-beta_1,3 rate
     # of 6.7e-03 hbar eV -- the one second-order calculation of this process to compare a second-order code against.
+    # READ THAT 4 % ON ITS OWN DENOMINATOR:  it is a fraction of K-BETA, where the other two numbers and the ratio this
+    # branch prints are fractions of K-ALPHA.  With Ar K-beta/K-alpha = 0.13 it becomes 0.52 % of K-alpha, which AGREES
+    # with the 1e-3 .. 1e-2 band to a factor 1.5 instead of widening it to several per cent.
     # Ten energy sharings are used rather than the two of branch (b), since the band spans four orders of magnitude and a
     # two-point Gauss-Legendre rule cannot integrate that.
     if  !@isdefined(raGreen) || !@isdefined(raGreenFinal)
@@ -317,6 +320,17 @@ elseif true
     # BUT CONVERGED IS NOT CORRECT, and the two must not be confused:  the sum is formed properly, both time orderings
     # are present, the recoupling survives the one test that can see it -- and the absolute scale is still wrong by
     # something like a factor of five.  NO `Last successful` DATE IS EARNED HERE.
+    #
+    # EVERY ABSOLUTE RATE ABOVE THIS LINE PREDATES 19-Dec-2026 AND IS SUPERSEDED, while every RATIO and every per-cent
+    # DRIFT above it still stands.  On that date the differential rate was found to be formed with the `2 pi` of
+    # `DoubleAutoIonization` instead of the photon's own `8 pi alpha omega/(2J_i+1)`, so the module had been returning a
+    # time per unit energy rather than a rate;  the correction multiplies each sharing by `4 alpha omega/(2J_i+1)` and is
+    # therefore omega-dependent, which is why the band totals move while the gauge ratio of a single sharing does not.
+    # Re-run the same day, this branch gives  K-alpha Coulomb 1.66708e-04, Babushkin 1.72880e-04;  K-LL radiative Auger
+    # Coulomb 1.63554e-05, Babushkin 3.30289e-06 a.u.;  ratio Coulomb 9.811e-02, Babushkin 1.911e-02;  band width
+    # Babushkin 8.99e-05 hbar eV;  gauge rate ratio 4.95.  So the yield is 1.9 times the top of the 1e-3 .. 1e-2 band
+    # where it was 4.6 times it, and the item is PARKED at that point -- see the closing STATUS block of
+    # `src/module-RadiativeAuger.jl`, which says what was ruled out and what must not be adjusted.
     #
 end
 #
