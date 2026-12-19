@@ -46,6 +46,7 @@ if      char == 'A'
     println("Ai) Apply & test for restricted-active-space (RAS) expansions.")
     println("Ar) Apply & test the second-order treatment of the Q space of a RAS step.")
     println("Aj) Apply & test for a Green (-function) expansion.")
+    println("Aw) Apply & test whether DHF and growing correlation bind a negative ion (electron affinity): H^- as the correlation-dominated case.")
     println("--- Corrections to the Hamiltonian ---------------------------------------------------------------------")
     println("Ad) Apply & test for the frequency-independent Breit interaction for an internally generated neon multiplet.")
     println("Ae) Apply & test the QED model corrections to the level structure of atoms and ions.")
