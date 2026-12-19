@@ -171,12 +171,27 @@ end
 
 # The generator regime is a FIXED reference with a GROWING orbital set: each added layer contributes n-shells of
 # the same kappa, which is exactly where the angular structure repeats.
+#
+# EXTENDED 19-Dec-2026, on the maintainer's request, to see whether the reuse factor keeps rising into the regime
+# a >100-K-CSF plan actually needs, rather than trusting the 15-Nov extrapolation ("roughly 5x and 8x") untested.
+# Four deeper layers are added below; the largest symmetry block reaches 19 457 CSFs (against 1724 before) and the
+# full multiplet reaches 262 834 CSFs -- past the 100 K mark the plan is argued around.
 neon   = [Configuration("1s^2 2s^2 2p^6")]
 from   = [Shell("2s"), Shell("2p")]
-layers = [ ("SD + n3",    [Shell("3s"), Shell("3p"), Shell("3d")]),
-           ("SD + n3,n4", [Shell("3s"), Shell("3p"), Shell("3d"), Shell("4s"), Shell("4p"), Shell("4d"), Shell("4f")]),
-           ("SD + n3..n5",[Shell("3s"), Shell("3p"), Shell("3d"), Shell("4s"), Shell("4p"), Shell("4d"), Shell("4f"),
-                           Shell("5s"), Shell("5p"), Shell("5d"), Shell("5f")]) ]
+sh3    = [Shell("3s"), Shell("3p"), Shell("3d")]
+sh4    = [Shell("4s"), Shell("4p"), Shell("4d"), Shell("4f")]
+sh5    = [Shell("5s"), Shell("5p"), Shell("5d"), Shell("5f")]
+sh6    = [Shell("6s"), Shell("6p"), Shell("6d"), Shell("6f"), Shell("6g")]
+sh7    = [Shell("7s"), Shell("7p"), Shell("7d"), Shell("7f"), Shell("7g"), Shell("7h")]
+sh8    = [Shell("8s"), Shell("8p"), Shell("8d"), Shell("8f"), Shell("8g"), Shell("8h"), Shell("8i")]
+sh9    = [Shell("9s"), Shell("9p"), Shell("9d"), Shell("9f"), Shell("9g"), Shell("9h"), Shell("9i"), Shell("9k")]
+layers = [ ("SD + n3",     vcat(sh3)),
+           ("SD + n3,n4",  vcat(sh3,sh4)),
+           ("SD + n3..n5", vcat(sh3,sh4,sh5)),
+           ("SD + n3..n6", vcat(sh3,sh4,sh5,sh6)),
+           ("SD + n3..n7", vcat(sh3,sh4,sh5,sh6,sh7)),
+           ("SD + n3..n8", vcat(sh3,sh4,sh5,sh6,sh7,sh8)),
+           ("SD + n3..n9", vcat(sh3,sh4,sh5,sh6,sh7,sh8,sh9)) ]
 
 println("\n", "="^196)
 println("ANGULAR SKELETON REUSE IN A CI MATRIX  --  what a CSF-generator scheme could save in JAC, measured")
@@ -202,4 +217,12 @@ println("""
   `full -> memo` the measured angular pass for the whole block, and what it would become with the memo.
   The trend across layers is the finding: the reuse rises steeply with the orbital set, which is the regime
   Graspg's generators were built for -- and it is near 1 for a one-layer calculation, where a memo buys nothing.
+
+  EXTENDED 19-Dec-2026: the raw reuse factor reaches 23.47x at 19 457 CSFs, past the 15-Nov extrapolation's own
+  guess of "roughly 5x and 8x" at four and five layers (measured: 6.40x, 10.83x -- both higher).  But the
+  full->memo SPEEDUP (11.6x) undershoots the reuse factor (23.47x) by about half, because the d>4 share of all
+  pairs keeps climbing (42% -> 73% across these seven depths) and checking "does this pair contribute" is itself
+  an O(N^2) scan that a memo on the ANGULAR VALUE cannot shrink.  At the deepest case, that scan alone costs
+  ~111 s of the 209 s memoized total.  See internal/maintainance/b26.09 for the full write-up and the proposed
+  second lever (bucket CSFs by occupation pattern, so non-contributing pairs are never enumerated at all).
 """)
