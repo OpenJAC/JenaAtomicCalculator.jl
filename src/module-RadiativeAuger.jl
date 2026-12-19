@@ -595,15 +595,15 @@ end
         kappa is generated in the field of the FINAL (two-hole) level, the scattering state is coupled to the channel's total
         symmetry, and the second-order amplitude is formed by `RadiativeAuger.amplitude`.
 
-        The differential rate of a sharing is `2 pi Sum_channels |A|^2`, and the total rate is the Gauss-Legendre sum over the
-        sharings, exactly as for the double-Auger case. BOTH GAUGE COMPONENTS ARE COMPUTED AND STORED in every
-        `sharing.differentialRate` and in `line.totalRate`, but only the Babushkin (length) one is TABULATED by the display
-        methods: with the electron-first ordering disabled the velocity form carries the entire off-shell gauge error of the
-        surviving term and is not a rate. It is kept rather than discarded because gauge agreement is the one test of this
-        amplitude that needs no external reference, so `line.totalRate.Coulomb` is what will show whether a correct
-        electron-first term has been built. The rate carries NO factor 1/2: the photon and the electron are
-        DISTINGUISHABLE, so the sharing integral counts each physical final state once, where the two electrons of
-        `DoubleAutoIonization` make it count each twice. `Basics.determineEnergySharings` supplies no statistics factor of its
+        The differential rate of a sharing is `8 pi alpha omega/(2J_i+1) Sum_channels |A|^2`, and the total rate is the Gauss-Legendre sum
+        over the sharings. THE PREFACTOR IS THE PHOTON'S OWN RATE CONVERSION AND NOT THE `2 pi` OF THE DOUBLE-AUGER CASE, which this method
+        was otherwise modelled on; the reason is set out at the line that applies it. BOTH GAUGE COMPONENTS ARE COMPUTED AND STORED in every
+        `sharing.differentialRate` and in `line.totalRate`, but only the Babushkin (length) one is TABULATED by the display methods: with
+        the electron-first ordering disabled the velocity form carries the entire off-shell gauge error of the surviving term and is not a
+        rate. It is kept rather than discarded because gauge agreement is the one test of this amplitude that needs no external reference,
+        so `line.totalRate.Coulomb` is what will show whether a correct electron-first term has been built. The rate carries NO factor 1/2:
+        the photon and the electron are DISTINGUISHABLE, so the sharing integral counts each physical final state once, where the two
+        electrons of `DoubleAutoIonization` make it count each twice. `Basics.determineEnergySharings` supplies no statistics factor of its
         own -- the 1/2 in its weights is the Jacobian of [-1,1] -> [0, energy] -- so nothing is to be compensated here.
 """
 function  computeAmplitudesProperties(line::RadiativeAuger.Line, nm::Nuclear.Model, grid::Radial.Grid, 
@@ -618,6 +618,20 @@ function  computeAmplitudesProperties(line::RadiativeAuger.Line, nm::Nuclear.Mod
 
     for sharing in line.sharings
         newChannels = RadiativeAuger.ReducedChannel[];    drateC = 0.;    drateB = 0.
+        # THE PHOTON'S OWN RATE CONVERSION, and it is NOT the `2 pi` of the double-Auger case this method was otherwise
+        # modelled on.  `RadiativeAuger.amplitude` forms its two factors by calling `PhotoEmission.amplitude` and
+        # `AutoIonization.amplitude` directly, so each is exactly the object those modules turn into a rate, and their own
+        # rate lines fix what the conversion here has to be:  `AutoIonization` uses `2 pi |amEe|^2`, so `[|amEe|^2]` is an
+        # ENERGY, while `PhotoEmission` uses `8 pi alpha omega/(2J_i+1) |amPh|^2`, so `[|amPh|^2]` is DIMENSIONLESS.  With
+        # `A = amEe * amPh / den` that leaves `[|A|^2] = 1/energy`;  the weights of `Basics.determineEnergySharings` carry
+        # the Jacobian of [-1,1] -> [0, energy] and are therefore energies, so `Sum(weight * drate)` is a rate only where
+        # `drate` is DIMENSIONLESS.  A bare `2 pi` thus returns a TIME per unit energy instead of a rate, and the factor
+        # that is missing is precisely PhotoEmission's own.  IN `DoubleAutoIonization`, FROM WHICH THE `2 pi` WAS TAKEN, IT
+        # IS CORRECT:  both emitted particles there are energy-normalized electrons, `[|A|^2]` is dimensionless, and that
+        # is why the form could be copied across without showing.  No angular factor enters -- this conversion depends on
+        # the operator's rank convention and on J_i alone, and both are inherited verbatim from `PhotoEmission`.  It is
+        # omega-dependent, so it belongs inside the sharing loop and RESHAPES the band rather than scaling it.
+        wa = 8pi * Defaults.getDefaults("alpha") * sharing.omega / (Basics.twice(line.initialLevel.J) + 1)
         for ch in sharing.channels
             newiLevel = Basics.generateLevelWithSymmetryReducedBasis(line.initialLevel, line.initialLevel.basis.subshells)
             newfLevel = Basics.generateLevelWithSymmetryReducedBasis(line.finalLevel, newiLevel.basis.subshells)
@@ -633,10 +647,10 @@ function  computeAmplitudesProperties(line::RadiativeAuger.Line, nm::Nuclear.Mod
             push!( newChannels, ReducedChannel(ch.multipole, ch.gauge, ch.omega, ch.epsilon, ch.kappa, phase, ch.tSymmetry, 
                                                amplitude) )
             # A magnetic multipole has no gauge freedom and contributes to both columns, as everywhere else in JAC
-            if       ch.gauge == Basics.Coulomb     drateC = drateC + 2pi * abs(amplitude)^2
-            elseif   ch.gauge == Basics.Babushkin   drateB = drateB + 2pi * abs(amplitude)^2
-            elseif   ch.gauge == Basics.Magnetic    drateC = drateC + 2pi * abs(amplitude)^2
-                                                    drateB = drateB + 2pi * abs(amplitude)^2
+            if       ch.gauge == Basics.Coulomb     drateC = drateC + wa * abs(amplitude)^2
+            elseif   ch.gauge == Basics.Babushkin   drateB = drateB + wa * abs(amplitude)^2
+            elseif   ch.gauge == Basics.Magnetic    drateC = drateC + wa * abs(amplitude)^2
+                                                    drateB = drateB + wa * abs(amplitude)^2
             end
         end
         push!( newSharings, RadiativeAuger.Sharing( sharing.omega, sharing.epsilon, sharing.weight, 
