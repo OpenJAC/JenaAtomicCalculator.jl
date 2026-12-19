@@ -35,6 +35,19 @@ const  CI_MATRIX_CHUNK_MIN_PAIRS = 2000
 
 
 """
+`Hamiltonian.CI_MATRIX_BUCKETING_MIN_CSF`
+    ... minimum symmetry-block CSF count above which Hamiltonian.setupMatrix enumerates CSF pairs via
+        Hamiltonian.bucketedPairs (occupation-vector bucketing, so that pairs more than four electron moves apart
+        are never enumerated at all) rather than the plain double loop over every (r,s). Below this, the plain
+        loop runs unchanged. The crossover where bucketing starts to pay for its own overhead was measured at
+        roughly 150-250 CSF (tools/probeCombinedCrossover.jl, 19-Dec-2026, median of 7 repeats per point after a
+        JIT warm-up -- a single-shot timing was not trustworthy at this scale); this constant is set with
+        deliberate headroom above that measured crossover, not at the crossover itself.
+"""
+const  CI_MATRIX_BUCKETING_MIN_CSF = 1000
+
+
+"""
 `Hamiltonian.diagonalizeCiMatrix(matrix::Array{Float64,2}, levelSelectionCI::LevelSelection)`
     ... diagonalizes a single symmetry-block CI matrix, automatically choosing between a full and a partial
         (LAPACK syevr-based, via Basics.diagonalize's range keyword) diagonalization. Partial diagonalization
@@ -373,7 +386,11 @@ end
         across CSF pairs that share an angular class, which makes the build 1.8x faster at three correlation layers
         (item 4, 10-Dec-2026); the coefficients so reused are the same numbers to machine precision but NOT bitwise,
         so this matrix is reproducible within one build and agrees with an unmemoised one to ~1e-15 relative rather
-        than exactly -- see the item-4 note in the body. A  matrix::Arrays{Float64,2}  is returned.
+        than exactly -- see the item-4 note in the body. Above CI_MATRIX_BUCKETING_MIN_CSF, the (r,s) pairs visited
+        are found by Hamiltonian.pairsToEvaluate rather than a plain double loop, which never builds a pair more
+        than four electron moves apart in the first place -- this changes nothing in the matrix itself, since such
+        a pair's entry is exactly zero either way, only how many pairs are visited to reach it (see
+        module-Hamiltonian-inc-bucketing.jl). A  matrix::Arrays{Float64,2}  is returned.
 """
 function setupMatrix(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Model, grid::Radial.Grid, settings::AsfSettings,
                       cache::InteractionStrength.XLCache; printout::Bool=false)
@@ -470,16 +487,12 @@ function setupMatrix(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Model, grid::
     end
     positionOf = Dict{Subshell,Int64}( subshellList[i] => i   for i = 1:nsub )
 
-    # Flatten the pair set once, rather than filtering inside two nested loops, so that it can be split into
-    # independent chunks below -- not a behaviour change by itself, since no DiagonalCoulomb() off-diagonal
-    # pair is included either way.
-    pairs = Tuple{Int64,Int64}[]
-    for  r = 1:n
-        for  s = r:n
-            if  settings.eeInteractionCI == DiagonalCoulomb()  &&  r != s    continue    end
-            push!(pairs, (r, s))
-        end
-    end
+    # Build the pair set once, rather than filtering inside two nested loops, so that it can be split into
+    # independent chunks below. Hamiltonian.pairsToEvaluate (module-Hamiltonian-inc-bucketing.jl) leaves out
+    # every pair with occupation-vector distance d>4 -- exactly the pairs a one- or two-particle operator cannot
+    # connect, so the matrix entry at such a pair is EXACTLY zero either way (see that file's header) -- and
+    # keeps the DiagonalCoulomb() off-diagonal skip exactly as before.
+    pairs = pairsToEvaluate(occupationOf, n, settings.eeInteractionCI == DiagonalCoulomb())
 
     matrix = zeros(Float64, n, n)
 
@@ -794,5 +807,6 @@ function setupMatrixKinkAware(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Mode
 end
 
 include("module-Hamiltonian-inc-secondorder.jl")
+include("module-Hamiltonian-inc-bucketing.jl")
 
 end # module
