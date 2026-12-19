@@ -96,6 +96,36 @@ end
 
 
 """
+`bucketAnalysis(occs::Array{Array{Int64,1},1}, ns::Int64)`
+    ... groups CSFs by their OCCUPATION VECTOR alone (no coupling information), then tests distance once per
+        BUCKET PAIR instead of once per CSF pair -- see b26.09, section 5.  Returns `(M, nCompatBP, nBucketPairs,
+        nCsfPairsViaCompatBP)`: the bucket count, how many of the M(M+1)/2 bucket pairs are within reach (d<=4),
+        how many bucket pairs were tested in total, and the CSF-pair count those compatible bucket pairs cover --
+        which must equal `nContrib` from `probe` exactly, and is the sanity check that the bucketing is correct.
+"""
+function bucketAnalysis(occs::Array{Array{Int64,1},1}, ns::Int64)
+    bucketOf = Dict{Array{Int64,1},Int32}();    reps = Array{Int64,1}[];    sizes = Int64[]
+    for  occ in occs
+        if  haskey(bucketOf, occ)
+            sizes[bucketOf[occ]] += 1
+        else
+            bucketOf[occ] = Int32(length(sizes)+1);    push!(reps, occ);    push!(sizes, 1)
+        end
+    end
+    M = length(sizes)
+    nCompatBP = 0;   nCsfPairsViaCompatBP = 0
+    for  A = 1:M,  B = A:M
+        d = 0;    @inbounds for  i = 1:ns   d += abs(reps[A][i] - reps[B][i])   end
+        d > 4  &&  continue
+        nCompatBP += 1
+        nCsfPairsViaCompatBP += A == B ?  sizes[A]*(sizes[A]+1)÷2  :  sizes[A]*sizes[B]
+    end
+
+    return( (M, nCompatBP, M*(M+1)÷2, nCsfPairsViaCompatBP) )
+end
+
+
+"""
 `probe(label::String, refConfigs::Array{Configuration,1}, fromShells::Array{Shell,1}, toShells::Array{Shell,1})`
     ... runs the three measurements for one case and prints one line.  Returns a named tuple carrying the CSF
         count, the pair census by class, the measured microseconds per pair in each class, the reuse factor and
@@ -130,6 +160,11 @@ function probe(label::String, refConfigs::Array{Configuration,1}, fromShells::Ar
     nContrib = nLe2 + nEq4
     reuse    = nContrib / max(length(cheap), 1)
 
+    # --- 1b. the second lever: bucket by occupation vector alone, test distance once per bucket pair
+    M, nCompatBP, nBucketPairs, nCsfPairsViaCompatBP = bucketAnalysis(occs, ns)
+    @assert nCsfPairsViaCompatBP == nContrib   "bucketing must cover exactly the same contributing pairs"
+    floorCut = (n*(n+1)÷2) / max(nBucketPairs, 1)
+
     # --- 2. time the angular pass on a sample of each class
     Random.seed!(15112026)
     pick = Dict(:le2 => Tuple{Int,Int}[], :eq4 => Tuple{Int,Int}[], :gt4 => Tuple{Int,Int}[])
@@ -160,12 +195,13 @@ function probe(label::String, refConfigs::Array{Configuration,1}, fromShells::Ar
     tFull  = (nLe2*us[:le2] + nEq4*us[:eq4] + nGt4*us[:gt4]) / 1e6
     tMemo  = (nContrib/reuse) * (nLe2*us[:le2] + nEq4*us[:eq4]) / max(nContrib,1) / 1e6 + nGt4*us[:gt4]/1e6
 
-    @printf("  %-13s %3d sub %6d CSF %5d cls | %8d d<=2 %9d d=4 %9d d>4 | %6.1f %6.1f %5.1f us | reuse %5.2fx | %6.1f s -> %5.1f s  (%4.1fx)\n",
+    @printf("  %-13s %3d sub %6d CSF %5d cls | %8d d<=2 %9d d=4 %9d d>4 | %6.1f %6.1f %5.1f us | reuse %5.2fx | %6.1f s -> %5.1f s  (%4.1fx) | %6d buckets  N/M %5.1fx  floor cut %7.1fx\n",
             label, ns, n, nClasses, nLe2, nEq4, nGt4, us[:le2], us[:eq4], us[:gt4], reuse, tFull, tMemo,
-            tFull/max(tMemo, 1e-9))
+            tFull/max(tMemo, 1e-9), M, n/M, floorCut)
 
     return( (label=label, nSub=ns, nCsf=n, nClasses=nClasses, nLe2=nLe2, nEq4=nEq4, nGt4=nGt4,
-             usLe2=us[:le2], usEq4=us[:eq4], usGt4=us[:gt4], reuse=reuse, tFull=tFull, tMemo=tMemo) )
+             usLe2=us[:le2], usEq4=us[:eq4], usGt4=us[:gt4], reuse=reuse, tFull=tFull, tMemo=tMemo,
+             nBuckets=M, nCompatBP=nCompatBP, nBucketPairs=nBucketPairs, floorCut=floorCut) )
 end
 
 
@@ -196,9 +232,9 @@ layers = [ ("SD + n3",     vcat(sh3)),
 println("\n", "="^196)
 println("ANGULAR SKELETON REUSE IN A CI MATRIX  --  what a CSF-generator scheme could save in JAC, measured")
 println("="^196)
-@printf("  %-13s %3s %6s %5s | %8s %9s %9s | %20s | %11s | %22s\n",
+@printf("  %-13s %3s %6s %5s | %8s %9s %9s | %20s | %11s | %22s | %22s\n",
         "case", "sub", "CSF", "cls", "pairs d<=2", "pairs d=4", "pairs d>4",
-        "us/pair by class", "pair reuse", "angular pass, full -> memo")
+        "us/pair by class", "pair reuse", "angular pass, full -> memo", "occupation buckets (M)")
 println("  ", "-"^194)
 results = []
 for (label, toShells) in layers
@@ -225,4 +261,12 @@ println("""
   an O(N^2) scan that a memo on the ANGULAR VALUE cannot shrink.  At the deepest case, that scan alone costs
   ~111 s of the 209 s memoized total.  See internal/maintainance/b26.09 for the full write-up and the proposed
   second lever (bucket CSFs by occupation pattern, so non-contributing pairs are never enumerated at all).
+
+  MEASURED 19-Dec-2026, same seven cases.  `buckets (M)` groups CSFs by occupation vector ALONE (no coupling
+  information) and tests distance once per BUCKET PAIR instead of once per CSF pair -- an `@assert` in `probe`
+  checks that the compatible bucket pairs cover exactly the same contributing-pair count `nContrib` already
+  measured the slow way, so this is a cross-checked identity, not a separate estimate.  `N/M` is how far CSFs
+  collapse into occupation-only buckets; `floor cut` is the ratio of the OLD per-pair scan (n(n+1)/2) to the NEW
+  bucket-pair scan (M(M+1)/2) -- the factor by which bucketing would shrink the O(N^2) floor that no angular-value
+  memo can touch.
 """)
