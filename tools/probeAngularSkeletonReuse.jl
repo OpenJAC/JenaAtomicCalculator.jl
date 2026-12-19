@@ -126,6 +126,70 @@ end
 
 
 """
+`combinedPass(block::Array{CsfR,1}, subshells::Array{Subshell,1}, occs::Array{Array{Int64,1},1},
+              ids::Array{Int32,1}, n::Int64, ns::Int64)`
+    ... runs BOTH levers together as ONE real pass, not an estimate: buckets by occupation vector, skips every
+        bucket pair with d>4 without ever touching a CSF pair inside it, and calls
+        `SpinAngular.computeCoefficients` at most once per distinct class-pair key among the pairs that remain.
+        This is the actual combined optimisation (bucketing + the class-pair memo) measured directly -- see
+        b26.09, section 7.  Returns `(tCombined::Float64, nCalls::Int64, nCheapPairs::Int64)`: the measured
+        wall-clock seconds, the number of angular evaluations actually performed, and the number of CSF pairs
+        the cheap-key loop walked (which must equal `nContrib` from `probe`, the cross-check that no bucket
+        pruning dropped a contributing pair).
+"""
+function combinedPass(block::Array{CsfR,1}, subshells::Array{Subshell,1}, occs::Array{Array{Int64,1},1},
+                      ids::Array{Int32,1}, n::Int64, ns::Int64)
+    bucketOf = Dict{Array{Int64,1},Int32}();    reps = Array{Int64,1}[];    members = Vector{Int32}[]
+    for  i = 1:n
+        occ = occs[i]
+        if  haskey(bucketOf, occ)
+            push!(members[bucketOf[occ]], Int32(i))
+        else
+            bucketOf[occ] = Int32(length(reps)+1);    push!(reps, occ);    push!(members, Int32[i])
+        end
+    end
+    M = length(reps)
+
+    op1 = SpinAngular.OneParticleOperator(0, plus);    op2 = SpinAngular.TwoParticleOperator(0, plus)
+    cache = Dict{Tuple{Int32,Int32,UInt32,UInt32},Nothing}()
+    nCheapPairs = Ref(0)
+
+    function evalPair(r::Int32, s::Int32)
+        nCheapPairs[] += 1
+        ml = UInt32(0);   mr = UInt32(0);   slot = 0
+        @inbounds for  i = 1:ns
+            (occs[r][i] == 0  &&  occs[s][i] == 0)  &&  continue
+            occs[r][i] > 0  &&  (ml |= UInt32(1) << slot)
+            occs[s][i] > 0  &&  (mr |= UInt32(1) << slot)
+            slot += 1
+        end
+        key = (ids[r], ids[s], ml, mr)
+        haskey(cache, key)  &&  return
+        SpinAngular.computeCoefficients(op1, block[r], block[s], subshells)
+        SpinAngular.computeCoefficients(op2, block[r], block[s], subshells)
+        cache[key] = nothing
+
+        return
+    end
+
+    tStart = time()
+    for  A = 1:M,  B = A:M
+        d = 0;    @inbounds for  i = 1:ns   d += abs(reps[A][i] - reps[B][i])   end
+        d > 4  &&  continue
+        if  A == B
+            mem = members[A];    len = length(mem)
+            for  i = 1:len,  j = i:len   evalPair(mem[i], mem[j])   end
+        else
+            for  r in members[A],  s in members[B]   evalPair(r, s)   end
+        end
+    end
+    tCombined = time() - tStart
+
+    return( (tCombined, length(cache), nCheapPairs[]) )
+end
+
+
+"""
 `probe(label::String, refConfigs::Array{Configuration,1}, fromShells::Array{Shell,1}, toShells::Array{Shell,1})`
     ... runs the three measurements for one case and prints one line.  Returns a named tuple carrying the CSF
         count, the pair census by class, the measured microseconds per pair in each class, the reuse factor and
@@ -195,13 +259,18 @@ function probe(label::String, refConfigs::Array{Configuration,1}, fromShells::Ar
     tFull  = (nLe2*us[:le2] + nEq4*us[:eq4] + nGt4*us[:gt4]) / 1e6
     tMemo  = (nContrib/reuse) * (nLe2*us[:le2] + nEq4*us[:eq4]) / max(nContrib,1) / 1e6 + nGt4*us[:gt4]/1e6
 
-    @printf("  %-13s %3d sub %6d CSF %5d cls | %8d d<=2 %9d d=4 %9d d>4 | %6.1f %6.1f %5.1f us | reuse %5.2fx | %6.1f s -> %5.1f s  (%4.1fx) | %6d buckets  N/M %5.1fx  floor cut %7.1fx\n",
+    # --- 3. run BOTH levers together for real, one measured pass -- the still-open item from b26.09 section 7
+    tCombined, nCalls, nCheapPairs = combinedPass(block, subshells, occs, ids, n, ns)
+    @assert nCheapPairs == nContrib   "the combined pass must walk exactly the same contributing pairs"
+
+    @printf("  %-13s %3d sub %6d CSF %5d cls | %8d d<=2 %9d d=4 %9d d>4 | %6.1f %6.1f %5.1f us | reuse %5.2fx | %6.1f s -> %5.1f s  (%4.1fx) | %6d buckets  N/M %5.1fx  floor cut %7.1fx | combined %6.1f s (%5.1fx)\n",
             label, ns, n, nClasses, nLe2, nEq4, nGt4, us[:le2], us[:eq4], us[:gt4], reuse, tFull, tMemo,
-            tFull/max(tMemo, 1e-9), M, n/M, floorCut)
+            tFull/max(tMemo, 1e-9), M, n/M, floorCut, tCombined, tFull/max(tCombined, 1e-9))
 
     return( (label=label, nSub=ns, nCsf=n, nClasses=nClasses, nLe2=nLe2, nEq4=nEq4, nGt4=nGt4,
              usLe2=us[:le2], usEq4=us[:eq4], usGt4=us[:gt4], reuse=reuse, tFull=tFull, tMemo=tMemo,
-             nBuckets=M, nCompatBP=nCompatBP, nBucketPairs=nBucketPairs, floorCut=floorCut) )
+             nBuckets=M, nCompatBP=nCompatBP, nBucketPairs=nBucketPairs, floorCut=floorCut,
+             tCombined=tCombined, nCalls=nCalls) )
 end
 
 
@@ -232,9 +301,9 @@ layers = [ ("SD + n3",     vcat(sh3)),
 println("\n", "="^196)
 println("ANGULAR SKELETON REUSE IN A CI MATRIX  --  what a CSF-generator scheme could save in JAC, measured")
 println("="^196)
-@printf("  %-13s %3s %6s %5s | %8s %9s %9s | %20s | %11s | %22s | %22s\n",
+@printf("  %-13s %3s %6s %5s | %8s %9s %9s | %20s | %11s | %22s | %22s | %18s\n",
         "case", "sub", "CSF", "cls", "pairs d<=2", "pairs d=4", "pairs d>4",
-        "us/pair by class", "pair reuse", "angular pass, full -> memo", "occupation buckets (M)")
+        "us/pair by class", "pair reuse", "angular pass, full -> memo", "occupation buckets (M)", "both levers, real")
 println("  ", "-"^194)
 results = []
 for (label, toShells) in layers
@@ -269,4 +338,11 @@ println("""
   collapse into occupation-only buckets; `floor cut` is the ratio of the OLD per-pair scan (n(n+1)/2) to the NEW
   bucket-pair scan (M(M+1)/2) -- the factor by which bucketing would shrink the O(N^2) floor that no angular-value
   memo can touch.
+
+  MEASURED 19-Dec-2026, same seven cases -- `combined` runs BOTH levers TOGETHER as one real pass, closing the
+  still-open item from b26.09 section 7: bucket pairs with d>4 are skipped before a single CSF pair inside them
+  is touched, and `SpinAngular.computeCoefficients` is called at most once per distinct class-pair key among
+  what remains.  An `@assert` in `probe` checks the pass walks exactly `nContrib` cheap pairs, so nothing was
+  pruned that should have contributed.  This replaces the earlier arithmetic combination of the two separately
+  measured ratios (floor cut x reuse, ~22.6x) with one directly timed number.
 """)
