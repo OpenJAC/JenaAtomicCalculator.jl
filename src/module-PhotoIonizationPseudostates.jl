@@ -1112,8 +1112,13 @@ end
         merely says the box is too small invites the two changes that cannot help, a finer mesh and a bigger basis.
 
         **THE LAW IS CALIBRATED AGAINST TWO INDEPENDENT MEASUREMENTS, not assumed.** At the He window's own midpoint
-        E = 1.15 Ha it gives 12.96 meV at rbox 10000, against the 13.08 meV measured there (0.9 %), and 23.82 meV at
-        rbox 200, against a mean family spacing of 1.3 Ha / 57 states = 22.8 meV (4 %). The box it then demands for
+        E = 1.15 Ha it gives 12.96 meV at rbox 10000, against the 13.08 meV measured there (0.9 %), and 23.82 mHa =
+        648 meV at rbox 200, against a mean family spacing of 1.3 Ha / 57 states = 22.81 mHa = 621 meV (4 %). The
+        second anchor's two figures were written as meV until 20-Dec-2026 and are mHa: the agreement they assert is
+        unaffected, since both sides of it carried the same wrong unit, but AS PRINTED the two anchors said the
+        spacing rises from 12.96 to 23.82 meV while the box FALLS by a factor of 50 -- the exact opposite of the
+        1/rbox law this paragraph exists to calibrate, so a reader checking the law against its own evidence would
+        have concluded it was wrong. The box it then demands for
         the He 2s2p width of 38 meV is **10235 a.u.** -- which is the box the width-axis probe had independently
         settled on, and that agreement is the calibration rather than a coincidence: three sticks inside 38 meV asks
         for a spacing of 12.7 meV, and rbox 10000 delivers 13.08.
