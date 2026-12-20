@@ -655,32 +655,64 @@ function generateBlocks(comp::Cascade.Computation, confs::Array{Configuration,1}
     # Against no warm start at all (Mg): generateBlocks 25.61 s, total 45.18 s -- so the warm start is worth
     # about 1.28x on the whole cascade and has pulled generateBlocks from the 77.6 % of the 13-Aug profile
     # down to 48.5 %, which also caps what THREADING it could ever buy at roughly 2x.
-    for  confa  in confs
-        print("  Multiplet computations for $(string(confa)[1:end]) with $(confa.NoElectrons) electrons ... ")
-        if  printSummary   println(iostream, "\n*  Multiplet computations for $(string(confa)[1:end]) with $(confa.NoElectrons) electrons ... ")   end
-        if      cd.bound == Cascade.MultipletOrbitals()
-            blockSettings = length(initalOrbitals) == 0  ?  comp.asfSettings  :
-                            AsfSettings(comp.asfSettings; startScfFrom = ManyElectron.StartFromPrevious(initalOrbitals))
-            multiplet = SelfConsistent.performSCF([confa], comp.nuclearModel, comp.grid, blockSettings; printout=false)
-        elseif  cd.bound == Cascade.GlobalOrbitals()
-            multiplet = Hamiltonian.performCIwithFrozenOrbitals([confa], initalOrbitals, comp.nuclearModel, comp.grid,
-                                                                Cascade.asfSettingsForApproach(comp.approach, comp.asfSettings); printout=false)
-        else
-            multiplet = Hamiltonian.performCIwithFrozenOrbitals([confa], orbitalSets[confa.NoElectrons], comp.nuclearModel, comp.grid,
-                                                                Cascade.asfSettingsForApproach(comp.approach, comp.asfSettings); printout=false)
-        end
 
-        # Shift the total energies of all levels if requested for the StepwiseDecayScheme
-        if  typeof(comp.scheme) == StepwiseDecayScheme   &&   haskey(comp.scheme.chargeStateShifts, confa.NoElectrons)
-            energyShift = comp.scheme.chargeStateShifts[confa.NoElectrons]
-            multiplet   = Basics.shiftTotalEnergies(multiplet, energyShift)
-            print("shift all levels by $energyShift [a.u.] ... ")
+    # DISTRIBUTED OVER WORKER PROCESSES WHEN THEY EXIST (b26.10, 20-Dec-2026): each block below is a full,
+    # independent SCF or frozen-orbital CI for one configuration -- substantial enough per call, and run only
+    # once per block rather than once per iteration, that the serialization and per-worker start-up cost this
+    # needs is worth paying. This is a DIFFERENT axis from Hamiltonian.performCI's own Threads-based loop over
+    # symmetry blocks (called far more often, on data too large and too frequent for a process round trip to
+    # pay off) -- see b26.10 for why the two loops take different mechanisms. The broadcast warm start above is
+    # exactly what makes this safe: every block already depends only on the SAME initial orbitals, never on
+    # another block's result, so dispatching them to separate processes changes nothing about what is computed.
+    # A caller who starts no extra worker processes sees the unchanged sequential loop and unchanged printing.
+    if  nworkers() > 1
+        blockList = @showprogress desc="Comp. cascade blocks..." pmap(
+                        confa -> Cascade.computeBlockMultiplet(confa, cd, comp, initalOrbitals, orbitalSets), confs )
+    else
+        for  confa  in confs
+            print("  Multiplet computations for $(string(confa)[1:end]) with $(confa.NoElectrons) electrons ... ")
+            if  printSummary   println(iostream, "\n*  Multiplet computations for $(string(confa)[1:end]) with $(confa.NoElectrons) electrons ... ")   end
+
+            block = Cascade.computeBlockMultiplet(confa, cd, comp, initalOrbitals, orbitalSets)
+            push!( blockList, block )
+            println("and $(length(block.multiplet.levels[1].basis.csfs)) CSF done. ")
         end
-        push!( blockList, Cascade.Block(confa.NoElectrons, [confa], true, multiplet) )
-        println("and $(length(multiplet.levels[1].basis.csfs)) CSF done. ")
     end
 
     return( blockList )
+end
+
+
+"""
+`Cascade.computeBlockMultiplet(confa::Configuration, cd::Cascade.CascadeApproachConditions, comp::Cascade.Computation,
+                                initalOrbitals::Dict{Subshell,Orbital}, orbitalSets::Dict{Int64,Dict{Subshell,Orbital}})`
+    ... computes the self-consistent-field or frozen-orbital CI multiplet for ONE configuration block, exactly the
+        per-block body Cascade.generateBlocks always ran inline -- pulled out unchanged so the identical computation
+        can be dispatched to a pmap worker when extra processes exist as well as run in the plain sequential loop.
+        Returns `block::Cascade.Block`.
+"""
+function computeBlockMultiplet(confa::Configuration, cd::Cascade.CascadeApproachConditions, comp::Cascade.Computation,
+                                initalOrbitals::Dict{Subshell, Orbital}, orbitalSets::Dict{Int64, Dict{Subshell, Orbital}})
+    if      cd.bound == Cascade.MultipletOrbitals()
+        blockSettings = length(initalOrbitals) == 0  ?  comp.asfSettings  :
+                        AsfSettings(comp.asfSettings; startScfFrom = ManyElectron.StartFromPrevious(initalOrbitals))
+        multiplet = SelfConsistent.performSCF([confa], comp.nuclearModel, comp.grid, blockSettings; printout=false)
+    elseif  cd.bound == Cascade.GlobalOrbitals()
+        multiplet = Hamiltonian.performCIwithFrozenOrbitals([confa], initalOrbitals, comp.nuclearModel, comp.grid,
+                                                            Cascade.asfSettingsForApproach(comp.approach, comp.asfSettings); printout=false)
+    else
+        multiplet = Hamiltonian.performCIwithFrozenOrbitals([confa], orbitalSets[confa.NoElectrons], comp.nuclearModel, comp.grid,
+                                                            Cascade.asfSettingsForApproach(comp.approach, comp.asfSettings); printout=false)
+    end
+
+    # Shift the total energies of all levels if requested for the StepwiseDecayScheme
+    if  typeof(comp.scheme) == StepwiseDecayScheme   &&   haskey(comp.scheme.chargeStateShifts, confa.NoElectrons)
+        energyShift = comp.scheme.chargeStateShifts[confa.NoElectrons]
+        multiplet   = Basics.shiftTotalEnergies(multiplet, energyShift)
+        print("shift all levels by $energyShift [a.u.] ... ")
+    end
+
+    return( Cascade.Block(confa.NoElectrons, [confa], true, multiplet) )
 end
 
 
