@@ -192,6 +192,7 @@ L1, L2, L12, S1, S2, S12, T1, T2, J = Basic(:L1), Basic(:L2), Basic(:L12), Basic
 Jm1, Jp1, Jm2, Jp2, Jm3, Jp3 = Basic(:Jm1), Basic(:Jp1), Basic(:Jm2), Basic(:Jp2), Basic(:Jm3), Basic(:Jp3)
 J1, J2, J3, J12 = Basic(:J1), Basic(:J2), Basic(:J3), Basic(:J12)
 Xp1, Xm2, Xp2, Xm3 = Basic(:Xp1), Basic(:Xm2), Basic(:Xp2), Basic(:Xm3)
+a1, a2, b1, b2 = Basic(:a1), Basic(:a2), Basic(:b1), Basic(:b2)
 
 const C = RA.Csq
 nDiffer = 0
@@ -222,6 +223,12 @@ nDiffer += verify("Gc:70 -- four momenta, two different trees;  EXPECTED: DIFFER
                   C(C(j1,j2,j5), C(j3,j4,j6), j7), C(j1, C(C(j2,j3,j8), j4, j9), j7),
                   [ Dict(j1=>1.0, j2=>1.0, j3=>1.0, j4=>1.0, j5=>1.0, j6=>1.0, j8=>1.0, j9=>1.0, j7=>1.0),
                     Dict(j1=>1.0, j2=>1.0, j3=>1.0, j4=>2.0, j5=>2.0, j6=>2.0, j8=>1.0, j9=>2.0, j7=>1.0) ], 0.0)
+
+nDiffer += verify("Scan n=4, tree 3 -> tree 15 -- the shape five of nine unclosed scan cases shared",
+                  C(j1, C(C(j2,j4,a1), j3, a2), J), C(C(C(j1,j4,b1), j3, b2), j2, J),
+                  [ Dict(j1=>1.0, j2=>1.0, j3=>1.0, j4=>1.0, a1=>1.0, a2=>1.0, b1=>1.0, b2=>1.0, J=>1.0),
+                    Dict(j1=>1.0, j2=>1.0, j3=>1.0, j4=>2.0, a1=>2.0, a2=>2.0, b1=>2.0, b2=>2.0, J=>2.0),
+                    Dict(j1=>1.0, j2=>2.0, j3=>1.0, j4=>1.0, a1=>1.0, a2=>2.0, b1=>1.0, b2=>2.0, J=>1.0) ], 0.0)
 
 println("\n" * "="^118)
 println("  $nDiffer of the assignments above DISAGREE with the brute force.")
