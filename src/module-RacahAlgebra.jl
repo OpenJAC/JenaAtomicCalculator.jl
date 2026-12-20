@@ -689,8 +689,13 @@ function checkRecouplingResult(leftCsq::RacahAlgebra.Csq, rightCsq::RacahAlgebra
         isClean = false
     end
     
-    projections = sort( [name  for name in union(scalarNames, symbolNames)  
-                              if  name[1] in ('m', 'M')  &&  !(name in summationNames)] )
+    # A projection surviving in a SYMBOL or in the WEIGHT is a defect outright, since both depend on its value; one
+    # surviving only in the PHASE matters only if it changes the phase's parity, which the test below decides
+    survivors   = [name  for name in union(scalarNames, symbolNames)  if  name[1] in ('m', 'M')  &&  !(name in summationNames)]
+    weightNames = Set{String}( string(v) for v in SymEngine.free_symbols(rex.weight) )
+    projections = sort( [name  for name in survivors
+                              if  name in symbolNames  ||  name in weightNames  ||
+                                  !RacahAlgebra.isParityNeutral(rex.phase, Basic(Symbol(name)))] )
     if  length(projections) > 0
         println(">> VERDICT:  UNUSABLE -- projection quantum number(s) survive in a rotationally invariant coefficient:  " * 
                 join(projections, ", "))
@@ -1250,6 +1255,32 @@ function hasNoVars(indexList::Array{SymEngine.Basic,1}, djpqs::Array{RacahAlgebr
     end
     
     return( true )    
+end
+
+
+"""
+`RacahAlgebra.isParityNeutral(phase::SymEngine.Basic, m::SymEngine.Basic)`  
+    ... decides whether the value of `(-1)^phase` is independent of the projection quantum number `m`, by asking whether
+        advancing `m` by one -- the smallest step it can take -- leaves the phase's parity alone. It does so exactly when
+        `m` enters the phase with an even coefficient, and that case is common and harmless rather than a defect: a
+        projection and its momentum are either both integer or both half-integer, so `2*m` always has the same parity as
+        `2*j` and `(-1)^(2*m)` is fixed by the momentum alone. Returns an isNeutral::Bool, true if the phase cannot
+        depend on `m`; a `false` is returned whenever that cannot be decided, which keeps the caller conservative.
+
+        THIS IS ABOUT THE PHASE AND NOTHING ELSE. A projection surviving inside a 3-nj symbol or in the weight depends on
+        its VALUE and not merely its parity, so there it is a defect whatever this function says; the caller tests those
+        separately. The function exists because `RacahAlgebra.checkRecouplingResult` reported seven recoupling
+        coefficients as unusable on a surviving `2*mJ`, measured 20-Dec-2026, when all seven were numerically correct --
+        checked against a brute-force Clebsch-Gordan sum at half-integer total momentum, which is where a phase that
+        really did depend on the projection would show up as a flipped sign.
+"""
+function isParityNeutral(phase::SymEngine.Basic, m::SymEngine.Basic)
+    wa = SymEngine.expand( SymEngine.subs(phase, m, m + 1) - phase )
+    if  length(SymEngine.free_symbols(wa)) > 0      return( false )     end
+    wb = Float64( SymEngine.N(wa) )
+    if  abs(wb - round(wb)) > 1.0e-10               return( false )     end
+
+    return( iseven( round(Int, wb) ) )
 end
 
 
