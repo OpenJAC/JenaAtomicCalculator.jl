@@ -347,12 +347,23 @@ end
 
 # The branches of examples/example-Gc.jl are reachable by name, since they are the cases with a recorded verdict; any
 # other pair of trees is named by its leaf count and its two tree numbers, as scanRecouplingGaps.jl numbers them
+# gc60 is EXPENSIVE and deliberately kept here rather than left out: its construction sums over 14 projections, so each
+# evaluation costs 3^14 = 4.78 million terms against gc70's 3^8 = 6561.  Scaling the measured gc70 trace (25.6 s wall,
+# including some 15 s of JAC start-up) puts a gc60 trace at one to two hours.  That is expensive, not impossible, and it
+# is the only instrument that names the step at which that case loses its factor 6 -- tools/probeRuleLegTopology.jl
+# establishes that the leg topology is clean throughout, and tools/checkThreeAndFiveW3jSumRules.jl that both chain rules
+# it uses are sound in themselves.  Run it detached.
 const NAMED = Dict{String,Tuple{RA.Csq,RA.Csq}}()
 let  j1 = Basic(:j1), j2 = Basic(:j2), j3 = Basic(:j3), j4 = Basic(:j4), j5 = Basic(:j5), j6 = Basic(:j6),
-     j7 = Basic(:j7), j8 = Basic(:j8), j9 = Basic(:j9), j12 = Basic(:j12), j23 = Basic(:j23), J = Basic(:J)
+     j7 = Basic(:j7), j8 = Basic(:j8), j9 = Basic(:j9), j12 = Basic(:j12), j23 = Basic(:j23), J = Basic(:J),
+     J1 = Basic(:J1), J2 = Basic(:J2), J3 = Basic(:J3), J12 = Basic(:J12),
+     Jm1 = Basic(:Jm1), Jm2 = Basic(:Jm2), Jm3 = Basic(:Jm3), Jp1 = Basic(:Jp1), Jp2 = Basic(:Jp2), Jp3 = Basic(:Jp3),
+     Xp1 = Basic(:Xp1), Xm2 = Basic(:Xm2), Xp2 = Basic(:Xp2), Xm3 = Basic(:Xm3)
     NAMED["gc28"] = ( RA.Csq(RA.Csq(j1,j2,j12), j3, J),  RA.Csq(j1, RA.Csq(j2,j3,j23), J) )
     NAMED["gc70"] = ( RA.Csq(RA.Csq(j1,j2,j5), RA.Csq(j3,j4,j6), j7),
                       RA.Csq(j1, RA.Csq(RA.Csq(j2,j3,j8), j4, j9), j7) )
+    NAMED["gc60"] = ( RA.Csq(RA.Csq(RA.Csq(Jm1,Jp1,J1), RA.Csq(Jm2,Jp2,J2), J12), RA.Csq(Jm3,Jp3,J3), J),
+                      RA.Csq(RA.Csq(RA.Csq(RA.Csq(RA.Csq(Jm1,Jp1,Xp1), Jm2, Xm2), Jp2, Xp2), Jm3, Xm3), Jp3, J) )
 end
 
 name = length(ARGS) > 0 && haskey(NAMED, lowercase(ARGS[1])) ? lowercase(ARGS[1]) : ""
