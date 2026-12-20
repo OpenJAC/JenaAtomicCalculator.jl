@@ -88,18 +88,27 @@ end
         A proper closed form carries no summation, no 3-j symbol and no surviving projection, and the verdict is then
         `CLOSED`; `OPEN` names the case this scan exists to collect, where a summation is still outstanding.  The
         census counts the symbols of each rank, so an OPEN case can be read without printing the whole expression.
-        `PROJECTION` is the separate failure that examples/example-Gc.jl branch 70 shows, where the reduction finished
-        and left an `m` label in a rotationally invariant scalar; the test keys on a leading `m` or `M` in the variable
-        name, the same convention RacahAlgebra.simplifyTrivialSummations relies upon, and would mis-fire on a
-        user-chosen label such as `M12`.  Here the leaves are named `j1...jn` by the scan itself, so it cannot.
+        `PROJECTION` names a reduction that finished but left an `m` label able to change the value of a rotationally
+        invariant scalar -- in the weight, or in the phase with an odd coefficient.  A projection entering the phase with
+        an EVEN coefficient is deliberately NOT reported: `(-1)^(2*m)` has the same parity as `(-1)^(2*j)`, so the value
+        cannot depend on it, and reporting those made this detector cry wolf on seven correct coefficients.  The test
+        keys on a leading `m` or `M` in the variable name, the convention `RacahAlgebra.simplifyTrivialSummations`
+        relies upon, and would mis-fire on a user-chosen label such as `M12`; the scan names its own leaves `j1...jn`,
+        so it cannot here.
 """
 function classifyResult(rex::RA.RacahExpression)
     n3 = length(rex.w3js);    n6 = length(rex.w6js);    n9 = length(rex.w9js);    ns = length(rex.summations)
     census = @sprintf("%ds %dx3j %dx6j %dx9j", ns, n3, n6, n9)
     
     sumNames    = String[ string(s) for s in rex.summations ]
+    weightNames = String[ string(s) for s in SymEngine.free_symbols(rex.weight) ]
     scalarNames = String[ string(s) for s in union(SymEngine.free_symbols(rex.phase), SymEngine.free_symbols(rex.weight)) ]
-    projections = sort( [name for name in scalarNames  if  name[1] in ('m', 'M')  &&  !(name in sumNames)] )
+    # A projection surviving only in the PHASE with an EVEN coefficient cannot change the value, since a projection and
+    # its momentum share their half-integerness and (-1)^(2m) is therefore fixed by the momentum alone; reporting those
+    # as a defect made this detector cry wolf on seven coefficients that were numerically correct, 20-Dec-2026
+    projections = sort( [name for name in scalarNames
+                              if  name[1] in ('m', 'M')  &&  !(name in sumNames)  &&
+                                  ( name in weightNames  ||  !RA.isParityNeutral(rex.phase, Basic(Symbol(name))) )] )
     
     if       ns > 0                   return( ("OPEN",        census) )
     elseif   n3 > 0                   return( ("THREE-J",     census) )
