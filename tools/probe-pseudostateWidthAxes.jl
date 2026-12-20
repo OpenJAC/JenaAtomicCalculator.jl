@@ -51,7 +51,7 @@
 # 1.00 over rows carrying two samples above half maximum is not.
 #
 # RUN (from a scratch directory; it writes nothing):
-#     julia --project=<JAC-root> <JAC-root>/tools/probe-pseudostateWidthAxes.jl mesh   [rbox] [hp ...]
+#     julia --project=<JAC-root> <JAC-root>/tools/probe-pseudostateWidthAxes.jl mesh   [rbox] [hp ...] [--hw=X]
 #     julia --project=<JAC-root> <JAC-root>/tools/probe-pseudostateWidthAxes.jl window [rbox] [hp] [halfWidth ...]
 # e.g. a cheap harness check first, then the real measurement:
 #     julia ... probe-pseudostateWidthAxes.jl mesh   200   0.05 0.01
@@ -66,7 +66,7 @@
 #
 using JenaAtomicCalculator
 const JAC = JenaAtomicCalculator
-using Printf, LinearAlgebra
+using Printf, LinearAlgebra, Statistics
 
 const PIP = JenaAtomicCalculator.PhotoIonizationPseudostates
 const HA2EV = 27.211386245988
@@ -92,20 +92,36 @@ const HA2EV = 27.211386245988
 #  widths are what must be re-chosen when the box changes, never carried over.
 
 const RESONANCE_EV = 56.8856      # eV, the He 1s^2 -> 2s2p ^1P^o photon energy (Madden & Codling)
+const GAMMA_MEV    = 38.0         # meV, its measured width -- the number item 38's feasibility law is fed
 
-mode   = length(ARGS) >= 1 ? lowercase(ARGS[1]) : "mesh"
+#  **`--hw=X` SETS THE MESH AXIS'S WINDOW HALF-WIDTH, AND WITHOUT IT THE MESH AXIS COULD NOT BE RUN AT A LARGE
+#  BOX AT ALL** -- found 20-Dec-2026 while sizing item 2's re-measurement.  The mesh axis held its half-width at
+#  the 0.65 Ha default with no argument reaching it, and this file's own cost note says a 1.3 Ha window at
+#  rbox 10000 is 2 h 24 m and 10.6 GB, i.e. an OOM kill on a 15 GB machine.  So the one axis whose whole point is
+#  a FIXED window could only be run at the one width that cannot be afforded where it matters.  The flag is named
+#  rather than positional so that every command written before today still means what it said.
+hwFlag = nothing
+for  a in ARGS
+    if  startswith(a, "--hw=")      hwFlag = parse(Float64, a[6:end])    end
+end
+posArgs = filter(a -> !startswith(a, "--"), ARGS)
+mode   = length(posArgs) >= 1 ? lowercase(posArgs[1]) : "mesh"
 mode in ("mesh", "window")  ||  error("probe-pseudostateWidthAxes.jl: first argument must be `mesh` or `window`, " *
                                       "not `$(mode)`;  the axis is named rather than inferred so that a run " *
                                       "cannot be read as the other one.")
-psRbox = length(ARGS) >= 2 ? parse(Float64, ARGS[2]) : 10000.0
+psRbox = length(posArgs) >= 2 ? parse(Float64, posArgs[2]) : 10000.0
 
 if  mode == "mesh"
-    hpList  = length(ARGS) >= 3 ? parse.(Float64, ARGS[3:end]) : [0.05, 0.01]
-    hpFixed = NaN;   hwList = [0.65]
+    hpList  = length(posArgs) >= 3 ? parse.(Float64, posArgs[3:end]) : [0.05, 0.01]
+    hpFixed = NaN;   hwList = [ isnothing(hwFlag) ? 0.65 : hwFlag ]
 else
-    hpFixed = length(ARGS) >= 3 ? parse(Float64, ARGS[3]) : 0.05
-    hwList  = length(ARGS) >= 4 ? parse.(Float64, ARGS[4:end]) : [0.65, 0.40, 0.25]
+    hpFixed = length(posArgs) >= 3 ? parse(Float64, posArgs[3]) : 0.05
+    hwList  = length(posArgs) >= 4 ? parse.(Float64, posArgs[4:end]) : [0.65, 0.40, 0.25]
     hpList  = [hpFixed]
+    isnothing(hwFlag)  ||
+        error("probe-pseudostateWidthAxes.jl: --hw= sets the MESH axis's fixed window half-width;  on the "  *
+              "window axis the half-widths ARE the variable and are given positionally, so passing both "    *
+              "would be two ways of saying one thing.")
 end
 
 
@@ -200,20 +216,34 @@ function measureOne(st::NamedTuple, psRbox::Float64, halfWidth::Float64)
     wA   = halfMaximumWidth(eV, wRef)
 
     #  ---- estimator (B): the feature in the cross section ----------------------------------------------
-    #  Scan finely across +-15 local spacings about the state carrying most bound character, so that the
-    #  sampling is set by the ladder itself rather than by a number chosen here.
+    #  **THREE REPAIRS, 20-Dec-2026.  EACH ONE FIXES A COLUMN THAT WAS NOT THE QUANTITY IT WAS LABELLED WITH**,
+    #  and all three were found by reading this probe's own output of 13/14-Dec-2026 rather than its code.
+    #  Priority item 2 records that run and the numbers quoted below.
     ipk     = argmax(wRef)
-    spacing = spec.states[ipk].localSpacing * HA2EV
-    #  The POOLED spacing, for comparison: item 4 made `localSpacing` a per-family quantity, so with n kappas
-    #  pooled the family spacing should be about n times the pooled one.  Printing both makes the item-4 fix
-    #  visible in the probe's own output instead of being assumed.
-    pooled  = length(spec.states) > 2 ?
-              (eV[end] - eV[1]) / (length(spec.states) - 1) : NaN
+    #  (i) THE FAMILY SPACING IS A MEDIAN OVER THE LADDER, NOT THE VALUE AT THE RESONANT STICK.  That stick is
+    #      the embedded bound state, and its family assignment is an argmax over a sliver -- read there,
+    #      `localSpacing` came out 2076/1883/1433 meV against a true 13.1 meV, a factor 110-160 high.  The
+    #      value AT the peak is still returned separately, so the pathology stays visible instead of being
+    #      quietly averaged away.
+    allSp         = [ s.localSpacing * HA2EV  for s in spec.states ]
+    spacingAtPeak = allSp[ipk]
+    spacing       = median(allSp)
+    #  (ii) THE POOLED SPACING IS A MEDIAN OF SUCCESSIVE GAPS, NOT A SPAN AVERAGE.  The returned set reaches
+    #       1.8-3.1x past the window edges, so `(e[end]-e[1])/(n-1)` was set by a handful of outliers and
+    #       implied a span three times the window's own.  A median of the gaps is immune to exactly that.
+    eSorted = sort(eV)
+    pooled  = length(eSorted) > 2 ? median(diff(eSorted)) : NaN
     #  The participation ratio (sum w)^2 / sum(w^2) is the effective NUMBER of ladder states carrying the bound
     #  character.  It is reported because an FWHM taken over two or three samples is not a measurement, and
     #  this quantity degrades gracefully where the FWHM simply becomes meaningless.
     sumW    = sum(wRef);   partic = sumW^2 / sum(abs2, wRef)
+    #  (iii) THE SCAN IS CLAMPED TO THE LADDER ACTUALLY SAMPLED.  It used +-15 * (the spacing read at the peak),
+    #        about +-31 eV at rbox 10000 -- 20-30x outside the window -- so `crossSectionAt` extrapolated out
+    #        there and `halfMaximumWidth` found a half-crossing instead of refusing, returning 17114 meV: a
+    #        width larger than the whole window it was measured in.  **That shape is what a reader should
+    #        recognise**, and the clamp is what stops it being produced at all.
     lo, hi  = eV[ipk] - 15*spacing, eV[ipk] + 15*spacing
+    lo, hi  = max(lo, minimum(eV)), min(hi, maximum(eV))
     scanE   = collect(range(lo, hi, length=601))
     sigma   = [ PIP.crossSectionAt(spec, e/HA2EV).Coulomb  for e in scanE ]
     #  the resonance sits on a slowly varying background; remove a straight line through the two ends so that
@@ -223,6 +253,7 @@ function measureOne(st::NamedTuple, psRbox::Float64, halfWidth::Float64)
     wB      = halfMaximumWidth(scanE, feat)
 
     return( (hp = NaN, halfWidth = halfWidth, nSticks = length(spec.states), spacing = spacing, pooled = pooled,
+             spacingAtPeak = spacingAtPeak,
              resPos = eV[ipk], wRefMax = wRef[ipk], sumW = sumW, partic = partic,
              widthA = wA.width, nA = wA.nAboveHalf, truncA = wA.truncated,
              widthB = wB.width, nB = wB.nAboveHalf, truncB = wB.truncated) )
@@ -261,6 +292,22 @@ for  (hp, hw) in settings
     #  EVERY WINDOW MUST CONTAIN THE DERIVED CENTRE's FEATURE.  The centre comes from the calculation, so this
     #  test can actually fail -- unlike the version that compared a hard-coded centre with itself.
     hw > 0.  ||  error("probe-pseudostateWidthAxes.jl: a non-positive window half-width ($(hw) Ha) is not a window.")
+    #  **THE FEASIBILITY VERDICT IS PRINTED BEFORE THE EXPENSIVE WORK, AND DELIBERATELY NOT DECLARED TO THE
+    #  SETTINGS.**  `PhotoIonizationPseudostates.checkWidthFeasibility` (priority item 38) RAISES when the
+    #  declared width cannot be resolved at the given box.  That is right for a production run and wrong here:
+    #  this probe must still be able to REPRODUCE a measurement taken at an infeasible box, which is exactly
+    #  what the 51.7 -> 18.5 meV mesh symptom of item 2 is.  So the same arithmetic is run and REPORTED.
+    #  It is the one line of this output that decides whether estimator A can mean anything: on 13/14-Dec-2026
+    #  three and a half hours of compute went on a basis that could not carry the answer, at rbox 10000 against
+    #  the 10235 a.u. this law asks for.
+    gammaHa  = GAMMA_MEV/1000 / HA2EV
+    spHa     = pi * sqrt(2*max(st.centre, 1.0e-6)) / psRbox
+    nInGamma = gammaHa / spHa
+    rboxNeed = 3pi * sqrt(2*max(st.centre, 1.0e-6)) / gammaHa
+    @printf("\n    FEASIBILITY at rbox %.0f: spacing %.3f meV, so Gamma = %.1f meV holds %.2f pseudostates where\n",
+            psRbox, spHa*HA2EV*1000, GAMMA_MEV, nInGamma)
+    @printf("    about three are needed -- this box %s (the law asks for rbox >= %.0f a.u.).\n",
+            nInGamma >= 3 ? "SUFFICES" : "CANNOT RESOLVE THE WIDTH", rboxNeed)
     mode == "mesh" ? @printf("\n>>> hp = %.3f ... ", hp) :
                      @printf("\n>>> window = (%.4f, %.4f) Ha about the derived centre %.4f, width %.4f ... ",
                              st.centre-hw, st.centre+hw, st.centre, 2hw)
@@ -271,15 +318,16 @@ end
 
 axisName = mode == "mesh" ? "    hp  " : " window "
 println("\n  ", "-"^130)
-println("  $(axisName) sticks  family[meV] pooled[meV]  resonance[eV]  maxW   sumW  N_eff   width A [meV]    width B [meV]")
+println("  $(axisName) sticks  family[meV] pooled[meV]  peak[meV]  resonance[eV]  maxW   sumW  N_eff   width A [meV]    width B [meV]")
 println("                                                                                  (bound char.)   (cross sec.)")
 println("  ", "-"^130)
 for  r in rows
     sA = r.truncA ? "  not resolved" : @sprintf("%9.2f (%2d)", r.widthA*1000, r.nA)
     sB = r.truncB ? "  not resolved" : @sprintf("%9.2f (%2d)", r.widthB*1000, r.nB)
     lbl = mode == "mesh" ? @sprintf("%7.3f", r.hp) : @sprintf("%7.3f", 2*r.halfWidth)
-    @printf("  %s %7d %11.3f %11.3f %14.5f %6.3f %6.3f %6.2f  %s  %s\n",
-            lbl, r.nSticks, r.spacing*1000, r.pooled*1000, r.resPos, r.wRefMax, r.sumW, r.partic, sA, sB)
+    @printf("  %s %7d %11.3f %11.3f %10.1f %14.5f %6.3f %6.3f %6.2f  %s  %s\n",
+            lbl, r.nSticks, r.spacing*1000, r.pooled*1000, r.spacingAtPeak*1000,
+            r.resPos, r.wRefMax, r.sumW, r.partic, sA, sB)
 end
 println("  ", "-"^130)
 println("  family/pooled is the item-4 check: with n kappas pooled the family spacing should be about n times")
