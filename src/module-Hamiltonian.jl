@@ -733,11 +733,14 @@ end
 
 """
 `Hamiltonian.setupMatrixKinkAware(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Model, grid::Radial.Grid,
-                               settings::AsfSettings, cache::InteractionStrength.XLCache; printout::Bool=false)`  
+                               settings::AsfSettings, cache::InteractionStrength.XLCache; printout::Bool=false)`
     ... sets up the same Hamiltonian matrix as setupMatrix, but using InteractionStrength.XL_CoulombKinkAware (kink-aware)
         instead of InteractionStrength.XL_Coulomb for the Coulomb two-electron contributions. The Breit contribution
         (XL_Breit) and the QED contribution are left untouched -- this bug is specific to the Coulomb Slater
         integral's quadrature, not to those other terms. Isolated from setupMatrix; only used by performCIKinkAware.
+        Above Hamiltonian.CI_MATRIX_BUCKETING_MIN_CSF, the (r,s) pairs visited are bucketed exactly as in setupMatrix
+        (module-Hamiltonian-inc-bucketing.jl) -- this function carries no class-pair memo (item 4/Route A), only
+        bucketing, so the two siblings are NOT at full parity; see the note in the body for why.
         A  matrix::Arrays{Float64,2}  is returned.
 """
 function setupMatrixKinkAware(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Model, grid::Radial.Grid,
@@ -764,42 +767,58 @@ function setupMatrixKinkAware(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Mode
     # Hermitian-symmetry shortcut (28-Jul-2026): only the UPPER triangle (r<=s) is ever computed below --
     # see setupMatrix's identical note for why this is exact, not just safe (Symmetric(matrix)'s default
     # uplo=:U already discards the lower triangle in Basics.diagonalize).
-    matrix = zeros(Float64, n, n)
+
+    # BUCKETED PAIR ENUMERATION ONLY (b26.09/b26.10, 20-Dec-2026). This function never carried the class-pair
+    # memo (item 4/Route A) setupMatrix has: every pair was always handed to SpinAngular.computeCoefficients
+    # unconditionally, relying solely on SpinAngular's own internal exit for a non-contributing pair. Adding the
+    # memo here as well would be a separate, larger task (a parallel classId/cache build); what is added is only
+    # Hamiltonian.pairsToEvaluate's structural skip of every pair with occupation-vector distance d>4, reusing
+    # the SAME bucketing machinery already shipped for setupMatrix, since that lever is independent of whether a
+    # memo exists downstream -- skipping such a pair leaves its matrix entry at the EXACT zero it already had
+    # (see module-Hamiltonian-inc-bucketing.jl's header). The size threshold is the SAME
+    # Hamiltonian.CI_MATRIX_BUCKETING_MIN_CSF as setupMatrix's; no separate crossover has been measured for
+    # bucketing alone (without the class-pair memo) on this path, and reusing the sibling's already-measured,
+    # headroom-padded constant is the conservative choice over inventing an unmeasured one.
+    subshellList = basis.subshells;    nsub = length(subshellList)
+    occupationOf = Array{Array{Int64,1},1}(undef, n)
     for  r = 1:n
-        for  s = r:n
-            if  settings.eeInteractionCI == DiagonalCoulomb()  &&  r != s    continue    end
-            # Calculate the spin-angular coefficients
-            subshellList = basis.subshells
-            opa  = SpinAngular.OneParticleOperator(0, plus)
-            waG1 = SpinAngular.computeCoefficients(opa, basis.csfs[idx_csf[r]], basis.csfs[idx_csf[s]], subshellList)
-            opa  = SpinAngular.TwoParticleOperator(0, plus)
-            waG2 = SpinAngular.computeCoefficients(opa, basis.csfs[idx_csf[r]], basis.csfs[idx_csf[s]], subshellList)
-            wa   = [waG1, waG2]
+        csf = basis.csfs[idx_csf[r]]
+        occupationOf[r] = Int64[ i <= length(csf.occupation) ? csf.occupation[i] : 0   for i = 1:nsub ]
+    end
+    pairs = pairsToEvaluate(occupationOf, n, settings.eeInteractionCI == DiagonalCoulomb())
 
-            me = 0.
-            for  coeff in waG1
-                me = me + coeff.T * RadialIntegrals.GrantIab(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid, potential)
-                if  settings.qedModel != NoneQed()
-                    # same scalar one-particle coefficient coeff.T as the GrantIab line above
-                    me = me + coeff.T * InteractionStrengthQED.qedLocal(basis.orbitals[coeff.a], basis.orbitals[coeff.b],
-                                                                        nm, settings.qedModel, meanPot, grid)
-                end
+    matrix = zeros(Float64, n, n)
+    for  (r, s)  in pairs
+        # Calculate the spin-angular coefficients
+        opa  = SpinAngular.OneParticleOperator(0, plus)
+        waG1 = SpinAngular.computeCoefficients(opa, basis.csfs[idx_csf[r]], basis.csfs[idx_csf[s]], subshellList)
+        opa  = SpinAngular.TwoParticleOperator(0, plus)
+        waG2 = SpinAngular.computeCoefficients(opa, basis.csfs[idx_csf[r]], basis.csfs[idx_csf[s]], subshellList)
+        wa   = [waG1, waG2]
+
+        me = 0.
+        for  coeff in waG1
+            me = me + coeff.T * RadialIntegrals.GrantIab(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid, potential)
+            if  settings.qedModel != NoneQed()
+                # same scalar one-particle coefficient coeff.T as the GrantIab line above
+                me = me + coeff.T * InteractionStrengthQED.qedLocal(basis.orbitals[coeff.a], basis.orbitals[coeff.b],
+                                                                    nm, settings.qedModel, meanPot, grid)
             end
-
-            for  coeff in waG2
-                if  typeof(settings.eeInteractionCI) in [DiagonalCoulomb, CoulombInteraction, CoulombBreit, CoulombGaunt]
-                    me = me + coeff.V * InteractionStrength.XL_CoulombKinkAware(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
-                                                                                        basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid, cache)
-                end
-
-                if      typeof(settings.eeInteractionCI) in [BreitInteraction, CoulombBreit, CoulombGaunt]
-                    me = me + coeff.V * InteractionStrength.XL_Breit(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
-                                                                               basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid,
-                                                                               settings.eeInteractionCI, cache)
-                end
-            end
-            matrix[r,s] = me
         end
+
+        for  coeff in waG2
+            if  typeof(settings.eeInteractionCI) in [DiagonalCoulomb, CoulombInteraction, CoulombBreit, CoulombGaunt]
+                me = me + coeff.V * InteractionStrength.XL_CoulombKinkAware(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
+                                                                                    basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid, cache)
+            end
+
+            if      typeof(settings.eeInteractionCI) in [BreitInteraction, CoulombBreit, CoulombGaunt]
+                me = me + coeff.V * InteractionStrength.XL_Breit(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
+                                                                           basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid,
+                                                                           settings.eeInteractionCI, cache)
+            end
+        end
+        matrix[r,s] = me
     end
     if printout    println("   ... done.")    end
 
