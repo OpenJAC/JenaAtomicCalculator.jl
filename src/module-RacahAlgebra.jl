@@ -1125,7 +1125,7 @@ function hasNoVars(indexList::Array{SymEngine.Basic,1}, deltas::Array{RacahAlgeb
     sList = Basic[]
     for  delta in deltas    push!(sList, delta.i);    push!(sList, delta.k)     end
     for  index in indexList
-        if  index in sList   return( false )   end
+        if  index in sList  ||  -index in sList   return( false )   end
     end
     
     return( true )    
@@ -1140,7 +1140,7 @@ function hasNoVars(indexList::Array{SymEngine.Basic,1}, triangles::Array{RacahAl
     sList = Basic[]
     for  triangle in triangles    push!(sList, triangle.ja);    push!(sList, triangle.jb);    push!(sList, triangle.jc)     end
     for  index in indexList
-        if  index in sList   return( false )   end
+        if  index in sList  ||  -index in sList   return( false )   end
     end
     
     return( true )    
@@ -1158,7 +1158,7 @@ function hasNoVars(indexList::Array{SymEngine.Basic,1}, w3js::Array{RacahAlgebra
         push!(sList, w3j.ma);    push!(sList, w3j.mb);    push!(sList, w3j.mc)
     end
     for  index in indexList
-        if  index in sList   return( false )   end
+        if  index in sList  ||  -index in sList   return( false )   end
     end
     
     return( true )    
@@ -1176,7 +1176,7 @@ function hasNoVars(indexList::Array{SymEngine.Basic,1}, w6js::Array{RacahAlgebra
         push!(sList, w6j.d);    push!(sList, w6j.e);    push!(sList, w6j.f)
     end
     for  index in indexList
-        if  index in sList   return( false )   end
+        if  index in sList  ||  -index in sList   return( false )   end
     end
     
     return( true )    
@@ -1195,7 +1195,7 @@ function hasNoVars(indexList::Array{SymEngine.Basic,1}, w9js::Array{RacahAlgebra
         push!(sList, w9j.g);    push!(sList, w9j.h);    push!(sList, w9j.i)
     end
     for  index in indexList
-        if  index in sList   return( false )   end
+        if  index in sList  ||  -index in sList   return( false )   end
     end
     
     return( true )    
@@ -1212,7 +1212,7 @@ function hasNoVars(indexList::Array{SymEngine.Basic,1}, integrals::Array{RacahAl
         push!(sList, integral.var);    push!(sList, integral.low);    push!(sList, integral.up)
     end
     for  index in indexList
-        if  index in sList   return( false )   end
+        if  index in sList  ||  -index in sList   return( false )   end
     end
     
     return( true )    
@@ -1229,7 +1229,7 @@ function hasNoVars(indexList::Array{SymEngine.Basic,1}, ylms::Array{RacahAlgebra
         push!(sList, ylm.l);    push!(sList, ylm.m);    push!(sList, ylm.theta);    push!(sList, ylm.phi)
     end
     for  index in indexList
-        if  index in sList   return( false )   end
+        if  index in sList  ||  -index in sList   return( false )   end
     end
     
     return( true )    
@@ -1246,7 +1246,7 @@ function hasNoVars(indexList::Array{SymEngine.Basic,1}, djpqs::Array{RacahAlgebr
         push!(sList, djpq.j);    push!(sList, djpq.p);    push!(sList, djpq.q);    push!(sList, djpq.beta)
     end
     for  index in indexList
-        if  index in sList   return( false )   end
+        if  index in sList  ||  -index in sList   return( false )   end
     end
     
     return( true )    
