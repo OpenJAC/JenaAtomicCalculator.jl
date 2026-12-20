@@ -1501,7 +1501,29 @@ function sumRulesForFourW3j(rex::RacahAlgebra.RacahExpression)
                                         end
                                         @info "sumRulesForFourW3j: Proper set of four W3js found."
                                         #
-                                        if  RacahAlgebra.hasAllVars([wwa.ma, wwb.ma, wwc.ma, wwd.ma], rex.summations)   &&  
+                                        # The relation holds for a chain with FOUR DANGLING LEGS: the m5..m8 above are free
+                                        # parameters, each occurring in exactly one of the four symbols, while m1..m4 are summed
+                                        # and occur in two.  That is eight distinct projections over twelve slots.  The checks
+                                        # above verify the chain links and that the four symbols are distinct, but nothing so far
+                                        # verifies the legs, and a CLOSED graph -- where a leg coincides with a summed index or
+                                        # with another leg -- satisfies every one of them while lying outside the relation.
+                                        # Measured 20-Dec-2026 on examples/example-Gc.jl branch 70, which offers six distinct
+                                        # projections over those twelve slots with every one doubled: the rule fired and the
+                                        # result came out a factor 6 too large, with every later step of the chain faithfully
+                                        # preserving it.  See tools/checkFourW3jSumRule.jl, which establishes that the relation
+                                        # itself and this rule's implementation of it are both correct.
+                                        freeMs  = Basic[wwa.mb, wwb.mb, wwc.mb, wwd.mb]
+                                        summedMs = Basic[wwa.ma, wwb.ma, wwc.ma, wwd.ma]
+                                        hasOpenLegs = true
+                                        for  mx in freeMs
+                                            if  !RacahAlgebra.hasNoVars(summedMs, mx)                 hasOpenLegs = false   end
+                                        end
+                                        for  ix = 1:4,  iy = ix+1:4
+                                            if  !RacahAlgebra.hasNoVars([freeMs[ix]], freeMs[iy])     hasOpenLegs = false   end
+                                        end
+                                        #
+                                        if  hasOpenLegs                                                                     &&
+                                            RacahAlgebra.hasAllVars([wwa.ma, wwb.ma, wwc.ma, wwd.ma], rex.summations)   &&  
                                             RacahAlgebra.hasNoVars([wwa.ma, wwb.ma, wwc.ma, wwd.ma], testPhase)         &&  
                                             RacahAlgebra.hasNoVars([wwa.ma, wwb.ma, wwc.ma, wwd.ma], testWeight)        &&  
                                             RacahAlgebra.hasNoVars([wwa.ma, wwb.ma, wwc.ma, wwd.ma], rex.deltas)        &&  
