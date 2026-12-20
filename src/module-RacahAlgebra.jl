@@ -650,6 +650,70 @@ struct         RecursionW3jLouck     <:  AbstractRecursionW3j   end
 
 
 """
+`RacahAlgebra.checkRecouplingResult(leftCsq::RacahAlgebra.Csq, rightCsq::RacahAlgebra.Csq, rex::RacahAlgebra.RacahExpression)`  
+    ... tests the (symbolic) recoupling coefficient rex, as returned for the two given coupling sequences, for three defects
+        that can be decided from its SHAPE alone, and prints one clearly-marked `>> VERDICT:` line for whichever it finds:
+        a residual summation, which means the reduction did not close; a projection quantum number surviving into a
+        rotationally invariant coefficient, which cannot depend on one; and a label of either coupling sequence that occurs
+        only in the phase or weight and in no 3-nj symbol, Kronecker delta or triangle delta, which is the signature of an
+        intermediate momentum that a rule has eliminated while leaving its normalisation behind.
+        
+        WHAT THIS DOES NOT CERTIFY, stated because a quiet detector is read as good news: a result that passes all three
+        checks may still be WRONG IN VALUE. A mistaken phase, or a normalisation off by a factor, leaves every label sitting
+        in a symbol and shows up here as clean. Only a numerical comparison against an independently evaluated coefficient
+        decides the value -- see `tools/verifyRecouplingCoefficient.jl`, which does exactly that. The projection test keys on
+        a leading 'm' or 'M' in the variable name, the same naming convention `RacahAlgebra.simplifyTrivialSummations` already
+        relies upon, and would mis-fire on a user-chosen label such as `M12`.
+        
+        A isClean::Bool is returned, true if none of the three defects was found.
+"""
+function checkRecouplingResult(leftCsq::RacahAlgebra.Csq, rightCsq::RacahAlgebra.Csq, rex::RacahAlgebra.RacahExpression)
+    isClean = true
+    
+    # The names that are carried by a symbol, a Kronecker delta or a triangle delta, as against those that occur
+    # only in the phase or the weight; a label of the coupling sequences must end up in the former group
+    symbolRex   = RacahExpression( Basic[], rex.integrals, Basic(0), Basic(1), rex.deltas, rex.triangles, rex.w3js, 
+                                   rex.w6js, rex.w9js, rex.ylms, rex.djpqs )
+    symbolNames = RacahAlgebra.usedVariableNames(symbolRex)
+    scalarNames = Set{String}();     summationNames = Set{String}()
+    for  wa in (rex.phase, rex.weight)   for  s in SymEngine.free_symbols(wa)   push!(scalarNames, string(s))      end   end
+    for  wa in rex.summations            for  s in SymEngine.free_symbols(wa)   push!(summationNames, string(s))   end   end
+    treeNames = Set{String}()
+    for  label in vcat(RacahAlgebra.csqLabels(leftCsq), RacahAlgebra.csqLabels(rightCsq))
+        for  s in SymEngine.free_symbols(label)   push!(treeNames, string(s))   end
+    end
+    
+    if  length(rex.summations) > 0
+        println(">> VERDICT:  NOT A CLOSED FORM -- $(length(rex.summations)) summation(s) remain:  " * 
+                join(string.(rex.summations), ", "))
+        isClean = false
+    end
+    
+    projections = sort( [name  for name in union(scalarNames, symbolNames)  
+                              if  name[1] in ('m', 'M')  &&  !(name in summationNames)] )
+    if  length(projections) > 0
+        println(">> VERDICT:  UNUSABLE -- projection quantum number(s) survive in a rotationally invariant coefficient:  " * 
+                join(projections, ", "))
+        isClean = false
+    end
+    
+    orphans = sort( [name  for name in intersect(treeNames, scalarNames)  if  !(name in symbolNames)] )
+    if  length(orphans) > 0
+        println(">> VERDICT:  SUSPECT -- label(s) occur only in phase or weight and in no symbol, delta or triangle:  " * 
+                join(orphans, ", "))
+        isClean = false
+    end
+    
+    if  isClean
+        println(">> VERDICT:  closed form -- no residual summation, no surviving projection, every label carried by a symbol.")
+        println(">>           This is a statement about the SHAPE of the result and not about its value.")
+    end
+
+    return( isClean )
+end
+
+
+"""
 `RacahAlgebra.ClebschGordan(ja::Basic, ma::Basic, jb::Basic, mb::Basic, jc::Basic, mc::Basic)`  
     ... returns the cg::RacahExpression for a standard Clebsch-Gordan coefficient either by Julia Symbol's or SymEngine 
         Basic variables.
@@ -685,6 +749,22 @@ end
 function countWignerSymbols(rex::RacahExpression)
     nwnjs = length(rex.w3js) + length(rex.w6js) + length(rex.w9js)
     return( nwnjs )
+end
+
+
+"""
+`RacahAlgebra.csqLabels(csq::RacahAlgebra.Csq)`  
+    ... collects every angular-momentum label that occurs anywhere in the given coupling sequence, the elementary momenta as
+        well as all intermediate ones and the total. A labels::Array{SymEngine.Basic,1} is returned, without duplicates and
+        in no particular order.
+"""
+function csqLabels(csq::RacahAlgebra.Csq)
+    labels = Basic[ csq.c ]
+    for  part in (csq.a, csq.b)
+        if  typeof(part) == RacahAlgebra.Csq   append!(labels, RacahAlgebra.csqLabels(part))   else   push!(labels, part)   end
+    end
+
+    return( unique(labels) )
 end
 
 
@@ -928,6 +1008,8 @@ function  evaluate(leftCsq::RacahAlgebra.Csq, rightCsq::RacahAlgebra.Csq)
     println(">> Total recoupling = $rex")
 
     wa = RacahAlgebra.evaluate(rex)
+    if  typeof(wa) == RacahAlgebra.RacahExpression   RacahAlgebra.checkRecouplingResult(leftCsq, rightCsq, wa)   end
+    
     return( wa )
 end
 
@@ -1326,7 +1408,7 @@ end
 function  removeIndex(index::SymEngine.Basic, indexList::Array{SymEngine.Basic,1})
     newList = Basic[]
     for  idx in indexList
-        if  idx == index  ||  -idx in indices
+        if  idx == index  ||  idx == -index
         else    push!( newList, idx)
         end
     end
