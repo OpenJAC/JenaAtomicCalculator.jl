@@ -347,12 +347,24 @@ end
 
 # The branches of examples/example-Gc.jl are reachable by name, since they are the cases with a recorded verdict; any
 # other pair of trees is named by its leaf count and its two tree numbers, as scanRecouplingGaps.jl numbers them
-# gc60 is EXPENSIVE and deliberately kept here rather than left out: its construction sums over 14 projections, so each
-# evaluation costs 3^14 = 4.78 million terms against gc70's 3^8 = 6561.  Scaling the measured gc70 trace (25.6 s wall,
-# including some 15 s of JAC start-up) puts a gc60 trace at one to two hours.  That is expensive, not impossible, and it
-# is the only instrument that names the step at which that case loses its factor 6 -- tools/probeRuleLegTopology.jl
-# establishes that the leg topology is clean throughout, and tools/checkThreeAndFiveW3jSumRules.jl that both chain rules
-# it uses are sound in themselves.  Run it detached.
+# gc60 DOES NOT RUN WITH THIS EVALUATOR, and the entry is kept so that nobody spends an afternoon rediscovering it.
+# Its construction sums over 14 projections, 3^14 = 4.78 million terms per evaluation against gc70's 3^8 = 6561, and on
+# 20-Dec-2026 a detached attempt was killed by the kernel after reaching 14.7 GB resident on a 15 GB machine:
+#
+#     kernel: Out of memory: Killed process (julia)  total-vm:18293652kB, anon-rss:14728240kB
+#
+# THE FIRST ESTIMATE WAS WRONG IN THE DIMENSION THAT MATTERED.  It scaled WALL TIME from the gc70 trace -- 25.6 s
+# including some 15 s of JAC start-up, about 0.3 ms a term -- and put gc60 at one to two hours, expensive but possible.
+# Memory was never considered, and memory is what binds: termValue calls SymEngine.subs about twenty times per term, and
+# each substitution allocates a C-side object that Julia sees only as a pointer.  Julia's garbage collector therefore
+# never feels the pressure and never collects, so some 10^8 foreign objects accumulate.  The case is not slow, it is
+# unbounded in memory, and no wall-clock budget reaches it.
+#
+# THE REPAIR, if the trace is ever wanted: hoist the symbolic work out of the inner loop.  Substitute each symbol's
+# arguments ONCE into a numeric closure over the summation indices, and let the sum allocate nothing foreign at all.
+# Until then gc60 is bounded by the other two instruments rather than traced: tools/probeRuleLegTopology.jl establishes
+# that its leg topology is clean throughout, and tools/checkThreeAndFiveW3jSumRules.jl that both chain rules it uses are
+# sound in themselves and reproduce their own relations.
 const NAMED = Dict{String,Tuple{RA.Csq,RA.Csq}}()
 let  j1 = Basic(:j1), j2 = Basic(:j2), j3 = Basic(:j3), j4 = Basic(:j4), j5 = Basic(:j5), j6 = Basic(:j6),
      j7 = Basic(:j7), j8 = Basic(:j8), j9 = Basic(:j9), j12 = Basic(:j12), j23 = Basic(:j23), J = Basic(:J),
