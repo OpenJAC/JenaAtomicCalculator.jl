@@ -20,13 +20,17 @@ J   = Basic(:J)
 if  false
     # Last visit:  07-Nov-2026
     # Last visit:  16-Oct-2026
-    # Last successful:  unknown ...
+    # Last visit:  21-Dec-2026
+    # Last successful:  21-Dec-2026   -- a tree recoupled with ITSELF returns delta(j1, j2, j3) alone -- weight 1, phase 0, no Wigner symbol
+    #                                    and no summation left: unity on the triangle, zero off it
     # Compute 
     leftCsq  = RacahAlgebra.Csq( j1, j2, j3)
     wa       = RacahAlgebra.evaluate(leftCsq, leftCsq)   
     #
 elseif false
-    # Last successful:  unknown ...
+    # Last visit:  21-Dec-2026
+    # Last successful:  21-Dec-2026   -- the textbook (j1 j2) j3 <-> j1 (j2 j3): agrees with a Clebsch-Gordan brute force on 3 of 3
+    #                                    couplings
     # Compute 
     leftCsq  = RacahAlgebra.Csq( RacahAlgebra.Csq( j1, j2, j12), j3, J)
     rightCsq = RacahAlgebra.Csq( j1, RacahAlgebra.Csq( j2, j3, j23), J)
@@ -34,14 +38,17 @@ elseif false
     #
 elseif false
     # Last visit:  16-Oct-2026
-    # Last successful:  unknown ...
+    # Last visit:  21-Dec-2026
+    # Last successful:  21-Dec-2026   -- LS <-> jj for two open shells: agrees with a Clebsch-Gordan brute force on 2 of 2 couplings
     # LSJ-recoupling, two open shells
     leftCsq  = RacahAlgebra.Csq( RacahAlgebra.Csq( L1, L2, L12), RacahAlgebra.Csq( S1, S2, S12), J)
     rightCsq = RacahAlgebra.Csq( RacahAlgebra.Csq( L1, S1, T1),  RacahAlgebra.Csq( L2, S2, T2),  J)
     @time  wa       = RacahAlgebra.evaluate(leftCsq, rightCsq)    
     #
 elseif false
-    # Last successful:  unknown ...
+    # Last visit:  21-Dec-2026
+    # Last successful:  21-Dec-2026   -- jjJ for two open shells, two different trees: agrees with a Clebsch-Gordan brute force on 2 of 2
+    #                                    couplings
     # jjJ-recoupling, two open shells
     leftCsq  = RacahAlgebra.Csq( RacahAlgebra.Csq( Jm1, Jp1, J1),   RacahAlgebra.Csq( Jm2, Jp2, J2), J)
     rightCsq = RacahAlgebra.Csq( RacahAlgebra.Csq( RacahAlgebra.Csq( Jm1, Jp1, Xp1), Jm2, Xm2), Jp2, J)
@@ -49,7 +56,10 @@ elseif false
     #
 elseif false
     # Last visit:  16-Oct-2026
-    # Last successful:  unknown ...
+    # Last visit:  21-Dec-2026
+    # Last successful:  21-Dec-2026   -- LSJ for THREE open shells: agrees with a Clebsch-Gordan brute force on 2 of 2 couplings here and on
+    #                                    60 of 60 assignments in a dedicated sweep;  repaired this day, it had been wrong by -10.39 to
+    #                                    +25.30 with the sign varying
     # LSJ-recoupling, three open shells
     leftCsq  = RacahAlgebra.Csq( RacahAlgebra.Csq( RacahAlgebra.Csq( L1, L2, L12), L3, L123), 
                                  RacahAlgebra.Csq( RacahAlgebra.Csq( S1, S2, S12), S3, S123), J)
@@ -59,7 +69,10 @@ elseif false
     #
 elseif true
     # Last visit:  16-Oct-2026
-    # Last successful:  unknown ...
+    # Last visit:  21-Dec-2026
+    # Last successful:  21-Dec-2026   -- jjJ for THREE open shells: agrees with a Clebsch-Gordan brute force on 1 of 1 coupling here and on
+    #                                    120 of 120 assignments in a dedicated sweep, worst 8.9e-16;  repaired this day, it had been too
+    #                                    large by 6.00, 6.55 and 8.37 at three different momenta
     # jjJ-recoupling, three open shells
     leftCsq  = RacahAlgebra.Csq( RacahAlgebra.Csq( RacahAlgebra.Csq( Jm1, Jp1, J1),   RacahAlgebra.Csq( Jm2, Jp2, J2), J12),
                                                    RacahAlgebra.Csq( Jm3, Jp3, J3), J)  
@@ -69,7 +82,8 @@ elseif true
     #
 elseif true
     # Last visit:  20-Oct-2026
-    # Last successful:  unknown ...
+    # Last visit:  21-Dec-2026
+    # Last successful:  21-Dec-2026   -- four momenta, two different trees: agrees with a Clebsch-Gordan brute force on 2 of 2 couplings
     # Compute 
     leftCsq  = RacahAlgebra.Csq( RacahAlgebra.Csq(j1,j2,j5), RacahAlgebra.Csq(j3,j4,j6), j7 )
     rightCsq = RacahAlgebra.Csq( j1, RacahAlgebra.Csq( RacahAlgebra.Csq(j2,j3,j8), j4, j9), j7 )

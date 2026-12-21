@@ -16,6 +16,9 @@ if      false
 elseif  false 
     # Last visit:  07-Nov-2026
     # Last visit:  20-Oct-2026
+    # Last visit:  21-Dec-2026
+    # Last successful:  21-Dec-2026   -- the special value of selectW3j(8) reproduces the symbol on 12 informative assignments, worst
+    #                                    1.388e-17
     # Last successful:  13May2024
     # Look for special value for Wigner 3j symbol 
     j   = Basic(:j);     m = Basic(:m)
@@ -26,6 +29,9 @@ elseif  false
     #
 elseif  false
     # Last visit:  07-Nov-2026
+    # Last visit:  21-Dec-2026
+    # Last successful:  21-Dec-2026   -- the special value of selectW6j(14) reproduces the symbol on 55 informative assignments, worst
+    #                                    5.551e-17
     # Last successful:  13May2024
     # Look for special value for Wigner 6j symbol
     a   = Basic(:a);     b  = Basic(:b);    c  = Basic(:c)
@@ -48,7 +54,9 @@ elseif  false
     #
 elseif  false    
     # Last visit:  20-Oct-2026
-    # Last successful:  unknown ...
+    # Last visit:  21-Dec-2026
+    # Last successful:  21-Dec-2026   -- returns the textbook Racah form (-1)^(J+2M-j1-j2-j3) sqrt((1+2*J12)(1+2*J23)) W6j{j1, J23, J; j3,
+    #                                    J12, j2} and agrees with a Clebsch-Gordan brute force on 6 of 6 couplings
     # Evaluate the recoupling coefficient for 3 angular momenta explicitly from Racah expression; from Racah-02.ps
     j1   = Basic(:j1);    j2 = Basic(:j2);    j3 = Basic(:j3);    J12 = Basic(:J12);    J23 = Basic(:J23);    J = Basic(:J)
     m1   = Basic(:m1);    m2 = Basic(:m2);    m3 = Basic(:m3);    M12 = Basic(:M12);    M23 = Basic(:M23);    M = Basic(:M)
@@ -63,6 +71,8 @@ elseif  false
     #
 elseif  true
     # Last visit:  07-Nov-2026
+    # Last visit:  21-Dec-2026
+    # Last reproduced:  21-Dec-2026   -- the claim line below came back character for character
     # Last successful:  20-Nov-2026   ## closes cleanly to the textbook Racah form: (-1)^(3*Jab-L-jb-jc) *
     # delta(Jab,Jcd) * delta(-Mab,-Mcd) * W6j{jc,jd,Jab;jb,ja,L}, no leftover 3j/CG/summation; byte-identical on rerun
     # Evaluate the Racah expression for the Coulomb interaction strength; from Racah-02.ps
@@ -78,6 +88,8 @@ elseif  true
     #
 elseif  false
     # Last visit:  07-Nov-2026
+    # Last visit:  21-Dec-2026
+    # Last reproduced:  21-Dec-2026   -- the claim line below came back character for character
     # Last successful:  20-Nov-2026   ## closes cleanly: (-1)^(-ja+jb+jr-js) * (1+2*L2)^(-1) * delta(L2,L1) *
     # delta(L2,ja,jr) * delta(jb,js,L2), no leftover summation and no W6j left -- the fix landed in 6a4bee66
     # Evaluate the Racah expression for the Feynman-Goldstone diagram; from Racah-02.ps
@@ -93,7 +105,9 @@ elseif  false
     rex  = RacahAlgebra.evaluate(rex)
     #
 elseif  false
-    # Last successful:  unknown ...
+    # Last visit:  21-Dec-2026
+    # Last successful:  21-Dec-2026   -- the special value of selectW3j(16), W3j(j, j, 2; m, -m, 0), reproduces the symbol on 22 informative
+    #                                    assignments, worst 5.551e-17
     # Test for special values of Wigner 3j symbols; selectW3j(1..16)
     w3j = RacahAlgebra.selectW3j(16);                   println("w3j-original        = $w3j")
     rex = RacahAlgebra.equivalentForm(w3j);             println("rex-equivalent      = $rex")
@@ -102,7 +116,9 @@ elseif  false
 elseif  false
     # Last visit:  07-Nov-2026
     # Last visit:  20-Oct-2026
-    # Last successful:  unknown ...
+    # Last visit:  21-Dec-2026
+    # Last successful:  21-Dec-2026   -- the special value of selectW6j(22), W6j{a, b, c; 2, c, b}, reproduces the symbol on 168 informative
+    #                                    assignments, worst 4.163e-17
     # Test for special values of the Wigner 6j symbols; selectW6j(1..22)
     w6j = RacahAlgebra.selectW6j(22);                   println("w6j-original        = $w6j")
     rex = RacahAlgebra.equivalentForm(w6j);             println("rex-equivalent      = $rex")
@@ -114,6 +130,9 @@ elseif  false
     ## we  = RacahAlgebra.evaluateNumerical(wc);           println("\nrhs-numerical     = $we")
     #
 elseif  false
+    # Last visit:  21-Dec-2026
+    # Last successful:  21-Dec-2026   -- the special value of selectW9j(2) reproduces the symbol on 26 informative assignments, worst
+    #                                    1.388e-17
     # Last successful:  19-Nov-2026   ## reduces to one W6j; substituting a=5/2,b=2,c=1/2,d=1,ee=3/2,f=1/2,g=3/2,h=3/2
     # gives 0.0322749 against the exact Wigner_9j 0.0322749, sign-stable over 5 independent equivalentForm draws (e4f1605c)
     # Test for special values of the Wigner 9-j symbols; selectW6j(1..2)
