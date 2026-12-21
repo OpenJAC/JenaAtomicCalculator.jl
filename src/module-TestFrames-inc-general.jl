@@ -104,6 +104,7 @@ function testEvaluation_Wigner_3j_specialValues(; short::Bool=true)
         if printTest   info(iostream, "$w3j:   $wb != $wc")   end
     end
 
+
     # A SECOND symbol of the same kind must be CARRIED FORWARD when the special value of the first is taken.  This
     # is the only shape that reaches the rebuild loop inside RacahAlgebra.evaluate(.., special=true): with one
     # symbol present the loop is a no-op, and every other call site here and in the examples feeds exactly one.
@@ -140,6 +141,7 @@ function testEvaluation_Wigner_6j_specialValues(; short::Bool=true)
         if printTest   info(iostream, "$w6j:   $wb != $wc")   end
     end
 
+
     # A SECOND symbol of the same kind must be CARRIED FORWARD when the special value of the first is taken.  This
     # is the only shape that reaches the rebuild loop inside RacahAlgebra.evaluate(.., special=true): with one
     # symbol present the loop is a no-op, and every other call site here and in the examples feeds exactly one.
@@ -175,6 +177,7 @@ function testEvaluation_Wigner_9j_specialValues(; short::Bool=true)
         success = false
         if printTest   info(iostream, "$w9j:   $wb != $wc")   end
     end
+
 
     # A SECOND symbol of the same kind must be CARRIED FORWARD when the special value of the first is taken.  This
     # is the only shape that reaches the rebuild loop inside RacahAlgebra.evaluate(.., special=true): with one
@@ -4359,7 +4362,7 @@ function testModule_Rmatrix(; short::Bool=true)
     #     subshell per state of basisDict[1] (reused from section (5), same kappa=1), crossed with BOTH of
     #     realTarget's unique configurations -- so the CSF count must be exactly 2x the number of retained
     #     states, matching Stage R-2b's own 2-CSFs-per-placeholder result.
-    subshells6, orbitals6, csfs6, ranges6, channelSubshells6 = Rmatrix.generateContinuumLadder(channels2, basisDict, symmetry2, primitives2)
+    subshells6, orbitals6, csfs6, ranges6, channelSubshells6, vectors6 = Rmatrix.generateContinuumLadder(channels2, basisDict, symmetry2, primitives2)
     nStates6 = length(basisDict[1].values)
     if  length(channelSubshells6[1]) != nStates6   ||   length(unique(channelSubshells6[1])) != nStates6
         success = false
@@ -4386,6 +4389,46 @@ function testModule_Rmatrix(; short::Bool=true)
                                       "among channel 1's own continuum subshells")   end
     end
 
+    # (7) Stage R-6: setupHamiltonianMatrix reuses Hamiltonian.setupMatrix for the volume term and adds the
+    #     many-electron Bloch surface correction on top. The correction's whole point, checked directly:
+    #     restricted to ONE continuum orbital's own diagonal one-electron piece, the volume quadrature
+    #     (RadialIntegrals.GrantIab) plus the new surface term must reproduce Stage R-4's own Bloch-corrected
+    #     eigenvalue for that state -- the identity this stage's correction exists to re-establish at the
+    #     many-electron level.
+    sh7      = channelSubshells6[1][1]
+    pot7     = Nuclear.nuclearPotential(nm2, grid2)
+    volume7  = RadialIntegrals.GrantIab(orbitals6[sh7], orbitals6[sh7], grid2, pot7)
+    bloch7   = Bsplines.setupBlochSurfaceMatrix(1, settings5.blochConstant, primitives2)
+    v7       = vectors6[sh7]
+    surface7 = sum( v7[i] * bloch7[i,j] * v7[j]   for  i = 1:length(v7),  j = 1:length(v7) )
+    if  abs( (volume7 + surface7) - basisDict[1].values[1] ) > 1.0e-6
+        success = false
+        if printTest   info(iostream, "setupHamiltonianMatrix's volume+surface one-electron identity gives " *
+                                      "$(volume7 + surface7), expected Stage R-4's own eigenvalue " *
+                                      "$(basisDict[1].values[1])")   end
+    end
+
+    #     end-to-end: the full matrix must be finite, square, and genuinely DIFFER from the volume-only matrix
+    #     Hamiltonian.setupMatrix alone would give -- confirming the correction is actually wired into the
+    #     returned matrix, not only correct in the isolated identity above.
+    matrix7         = Rmatrix.setupHamiltonianMatrix(symmetry2, channels2, subshells6, orbitals6, vectors6, csfs6,
+                                                      settings5, nm2, primitives2)
+    targetOrbitals7 = Dict{Subshell,Orbital}();   merge!(targetOrbitals7, realTarget.basis.orbitals)
+    basis7          = Basis(true, sum(csfs6[1].occupation), subshells6, csfs6, Subshell[],
+                             merge(targetOrbitals7, orbitals6))
+    asfSettings7    = AsfSettings()
+    matrixVolume7   = Hamiltonian.setupMatrix(symmetry2, basis7, nm2, grid2, asfSettings7, InteractionStrength.XLCache())
+    if  size(matrix7) != (length(csfs6), length(csfs6))   ||   any(!isfinite, matrix7)
+        success = false
+        if printTest   info(iostream, "setupHamiltonianMatrix returned a matrix of size $(size(matrix7)) or " *
+                                      "containing a non-finite value, expected $(length(csfs6)) x $(length(csfs6)) " *
+                                      "and all finite")   end
+    elseif  maximum(abs.(matrix7 .- matrixVolume7)) < 1.0e-10
+        success = false
+        if printTest   info(iostream, "setupHamiltonianMatrix's result is identical to the volume-only matrix; " *
+                                      "the Bloch surface correction does not appear to have been added")   end
+    end
+
     println(iostream, "Rmatrix: Stage R-2a's determineChannels, pinned against the angular-momentum " *
                       "triangle/parity rule worked by hand for two target symmetries, including ordering, " *
                       "threshold energies and the distinctness of the placeholder continuum subshells; " *
@@ -4393,9 +4436,12 @@ function testModule_Rmatrix(; short::Bool=true)
                       "every unique target configuration is extended, not just the dominant one; Stage " *
                       "R-4's generateContinuumBasis, checked end-to-end against the same calls run directly, " *
                       "against its continuumEnergyCutoff filter, against sharing one basis across channels " *
-                      "that repeat a kappa, and against its boundaryRadius-mismatch refusal; and Stage R-5's " *
+                      "that repeat a kappa, and against its boundaryRadius-mismatch refusal; Stage R-5's " *
                       "generateContinuumLadder, checking the expanded subshell/orbital/CSF ladder's counts, " *
-                      "distinctness, orbital energies and per-CSF continuum occupation.")
+                      "distinctness, orbital energies and per-CSF continuum occupation; and Stage R-6's " *
+                      "setupHamiltonianMatrix, checked against the volume+surface one-electron identity that " *
+                      "reproduces Stage R-4's own eigenvalue, and end-to-end against the volume-only matrix " *
+                      "Hamiltonian.setupMatrix alone would give.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_Rmatrix()::", success)
     return( success )

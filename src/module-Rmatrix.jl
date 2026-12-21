@@ -14,30 +14,38 @@
         BSR themselves keep one inner-region stage shared by both kinds of calculation -- it is the field's own
         architecture, not a JAC invention.
 
-        STATUS, 21-Dec-2026 -- UNDER CONSTRUCTION, STAGES R-1/R-2a/R-2b/R-3/R-4/R-5 (data model, channel
+        STATUS, 21-Dec-2026 -- UNDER CONSTRUCTION, STAGES R-1/R-2a/R-2b/R-3/R-4/R-5/R-6 (data model, channel
         determination, channel-CSF generation, the Bloch surface operator, the per-kappa continuum radial
-        basis, and the per-(channel,basis-state) CSF ladder) IN PLACE. Argued, planned and recorded in
-        `internal/maintainance/b26.11` before a single line of this file was written. WHAT EXISTS: `Rmatrix.
-        Channel`/`Rmatrix.Settings` (Stage R-1); `Rmatrix.determineChannels` (Stage R-2a), which applies the
-        angular-momentum triangle/parity rule to decide which (targetLevel,kappa) pairs reach a given total
-        symmetry and assigns each survivor a placeholder continuum subshell; `Rmatrix.generateChannelCsfs`
-        (Stage R-2b), which extends EVERY unique configuration of each channel's own target (not only its
-        dominant CSF) by one electron in that channel's SINGLE placeholder subshell, giving an illustrative
-        (N+1)-electron CSF list -- used for Stage R-2a/R-2b's own testing, superseded for a real build by
-        Stage R-5 below; `Bsplines.setupBlochSurfaceMatrix`/`Bsplines.diagonalizeLocalMatrixBloch` (Stage
-        R-3, additive to `module-Bsplines.jl`, not here), the Hermiticity-restoring surface term for an
-        arbitrary boundary logarithmic derivative; `Rmatrix.generateContinuumBasis` (Stage R-4), which builds
-        that Bloch-corrected one-electron radial basis ONCE PER DISTINCT kappa among a channel list -- shared
-        by every channel using it, not rebuilt per channel -- keeping every state from `Bsplines.
+        basis, the per-(channel,basis-state) CSF ladder, and the Bloch-corrected Hamiltonian matrix) IN
+        PLACE. Argued, planned and recorded in `internal/maintainance/b26.11` before a single line of this
+        file was written. WHAT EXISTS: `Rmatrix.Channel`/`Rmatrix.Settings` (Stage R-1); `Rmatrix.
+        determineChannels` (Stage R-2a), which applies the angular-momentum triangle/parity rule to decide
+        which (targetLevel,kappa) pairs reach a given total symmetry and assigns each survivor a placeholder
+        continuum subshell; `Rmatrix.generateChannelCsfs` (Stage R-2b), which extends EVERY unique
+        configuration of each channel's own target (not only its dominant CSF) by one electron in that
+        channel's SINGLE placeholder subshell, giving an illustrative (N+1)-electron CSF list -- used for
+        Stage R-2a/R-2b's own testing, superseded for a real build by Stage R-5 below; `Bsplines.
+        setupBlochSurfaceMatrix`/`Bsplines.diagonalizeLocalMatrixBloch` (Stage R-3, additive to
+        `module-Bsplines.jl`, not here), the Hermiticity-restoring surface term for an arbitrary boundary
+        logarithmic derivative; `Rmatrix.generateContinuumBasis` (Stage R-4), which builds that Bloch-
+        corrected one-electron radial basis ONCE PER DISTINCT kappa among a channel list -- shared by every
+        channel using it, not rebuilt per channel -- keeping every state from `Bsplines.
         findPositiveBranchStart` up to `settings.continuumEnergyCutoff`; `Rmatrix.generateContinuumLadder`
         (Stage R-5), which expands each channel's SINGLE placeholder subshell into one DISTINCT subshell PER
         RETAINED basis state of Stage R-4's own continuum basis, converts each kept eigenvector into a real,
         normalized `Radial.Orbital` (`Bsplines.generateOrbitalFromVector`), and regenerates the channel-type
-        CSF list over this expanded subshell set -- the ladder a real Hamiltonian build would actually
-        consume. BOUND-TYPE (N+1)-electron correlation CSFs are NOT part of this -- see `b26.11`. WHAT DOES
-        NOT EXIST YET, AND MUST NOT BE ASSUMED TO: the (N+1)-electron Hamiltonian matrix itself, its
-        diagonalization, and surface-amplitude extraction -- calling anything beyond the functions and types
-        above raises `UndefVarError`, not a silently wrong result.
+        CSF list over this expanded subshell set -- the ladder a real Hamiltonian build actually consumes,
+        while also keeping each continuum orbital's own generating primitive eigenvector; `Rmatrix.
+        setupHamiltonianMatrix` (Stage R-6), which builds the ordinary CI volume-term matrix over that ladder
+        by reusing `Hamiltonian.setupMatrix` unchanged, then adds the SPARSE many-electron Bloch surface
+        correction `Hamiltonian.setupMatrix`'s own `RadialIntegrals.GrantIab` is missing by construction --
+        continuum-continuum CSF pairs only, built from the SAME `SpinAngular` one-particle coefficients and
+        the SAME Stage-R3 Bloch matrix, contracted against the retained primitive eigenvectors; it REFUSES if
+        a target orbital does not already vanish at the grid's outer edge, rather than silently omitting its
+        own surface term. BOUND-TYPE (N+1)-electron correlation CSFs are NOT part of the ladder -- see
+        `b26.11`. WHAT DOES NOT EXIST YET, AND MUST NOT BE ASSUMED TO: diagonalizing the Hamiltonian matrix
+        and extracting the surface amplitudes at `r = a` (Stage R-7) -- calling anything beyond the functions
+        and types above raises `UndefVarError`, not a silently wrong result.
 
         SCOPE, STATED SO IT IS NOT MISREAD LATER: this module and its planned companion
         `PhotoIonizationRmatrix` are bounded to PHOTOIONIZATION rate coefficients. Electron-impact excitation,
@@ -48,7 +56,8 @@
 module Rmatrix
 
 
-using  ..AngularMomentum, ..Basics, ..Bsplines, ..ManyElectron, ..Nuclear, ..Radial
+using  LinearAlgebra, ..AngularMomentum, ..Basics, ..Bsplines, ..Hamiltonian, ..InteractionStrength, ..ManyElectron,
+       ..Nuclear, ..Radial, ..SpinAngular
 
 
 """
@@ -164,5 +173,6 @@ end
 include("module-Rmatrix-inc-channels.jl")
 include("module-Rmatrix-inc-basis.jl")
 include("module-Rmatrix-inc-ladder.jl")
+include("module-Rmatrix-inc-hamiltonian.jl")
 
 end # module

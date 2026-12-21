@@ -28,7 +28,8 @@
         extraction are Stage R-6, NOT part of this function.
 
         Returns `(subshells::Array{Subshell,1}, orbitals::Dict{Subshell,Orbital}, csfs::Array{CsfR,1},
-        csfRanges::Dict{Int64,UnitRange{Int64}}, channelSubshells::Dict{Int64,Array{Subshell,1}})`:
+        csfRanges::Dict{Int64,UnitRange{Int64}}, channelSubshells::Dict{Int64,Array{Subshell,1}},
+        primitiveVectors::Dict{Subshell,Vector{Float64}})`:
         `subshells` is every target and placeholder-continuum subshell across all channels and all their
         retained states, canonically sorted; `orbitals` holds the generated continuum orbital for every new
         placeholder subshell (not the target orbitals, which already live in each channel's own
@@ -36,12 +37,17 @@
         channel `channels[i]` contributed, across ALL of its retained states; `channelSubshells[i]` is
         channel `channels[i]`'s own list of placeholder subshells, in `continuumBasis`'s own (ascending-
         energy) state order -- the bookkeeping a later Hamiltonian build needs to find, for a given CSF,
-        which one-electron energy and boundary amplitude its own continuum subshell carries.
+        which one-electron energy and boundary amplitude its own continuum subshell carries. `primitiveVectors`
+        is, for every new placeholder subshell, the SAME B-spline-primitive eigenvector `continuumBasis` itself
+        carried for that state (`eig.vectors[j]`, before `Bsplines.generateOrbitalFromVector` turned it into a
+        tabulated `Radial.Orbital`) -- kept so that Stage R-6's Hamiltonian build can form the many-electron
+        Bloch surface correction directly as a quadratic form against `Bsplines.setupBlochSurfaceMatrix`,
+        rather than re-deriving it from the tabulated orbital.
 """
 function generateContinuumLadder(channels::Array{Rmatrix.Channel,1}, continuumBasis::Dict{Int64,Basics.Eigen},
                                   symmetry::Basics.LevelSymmetry, primitives::Bsplines.Primitives)
     length(channels) == 0   &&   return( Subshell[], Dict{Subshell,Orbital}(), CsfR[], Dict{Int64,UnitRange{Int64}}(),
-                                          Dict{Int64,Array{Subshell,1}}() )
+                                          Dict{Int64,Array{Subshell,1}}(), Dict{Subshell,Vector{Float64}}() )
 
     for  ch  in  channels
         haskey(continuumBasis, ch.kappa)   ||   error("Rmatrix.generateContinuumLadder(): continuumBasis has no " *
@@ -56,14 +62,16 @@ function generateContinuumLadder(channels::Array{Rmatrix.Channel,1}, continuumBa
     end
 
     orbitals         = Dict{Subshell,Orbital}()
+    primitiveVectors = Dict{Subshell,Vector{Float64}}()
     channelSubshells = Dict{Int64,Array{Subshell,1}}()
     nextIndex        = 1
     for  (idx, ch)  in  enumerate(channels)
         eig    = continuumBasis[ch.kappa]
         shList = Subshell[]
         for  j = 1:length(eig.values)
-            sh             = Subshell(2000 + nextIndex, ch.kappa);   nextIndex = nextIndex + 1
-            orbitals[sh]   = Bsplines.generateOrbitalFromVector(sh, eig.values[j], eig.vectors[j], primitives)
+            sh                   = Subshell(2000 + nextIndex, ch.kappa);   nextIndex = nextIndex + 1
+            orbitals[sh]         = Bsplines.generateOrbitalFromVector(sh, eig.values[j], eig.vectors[j], primitives)
+            primitiveVectors[sh] = eig.vectors[j]
             push!(shList, sh)
         end
         channelSubshells[idx] = shList
@@ -94,5 +102,5 @@ function generateContinuumLadder(channels::Array{Rmatrix.Channel,1}, continuumBa
         csfRanges[idx] = startIdx:length(csfs)
     end
 
-    return( subshells, orbitals, csfs, csfRanges, channelSubshells )
+    return( subshells, orbitals, csfs, csfRanges, channelSubshells, primitiveVectors )
 end
