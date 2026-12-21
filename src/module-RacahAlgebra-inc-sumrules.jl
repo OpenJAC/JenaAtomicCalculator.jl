@@ -2296,7 +2296,13 @@ function sumRulesForFiveW3j(rex::RacahAlgebra.RacahExpression)
                                                                                         from=">>> five W3j -- Sum(m1,m2,m3,m4,m5):")
                                                 newWeight = rex.weight * xaRex.weight * xbRex.weight * xcRex.weight * xdRex.weight * xeRex.weight;    
                                                 testWeight = newWeight * (2*x + 1) * (2*y + 1)
-                                                newW3js    = W3j[];      newW6js    = W6j[];    
+                                                newW3js    = W3j[];      newW6js    = copy(rex.w6js)
+                                                # The 6-j symbols already present are CARRIED FORWARD rather than dropped.  This rule consumes five
+                                                # 3-j symbols and emits three 6-j ones;  rebuilding w6js from an EMPTY list silently discarded every
+                                                # 6-j the chain had made before it.  That is how examples/example-Gc.jl branch 60 lost
+                                                # W6j{Xp1, Xp2, J2; Jp2, Jm2, Xm2} and came out too large by a j-dependent factor (6.00 at all-ones,
+                                                # 6.55 and 8.37 elsewhere), with RacahAlgebra.checkRecouplingResult reporting Jm2, Jp2 and Xm2 as
+                                                # orphaned labels.  Measured 21-Dec-2026.
                                                 for (ifW3j, fW3j) in enumerate(rex.w3js)  
                                                     if  ifW3j != iaW3j &&  ifW3j != ibW3j &&  ifW3j != icW3j &&  ifW3j != idW3j &&  ifW3j != ieW3j   
                                                         push!(newW3js, fW3j)   end   

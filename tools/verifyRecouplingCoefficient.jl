@@ -179,16 +179,26 @@ end
 
 
 #####
-##### THE CASES.  Edit this table to check a new pair of coupling sequences.  The six below are the branches of
-##### examples/example-Gc.jl whose verdict is already known, so that a change to the symbolic engine can be judged
-##### against them: the first three must stay AGREE and the last two must turn from DIFFER into AGREE.
+##### THE CASES.  Edit this table to check a new pair of coupling sequences.  Those below are the branches of
+##### examples/example-Gc.jl whose verdict is known, so that a change to the symbolic engine can be judged against
+##### them.  ALL OF THEM MUST AGREE as of 21-Dec-2026, and the calibrated number of disagreements is therefore ZERO.
 #####
+##### THE TWO THAT USED TO DIFFER ARE Gc:60 AND Gc:50, and both were repaired by ONE line in sumRulesForFiveW3j,
+##### which rebuilt the expression's 6-j list from an EMPTY list and so discarded every 6-j the chain had already
+##### produced.  Their recorded factors -- "6" for Gc:60 and "27.7" for Gc:50 -- were each measured at ONE assignment
+##### of a quantity that varies with the momenta: Gc:60 ran 6.00 / 6.55 / 8.37 and Gc:50 from -10.39 to +25.30, sign
+##### included.  A single-point ratio is not a characterisation, and that is why both entries read as a constant.
+#####
+##### Gc:50 NEEDS A HALF-INTEGER PROJECTION.  Its three spin-1/2 electrons make S123 half-integer and hence J, so
+##### evaluating at M = 0 returns ZERO for every assignment and the comparison proves nothing.  A whole run of 400
+##### assignments came back degenerate that way before the M was corrected; a zero reference reproduces any factor.
 
 j1, j2, j3, j4, j5, j6, j7, j8, j9 = Basic(:j1), Basic(:j2), Basic(:j3), Basic(:j4), Basic(:j5), Basic(:j6),
                                      Basic(:j7), Basic(:j8), Basic(:j9)
 j12, j23 = Basic(:j12), Basic(:j23)
 L1, L2, L12, S1, S2, S12, T1, T2, J = Basic(:L1), Basic(:L2), Basic(:L12), Basic(:S1), Basic(:S2), Basic(:S12),
                                       Basic(:T1), Basic(:T2), Basic(:J)
+L3, L123, S3, S123, T3, T12 = Basic(:L3), Basic(:L123), Basic(:S3), Basic(:S123), Basic(:T3), Basic(:T12)
 Jm1, Jp1, Jm2, Jp2, Jm3, Jp3 = Basic(:Jm1), Basic(:Jp1), Basic(:Jm2), Basic(:Jp2), Basic(:Jm3), Basic(:Jp3)
 J1, J2, J3, J12 = Basic(:J1), Basic(:J2), Basic(:J3), Basic(:J12)
 Xp1, Xm2, Xp2, Xm3 = Basic(:Xp1), Basic(:Xm2), Basic(:Xp2), Basic(:Xm3)
@@ -213,18 +223,26 @@ nDiffer += verify("Gc:43 -- jjJ, two open shells, two different trees;  EXPECTED
                   [ Dict(Jm1=>1.0, Jp1=>1.0, Jm2=>1.0, Jp2=>1.0, J1=>1.0, J2=>1.0, Xp1=>1.0, Xm2=>1.0, J=>1.0),
                     Dict(Jm1=>1.0, Jp1=>1.0, Jm2=>1.0, Jp2=>1.0, J1=>2.0, J2=>2.0, Xp1=>2.0, Xm2=>2.0, J=>1.0) ], 0.0)
 
-nDiffer += verify("Gc:60 -- jjJ, THREE open shells;  EXPECTED: DIFFER until the engine is repaired",
+nDiffer += verify("Gc:60 -- jjJ, THREE open shells;  EXPECTED: AGREE (repaired 21-Dec-2026)",
                   C(C(C(Jm1,Jp1,J1), C(Jm2,Jp2,J2), J12), C(Jm3,Jp3,J3), J),
                   C(C(C(C(C(Jm1,Jp1,Xp1),Jm2,Xm2),Jp2,Xp2),Jm3,Xm3), Jp3, J),
                   [ Dict(Jm1=>1.0, Jp1=>1.0, Jm2=>1.0, Jp2=>1.0, Jm3=>1.0, Jp3=>1.0, J1=>1.0, J2=>1.0,
                          J12=>1.0, J3=>1.0, Xp1=>1.0, Xm2=>1.0, Xp2=>1.0, Xm3=>1.0, J=>1.0) ], 0.0)
 
-nDiffer += verify("Gc:70 -- four momenta, two different trees;  EXPECTED: DIFFER until the engine is repaired",
+nDiffer += verify("Gc:70 -- four momenta, two different trees;  EXPECTED: AGREE (repaired 20-Dec-2026)",
                   C(C(j1,j2,j5), C(j3,j4,j6), j7), C(j1, C(C(j2,j3,j8), j4, j9), j7),
                   [ Dict(j1=>1.0, j2=>1.0, j3=>1.0, j4=>1.0, j5=>1.0, j6=>1.0, j8=>1.0, j9=>1.0, j7=>1.0),
                     Dict(j1=>1.0, j2=>1.0, j3=>1.0, j4=>2.0, j5=>2.0, j6=>2.0, j8=>1.0, j9=>2.0, j7=>1.0) ], 0.0)
 
-nDiffer += verify("Scan n=4, tree 3 -> tree 15 -- the shape five of nine unclosed scan cases shared",
+nDiffer += verify("Gc:50 -- LSJ, THREE open shells;  EXPECTED: AGREE (repaired 21-Dec-2026).  NOTE THE M = 0.5",
+                  C(C(C(L1,L2,L12), L3, L123), C(C(S1,S2,S12), S3, S123), J),
+                  C(C(C(L1,S1,T1), C(L2,S2,T2), T12), C(L3,S3,T3), J),
+                  [ Dict(L1=>1.0, L2=>1.0, L3=>1.0, L12=>2.0, L123=>1.0, S1=>0.5, S2=>0.5, S3=>0.5, S12=>1.0,
+                         S123=>0.5, T1=>0.5, T2=>0.5, T3=>0.5, T12=>1.0, J=>1.5),
+                    Dict(L1=>1.0, L2=>0.0, L3=>0.0, L12=>1.0, L123=>1.0, S1=>0.5, S2=>0.5, S3=>0.5, S12=>1.0,
+                         S123=>1.5, T1=>1.5, T2=>0.5, T3=>0.5, T12=>1.0, J=>1.5) ], 0.5)
+
+nDiffer += verify("Scan n=4, tree 3 -> tree 15 -- the shape five of the nine cases unclosed BEFORE 20-Dec-2026",
                   C(j1, C(C(j2,j4,a1), j3, a2), J), C(C(C(j1,j4,b1), j3, b2), j2, J),
                   [ Dict(j1=>1.0, j2=>1.0, j3=>1.0, j4=>1.0, a1=>1.0, a2=>1.0, b1=>1.0, b2=>1.0, J=>1.0),
                     Dict(j1=>1.0, j2=>1.0, j3=>1.0, j4=>2.0, a1=>2.0, a2=>2.0, b1=>2.0, b2=>2.0, J=>2.0),
@@ -232,5 +250,6 @@ nDiffer += verify("Scan n=4, tree 3 -> tree 15 -- the shape five of nine unclose
 
 println("\n" * "="^118)
 println("  $nDiffer of the assignments above DISAGREE with the brute force.")
-println("  Three cases are expected to agree and two are expected to differ, so the calibrated figure today is 3.")
+println("  EVERY case above is expected to AGREE since 21-Dec-2026, so the calibrated figure today is ZERO and any")
+println("  nonzero count is a regression.  It was 3 while Gc:60 and Gc:50 were still broken.")
 println("="^118)
