@@ -181,7 +181,7 @@ end
         the Wigner 3-j symbols it consumed, so that a rule handed a closed graph can be told from one handed a chain with
         dangling legs.  Prints its findings and returns the number of steps classified `CLOSED`.
 """
-function probeChain(leftCsq::RA.Csq, rightCsq::RA.Csq)
+function probeChain(leftCsq::RA.Csq, rightCsq::RA.Csq; maxPass::Int = 40)
     lrex = redirect_stdout(devnull) do;   RA.rewriteCsq(leftCsq,  "m")   end
     rrex = redirect_stdout(devnull) do;   RA.rewriteCsq(rightCsq, "m")   end
     rex  = lrex * rrex;    rex = RA.RacahExpression(rex, summations = unique(rex.summations))
@@ -190,7 +190,8 @@ function probeChain(leftCsq::RA.Csq, rightCsq::RA.Csq)
 
     @printf("CONSTRUCTION:  %d summations,  %d/%d/%d symbols (3j/6j/9j)\n\n",
             length(rex.summations), length(rex.w3js), length(rex.w6js), length(rex.w9js))
-    @printf("%-4s  %-28s  %-9s  %-46s  %s\n", "pass", "rule that fired", "consumed", "projection census of consumed 3-j", "verdict")
+    @printf("%-4s  %-28s  %-9s  %-46s  %-18s  %s\n", "pass", "rule that fired", "consumed",
+            "projection census of consumed 3-j", "remaining", "verdict")
     println("-"^142)
 
     families = [:sumRulesForTwoW6jOneW9j, :sumRulesForOneW6jTwoW9j, :sumRulesForFourW6j, :sumRulesForOneW3j,
@@ -203,7 +204,7 @@ function probeChain(leftCsq::RA.Csq, rightCsq::RA.Csq)
     simplifiers = [:simplifyDeltas, :simplifyTriangles, :simplifyTrivialSummations]
 
     nClosed = 0;   closedRules = String[]
-    for  pass = 1:40
+    for  pass = 1:maxPass
         cont = false
         for  step in vcat(families, simplifiers)
             fn = getfield(RA, step);     newrex = rex;    changed = false
@@ -220,8 +221,12 @@ function probeChain(leftCsq::RA.Csq, rightCsq::RA.Csq)
             nSym  = length(gone) + max(0, length(rex.w6js) - length(newrex.w6js)) + max(0, length(rex.w9js) - length(newrex.w9js))
             census, verdict = censusOf(gone, rex.summations)
             if  startswith(verdict, "CLOSED")   nClosed += 1;   push!(closedRules, string(step))   end
-            @printf("%-4d  %-28s  %-9s  %-46s  %s\n", pass, string(step),
-                    @sprintf("%d 3j%s", length(gone), nSym > length(gone) ? "+" : ""), census, verdict)
+            @printf("%-4d  %-28s  %-9s  %-46s  %-18s  %s\n", pass, string(step),
+                    @sprintf("%d 3j%s", length(gone), nSym > length(gone) ? "+" : ""), census,
+                    @sprintf("%d sums %d/%d/%d", length(newrex.summations), length(newrex.w3js),
+                             length(newrex.w6js), length(newrex.w9js)), verdict)
+            flush(stdout)    # Gc:78 exhausts memory mid-chain and is killed, so a row printed and not
+                             # flushed is a row lost;  the table at the end banks nothing on a kill.
             rex = newrex
         end
         if  !cont   break   end
@@ -284,12 +289,19 @@ let  j1 = Basic(:j1), j2 = Basic(:j2), j3 = Basic(:j3), j4 = Basic(:j4), j5 = Ba
      j7 = Basic(:j7), j8 = Basic(:j8), j9 = Basic(:j9), j12 = Basic(:j12), j23 = Basic(:j23), J = Basic(:J),
      J1 = Basic(:J1), J2 = Basic(:J2), J3 = Basic(:J3), J12 = Basic(:J12),
      Jm1 = Basic(:Jm1), Jm2 = Basic(:Jm2), Jm3 = Basic(:Jm3), Jp1 = Basic(:Jp1), Jp2 = Basic(:Jp2), Jp3 = Basic(:Jp3),
-     Xp1 = Basic(:Xp1), Xm2 = Basic(:Xm2), Xp2 = Basic(:Xp2), Xm3 = Basic(:Xm3)
+     Xp1 = Basic(:Xp1), Xm2 = Basic(:Xm2), Xp2 = Basic(:Xp2), Xm3 = Basic(:Xm3),
+     j10 = Basic(:j10), j11 = Basic(:j11), j13 = Basic(:j13), j14 = Basic(:j14), j15 = Basic(:j15),
+     j16 = Basic(:j16), j17 = Basic(:j17), j18 = Basic(:j18), j19 = Basic(:j19), j20 = Basic(:j20),
+     j21 = Basic(:j21), Jp3 = Basic(:Jp3)
     NAMED["gc28"] = ( RA.Csq(RA.Csq(j1,j2,j12), j3, J),  RA.Csq(j1, RA.Csq(j2,j3,j23), J) )
     NAMED["gc70"] = ( RA.Csq(RA.Csq(j1,j2,j5), RA.Csq(j3,j4,j6), j7),
                       RA.Csq(j1, RA.Csq(RA.Csq(j2,j3,j8), j4, j9), j7) )
     NAMED["gc60"] = ( RA.Csq(RA.Csq(RA.Csq(Jm1,Jp1,J1), RA.Csq(Jm2,Jp2,J2), J12), RA.Csq(Jm3,Jp3,J3), J),
                       RA.Csq(RA.Csq(RA.Csq(RA.Csq(RA.Csq(Jm1,Jp1,Xp1), Jm2, Xm2), Jp2, Xp2), Jm3, Xm3), Jp3, J) )
+    NAMED["gc78"] = ( RA.Csq(RA.Csq(RA.Csq(j1,j2,j9), j3, j10),
+                             RA.Csq(RA.Csq(RA.Csq(j4,j5,j11), j6, j12), RA.Csq(j7,j8,j13), j14), j15),
+                      RA.Csq(RA.Csq(RA.Csq(j1,j4,j16), j7, j17),
+                             RA.Csq(RA.Csq(RA.Csq(j2,j5,j18), RA.Csq(j8,j3,j19), j20), j6, j21), j15) )
 end
 
 name = length(ARGS) > 0 && haskey(NAMED, lowercase(ARGS[1])) ? lowercase(ARGS[1]) : ""
@@ -315,4 +327,5 @@ println("#  three things this probe cannot see.")
 println("#"^142, "\n")
 
 calibrate()
-probeChain(left, right)
+maxPass = length(ARGS) > 1 && all(isdigit, ARGS[2]) ? parse(Int, ARGS[2]) : 40
+probeChain(left, right; maxPass = maxPass)
