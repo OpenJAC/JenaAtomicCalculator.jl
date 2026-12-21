@@ -920,24 +920,31 @@ function  evaluate(rx::RacahExpression; special::Bool=false)
     rex = RacahExpression( copy(rx.summations), copy(rx.integrals), copy(rx.phase), copy(rx.weight), 
                             copy(rx.deltas), copy(rx.triangles), copy(rx.w3js), copy(rx.w6js), copy(rx.w9js), copy(rx.ylms), copy(rx.djpqs) )
     if  special
-        # Simplify by means of special values if this is requested
+        # Simplify by means of special values if this is requested.
+        #
+        # The three loops below rebuild the symbol list WITHOUT the symbol whose special value was just found, so
+        # that the value can be multiplied in.  Until 21-Dec-2026 each pushed the loop INDEX rather than the symbol
+        # -- `enumerate` yields (index, element) and it was the index that was stored -- so any expression holding
+        # MORE THAN ONE symbol of that kind raised MethodError(convert, (W3j, 2)).  With exactly one symbol the
+        # `else` never runs and the loop is a no-op, which is why it survived: every call site in the suite and in
+        # the examples feeds exactly one.  See the two-symbol guard in TestFrames.testEvaluation_Wigner_*_specialValues.
         for  (iaW3j, aW3j) in enumerate(rex.w3js)    wa = evaluate(aW3j)
             if !isnothing(wa)    newW3js = W3j[]     
-                for  (ibW3j, bW3j) in enumerate(rex.w3js)   if  iaW3j == ibW3j  else  push!(newW3js, ibW3j)   end    end
+                for  (ibW3j, bW3j) in enumerate(rex.w3js)   if  iaW3j == ibW3j  else  push!(newW3js, bW3j)   end    end
                 rrex = RacahExpression( rex.summations, rex.integrals, rex.phase, rex.weight, rex.deltas, rex.triangles, newW3js, rex.w6js, rex.w9js, rex.ylms, rex.djpqs)
                 return( rrex * wa )
             end
         end
         for  (iaW6j, aW6j) in enumerate(rex.w6js)    wa = evaluate(aW6j)
             if !isnothing(wa)    newW6js = W6j[]     
-                for  (ibW6j, bW6j) in enumerate(rex.w6js)   if  iaW6j == ibW6j  else  push!(newW6js, ibW6j)   end    end
+                for  (ibW6j, bW6j) in enumerate(rex.w6js)   if  iaW6j == ibW6j  else  push!(newW6js, bW6j)   end    end
                 rrex = RacahExpression( rex.summations, rex.integrals, rex.phase, rex.weight, rex.deltas, rex.triangles, rex.w3js, newW6js, rex.w9js, rex.ylms, rex.djpqs)
                 return( rrex * wa )
             end
         end
         for  (iaW9j, aW9j) in enumerate(rex.w9js)    wa = evaluate(aW9j)
             if !isnothing(wa)    newW9js = W9j[]     
-                for  (ibW9j, bW9j) in enumerate(rex.w9js)   if  iaW9j == ibW9j  else  push!(newW9js, ibW9j)   end    end
+                for  (ibW9j, bW9j) in enumerate(rex.w9js)   if  iaW9j == ibW9j  else  push!(newW9js, bW9j)   end    end
                 rrex = RacahExpression( rex.summations, rex.integrals, rex.phase, rex.weight, rex.deltas, rex.triangles, rex.w3js, rex.w6js, newW9js, rex.ylms, rex.djpqs)
                 return( rrex * wa )
             end

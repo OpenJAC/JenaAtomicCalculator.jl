@@ -104,6 +104,20 @@ function testEvaluation_Wigner_3j_specialValues(; short::Bool=true)
         if printTest   info(iostream, "$w3j:   $wb != $wc")   end
     end
 
+    # A SECOND symbol of the same kind must be CARRIED FORWARD when the special value of the first is taken.  This
+    # is the only shape that reaches the rebuild loop inside RacahAlgebra.evaluate(.., special=true): with one
+    # symbol present the loop is a no-op, and every other call site here and in the examples feeds exactly one.
+    # Until 21-Dec-2026 the loop pushed the list INDEX instead of the symbol and this raised a MethodError.
+    wd   = RacahAlgebra.W3j(Basic(:ja), Basic(:jb), Basic(:jc), Basic(:ma), Basic(:mb), Basic(:mc))
+    wrex = RacahAlgebra.RacahExpression( Basic[], RacahAlgebra.Integral[], Basic(0), Basic(1), RacahAlgebra.Kronecker[],
+                                         RacahAlgebra.Triangle[], [wa[1].w3js[1], wd], RacahAlgebra.W6j[], RacahAlgebra.W9j[],
+                                         RacahAlgebra.Ylm[], RacahAlgebra.Djpq[] )
+    we   = RacahAlgebra.evaluate(wrex, special=true)
+    if  isnothing(we)  ||  length(we.w3js) != 1  ||  we.w3js[1] != wd
+        success = false
+        if printTest   info(iostream, "two-symbol carry-forward failed for $wd:   $we")   end
+    end
+
     testPrint("testEvaluation_Wigner_3j_specialValues()::", success)
     return(success)
 end
@@ -126,6 +140,20 @@ function testEvaluation_Wigner_6j_specialValues(; short::Bool=true)
         if printTest   info(iostream, "$w6j:   $wb != $wc")   end
     end
 
+    # A SECOND symbol of the same kind must be CARRIED FORWARD when the special value of the first is taken.  This
+    # is the only shape that reaches the rebuild loop inside RacahAlgebra.evaluate(.., special=true): with one
+    # symbol present the loop is a no-op, and every other call site here and in the examples feeds exactly one.
+    # Until 21-Dec-2026 the loop pushed the list INDEX instead of the symbol and this raised a MethodError.
+    wd   = RacahAlgebra.W6j(Basic(:ja), Basic(:jb), Basic(:jc), Basic(:jd), Basic(:je), Basic(:jf))
+    wrex = RacahAlgebra.RacahExpression( Basic[], RacahAlgebra.Integral[], Basic(0), Basic(1), RacahAlgebra.Kronecker[],
+                                         RacahAlgebra.Triangle[], RacahAlgebra.W3j[], [wa[1].w6js[1], wd], RacahAlgebra.W9j[],
+                                         RacahAlgebra.Ylm[], RacahAlgebra.Djpq[] )
+    we   = RacahAlgebra.evaluate(wrex, special=true)
+    if  isnothing(we)  ||  length(we.w6js) != 1  ||  we.w6js[1] != wd
+        success = false
+        if printTest   info(iostream, "two-symbol carry-forward failed for $wd:   $we")   end
+    end
+
     testPrint("testEvaluation_Wigner_6j_specialValues()::", success)
     return(success)
 end
@@ -146,6 +174,20 @@ function testEvaluation_Wigner_9j_specialValues(; short::Bool=true)
     if  wb != wc
         success = false
         if printTest   info(iostream, "$w9j:   $wb != $wc")   end
+    end
+
+    # A SECOND symbol of the same kind must be CARRIED FORWARD when the special value of the first is taken.  This
+    # is the only shape that reaches the rebuild loop inside RacahAlgebra.evaluate(.., special=true): with one
+    # symbol present the loop is a no-op, and every other call site here and in the examples feeds exactly one.
+    # Until 21-Dec-2026 the loop pushed the list INDEX instead of the symbol and this raised a MethodError.
+    wd   = RacahAlgebra.W9j(Basic(:ja), Basic(:jb), Basic(:jc), Basic(:jd), Basic(:je), Basic(:jf), Basic(:jg), Basic(:jh), Basic(:ji))
+    wrex = RacahAlgebra.RacahExpression( Basic[], RacahAlgebra.Integral[], Basic(0), Basic(1), RacahAlgebra.Kronecker[],
+                                         RacahAlgebra.Triangle[], RacahAlgebra.W3j[], RacahAlgebra.W6j[], [wa[5].w9js[1], wd],
+                                         RacahAlgebra.Ylm[], RacahAlgebra.Djpq[] )
+    we   = RacahAlgebra.evaluate(wrex, special=true)
+    if  isnothing(we)  ||  length(we.w9js) != 1  ||  we.w9js[1] != wd
+        success = false
+        if printTest   info(iostream, "two-symbol carry-forward failed for $wd:   $we")   end
     end
 
     testPrint("testEvaluation_Wigner_9j_specialValues()::", success)
