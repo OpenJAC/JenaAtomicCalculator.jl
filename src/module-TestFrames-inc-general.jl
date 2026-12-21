@@ -4120,6 +4120,75 @@ end
 
 
 """
+`TestFrames.testModule_Rmatrix(; short::Bool=true)`  ... tests on module Rmatrix; a success::Bool is returned.
+"""
+function testModule_Rmatrix(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-Rmatrix-new.sum")
+    printstyled("\n\nTest the module  Rmatrix  ... \n", color=:cyan)
+    # Stage R-2a only: Rmatrix.determineChannels applies the angular-momentum triangle/parity rule via
+    # AngularMomentum.allowedTotalSymmetries, so this test pins that rule against two HAND-WORKED target levels
+    # rather than against any stored reference -- l even keeps parity, l odd flips it, and J couples by oplus.
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    target1 = Level( AngularJ64(1//2), AngularM64(1//2), Parity("+"), 1, 0.0, 1.0, false, Basis(), [1.0] )
+    target2 = Level( AngularJ64(3//2), AngularM64(3//2), Parity("-"), 1, 2.0, 1.0, false, Basis(), [1.0] )
+    settings = Rmatrix.Settings( Rmatrix.Settings(), kappaList=[-1, 1, -2] )
+
+    # (1) single target, every reachable symmetry: kappa=-1 (s1/2,l=0) keeps parity, kappa=1 (p1/2,l=1) and
+    #     kappa=-2 (p3/2,l=1) both flip it -- worked by hand from target1's own J=1/2, parity "+".
+    expectedSingle = Dict( LevelSymmetry(AngularJ64(0), Basics.plus)  => [-1],
+                            LevelSymmetry(AngularJ64(1), Basics.plus)  => [-1],
+                            LevelSymmetry(AngularJ64(1), Basics.minus) => [1, -2],
+                            LevelSymmetry(AngularJ64(2), Basics.minus) => [-2]  )
+    for  (symmetry, kappasExpected)  in  expectedSingle
+        channels = Rmatrix.determineChannels([target1], symmetry, settings)
+        kappasFound = [ch.kappa for ch in channels]
+        if  kappasFound != kappasExpected
+            success = false
+            if printTest   info(iostream, "determineChannels($symmetry) on target1 gives kappas $kappasFound, " *
+                                          "expected $kappasExpected")   end
+        end
+    end
+
+    # (2) two targets of different (J,parity) pooled into ONE requested symmetry (1,-): target1 contributes via
+    #     kappa=1 and kappa=-2 (see above), target2 (J=3/2, parity "-") contributes via kappa=-1 only -- J in
+    #     oplus(3/2,1/2)={1,2}, parity unchanged (l=0 even) -- so (1,-) is reached, (1,+)/(2,+) are not. The
+    #     target-major, kappaList-minor ORDER is asserted too, since a later caller relies on it to read off
+    #     which channel is which without re-deriving the rule itself.
+    symmetry = LevelSymmetry(AngularJ64(1), Basics.minus)
+    channels = Rmatrix.determineChannels([target1, target2], symmetry, settings)
+    if  length(channels) != 3   ||   [ch.kappa for ch in channels] != [1, -2, -1]   ||
+        [ch.thresholdEnergy for ch in channels] != [0.0, 0.0, 2.0]
+        success = false
+        if printTest   info(iostream, "determineChannels($symmetry) on [target1,target2] gives " *
+                                      "$([(ch.kappa, ch.thresholdEnergy) for ch in channels]), expected " *
+                                      "[(1,0.0), (-2,0.0), (-1,2.0)]")   end
+    end
+    # every channel's placeholder continuumSubshell carries ITS OWN kappa and a distinct principal number
+    if  [ch.continuumSubshell.kappa for ch in channels] != [ch.kappa for ch in channels]   ||
+        length(unique([ch.continuumSubshell for ch in channels])) != length(channels)
+        success = false
+        if printTest   info(iostream, "determineChannels($symmetry) assigned placeholder subshells " *
+                                      "$([ch.continuumSubshell for ch in channels]) that are not distinct or " *
+                                      "do not carry the channel's own kappa")   end
+    end
+
+    # (3) an unreachable symmetry (e.g. (3,-) from target1 alone, with only kappaList=[-1,1,-2]) returns no channel
+    if  length( Rmatrix.determineChannels([target1], LevelSymmetry(AngularJ64(3), Basics.minus), settings) ) != 0
+        success = false
+        if printTest   info(iostream, "determineChannels found a channel for a symmetry no kappa in " *
+                                      "kappaList reaches")   end
+    end
+
+    println(iostream, "Rmatrix: Stage R-2a's determineChannels, pinned against the angular-momentum " *
+                      "triangle/parity rule worked by hand for two target symmetries, including ordering, " *
+                      "threshold energies and the distinctness of the placeholder continuum subshells.")
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_Rmatrix()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testModule_HfsPaschenBack(; short::Bool=true)`  ... tests on module HfsPaschenBack; a success::Bool is returned.
 """
 function testModule_HfsPaschenBack(; short::Bool=true)

@@ -14,15 +14,15 @@
         BSR themselves keep one inner-region stage shared by both kinds of calculation -- it is the field's own
         architecture, not a JAC invention.
 
-        STATUS, 20-Dec-2026 -- UNDER CONSTRUCTION, FIRST SLICE ONLY (data model, nothing more). Argued, planned
-        and recorded in `internal/maintainance/b26.11` before a single line of this file was written. WHAT
-        EXISTS: `Rmatrix.Channel` (one target level paired
-        with one continuum partial wave) and `Rmatrix.Settings` (the boundary radius, the partial waves to
-        include, the Bloch logarithmic-derivative constant). WHAT DOES NOT EXIST YET, AND MUST NOT BE ASSUMED
-        TO: channel-CSF generation, the Bloch surface-term matrix itself, diagonalization, and any
-        `InnerSolution`/basis-building function -- there is no function here that computes a wrong number,
-        because there is no function here that computes a number at all. Calling anything beyond constructing
-        these two types raises `UndefVarError`, not a silently wrong result.
+        STATUS, 21-Dec-2026 -- UNDER CONSTRUCTION, STAGE R-2a (channel determination) ADDED. Argued, planned and
+        recorded in `internal/maintainance/b26.11` before a single line of this file was written. WHAT EXISTS:
+        `Rmatrix.Channel` and `Rmatrix.Settings` (Stage R-1), and `Rmatrix.determineChannels` (Stage R-2a), which
+        applies the angular-momentum triangle/parity rule to decide which (targetLevel,kappa) pairs reach a given
+        total symmetry and assigns each survivor a placeholder continuum subshell. WHAT DOES NOT EXIST YET, AND
+        MUST NOT BE ASSUMED TO: channel-CSF generation proper (building the actual (N+1)-electron CSF list for a
+        channel, Stage R-2b), the Bloch surface-term matrix, diagonalization, and any `InnerSolution`/basis-building
+        function -- calling anything beyond `determineChannels` and the two Stage R-1 types raises `UndefVarError`,
+        not a silently wrong result.
 
         SCOPE, STATED SO IT IS NOT MISREAD LATER: this module and its planned companion
         `PhotoIonizationRmatrix` are bounded to PHOTOIONIZATION rate coefficients. Electron-impact excitation,
@@ -33,7 +33,7 @@
 module Rmatrix
 
 
-using  ..Basics, ..ManyElectron
+using  ..AngularMomentum, ..Basics, ..ManyElectron
 
 
 """
@@ -136,5 +136,7 @@ function Base.show(io::IO, settings::Rmatrix.Settings)
     println(io, "blochConstant:       $(settings.blochConstant)  ")
     println(io, "printBefore:         $(settings.printBefore)  ")
 end
+
+include("module-Rmatrix-inc-channels.jl")
 
 end # module
