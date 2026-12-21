@@ -3475,9 +3475,50 @@ function testModule_Bsplines(; short::Bool=true)
         info(iostream, @sprintf("Bsplines guards: worst spin-orbit radius ratio %.4f against a tolerance of %.2f over %d partner pair(s)",
                                 cons.worstRadiusRatio, cons.radiusTolerance, cons.nPairs))
     end
+
+    # (5) the R-matrix Bloch surface term (Stage R-3, 21-Dec-2026; full derivation and four-way verification in
+    #     tools/checkRmatrixBlochOperator.jl). Two of those four checks, cheap enough for the suite: the
+    #     corrected matrix is symmetric on the index set actually diagonalized, and the blochConstant -> infinity
+    #     limit (forcing P(a) -> 0) reproduces BOTH the ordinary box eigenvalue AND the exact Dirac energy.
+    pot1s = Nuclear.nuclearPotential(nm, goodGrid)
+    storageBloch = Dict{String,Array{Float64,2}}()
+    oLL = Bsplines.generateTTpMatrix!("LL-overlap", 0, goodPrim, storageBloch)
+    oSS = Bsplines.generateTTpMatrix!("SS-overlap", 0, goodPrim, storageBloch)
+    nsL1, nsS1 = goodGrid.nsL, goodGrid.nsS
+    overlap1   = zeros(nsL1+nsS1, nsL1+nsS1)
+    overlap1[1:nsL1,1:nsL1]                   = oLL
+    overlap1[nsL1+1:nsL1+nsS1,nsL1+1:nsL1+nsS1] = oSS
+    kappa1s = Subshell("1s_1/2").kappa
+    localMatrix1 = Bsplines.setupLocalMatrix(kappa1s, goodPrim, pot1s, storageBloch)
+    dropP1, dropQ1, _, _ = Bsplines.boundaryDropCounts(kappa1s, goodGrid)
+    keep1 = vcat( collect(dropP1+1:nsL1), collect(nsL1+dropQ1+1:nsL1+nsS1) )
+    for  b  in  [0.0, 5.0, -3.0]
+        wa  = localMatrix1 + Bsplines.setupBlochSurfaceMatrix(kappa1s, b, goodPrim)
+        sub = wa[keep1,keep1]
+        asym = maximum(abs.(sub - sub'))
+        if  asym > 1.0e-8
+            success = false
+            if printTest   info(iostream, "Bloch surface term: max |sub-sub'| = $asym at b=$b, must be ~0")   end
+        end
+    end
+    eigOrdinary = Bsplines.diagonalizeLocalMatrix(kappa1s, localMatrix1, overlap1, goodPrim)
+    startOrdinary = Bsplines.findPositiveBranchStart(eigOrdinary.values)
+    blochHuge   = localMatrix1 + Bsplines.setupBlochSurfaceMatrix(kappa1s, 1.0e8, goodPrim)
+    eigHuge     = Bsplines.diagonalizeLocalMatrixBloch(kappa1s, blochHuge, overlap1, goodPrim)
+    startHuge   = Bsplines.findPositiveBranchStart(eigHuge.values)
+    exact1s     = Basics.computeDiracEnergy(Subshell("1s_1/2"), Z)
+    eHuge       = eigHuge.values[startHuge]
+    if  abs(eHuge - eigOrdinary.values[startOrdinary]) > 1.0e-6   ||   abs(eHuge - exact1s) > 1.0e-4 * abs(exact1s)
+        success = false
+        if printTest   info(iostream, "Bloch surface term at blochConstant=1e8: eigenvalue $eHuge against " *
+                                      "the ordinary box $(eigOrdinary.values[startOrdinary]) and exact $exact1s")   end
+    end
+
     println(iostream, "Bsplines: the Galerkin eigenvalues against the analytic Dirac energies, orbital " *
-                      "orthonormality, and BOTH Rule 12 guards exercised from both sides -- passing on a "  *
-                      "matched box and refusing a 0.05 a.u. one. No approved data is used.")
+                      "orthonormality, BOTH Rule 12 guards exercised from both sides -- passing on a "  *
+                      "matched box and refusing a 0.05 a.u. one -- and the R-matrix Bloch surface term's " *
+                      "symmetry and its blochConstant->infinity limit against the exact Dirac energy. No " *
+                      "approved data is used.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_Bsplines()::", success)
     return( success )

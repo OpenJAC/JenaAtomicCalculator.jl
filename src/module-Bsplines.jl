@@ -575,6 +575,33 @@ end
 
 
 """
+`Bsplines.diagonalizeLocalMatrixBloch(kappa::Int64, matrixA::Array{Float64,2}, matrixB::Array{Float64,2}, primitives::Bsplines.Primitives)`
+    ... solves the SAME generalized eigenvalue problem as `Bsplines.diagonalizeLocalMatrix`, with the SAME r=0
+        elimination (`Bsplines.boundaryDropCounts`'s `dropP`/`dropQ`), but keeps EVERY trailing (outer-boundary)
+        B-spline instead of dropping `trailP`/`trailQ` of them. `Bsplines.diagonalizeLocalMatrix`'s trailing drop
+        is how it enforces the box's ordinary P(a)=Q(a)=0 condition; the R-matrix method wants the OPPOSITE --
+        an arbitrary logarithmic-derivative condition at r=a -- so `matrixA` must already carry the Bloch surface
+        correction (`Bsplines.setupBlochSurfaceMatrix`, added to the output of `Bsplines.setupLocalMatrix`)
+        BEFORE it reaches this function, or the retained boundary-touching splines make the reduced matrix
+        non-Hermitian (the same asymmetry `Bsplines.setupLocalMatrix`'s own disabled diagnostic already notes
+        and `Bsplines.diagonalizeLocalMatrix` instead works around by truncation). Each returned eigenvector is
+        re-embedded into the full (nsL+nsS)-length space, with exact zeros at the r=0-eliminated positions only.
+        An eigen::Basics.Eigen is returned.
+"""
+function diagonalizeLocalMatrixBloch(kappa::Int64, matrixA::Array{Float64,2}, matrixB::Array{Float64,2}, primitives::Bsplines.Primitives)
+    nsL = primitives.grid.nsL;    nsS = primitives.grid.nsS
+    dropP, dropQ, trailP, trailQ = Bsplines.boundaryDropCounts(kappa, primitives.grid)
+    keep = vcat( collect(dropP+1:nsL), collect(nsL+dropQ+1:nsL+nsS) )
+    wc = Basics.diagonalize(GeneralizedEigenvaluesWithLinearAlgebra(), matrixA[keep,keep], matrixB[keep,keep])
+    vectors = Vector{Float64}[]
+    for  v  in  wc.vectors
+        full = zeros(nsL+nsS);   full[keep] = v;   push!(vectors, full)
+    end
+    return( Basics.Eigen(wc.values, vectors) )
+end
+
+
+"""
 `struct  Bsplines.ShiftInvertOperator`  ... the linear operator x -> (matrixA - sigma*matrixB)^-1 * matrixB * x that
     `Bsplines.diagonalizeLocalMatrixNearEnergy` hands to `ArnoldiMethod.partialschur`, which accepts any object
     implementing `Base.size`, `Base.eltype` and `LinearAlgebra.mul!` -- this is the minimal such object, not a
@@ -1335,6 +1362,90 @@ function generateTTpMatrixSparse!(TTp::String, kappa::Int64, primitives::Bspline
     Is, Js, Vs = Bsplines.bandedSparseTriplets(rowSplines, colSplines, f)
     wa = sparse(Is, Js, Vs, nrows, ncols)
     storage[key] = wa
+
+    return( wa )
+end
+
+
+"""
+`Bsplines.setupBlochSurfaceMatrix(kappa::Int64, blochConstant::Float64, primitives::Bsplines.Primitives)`
+    ... builds the additive correction that restores Hermiticity to `Bsplines.setupLocalMatrix`'s output once its
+        trailing (outer-boundary) B-splines are RETAINED rather than dropped -- the R-matrix method's whole point,
+        since it wants an ARBITRARY logarithmic-derivative boundary condition at the box edge rather than the
+        ordinary P(a)=Q(a)=0. `setupLocalMatrix` is itself not symmetric once those splines are kept (its own
+        disabled diagnostic already notes this, and `setupExchangeMatrix`'s own docstring repeats it); `A =
+        Bsplines.setupLocalMatrix(...) + Bsplines.setupBlochSurfaceMatrix(...)` is exactly symmetric, for ANY
+        value of `blochConstant` -- the defining property of the Bloch operator, following Froese Fischer &
+        Zatsarinny, Phys. Rev. A (2008), arXiv:0806.3067, their Eq. (9), with the symmetrization constant they
+        call `eta` HARDWIRED to 0.5, the value they validate against the exact analytic Dirac-Coulomb R-matrix to
+        1e-6..1e-8 across a wide range of Z and kappa; `eta` has no physical meaning of its own (the paper calls
+        it "an arbitrary constant") so it is not exposed as a setting.
+
+        **THE TRUE BOX EDGE IS `primitives.grid.tL[end]` (== `grid.tS[end]`), NOT `grid.r[end]` -- a real trap,
+        found and fixed 21-Dec-2026.** `grid.r` holds Gauss-Legendre QUADRATURE SAMPLE POINTS, which never sit
+        exactly on a panel's own edge; `generatePrimitives` separately pads `grid.tL`/`grid.tS` with `order-1`
+        repeated copies of the last physical break point, clamping the spline basis there. AT THAT CLAMPED EDGE
+        (verified directly against `BSplineKit`, not assumed) the single LAST large- and small-component spline
+        both equal EXACTLY 1 -- the standard clamped-B-spline property the paper's own simple rank-1 formula
+        needs -- while at `grid.r[end]` (strictly inside the last panel) that same spline's value is only
+        `0.8567`/`0.8349` on a representative grid, which is what silently broke a first attempt at this
+        function: using `grid.r[end]` as the boundary radius made the symmetry check fail by six orders of
+        magnitude, and the root cause traced back to this single wrong radius, not to the operator's sign or
+        normalization (both checked independently and confirmed correct once the right radius was used).
+
+        With `p = (blochConstant+kappa) / (2*a*c)` (`a = primitives.grid.tL[end]`, `c` the speed of light,
+        `Defaults.getDefaults("speed of light: c")`) and `eta = 0.5`, the correction touches exactly the last
+        large- and small-component spline, (`nsL`,`nsL+nsS`):
+
+            wa[nsL,nsL]            =  c * (-p*eta)
+            wa[nsL,nsL+nsS]        =  c * eta
+            wa[nsL+nsS,nsL]        =  c * (eta-1)
+            wa[nsL+nsS,nsL+nsS]    =  c * (1-eta)/p
+
+        **THE (nsL+nsS,nsL) ENTRY IS `eta-1`, NOT `(eta-1)/p` -- a second trap, found and fixed 21-Dec-2026
+        alongside the boundary-radius one.** Reading the paper's own rendered equation, the `/p` in its matrix
+        visually appears to span both entries of the operator's second row; it applies only to the (2,2) entry.
+        This is confirmed two independent ways: (1) the paper's own worked b=0 example (its Eq. 11) gives this
+        entry as plain `-c/2`, with no `1/p` factor, for any eta; (2) `Delta12 - Delta21 = c*eta - c*(eta-1) = c`
+        identically, for ANY eta -- exactly the symmetrization `Bsplines.setupLocalMatrix`'s own measured boundary
+        asymmetry needs (`+c`, confirmed independently via `integral f*g' + integral g*f' = [f*g]_boundary`
+        applied directly to `Bsplines.computeNondiagonalD`'s own two `pm` conventions), with NO dependence on
+        `p` at all -- which could never hold under the `(eta-1)/p` reading, since the needed correction is a
+        fixed `c` regardless of how small or large `p` happens to be.
+
+        `blochConstant = 0` is the standard R-matrix choice (`b = 0`), matching the default of `Rmatrix.Settings`.
+        A matrix::Array{Float64,2} of dimension `(nsL+nsS) x (nsL+nsS)` is returned, zero everywhere else.
+
+        **VERIFIED, 21-Dec-2026, `tools/checkRmatrixBlochOperator.jl`, FOUR INDEPENDENT PROPERTIES, ALL HOLDING:**
+        (1) `Bsplines.setupLocalMatrix(...) + Bsplines.setupBlochSurfaceMatrix(...)`, restricted to the index set
+        `Bsplines.diagonalizeLocalMatrixBloch` actually diagonalizes, is symmetric to 1e-11; (2) the `blochConstant
+        -> infinity` limit (forcing `P(a) -> 0`) reproduces `Bsplines.diagonalizeLocalMatrix`'s own ordinary box
+        spectrum to 1e-6 and `Basics.computeDiracEnergy`'s exact hydrogenic energy to 1e-4 relative, for 1s
+        through 5s, not only the ground state; (3) every low/moderate-energy eigenvector satisfies the imposed
+        `Q(a)/P(a) = p` to 1e-7 or better; (4) `R(E)`'s agreement between two bases built at different
+        `blochConstant` shrinks PROPORTIONALLY as the two values are brought together (measured log-log scaling
+        exponent 1.0 over two decades) -- the correct signature of ordinary finite-basis truncation error for an
+        identity that is exact only in the complete-basis limit.
+
+        **CHECK (4) IS THE ONE WORTH READING CAREFULLY, because trusting the wrong form of it cost real time.**
+        `R(E)` computed from two WIDELY separated `blochConstant` choices (0 and 5, say) does NOT agree to
+        machine precision on a few hundred splines -- it was WRONG to expect that, not a sign of a wrong
+        formula. What the Bloch operator actually guarantees is that the disagreement VANISHES as the two
+        `blochConstant` values are brought together, which is exactly what (4) tests.
+"""
+function setupBlochSurfaceMatrix(kappa::Int64, blochConstant::Float64, primitives::Bsplines.Primitives)
+    nsL = primitives.grid.nsL;    nsS = primitives.grid.nsS
+    a   = primitives.grid.tL[end]
+
+    c   = Defaults.getDefaults("speed of light: c")
+    p   = (blochConstant + kappa) / (2 * a * c)
+    eta = 0.5
+
+    wa = zeros( nsL+nsS, nsL+nsS )
+    wa[nsL,nsL]              = c * (-p*eta)
+    wa[nsL,nsL+nsS]          = c * eta
+    wa[nsL+nsS,nsL]          = c * (eta-1)
+    wa[nsL+nsS,nsL+nsS]      = c * (1-eta) / p
 
     return( wa )
 end
