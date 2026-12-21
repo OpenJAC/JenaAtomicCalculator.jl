@@ -14,18 +14,25 @@
         BSR themselves keep one inner-region stage shared by both kinds of calculation -- it is the field's own
         architecture, not a JAC invention.
 
-        STATUS, 21-Dec-2026 -- UNDER CONSTRUCTION, STAGES R-1/R-2a/R-2b (data model, channel determination,
-        channel-CSF generation) IN PLACE. Argued, planned and recorded in `internal/maintainance/b26.11` before
-        a single line of this file was written. WHAT EXISTS: `Rmatrix.Channel`/`Rmatrix.Settings` (Stage R-1);
-        `Rmatrix.determineChannels` (Stage R-2a), which applies the angular-momentum triangle/parity rule to
-        decide which (targetLevel,kappa) pairs reach a given total symmetry and assigns each survivor a
-        placeholder continuum subshell; `Rmatrix.generateChannelCsfs` (Stage R-2b), which extends EVERY unique
-        configuration of each channel's own target (not only its dominant CSF) by one electron in that channel's
-        placeholder subshell, giving the combined (N+1)-electron CSF list channel-type configurations
-        contribute. BOUND-TYPE (N+1)-electron correlation CSFs are NOT part of this -- see `b26.11`. WHAT DOES
-        NOT EXIST YET, AND MUST NOT BE ASSUMED TO: the Bloch surface-term matrix, diagonalization, and any
-        `InnerSolution`/basis-building function -- calling anything beyond the functions and types above raises
-        `UndefVarError`, not a silently wrong result.
+        STATUS, 21-Dec-2026 -- UNDER CONSTRUCTION, STAGES R-1/R-2a/R-2b/R-3/R-4 (data model, channel
+        determination, channel-CSF generation, the Bloch surface operator, and the per-kappa continuum radial
+        basis) IN PLACE. Argued, planned and recorded in `internal/maintainance/b26.11` before a single line of
+        this file was written. WHAT EXISTS: `Rmatrix.Channel`/`Rmatrix.Settings` (Stage R-1); `Rmatrix.
+        determineChannels` (Stage R-2a), which applies the angular-momentum triangle/parity rule to decide which
+        (targetLevel,kappa) pairs reach a given total symmetry and assigns each survivor a placeholder continuum
+        subshell; `Rmatrix.generateChannelCsfs` (Stage R-2b), which extends EVERY unique configuration of each
+        channel's own target (not only its dominant CSF) by one electron in that channel's placeholder subshell,
+        giving the combined (N+1)-electron CSF list channel-type configurations contribute; `Bsplines.
+        setupBlochSurfaceMatrix`/`Bsplines.diagonalizeLocalMatrixBloch` (Stage R-3, additive to `module-
+        Bsplines.jl`, not here), the Hermiticity-restoring surface term for an arbitrary boundary logarithmic
+        derivative; `Rmatrix.generateContinuumBasis` (Stage R-4), which builds that Bloch-corrected one-electron
+        radial basis ONCE PER DISTINCT kappa among a channel list -- shared by every channel using it, not
+        rebuilt per channel -- keeping every state from `Bsplines.findPositiveBranchStart` up to `settings.
+        continuumEnergyCutoff`. BOUND-TYPE (N+1)-electron correlation CSFs are NOT part of this -- see `b26.11`.
+        WHAT DOES NOT EXIST YET, AND MUST NOT BE ASSUMED TO: expanding the channels/continuum basis into the
+        full per-(channel,basis-state) CSF ladder actually fed to a Hamiltonian build, the (N+1)-electron
+        Hamiltonian matrix itself, its diagonalization, and surface-amplitude extraction -- calling anything
+        beyond the functions and types above raises `UndefVarError`, not a silently wrong result.
 
         SCOPE, STATED SO IT IS NOT MISREAD LATER: this module and its planned companion
         `PhotoIonizationRmatrix` are bounded to PHOTOIONIZATION rate coefficients. Electron-impact excitation,
@@ -36,7 +43,7 @@
 module Rmatrix
 
 
-using  ..AngularMomentum, ..Basics, ..ManyElectron
+using  ..AngularMomentum, ..Basics, ..Bsplines, ..ManyElectron, ..Nuclear
 
 
 """
@@ -80,23 +87,30 @@ end
 """
 `struct  Rmatrix.Settings`
     ... defines a type for the numerical settings of the inner-region R-matrix basis -- the boundary radius,
-        the partial waves of the free electron to include as channels, and the Bloch surface-operator constant.
+        the partial waves of the free electron to include as channels, the Bloch surface-operator constant, and
+        how many continuum basis states are kept per channel.
 
-    + boundaryRadius        ::Union{Nothing,Float64}   ... The R-matrix radius `a` [a.u.]; `nothing` leaves it to be
-                                                            derived automatically from the target orbitals, following
-                                                            the same Rule-12 box-matching reasoning JAC already applies
-                                                            to an ordinary continuum box -- NOT YET IMPLEMENTED.
-    + kappaList              ::Array{Int64,1}           ... Partial waves of the free electron to build channels for.
-    + blochConstant          ::Float64                  ... The fixed logarithmic-derivative constant `b` the Bloch
-                                                            operator enforces at `r = a`; the standard R-matrix choice
-                                                            is `b = 0`.
-    + printBefore            ::Bool                     ... True, if a summary is to be printed before the computation starts.
+    + boundaryRadius          ::Union{Nothing,Float64}   ... The R-matrix radius `a` [a.u.]; `nothing` leaves it to be
+                                                              derived automatically from the target orbitals, following
+                                                              the same Rule-12 box-matching reasoning JAC already applies
+                                                              to an ordinary continuum box -- NOT YET IMPLEMENTED.
+    + kappaList                ::Array{Int64,1}           ... Partial waves of the free electron to build channels for.
+    + blochConstant            ::Float64                  ... The fixed logarithmic-derivative constant `b` the Bloch
+                                                              operator enforces at `r = a`; the standard R-matrix choice
+                                                              is `b = 0`.
+    + continuumEnergyCutoff   ::Float64                  ... Upper energy [Hartree] a Bloch-corrected continuum basis
+                                                              state (`Rmatrix.generateContinuumBasis`) may have and still
+                                                              be kept; 0. (the default) means NO cutoff -- every state on
+                                                              the positive branch (`Bsplines.findPositiveBranchStart`,
+                                                              i.e. everything but the unphysical Dirac sea) is kept.
+    + printBefore              ::Bool                     ... True, if a summary is to be printed before the computation starts.
 """
 struct  Settings
-    boundaryRadius           ::Union{Nothing,Float64}
-    kappaList                ::Array{Int64,1}
-    blochConstant             ::Float64
-    printBefore               ::Bool
+    boundaryRadius            ::Union{Nothing,Float64}
+    kappaList                 ::Array{Int64,1}
+    blochConstant              ::Float64
+    continuumEnergyCutoff      ::Float64
+    printBefore                ::Bool
 end
 
 
@@ -105,41 +119,44 @@ end
     ... constructor for an `empty` instance of Rmatrix.Settings; a settings::Settings is returned.
 """
 function Settings()
-    Settings( nothing, Int64[-1, 1], 0., false )
+    Settings( nothing, Int64[-1, 1], 0., 0., false )
 end
 
 
 """
 `Rmatrix.Settings(set::Rmatrix.Settings;
-                   boundaryRadius::Union{Nothing,Float64}=nothing,   kappaList::Union{Nothing,Array{Int64,1}}=nothing,
-                   blochConstant::Union{Nothing,Float64}=nothing,    printBefore::Union{Nothing,Bool}=nothing)`
-
-        boundaryRadius=..,   kappaList=..,   blochConstant=..,   printBefore=..)
+                   boundaryRadius::Union{Nothing,Float64}=nothing,          kappaList::Union{Nothing,Array{Int64,1}}=nothing,
+                   blochConstant::Union{Nothing,Float64}=nothing,           continuumEnergyCutoff::Union{Nothing,Float64}=nothing,
+                   printBefore::Union{Nothing,Bool}=nothing)`
 
     ... keyword copy-constructor for re-defining selected values of a settings::Rmatrix.Settings; a settings::Settings
         is returned.
 """
 function Settings(set::Rmatrix.Settings;
-    boundaryRadius::Union{Nothing,Float64}=nothing,       kappaList::Union{Nothing,Array{Int64,1}}=nothing,
-    blochConstant::Union{Nothing,Float64}=nothing,         printBefore::Union{Nothing,Bool}=nothing)
+    boundaryRadius::Union{Nothing,Float64}=nothing,              kappaList::Union{Nothing,Array{Int64,1}}=nothing,
+    blochConstant::Union{Nothing,Float64}=nothing,                continuumEnergyCutoff::Union{Nothing,Float64}=nothing,
+    printBefore::Union{Nothing,Bool}=nothing)
 
-    if  isnothing(boundaryRadius)   boundaryRadiusx = set.boundaryRadius   else   boundaryRadiusx = boundaryRadius   end
-    if  isnothing(kappaList)        kappaListx      = set.kappaList        else   kappaListx      = kappaList        end
-    if  isnothing(blochConstant)    blochConstantx  = set.blochConstant    else   blochConstantx  = blochConstant    end
-    if  isnothing(printBefore)      printBeforex    = set.printBefore      else   printBeforex    = printBefore      end
+    if  isnothing(boundaryRadius)          boundaryRadiusx         = set.boundaryRadius          else   boundaryRadiusx         = boundaryRadius          end
+    if  isnothing(kappaList)               kappaListx              = set.kappaList               else   kappaListx              = kappaList               end
+    if  isnothing(blochConstant)           blochConstantx          = set.blochConstant           else   blochConstantx          = blochConstant           end
+    if  isnothing(continuumEnergyCutoff)   continuumEnergyCutoffx  = set.continuumEnergyCutoff   else   continuumEnergyCutoffx  = continuumEnergyCutoff   end
+    if  isnothing(printBefore)             printBeforex            = set.printBefore             else   printBeforex            = printBefore             end
 
-    Settings( boundaryRadiusx, kappaListx, blochConstantx, printBeforex )
+    Settings( boundaryRadiusx, kappaListx, blochConstantx, continuumEnergyCutoffx, printBeforex )
 end
 
 
 # `Base.show(io::IO, settings::Rmatrix.Settings)`  ... prepares a proper printout of settings.
 function Base.show(io::IO, settings::Rmatrix.Settings)
-    println(io, "boundaryRadius:      $(settings.boundaryRadius)  ")
-    println(io, "kappaList:           $(settings.kappaList)  ")
-    println(io, "blochConstant:       $(settings.blochConstant)  ")
-    println(io, "printBefore:         $(settings.printBefore)  ")
+    println(io, "boundaryRadius:          $(settings.boundaryRadius)  ")
+    println(io, "kappaList:               $(settings.kappaList)  ")
+    println(io, "blochConstant:           $(settings.blochConstant)  ")
+    println(io, "continuumEnergyCutoff:   $(settings.continuumEnergyCutoff)  ")
+    println(io, "printBefore:             $(settings.printBefore)  ")
 end
 
 include("module-Rmatrix-inc-channels.jl")
+include("module-Rmatrix-inc-basis.jl")
 
 end # module

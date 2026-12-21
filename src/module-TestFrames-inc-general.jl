@@ -4253,11 +4253,74 @@ function testModule_Rmatrix(; short::Bool=true)
         end
     end
 
+    # (5) Stage R-4: generateContinuumBasis built ONCE PER DISTINCT kappa, not once per channel, and shared
+    #     across channels that use it; checked end-to-end against the same few Bsplines calls run directly,
+    #     against the continuumEnergyCutoff filter, and against the boundaryRadius-mismatch refusal.
+    primitives2    = Bsplines.generatePrimitives(grid2)
+    channelsShared = Rmatrix.Channel[ Rmatrix.Channel(realTarget, 1, Subshell(1000, 1), realTarget.energy),
+                                       Rmatrix.Channel(realTarget, 1, Subshell(1001, 1), realTarget.energy) ]
+    settings5 = Rmatrix.Settings( Rmatrix.Settings(), kappaList=[1] )
+    basisDict = Rmatrix.generateContinuumBasis(channelsShared, settings5, nm2, primitives2)
+    if  length(basisDict) != 1   ||   !haskey(basisDict, 1)
+        success = false
+        if printTest   info(iostream, "generateContinuumBasis on two channels sharing kappa=1 built " *
+                                      "$(length(basisDict)) basis entry/entries, expected exactly 1 (shared, " *
+                                      "not rebuilt per channel)")   end
+    else
+        # end-to-end check: the SAME few Bsplines calls, run directly, must give the identical kept spectrum.
+        pot2        = Nuclear.nuclearPotential(nm2, grid2)
+        storage2    = Dict{String,Array{Float64,2}}()
+        localM2     = Bsplines.setupLocalMatrix(1, primitives2, pot2, storage2)
+        blochM2     = localM2 + Bsplines.setupBlochSurfaceMatrix(1, settings5.blochConstant, primitives2)
+        nsL2, nsS2  = primitives2.grid.nsL, primitives2.grid.nsS
+        oLL2        = Bsplines.generateTTpMatrix!("LL-overlap", 0, primitives2, storage2)
+        oSS2        = Bsplines.generateTTpMatrix!("SS-overlap", 0, primitives2, storage2)
+        overlap2    = zeros(nsL2+nsS2, nsL2+nsS2)
+        overlap2[1:nsL2,1:nsL2]                      = oLL2
+        overlap2[nsL2+1:nsL2+nsS2, nsL2+1:nsL2+nsS2] = oSS2
+        eigDirect   = Bsplines.diagonalizeLocalMatrixBloch(1, blochM2, overlap2, primitives2)
+        startDirect = Bsplines.findPositiveBranchStart(eigDirect.values)
+        expectedValues = eigDirect.values[startDirect:end]
+        if  length(basisDict[1].values) != length(expectedValues)   ||
+            maximum(abs.(basisDict[1].values .- expectedValues)) > 1.0e-9
+            success = false
+            if printTest   info(iostream, "generateContinuumBasis's kappa=1 spectrum does not match the same " *
+                                          "calls run directly")   end
+        end
+
+        # the cutoff: keeping only states at or below the lowest kept energy must return exactly that one state.
+        cutoffSettings = Rmatrix.Settings( settings5, continuumEnergyCutoff=basisDict[1].values[1] )
+        basisDictCut   = Rmatrix.generateContinuumBasis(channelsShared, cutoffSettings, nm2, primitives2)
+        if  length(basisDictCut[1].values) != 1   ||   basisDictCut[1].values[1] != basisDict[1].values[1]
+            success = false
+            if printTest   info(iostream, "generateContinuumBasis's continuumEnergyCutoff kept " *
+                                          "$(length(basisDictCut[1].values)) state(s) at the lowest energy's " *
+                                          "own value, expected exactly 1")   end
+        end
+    end
+
+    # a boundaryRadius that does not match primitives2's own box edge must be REFUSED, not silently used.
+    radiusSettings = Rmatrix.Settings( settings5, boundaryRadius=primitives2.grid.tL[end] + 5.0 )
+    raised = false
+    try
+        Rmatrix.generateContinuumBasis(channelsShared, radiusSettings, nm2, primitives2)
+    catch
+        raised = true
+    end
+    if  !raised
+        success = false
+        if printTest   info(iostream, "generateContinuumBasis accepted a boundaryRadius that does not match " *
+                                      "primitives's own box edge instead of refusing")   end
+    end
+
     println(iostream, "Rmatrix: Stage R-2a's determineChannels, pinned against the angular-momentum " *
                       "triangle/parity rule worked by hand for two target symmetries, including ordering, " *
                       "threshold energies and the distinctness of the placeholder continuum subshells; " *
                       "Stage R-2b's generateChannelCsfs against a real correlated target, checking that " *
-                      "every unique target configuration is extended, not just the dominant one.")
+                      "every unique target configuration is extended, not just the dominant one; and Stage " *
+                      "R-4's generateContinuumBasis, checked end-to-end against the same calls run directly, " *
+                      "against its continuumEnergyCutoff filter, against sharing one basis across channels " *
+                      "that repeat a kappa, and against its boundaryRadius-mismatch refusal.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_Rmatrix()::", success)
     return( success )
