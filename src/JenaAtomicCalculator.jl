@@ -142,7 +142,7 @@ export AbstractComputeTheme, AbstractConfigurationRestriction, AbstractConfigura
        RadialOrbitalsSmall,
        RadialPotentials, Radiative, RadiativeAuger, RandomPhase, RasAutoSettings, RasCompleteShellPolicy, RasExpansion,
        RasLayer, RasLimitedAngularMomentumPolicy, RasSettings, RasSpectrumOrderedShellPolicy, RasStep,
-       RAuger, RayleighCompton, Rec, recast, ReducedDensityMatrix,
+       RAuger, RayleighCompton, Rec, recast, ReducedDensityMatrix, Rmatrix,
        ResonantImpactIonization,
        RelativisticConfigurations, RemoveElectrons, Representation, RequestMaximumOccupation,
        RequestMinimumOccupation, ResonantInelastic, RestrictExcitations, RestrictMaximumDisplacements,
@@ -205,6 +205,7 @@ include("module-InteractionStrengthQED.jl")
 include("module-DalgarnoLewis.jl");     using ..DalgarnoLewis
 include("module-RandomPhase.jl");       using ..RandomPhase
 include("module-Hamiltonian.jl");       using ..Hamiltonian
+include("module-Rmatrix.jl");           using ..Rmatrix
 include("module-SelfConsistent.jl");    using ..SelfConsistent
 include("module-PeriodicTable.jl")
 # Statistical tensors of an atomic ensemble; needed by the process modules that report an alignment
