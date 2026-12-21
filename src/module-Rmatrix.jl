@@ -14,15 +14,18 @@
         BSR themselves keep one inner-region stage shared by both kinds of calculation -- it is the field's own
         architecture, not a JAC invention.
 
-        STATUS, 21-Dec-2026 -- UNDER CONSTRUCTION, STAGE R-2a (channel determination) ADDED. Argued, planned and
-        recorded in `internal/maintainance/b26.11` before a single line of this file was written. WHAT EXISTS:
-        `Rmatrix.Channel` and `Rmatrix.Settings` (Stage R-1), and `Rmatrix.determineChannels` (Stage R-2a), which
-        applies the angular-momentum triangle/parity rule to decide which (targetLevel,kappa) pairs reach a given
-        total symmetry and assigns each survivor a placeholder continuum subshell. WHAT DOES NOT EXIST YET, AND
-        MUST NOT BE ASSUMED TO: channel-CSF generation proper (building the actual (N+1)-electron CSF list for a
-        channel, Stage R-2b), the Bloch surface-term matrix, diagonalization, and any `InnerSolution`/basis-building
-        function -- calling anything beyond `determineChannels` and the two Stage R-1 types raises `UndefVarError`,
-        not a silently wrong result.
+        STATUS, 21-Dec-2026 -- UNDER CONSTRUCTION, STAGES R-1/R-2a/R-2b (data model, channel determination,
+        channel-CSF generation) IN PLACE. Argued, planned and recorded in `internal/maintainance/b26.11` before
+        a single line of this file was written. WHAT EXISTS: `Rmatrix.Channel`/`Rmatrix.Settings` (Stage R-1);
+        `Rmatrix.determineChannels` (Stage R-2a), which applies the angular-momentum triangle/parity rule to
+        decide which (targetLevel,kappa) pairs reach a given total symmetry and assigns each survivor a
+        placeholder continuum subshell; `Rmatrix.generateChannelCsfs` (Stage R-2b), which extends EVERY unique
+        configuration of each channel's own target (not only its dominant CSF) by one electron in that channel's
+        placeholder subshell, giving the combined (N+1)-electron CSF list channel-type configurations
+        contribute. BOUND-TYPE (N+1)-electron correlation CSFs are NOT part of this -- see `b26.11`. WHAT DOES
+        NOT EXIST YET, AND MUST NOT BE ASSUMED TO: the Bloch surface-term matrix, diagonalization, and any
+        `InnerSolution`/basis-building function -- calling anything beyond the functions and types above raises
+        `UndefVarError`, not a silently wrong result.
 
         SCOPE, STATED SO IT IS NOT MISREAD LATER: this module and its planned companion
         `PhotoIonizationRmatrix` are bounded to PHOTOIONIZATION rate coefficients. Electron-impact excitation,

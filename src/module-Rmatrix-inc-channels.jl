@@ -1,6 +1,6 @@
 
 #####################################################################################################################
-#####  Channel determination for the inner-region basis (Stage R-2a; channel-CSF generation follows in R-2b)  #####
+#####  Channel determination and channel-CSF generation for the inner-region basis  ################################
 #####################################################################################################################
 
 """
@@ -28,4 +28,71 @@ function determineChannels(targetLevels::Array{Level,1}, symmetry::Basics.LevelS
     end
 
     return( channels )
+end
+
+
+"""
+`Rmatrix.uniqueTargetConfigurations(targetLevel::Level)`
+    ... extracts the DISTINCT occupation patterns found among `targetLevel.basis.csfs` -- several CSFs of a
+        correlated target commonly share one configuration while differing only in subshell coupling, and each
+        such configuration must be extended by the channel's continuum electron only ONCE, not once per CSF
+        built on it. A confs::Array{ConfigurationR,1} is returned, in the order the patterns first appear among
+        `targetLevel.basis.csfs`.
+"""
+function uniqueTargetConfigurations(targetLevel::Level)
+    subshells = targetLevel.basis.subshells
+    confs     = ConfigurationR[];    seen = Set{Dict{Subshell,Int64}}()
+    for  csf  in  targetLevel.basis.csfs
+        occupation = Dict{Subshell,Int64}( subshells[i] => csf.occupation[i]  for i = 1:length(subshells)  if csf.occupation[i] > 0 )
+        if  !(occupation in seen)
+            push!( seen, occupation );    push!( confs, ConfigurationR(occupation, targetLevel.basis.NoElectrons) )
+        end
+    end
+
+    return( confs )
+end
+
+
+"""
+`Rmatrix.generateChannelCsfs(channels::Array{Rmatrix.Channel,1}, symmetry::Basics.LevelSymmetry)`
+    ... builds the (N+1)-electron channel-type (continuum) CSFs for a channel list as returned by
+        `Rmatrix.determineChannels` for ONE total `symmetry`. For every channel, EVERY distinct configuration of
+        its own `targetLevel` (via `Rmatrix.uniqueTargetConfigurations`, not just the dominant CSF -- a
+        correlated target is the normal case for a real inner region) is extended by one electron in that
+        channel's placeholder `continuumSubshell` and expanded with `Basics.generateCsfRs`, keeping only the
+        CSFs that reach `symmetry`. BOUND-TYPE (N+1)-electron correlation CSFs -- configurations with no
+        continuum-channel structure at all -- are NOT generated here and are no part of this function's scope;
+        see `b26.11` for where such a correlation layer would enter if it is ever added.
+        Returns `(subshells::Array{Subshell,1}, csfs::Array{CsfR,1}, csfRanges::Dict{Int64,UnitRange{Int64}})`:
+        `subshells` is every target and placeholder-continuum subshell across all channels, canonically sorted;
+        `csfs` is the combined CSF list; `csfRanges[i]` is the range of `csfs` channel `channels[i]` contributed.
+"""
+function generateChannelCsfs(channels::Array{Rmatrix.Channel,1}, symmetry::Basics.LevelSymmetry)
+    length(channels) == 0   &&   return( Subshell[], CsfR[], Dict{Int64,UnitRange{Int64}}() )
+
+    targetSubshells = Subshell[]
+    for  ch  in  channels
+        for  sh  in  ch.targetLevel.basis.subshells    sh in targetSubshells   ||   push!(targetSubshells, sh)    end
+    end
+    continuumSubshells = unique( [ch.continuumSubshell for ch in channels] )
+    subshells           = Base.sort( vcat(targetSubshells, continuumSubshells), lt=Base.isless )
+
+    csfs      = CsfR[];    csfRanges = Dict{Int64,UnitRange{Int64}}()
+    for  (idx, ch)  in  enumerate(channels)
+        startIdx = length(csfs) + 1
+        for  relconf  in  Rmatrix.uniqueTargetConfigurations(ch.targetLevel)
+            extendedOccupation = merge( relconf.subshells, Dict(ch.continuumSubshell => 1) )
+            extendedConf       = ConfigurationR( extendedOccupation, relconf.NoElectrons + 1 )
+            for  csf  in  Basics.generateCsfRs(extendedConf, subshells)
+                LevelSymmetry(csf.J, csf.parity) == symmetry   &&   push!(csfs, csf)
+            end
+        end
+        startIdx > length(csfs)   &&   error("Rmatrix.generateChannelCsfs(): channel $idx (kappa = $(ch.kappa), " *
+                                              "target $(LevelSymmetry(ch.targetLevel.J, ch.targetLevel.parity))) " *
+                                              "produced no CSF of symmetry $symmetry, although determineChannels " *
+                                              "said it should.")
+        csfRanges[idx] = startIdx:length(csfs)
+    end
+
+    return( subshells, csfs, csfRanges )
 end

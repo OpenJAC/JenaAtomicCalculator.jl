@@ -4179,9 +4179,44 @@ function testModule_Rmatrix(; short::Bool=true)
                                       "kappaList reaches")   end
     end
 
+    # (4) Stage R-2b: generateChannelCsfs against a REAL, correlated target (He-like 1s^2 + 2s^2, J=0, "+"),
+    #     coupled via kappa=1 (p1/2, l=1, flips parity) to symmetry (1/2,-). BOTH unique target configurations
+    #     must be extended -- not just the dominant CSF, which is what distinguishes this from
+    #     PhotoIonizationPseudostates's own dominant-CSF-only shortcut.
+    grid2 = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 20.0)
+    nm2   = Nuclear.Model(4.)
+    targetMultiplet = redirect_stdout(devnull) do
+        perform(Atomic.Computation(Atomic.Computation(), name="Rmatrix test target", grid=grid2, nuclearModel=nm2,
+                configs=[Configuration("1s^2"), Configuration("2s^2")]); output=true)[ResultKeys.Multiplet]
+    end
+    realTarget = targetMultiplet.levels[1]
+    symmetry2  = LevelSymmetry(AngularJ64(1//2), Basics.minus)
+    channels2  = Rmatrix.determineChannels([realTarget], symmetry2, settings)
+    subshells2, csfs2, ranges2 = Rmatrix.generateChannelCsfs(channels2, symmetry2)
+    if  length(channels2) != 1   ||   length(csfs2) != 2   ||   get(ranges2, 1, 0:0) != 1:2
+        success = false
+        if printTest   info(iostream, "generateChannelCsfs on a correlated (1s^2,2s^2) target gives " *
+                                      "$(length(channels2)) channel(s) and $(length(csfs2)) CSF(s) over range " *
+                                      "$(get(ranges2,1,0:0)), expected 1 channel, 2 CSFs, range 1:2")   end
+    else
+        if  any( LevelSymmetry(csf.J, csf.parity) != symmetry2   for  csf in csfs2 )
+            success = false
+            if printTest   info(iostream, "generateChannelCsfs produced a CSF outside the requested " *
+                                          "symmetry $symmetry2")   end
+        end
+        contIdx = findfirst( sh -> sh == channels2[1].continuumSubshell, subshells2 )
+        if  isnothing(contIdx)   ||   any( csf.occupation[contIdx] != 1   for  csf in csfs2 )
+            success = false
+            if printTest   info(iostream, "generateChannelCsfs left a CSF without exactly one electron in " *
+                                          "its own channel's continuum subshell")   end
+        end
+    end
+
     println(iostream, "Rmatrix: Stage R-2a's determineChannels, pinned against the angular-momentum " *
                       "triangle/parity rule worked by hand for two target symmetries, including ordering, " *
-                      "threshold energies and the distinctness of the placeholder continuum subshells.")
+                      "threshold energies and the distinctness of the placeholder continuum subshells; " *
+                      "Stage R-2b's generateChannelCsfs against a real correlated target, checking that " *
+                      "every unique target configuration is extended, not just the dominant one.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_Rmatrix()::", success)
     return( success )
