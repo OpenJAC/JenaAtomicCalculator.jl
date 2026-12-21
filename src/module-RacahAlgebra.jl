@@ -1364,21 +1364,31 @@ function recursionW3j(w3j::W3j, rule::AbstractRecursionW3j)
         # Louck's rule:   Rotenberg et al. (1959), Eq. (1.46).
         # -------------
         #          1/2          (  j1     j2   j3 )                                1/2  (   j1    j2-1/2  j3-1/2 )
-        #   (j2+m2)   (2*j3+1)  (                 ) == - [(J-2*j1)(J+1)(j3+m3)]     (                        )
-        #                       ( m2-m3  -m2   m3 )                                     ( m2-m3  -m2+1/2  m3-1/2 )
+        #   (j2-m2)   (2*j3+1)  (                 ) == - [(J-2*j1)(J+1)(j3+m3)]     (                        )
+        #                       (  m1     m2   m3 )                                     (  m1    m2+1/2  m3-1/2  )
 
-        #                                                                                  1/2  (   j1    j2-1/2  j3+1/2 )
-        #                                              - [(J-2*j3)(J-2*j2+1)(J+1)(j3-m3+1)]     (                        )
-        #                                                                                       ( m2-m3  -m2+1/2  m3-1/2 )
+        #                                                                               1/2  (   j1    j2-1/2  j3+1/2 )
+        #                                              - [(J-2*j3)(J-2*j2+1)(j3-m3+1)]     (                        )
+        #                                                                                    (  m1    m2+1/2  m3-1/2  )
 
         #  with  J = j1+j2+j3
 
-        J = w3j.ja + w3j.jb + w3j.jc;    wa = sqrt( (w3j.jb+w3j.mb) ) * (2*w3j.jc+1)
+        #   Two corrections against the printed relation, which is written for a symbol whose projections are
+        #   (m2-m3, -m2, m3).  Matching that against a general (m1, m2, m3) forces  m2 -> -m2  throughout, so the
+        #   pre-factor is  (j2-m2)  and the shifted projection is  m2+1/2;  the module carried  (j2+m2)  and  -m2+1/2,
+        #   which is the printed form read as if its second slot were  +m2.  And the SECOND term carries one factor
+        #   (J+1) too many:  extracting both coefficients numerically on the assignments where one of the two symbols
+        #   vanishes gives the first exactly as printed, and the second smaller by precisely sqrt(J+1) on every row.
+        #   The relation failed on 3564 of 3656 informative assignments and holds on 3561 of 3561 as written above.
+        #   Measured 21-Dec-2026.
+
+        J = w3j.ja + w3j.jb + w3j.jc;    wa = sqrt( (w3j.jb-w3j.mb) ) * (2*w3j.jc+1)
         rex = RacahExpression( Basic[], Integral[], 0, -sqrt( (J-2*w3j.ja)* (J+1) * (w3j.jc+w3j.mc) )/wa, Kronecker[], Triangle[], 
-                                [W3j(w3j.ja, w3j.jb-1//2, w3j.jc-1//2, w3j.mb-w3j.mc, -w3j.mb+1//2, w3j.mc-1//2)], W6j[], W9j[], Ylm[], Djpq[])
+                                [W3j(w3j.ja, w3j.jb-1//2, w3j.jc-1//2, w3j.ma, w3j.mb+1//2, w3j.mc-1//2)], W6j[], W9j[], Ylm[], Djpq[])
         push!( rexList, rex)
-        rex = RacahExpression( Basic[], Integral[], 0, -sqrt( (J-2*w3j.jc) * (J-2*w3j.jb+1) * (J+1) * (w3j.jc-w3j.mc+1) )/wa, Kronecker[], Triangle[], 
-                                [W3j(w3j.ja, w3j.jb-1//2, w3j.jc+1//2, w3j.mb-w3j.mc, -w3j.mb+1//2, w3j.mc-1//2)], W6j[], W9j[], Ylm[], Djpq[])
+        rex = RacahExpression( Basic[], Integral[], 0, -sqrt( (J-2*w3j.jc) * (J-2*w3j.jb+1) * (w3j.jc-w3j.mc+1) )/wa, 
+                                Kronecker[], Triangle[], [W3j(w3j.ja, w3j.jb-1//2, w3j.jc+1//2, w3j.ma, w3j.mb+1//2, w3j.mc-1//2)], 
+                                W6j[], W9j[], Ylm[], Djpq[])
         push!( rexList, rex)
         return( rexList )
 
@@ -1396,11 +1406,15 @@ function recursionW3j(w3j::W3j, rule::AbstractRecursionW3j)
 
         #    with  J = j1+j2+j3
 
+        #   The middle term read  + 2*j2  instead of  - 2*m2:  a  j  where an  m  belongs, together with a wrong sign, and
+        #   the ASCII formula three lines above already had it right.  The relation failed on 2221 of 3506 informative
+        #   assignments and holds on 3393 of 3393 once the term is written as its own comment prescribes.  Measured 21-Dec-2026.
+
         J = w3j.ja + w3j.jb + w3j.jc;    wa = sqrt( (J+1) * (J-2*w3j.ja) * (J-2*w3j.jb) * (J-2*w3j.jc+1) )
         rex = RacahExpression( Basic[], Integral[], 0, sqrt( (w3j.jb-w3j.mb) * (w3j.jb+w3j.mb+1) * (w3j.jc+w3j.mc) * (w3j.jc+w3j.mc-1))/wa, 
                                 Kronecker[], Triangle[], [W3j(w3j.ja, w3j.jb, w3j.jc-1, w3j.ma, w3j.mb+1, w3j.mc-1)], W6j[], W9j[], Ylm[], Djpq[])
         push!( rexList, rex)
-        rex = RacahExpression( Basic[], Integral[], 0, 2*w3j.jb * sqrt( (w3j.jc+w3j.mc) * (w3j.jc-w3j.mc))/wa, Kronecker[], Triangle[], 
+        rex = RacahExpression( Basic[], Integral[], 0, -2*w3j.mb * sqrt( (w3j.jc+w3j.mc) * (w3j.jc-w3j.mc))/wa, Kronecker[], Triangle[], 
                                 [W3j(w3j.ja, w3j.jb, w3j.jc-1, w3j.ma, w3j.mb, w3j.mc)], W6j[], W9j[], Ylm[], Djpq[])
         push!( rexList, rex)
         rex = RacahExpression( Basic[], Integral[], 0, - sqrt( (w3j.jb+w3j.mb) * (w3j.jb-w3j.mb+1) * (w3j.jc-w3j.mc) * (w3j.jc-w3j.mc-1))/wa, 
@@ -1410,20 +1424,27 @@ function recursionW3j(w3j::W3j, rule::AbstractRecursionW3j)
 
     elseif  rule == RecursionW3jMagnetic()
 
-        # Magnetic rule:   Rotenberg et al. (1959), Eq. (1.47).
+        # Magnetic rule:   Rotenberg et al. (1959), Eq. (1.48).
         # --------------
         #                            1/2   (  j1  j2    j3  )                     1/2   (  j1   j2   j3  )                     1/2   (  j1   j2   j3  )
         #   -[(j3+m1+m2+1)(j3-m1-m2)]      (                ) = [(j1+m1+1)(j1-m1)]      (                ) + [(j2+m2+1)(j2-m2)]      (                )
-        #                                  (  m1  m2  -m3+1 )                           (  m1  m2+1  -m3 )                           ( m1+1  m2  -m3  )
+        #                                  (  m1  m2  -m3+1 )                           ( m1+1  m2  -m3  )                           (  m1  m2+1  -m3 )
+
+        #   The  j1  coefficient belongs to the  m1-shifted  symbol and the  j2  one to the  m2-shifted symbol.  Both this
+        #   module and background/Manual-Jac-p.tex had the two PAIRED THE OTHER WAY, which is right only for j1 = j2 and
+        #   m1 = m2 and made the relation fail on 3424 of 3633 informative assignments.  Re-derived here by applying  J_-
+        #   to  |j1 j2 J M>  and converting the Clebsch-Gordan coefficients with  C = (-1)^(j1-j2+M) sqrt(2J+1) (j1 j2 J; m1 m2 -M);
+        #   the left-hand coefficient and both right-hand ones then come out exactly as printed above.  After the swap the
+        #   relation holds on 3561 of 3561 informative assignments.  Measured 21-Dec-2026.
 
         #    with  J = j1+j2+j3
 
         J = w3j.ja + w3j.jb + w3j.jc;    wa = - sqrt( (w3j.jc+w3j.ma+w3j.mb+1) * (w3j.jc-w3j.ma-w3j.mb) )
         rex = RacahExpression( Basic[], Integral[], 0, sqrt( (w3j.ja+w3j.ma+1) * (w3j.ja-w3j.ma) )/wa, Kronecker[], Triangle[], 
-                                [W3j(w3j.ja, w3j.jb, w3j.jc, w3j.ma, w3j.mb+1, w3j.mc-1)], W6j[], W9j[], Ylm[], Djpq[])
+                                [W3j(w3j.ja, w3j.jb, w3j.jc, w3j.ma+1, w3j.mb, w3j.mc-1)], W6j[], W9j[], Ylm[], Djpq[])
         push!( rexList, rex)
         rex = RacahExpression( Basic[], Integral[], 0, sqrt( (w3j.jb+w3j.mb+1) * (w3j.jb-w3j.mb) )/wa, Kronecker[], Triangle[], 
-                                [W3j(w3j.ja, w3j.jb, w3j.jc, w3j.ma+1, w3j.mb, w3j.mc-1)], W6j[], W9j[], Ylm[], Djpq[])
+                                [W3j(w3j.ja, w3j.jb, w3j.jc, w3j.ma, w3j.mb+1, w3j.mc-1)], W6j[], W9j[], Ylm[], Djpq[])
         push!( rexList, rex)
         return( rexList )
 
@@ -2847,7 +2868,9 @@ end
 function testSpecialValuesW3j(; short::Bool=true)
     success  = true;
 
-    for n = 2:16
+    # THE LOOP STARTS AT 1.  It began at 2 and so skipped selectW3j(1) = W3j(j1, j2, j3; 0, 0, 0), which was the
+    # ONE pattern that raised -- a check stopping exactly where the defect began, and green for that reason.
+    for n = 1:16
         w3j = RacahAlgebra.selectW3j(n);;    nrex = RacahAlgebra.evaluate(w3j);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
         if  nwnjs != 0   println(">> Test fails for special value rule  $n :");      @show w3j;    @show nrex;    @show nwnjs     end
         success = success && (nwnjs == 0)
@@ -2877,16 +2900,28 @@ end
 
 """
 `RacahAlgebra.testSpecialValuesW9j(; short::Bool=true)`  
-    ... tests the implemented special values of the Wigner 9j symbols by just comparing comparing the number of Wigner symbols,
-        which must be 0 in all cases. The success::Bool of these tests is returned.
+    ... tests the implemented special values of the Wigner 9j symbols by comparing the number of 9j symbols that are left,
+        which must be 0 in all cases;  a single 6j symbol MAY remain, since that is what the closed form of a 9j symbol
+        with a zero corner is.  This asserts that the symbol reduced and says nothing about its VALUE, for which see
+        tools/checkSpecialValues.jl. The success::Bool of these tests is returned.
 """
 function testSpecialValuesW9j(; short::Bool=true)
     success  = true;
 
+    # selectW9j, NOT selectW6j.  It called selectW6j for as long as it existed, so it re-tested the first two 6-j
+    # patterns and reported a green tick while the 9-j special values went untested altogether;  and its failure
+    # branch showed `w6j`, a name not defined here, so it would have raised UndefVarError had it ever fired.
+    #
+    # AND THE SUCCESS CRITERION IS THE 9-j COUNT, NOT countWignerSymbols.  Both known 9-j special values reduce to a
+    # single 6-j SYMBOL -- that is what the closed form of a 9-j with a zero corner IS -- so "no Wigner symbol is
+    # left", which the W3j and W6j tests above may properly demand, can never hold here.  Measured 21-Dec-2026:
+    # with the selector corrected and the old criterion kept, both rules report nwnjs = 1 and the test fails while
+    # the rules are RIGHT;  tools/checkSpecialValues.jl agrees with both in VALUE, on 39 and 26 informative rows.
+    # What the rule must achieve is that the 9-j symbol itself is gone, and that is what is asserted.
     for n = 1:2
-        w9j = RacahAlgebra.selectW6j(n);;    nrex = RacahAlgebra.evaluate(w9j);      nwnjs = RacahAlgebra.countWignerSymbols(nrex)
-        if  nwnjs != 0   println(">> Test fails for special value rule  $n :");      @show w6j;    @show nrex;    @show nwnjs     end
-        success = success && (nwnjs == 0)
+        w9j = RacahAlgebra.selectW9j(n);;    nrex = RacahAlgebra.evaluate(w9j);      nw9js = length(nrex.w9js)
+        if  nw9js != 0   println(">> Test fails for special value rule  $n :");      @show w9j;    @show nrex;    @show nw9js     end
+        success = success && (nw9js == 0)
     end
     testPrint("testSpecialValuesW9j()::", success)
     return( success )

@@ -26,9 +26,19 @@ function specialValue(w3j::RacahAlgebra.W3j)
         specialW3j = W3j(ww.ja, ww.jb, ww.jc, 0, 0, 0);     J = ww.ja + ww.jb + ww.jc
         if  ww == specialW3j
             push!( deltas, Kronecker(J, Basic(:even)) )
+            # THE FACTORIALS ARE TAKEN AS gamma(x+1) AND NOT AS factorial(Int(x)), because the momenta here are
+            # SYMBOLS.  Int(::Basic) raises ArgumentError("Object can have no free symbols") on anything carrying a
+            # free symbol, so the Int form worked only for numerical arguments -- and this rule's whole purpose is
+            # the symbolic case, W3j(j1, j2, j3; 0, 0, 0) being selectW3j(1).  Measured 21-Dec-2026: it raised on
+            # every path (evaluate, equivalentForm then special=true, and specialValue directly).  The earlier
+            # repair of 20-Nov-2026 (`519de579`) replaced a factorial(::Basic), which had no method at all, with
+            # factorial(Int(...)), which fixed the numerical case and left this one broken under a new error;
+            # RacahAlgebra.testSpecialValuesW3j could not see either, since it looped n = 2:16 and skipped n = 1.
+            # SymEngine.gamma carries a symbolic argument and reduces correctly on substitution.
+            fac(x) = SymEngine.gamma(x + 1)
             wa = RacahExpression( rex.summations, integrals, rex.phase + J/2,
-                    rex.weight * sqrt( factorial(Int(J - 2*ww.ja)) * factorial(Int(J - 2*ww.jb)) * factorial(Int(J - 2*ww.jc)) / factorial(Int(J+1)) ) *
-                                    factorial(Int(J/2)) / ( factorial(Int(J/2-ww.ja)) * factorial(Int(J/2-ww.jb)) * factorial(Int(J/2-ww.jc)) ),
+                    rex.weight * sqrt( fac(J - 2*ww.ja) * fac(J - 2*ww.jb) * fac(J - 2*ww.jc) / fac(J+1) ) *
+                                    fac(J/2) / ( fac(J/2-ww.ja) * fac(J/2-ww.jb) * fac(J/2-ww.jc) ),
                                     deltas, triangles, w3js, w6js, w9js, ylms, djpqs )
             return( (true, wa) )
         end

@@ -75,7 +75,17 @@ function symbolicValue(rex::RA.RacahExpression, assigned::Dict)
         hasFree(phase)   &&  return( nothing )
         hasFree(weight)  &&  return( nothing )
 
-        for  dt in deltas      if  abs(Float64(dt.i) - Float64(dt.k)) > 1.0e-9   return( 0.0 )   end   end
+        # A Kronecker delta against the SYMBOL `even` is a parity condition, not a numerical equality:  the
+        # (j1 j2 j3; 0 0 0) rule emits delta(j1+j2+j3, even) because that symbol vanishes for an odd sum.  Reading
+        # it numerically raises, which is how it was first mistaken for a defect of the rule.
+        for  dt in deltas
+            if      string(dt.k) == "even"    isEven = abs(Float64(dt.i) / 2 - round(Float64(dt.i) / 2)) < 1.0e-9
+                                              isEven  ||  return( 0.0 )
+            elseif  string(dt.k) == "odd"     isOdd  = abs(Float64(dt.i) / 2 - round(Float64(dt.i) / 2)) > 1.0e-9
+                                              isOdd   ||  return( 0.0 )
+            elseif  abs(Float64(dt.i) - Float64(dt.k)) > 1.0e-9    return( 0.0 )
+            end
+        end
         for  tg in triangles   ja = Float64(tg.ja);  jb = Float64(tg.jb);  jc = Float64(tg.jc)
             if  jc < abs(ja-jb) - 1.0e-9  ||  jc > ja+jb + 1.0e-9  ||  abs(round(ja+jb+jc) - (ja+jb+jc)) > 1.0e-9
                 return( 0.0 )
