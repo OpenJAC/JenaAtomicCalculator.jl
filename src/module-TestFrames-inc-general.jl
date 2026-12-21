@@ -4313,14 +4313,47 @@ function testModule_Rmatrix(; short::Bool=true)
                                       "primitives's own box edge instead of refusing")   end
     end
 
+    # (6) Stage R-5: generateContinuumLadder expands channels2's single placeholder subshell into one distinct
+    #     subshell per state of basisDict[1] (reused from section (5), same kappa=1), crossed with BOTH of
+    #     realTarget's unique configurations -- so the CSF count must be exactly 2x the number of retained
+    #     states, matching Stage R-2b's own 2-CSFs-per-placeholder result.
+    subshells6, orbitals6, csfs6, ranges6, channelSubshells6 = Rmatrix.generateContinuumLadder(channels2, basisDict, symmetry2, primitives2)
+    nStates6 = length(basisDict[1].values)
+    if  length(channelSubshells6[1]) != nStates6   ||   length(unique(channelSubshells6[1])) != nStates6
+        success = false
+        if printTest   info(iostream, "generateContinuumLadder gave $(length(channelSubshells6[1])) " *
+                                      "placeholder subshells for channel 1, expected $nStates6 distinct ones")   end
+    end
+    if  get(ranges6, 1, 0:0) != 1:(2*nStates6)   ||   length(csfs6) != 2*nStates6
+        success = false
+        if printTest   info(iostream, "generateContinuumLadder gave $(length(csfs6)) CSF(s) over range " *
+                                      "$(get(ranges6,1,0:0)), expected $(2*nStates6) CSFs (2 target " *
+                                      "configurations x $nStates6 states)")   end
+    end
+    if  length(orbitals6) != nStates6   ||
+        any( orbitals6[sh].subshell != sh   ||   orbitals6[sh].energy != basisDict[1].values[j]
+             for  (j,sh)  in  enumerate(channelSubshells6[1]) )
+        success = false
+        if printTest   info(iostream, "generateContinuumLadder's orbitals do not match their own subshell " *
+                                      "or the energy of the state they were built from")   end
+    end
+    contIdxs6 = [ findfirst(==(sh), subshells6)   for  sh  in  channelSubshells6[1] ]
+    if  any( isnothing, contIdxs6 )   ||   any( sum(csf.occupation[contIdxs6]) != 1   for  csf  in  csfs6 )
+        success = false
+        if printTest   info(iostream, "generateContinuumLadder left a CSF without exactly one electron " *
+                                      "among channel 1's own continuum subshells")   end
+    end
+
     println(iostream, "Rmatrix: Stage R-2a's determineChannels, pinned against the angular-momentum " *
                       "triangle/parity rule worked by hand for two target symmetries, including ordering, " *
                       "threshold energies and the distinctness of the placeholder continuum subshells; " *
                       "Stage R-2b's generateChannelCsfs against a real correlated target, checking that " *
-                      "every unique target configuration is extended, not just the dominant one; and Stage " *
+                      "every unique target configuration is extended, not just the dominant one; Stage " *
                       "R-4's generateContinuumBasis, checked end-to-end against the same calls run directly, " *
                       "against its continuumEnergyCutoff filter, against sharing one basis across channels " *
-                      "that repeat a kappa, and against its boundaryRadius-mismatch refusal.")
+                      "that repeat a kappa, and against its boundaryRadius-mismatch refusal; and Stage R-5's " *
+                      "generateContinuumLadder, checking the expanded subshell/orbital/CSF ladder's counts, " *
+                      "distinctness, orbital energies and per-CSF continuum occupation.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_Rmatrix()::", success)
     return( success )

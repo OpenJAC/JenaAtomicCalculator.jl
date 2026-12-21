@@ -14,25 +14,30 @@
         BSR themselves keep one inner-region stage shared by both kinds of calculation -- it is the field's own
         architecture, not a JAC invention.
 
-        STATUS, 21-Dec-2026 -- UNDER CONSTRUCTION, STAGES R-1/R-2a/R-2b/R-3/R-4 (data model, channel
-        determination, channel-CSF generation, the Bloch surface operator, and the per-kappa continuum radial
-        basis) IN PLACE. Argued, planned and recorded in `internal/maintainance/b26.11` before a single line of
-        this file was written. WHAT EXISTS: `Rmatrix.Channel`/`Rmatrix.Settings` (Stage R-1); `Rmatrix.
-        determineChannels` (Stage R-2a), which applies the angular-momentum triangle/parity rule to decide which
-        (targetLevel,kappa) pairs reach a given total symmetry and assigns each survivor a placeholder continuum
-        subshell; `Rmatrix.generateChannelCsfs` (Stage R-2b), which extends EVERY unique configuration of each
-        channel's own target (not only its dominant CSF) by one electron in that channel's placeholder subshell,
-        giving the combined (N+1)-electron CSF list channel-type configurations contribute; `Bsplines.
-        setupBlochSurfaceMatrix`/`Bsplines.diagonalizeLocalMatrixBloch` (Stage R-3, additive to `module-
-        Bsplines.jl`, not here), the Hermiticity-restoring surface term for an arbitrary boundary logarithmic
-        derivative; `Rmatrix.generateContinuumBasis` (Stage R-4), which builds that Bloch-corrected one-electron
-        radial basis ONCE PER DISTINCT kappa among a channel list -- shared by every channel using it, not
-        rebuilt per channel -- keeping every state from `Bsplines.findPositiveBranchStart` up to `settings.
-        continuumEnergyCutoff`. BOUND-TYPE (N+1)-electron correlation CSFs are NOT part of this -- see `b26.11`.
-        WHAT DOES NOT EXIST YET, AND MUST NOT BE ASSUMED TO: expanding the channels/continuum basis into the
-        full per-(channel,basis-state) CSF ladder actually fed to a Hamiltonian build, the (N+1)-electron
-        Hamiltonian matrix itself, its diagonalization, and surface-amplitude extraction -- calling anything
-        beyond the functions and types above raises `UndefVarError`, not a silently wrong result.
+        STATUS, 21-Dec-2026 -- UNDER CONSTRUCTION, STAGES R-1/R-2a/R-2b/R-3/R-4/R-5 (data model, channel
+        determination, channel-CSF generation, the Bloch surface operator, the per-kappa continuum radial
+        basis, and the per-(channel,basis-state) CSF ladder) IN PLACE. Argued, planned and recorded in
+        `internal/maintainance/b26.11` before a single line of this file was written. WHAT EXISTS: `Rmatrix.
+        Channel`/`Rmatrix.Settings` (Stage R-1); `Rmatrix.determineChannels` (Stage R-2a), which applies the
+        angular-momentum triangle/parity rule to decide which (targetLevel,kappa) pairs reach a given total
+        symmetry and assigns each survivor a placeholder continuum subshell; `Rmatrix.generateChannelCsfs`
+        (Stage R-2b), which extends EVERY unique configuration of each channel's own target (not only its
+        dominant CSF) by one electron in that channel's SINGLE placeholder subshell, giving an illustrative
+        (N+1)-electron CSF list -- used for Stage R-2a/R-2b's own testing, superseded for a real build by
+        Stage R-5 below; `Bsplines.setupBlochSurfaceMatrix`/`Bsplines.diagonalizeLocalMatrixBloch` (Stage
+        R-3, additive to `module-Bsplines.jl`, not here), the Hermiticity-restoring surface term for an
+        arbitrary boundary logarithmic derivative; `Rmatrix.generateContinuumBasis` (Stage R-4), which builds
+        that Bloch-corrected one-electron radial basis ONCE PER DISTINCT kappa among a channel list -- shared
+        by every channel using it, not rebuilt per channel -- keeping every state from `Bsplines.
+        findPositiveBranchStart` up to `settings.continuumEnergyCutoff`; `Rmatrix.generateContinuumLadder`
+        (Stage R-5), which expands each channel's SINGLE placeholder subshell into one DISTINCT subshell PER
+        RETAINED basis state of Stage R-4's own continuum basis, converts each kept eigenvector into a real,
+        normalized `Radial.Orbital` (`Bsplines.generateOrbitalFromVector`), and regenerates the channel-type
+        CSF list over this expanded subshell set -- the ladder a real Hamiltonian build would actually
+        consume. BOUND-TYPE (N+1)-electron correlation CSFs are NOT part of this -- see `b26.11`. WHAT DOES
+        NOT EXIST YET, AND MUST NOT BE ASSUMED TO: the (N+1)-electron Hamiltonian matrix itself, its
+        diagonalization, and surface-amplitude extraction -- calling anything beyond the functions and types
+        above raises `UndefVarError`, not a silently wrong result.
 
         SCOPE, STATED SO IT IS NOT MISREAD LATER: this module and its planned companion
         `PhotoIonizationRmatrix` are bounded to PHOTOIONIZATION rate coefficients. Electron-impact excitation,
@@ -43,7 +48,7 @@
 module Rmatrix
 
 
-using  ..AngularMomentum, ..Basics, ..Bsplines, ..ManyElectron, ..Nuclear
+using  ..AngularMomentum, ..Basics, ..Bsplines, ..ManyElectron, ..Nuclear, ..Radial
 
 
 """
@@ -158,5 +163,6 @@ end
 
 include("module-Rmatrix-inc-channels.jl")
 include("module-Rmatrix-inc-basis.jl")
+include("module-Rmatrix-inc-ladder.jl")
 
 end # module
