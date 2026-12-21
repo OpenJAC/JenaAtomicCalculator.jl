@@ -1495,7 +1495,12 @@ function sumRulesForFourW3j(rex::RacahAlgebra.RacahExpression)
                                         testPhase = RacahAlgebra.rewritePhase(testPhase, zPhases, [wwa.ma, wwb.ma, wwc.ma, wwd.ma]; printout=false, 
                                                                                 from=">>> four W3j -- Sum(m1,m2,m3,m4) (-1)^-m1-m2-m3-m4:")
                                         newWeight = rex.weight * xaRex.weight * xbRex.weight * xcRex.weight * xdRex.weight;    testWeight = newWeight * (2*j9 + 1)
-                                        newW3js    = W3j[];      newW6js    = W6j[];    
+                                        newW3js    = W3j[];      newW6js    = copy(rex.w6js)
+                                        # The 6-j symbols already present are CARRIED FORWARD.  Same defect as the one
+                                        # proven in sumRulesForFiveW3j and repaired there on 21-Dec-2026:  rebuilding from
+                                        # an EMPTY list drops every 6-j an earlier rule had made, while the sibling newW3js
+                                        # below IS seeded from rex.w3js.  NO FAILING CASE HAS BEEN EXHIBITED FOR THIS RULE --
+                                        # it is repaired because the shape is identical, not because a number moved.
                                         for (ieW3j, eW3j) in enumerate(rex.w3js)  
                                             if  ieW3j != iaW3j &&  ieW3j != ibW3j &&  ieW3j != icW3j &&  ieW3j != idW3j   push!(newW3js, eW3j)   end   
                                         end
@@ -1614,7 +1619,10 @@ function sumRulesForFourW6j(rex::RacahAlgebra.RacahExpression)
                                         testPhase  = RacahAlgebra.rewritePhase(testPhase, zPhases, [wwa.c]; printout=true, from=">>> four W6j -- Sum(X) [X]  (-1)^R-X:")
                                         newWeight  = rex.weight * xaRex.weight * xbRex.weight * xcRex.weight * xdRex.weight;    
                                         testWeight = newWeight / (2*wwa.c + 1) * (2*Y + 1)
-                                        newW6js    = W6j[];    newW9js    = W9j[];    
+                                        newW6js    = W6j[];    newW9js    = copy(rex.w9js)
+                                        # The 9-j symbols already present are CARRIED FORWARD;  see the note in
+                                        # sumRulesForFourW3j.  Here it is the 9-j list that was rebuilt from empty, while
+                                        # newW6js below IS seeded from rex.w6js.
                                         for (ieW6j, eW6j) in enumerate(rex.w6js)  
                                             if  ieW6j != iaW6j &&  ieW6j != ibW6j &&  ieW6j != icW6j &&  ieW6j != idW6j   push!(newW6js, eW6j)   end   
                                         end
@@ -1651,7 +1659,9 @@ function sumRulesForFourW6j(rex::RacahAlgebra.RacahExpression)
                                         newPhase   = rex.phase  + xaRex.phase  + xbRex.phase  + xcRex.phase  + xdRex.phase;     
                                         testPhase  = RacahAlgebra.rewritePhase(newPhase, zPhases, [wwa.c]; printout=false, from=">>> four W6j -- Sum(X) [X]:")
                                         newWeight  = rex.weight * xaRex.weight * xbRex.weight * xcRex.weight * xdRex.weight;    testWeight = newWeight / (2*wwa.c + 1) * (2*X + 1)
-                                        newW6js    = W6j[];    newW9js    = W9j[];    
+                                        newW6js    = W6j[];    newW9js    = copy(rex.w9js)
+                                        # The 9-j symbols already present are CARRIED FORWARD;  see the note in
+                                        # sumRulesForFourW3j.
                                         for (ieW6j, eW6j) in enumerate(rex.w6js)  
                                             if  ieW6j != iaW6j &&  ieW6j != ibW6j &&  ieW6j != icW6j &&  ieW6j != idW6j   push!(newW6js, eW6j)   end   
                                         end
@@ -2435,7 +2445,9 @@ function sumRulesForSixW3j(rex::RacahAlgebra.RacahExpression)
                                                                                                 printout=false, from=">>> six W3j -- Sum(m1,m2,m3,m4,m5,m6):")
                                                         newWeight = rex.weight * xaRex.weight * xbRex.weight * xcRex.weight * xdRex.weight * xeRex.weight * xfRex.weight  
                                                         testWeight = newWeight * (2*x + 1) * (2*y + 1) * (2*z + 1)
-                                                        newW3js    = W3j[];      newW6js    = W6j[];    
+                                                        newW3js    = W3j[];      newW6js    = copy(rex.w6js)
+                                                        # The 6-j symbols already present are CARRIED FORWARD;  see
+                                                        # the note in sumRulesForFourW3j.
                                                         for (igW3j, gW3j) in enumerate(rex.w3js)  
                                                             if  igW3j != iaW3j &&  igW3j != ibW3j &&  igW3j != icW3j &&  igW3j != idW3j &&  
                                                                 igW3j != ieW3j &&  igW3j != ifW3j    
