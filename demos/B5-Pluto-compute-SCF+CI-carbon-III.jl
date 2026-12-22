@@ -77,7 +77,7 @@ defaultAsfSettings = AsfSettings()
 
 # ╔═╡ cd37b365-a6e7-4328-a513-7f9c29d4644e
 md"""
-From this list, we easily see that the self-consistent field is by default based on a (mean) Dirac-Fock-Slater potential with parameter ``x_\alpha = 1.0``, a choice that we could overwrite by a mean-Core-Hartree or any of the pre-defined potentials. At present, however, no full treatment of the exchange interaction has yet been implemented in this first release of the program. The standard settings also show that the SCF is usually based on on a maximum number `maxIterationsScf = 24`,  the accuracy `accuracyScf = 1.0e-6` in order to terminate the SCF computations and that the individual orbitals are improved due to the standard subshell order, `shellSequenceScf = Subshell[]`.
+From this list, we easily see that the self-consistent field is by default based on a (mean) Dirac-Fock-Slater potential with parameter ``x_\alpha = 1.0``, a choice that we could overwrite by a mean-Core-Hartree or any of the pre-defined potentials. At present, however, no full treatment of the exchange interaction has yet been implemented in this first release of the program. The standard settings also show that the orbitals are obtained along the standard route of the given field, `scfRoute = AutomaticRoute()`, which for this Dirac-Fock-Slater potential iterates the screened potential to self-consistency within a maximum number of 24 iterations, the accuracy `accuracyScf = 1.0e-6` in order to terminate the SCF computations and that the individual orbitals are improved due to the standard subshell order, `shellSequenceScf = Subshell[]`.
 
 For the configuration-interaction (CI) parameters, the treatment of the Breit and QED interaction is of particular interest. At present, the defaults does not included neither Breit interactions nor QED. Such QED estimates can either be neglected (NoneQed()) or estimated by using an effective Hamiltonian approach due to Shabaev and coworkers (QedPetersburg()) or effective potential approach (QedSydney(); Flambaum et al.) However, further tests need to be done to better understand the reliability of these QED estimates to the level structure and state represetation of the ASF.
 
@@ -87,7 +87,7 @@ In principle, these standard settings can be easily re-defined within the code b
 """
 
 # ╔═╡ a9b71283-8fea-4631-9e23-8b164bae31fd
-asfSettings = AsfSettings(defaultAsfSettings; generateScf=true, jjLS=LSjjSettings(true), levelSelectionCI=LevelSelection(true, symmetries= [LevelSymmetry(0,"+"), LevelSymmetry(1,"-")]) )
+asfSettings = AsfSettings(defaultAsfSettings; jjLS=LSjjSettings(true), levelSelectionCI=LevelSelection(true, symmetries= [LevelSymmetry(0,"+"), LevelSymmetry(1,"-")]) )
 
 # ╔═╡ fa6e2add-1be1-47be-87b1-12cdea6b602d
 md"""

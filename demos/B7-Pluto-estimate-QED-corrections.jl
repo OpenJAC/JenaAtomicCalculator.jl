@@ -51,7 +51,7 @@ As a first example we compute the fine-structure levels of the $1s^2 2s^2 2p^2$ 
 """
 
 # ╔═╡ b7001007-0000-4000-8000-000000000007
-asfSettings = AsfSettings(AsfSettings(); generateScf=true, maxIterationsScf=20, qedModel=QedPetersburg())
+asfSettings = AsfSettings(AsfSettings(); qedModel=QedPetersburg())
 
 # ╔═╡ b7001008-0000-4000-8000-000000000008
 begin

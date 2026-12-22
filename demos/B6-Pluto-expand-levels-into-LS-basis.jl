@@ -44,7 +44,7 @@ We enable the $jj \to LS$ transformation by constructing an `AsfSettings` with `
 """
 
 # ╔═╡ b6001007-0000-4000-8000-000000000007
-asfSettings = AsfSettings(AsfSettings(); generateScf=true, maxIterationsScf=20, jjLS=LSjjSettings(true))
+asfSettings = AsfSettings(AsfSettings(); jjLS=LSjjSettings(true))
 
 # ╔═╡ b6001008-0000-4000-8000-000000000008
 md"""
