@@ -4408,6 +4408,34 @@ function testModule_Rmatrix(; short::Bool=true)
                                       "$(basisDict[1].values[1])")   end
     end
 
+    #     SIGN-CONSISTENCY REGRESSION GUARD, 22-Dec-2026, REPLACING AN EARLIER, MATHEMATICALLY BLIND VERSION OF
+    #     ITSELF. The first attempt here checked an OFF-DIAGONAL volume+surface identity (GrantIab(orbital_m,
+    #     orbital_n) + bloch cross term(v_m,v_n) == 0 for two distinct states m != n of one channel) on the
+    #     reasoning that a sign mismatch between generateContinuumLadder's orbitals and its own primitiveVectors
+    #     would show up there. It does not: for ANY two distinct eigenvectors of the SAME generalized
+    #     eigenproblem (localMatrix+blochMatrix) v = lambda*overlap*v, standard B-orthogonality makes BOTH the
+    #     volume term and the Bloch cross term EXACTLY ZERO on their own, for every pair, independent of any
+    #     sign convention -- confirmed directly: reverting the fix left that check passing regardless, for
+    #     every state pair tried, because 0 time any sign is still 0. The identity was real but uninformative.
+    #
+    #     THE DIRECT CHECK USED INSTEAD: generateContinuumLadder's own orbitals6[sh] must be IDENTICAL to
+    #     re-generating the SAME subshell from its own primitiveVectors6[sh] with canonicalize=false explicitly
+    #     -- a deterministic function of its own arguments, so the two calls agree EXACTLY if and only if
+    #     generateContinuumLadder itself used canonicalize=false. Confirmed sensitive: reverting the fix made
+    #     this check's own worst discrepancy jump from 0.0 to 1913.6 (not a rounding-level difference -- the
+    #     orbital was flipped and/or renormalized against its own stored vector).
+    for  sh  in  channelSubshells6[1]
+        recon7 = Bsplines.generateOrbitalFromVector(sh, orbitals6[sh].energy, vectors6[sh], primitives2; canonicalize=false)
+        n7     = min(length(recon7.P), length(orbitals6[sh].P))
+        if  maximum(abs.(recon7.P[1:n7] .- orbitals6[sh].P[1:n7])) > 1.0e-10
+            success = false
+            if printTest   info(iostream, "generateContinuumLadder's orbital for $sh does not match a direct, " *
+                                          "canonicalize=false re-generation from its own primitiveVectors entry " *
+                                          "-- the 22-Dec-2026 sign/normalization-consistency defect is back")   end
+            break
+        end
+    end
+
     #     end-to-end: the full matrix must be finite, square, and genuinely DIFFER from the volume-only matrix
     #     Hamiltonian.setupMatrix alone would give -- confirming the correction is actually wired into the
     #     returned matrix, not only correct in the isolated identity above.
@@ -4438,10 +4466,13 @@ function testModule_Rmatrix(; short::Bool=true)
                       "against its continuumEnergyCutoff filter, against sharing one basis across channels " *
                       "that repeat a kappa, and against its boundaryRadius-mismatch refusal; Stage R-5's " *
                       "generateContinuumLadder, checking the expanded subshell/orbital/CSF ladder's counts, " *
-                      "distinctness, orbital energies and per-CSF continuum occupation; and Stage R-6's " *
-                      "setupHamiltonianMatrix, checked against the volume+surface one-electron identity that " *
-                      "reproduces Stage R-4's own eigenvalue, and end-to-end against the volume-only matrix " *
-                      "Hamiltonian.setupMatrix alone would give.")
+                      "distinctness, orbital energies and per-CSF continuum occupation (now built with " *
+                      "canonicalize=false, fixing a 22-Dec-2026 sign-consistency defect, checked by a direct " *
+                      "re-generation-equality guard rather than a volume+surface identity that turns out to be " *
+                      "always zero either way for an off-diagonal continuum-continuum pair); and Stage R-6's " *
+                      "setupHamiltonianMatrix, checked against its diagonal volume+surface one-electron " *
+                      "identity and end-to-end against the volume-only matrix Hamiltonian.setupMatrix alone " *
+                      "would give.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_Rmatrix()::", success)
     return( success )

@@ -21,6 +21,18 @@
         placeholder's own principal-number label), so if one state of a channel reaches `symmetry` for a
         given target configuration, every other state of that same channel does too.
 
+        `canonicalize=false` is passed to `Bsplines.generateOrbitalFromVector` DELIBERATELY -- a real defect,
+        found and fixed 22-Dec-2026, not a style choice. Its default `canonicalize=true` flips an orbital's
+        overall sign to make its largest B-spline coefficient positive, and `Bsplines.canonicalSign` picks
+        that sign INDEPENDENTLY per state (confirmed: the first few retained states of one channel came out
+        `+1, -1, -1, -1, -1`). Stage R-6's Bloch surface correction is built from `primitiveVectors`, the RAW,
+        pre-flip eigenvectors; with `canonicalize=true` a one-particle coefficient connecting two DIFFERENT
+        continuum states of opposite canonical sign would add that correction with the WRONG RELATIVE SIGN
+        against the volume term (built from the flipped `orbitals`) -- invisible on the DIAGONAL (`a==b`,
+        where the sign always squares away), which is exactly why Stage R-6's own test did not catch it.
+        `canonicalize=false` keeps every orbital's sign identical to its own `primitiveVectors` entry, so the
+        two terms stay consistent for every pair, not only the diagonal one.
+
         BOUND-TYPE (N+1)-electron correlation CSFs -- configurations with no continuum-channel structure at
         all -- are NOT generated here, exactly as `Rmatrix.generateChannelCsfs` already states; see `b26.11`
         for where such a correlation layer would enter if it is ever added. Building the (N+1)-electron
@@ -70,7 +82,8 @@ function generateContinuumLadder(channels::Array{Rmatrix.Channel,1}, continuumBa
         shList = Subshell[]
         for  j = 1:length(eig.values)
             sh                   = Subshell(2000 + nextIndex, ch.kappa);   nextIndex = nextIndex + 1
-            orbitals[sh]         = Bsplines.generateOrbitalFromVector(sh, eig.values[j], eig.vectors[j], primitives)
+            orbitals[sh]         = Bsplines.generateOrbitalFromVector(sh, eig.values[j], eig.vectors[j], primitives;
+                                                                       canonicalize=false)
             primitiveVectors[sh] = eig.vectors[j]
             push!(shList, sh)
         end
