@@ -131,8 +131,6 @@ end
     ... a struct for defining the settings for the atomic state functions, i.e. the self-consistent-field (SCF) 
         and CI computations
 
-    + generateScf          ::Bool                   ... True, if a SCF need to be generated, and false otherwise 
-                                                        (frozen orbitals).
     + eeInteraction        ::AbstractEeInteraction  ... Specify the e-e interaction to be included into the SCF 
                                                         computations.
     + scField              ::AbstractScField        ... Specify the self-consistent field, for instance, 
@@ -160,7 +158,6 @@ end
     + levelSelectionCI     ::LevelSelection         ... Specifies the selected levels, if any.
 """
 struct  AsfSettings
-    generateScf            ::Bool 
     eeInteraction          ::AbstractEeInteraction 
     scField                ::AbstractScField 
     startScfFrom           ::AbstractStartOrbitals
@@ -183,7 +180,7 @@ struct  AsfSettings
         A `asfSettings::ManyElectron.AsfSettings` is returned.
 """
 function AsfSettings()
-    AsfSettings(true, CoulombInteraction(), Basics.DFSField(), StartFromHydrogenic(), Basics.AutomaticRoute(), 1.0e-6, Subshell[], Subshell[],  
+    AsfSettings(CoulombInteraction(), Basics.DFSField(), StartFromHydrogenic(), Basics.AutomaticRoute(), 1.0e-6, Subshell[], Subshell[],  
                 1.0e-3, true, CoulombInteraction(), NoneQed(), LSjjSettings(false), LevelSelection() )
 end
 
@@ -213,6 +210,19 @@ function AsfSettings(settings::AsfSettings;
     jjLS::Union{Nothing,LSjjSettings}=nothing,  
     levelSelectionCI::Union{Nothing,LevelSelection}=nothing,        printout::Bool=false,
     maxIterationsScf::Union{Nothing,Int64}=nothing)
+    # generateScf was REMOVED as a field: NOTHING in src/ read it.  Its promise -- false for a CI on frozen orbitals in
+    # place of a fresh SCF -- is kept by Basics.AbstractOrbitalSource on the Computation rather than by a flag on these
+    # settings;  cf. the orbitalSource branch of Basics.perform.  A true is still accepted, because it asserts what happens
+    # anyway;  only a false was ever a lie, and it is refused here so that the change announces itself.
+    if  generateScf === false
+        error("AsfSettings no longer carries generateScf, and setting it false never had an effect: a self-consistent " *
+              "field was generated regardless.  To build a multiplet on FROZEN orbitals, say so on the Computation -- "  *
+              "orbitalSource = Basics.InitialStateOrbitals(), Basics.FinalStateOrbitals() or "                           *
+              "Basics.GivenOrbitals(orbitals);  cf. Basics.AbstractOrbitalSource.  For a single configuration list "     *
+              "whose orbitals you already hold, call Hamiltonian.performCIwithFrozenOrbitals(configs, orbitals, "        *
+              "nucModel, grid, asfSettings) directly.")
+    end
+
     # maxIterationsScf was REMOVED as a field: four solvers read it, and their natural budgets differ by two orders of
     # magnitude -- a mean field converges in a handful of iterations where the rotation route needs thousands.  The budget
     # now belongs to the route.  Accepted here only so that the change announces itself instead of being ignored.
@@ -223,7 +233,6 @@ function AsfSettings(settings::AsfSettings;
               "for a DFS or Hartree-Slater field;  cf. Basics.AbstractScfRoute.")
     end
 
-    if  isnothing(generateScf)           generateScfx          = settings.generateScf           else   generateScfx          = generateScf          end 
     if  isnothing(eeInteraction)         eeInteractionx        = settings.eeInteraction         else   eeInteractionx        = eeInteraction        end 
     if  isnothing(scField)               scFieldx              = settings.scField               else   scFieldx              = scField              end 
     if  isnothing(startScfFrom)          startScfFromx         = settings.startScfFrom          else   startScfFromx         = startScfFrom         end 
@@ -238,14 +247,13 @@ function AsfSettings(settings::AsfSettings;
     if  isnothing(jjLS)                  jjLSx                 = settings.jjLS                  else   jjLSx                 = jjLS                 end 
     if  isnothing(levelSelectionCI)      levelSelectionCIx     = settings.levelSelectionCI      else   levelSelectionCIx     = levelSelectionCI     end 
     
-    AsfSettings(generateScfx, eeInteractionx, scFieldx, startScfFromx, scfRoutex, accuracyScfx, 
+    AsfSettings(eeInteractionx, scFieldx, startScfFromx, scfRoutex, accuracyScfx, 
                 shellSequenceScfx, frozenSubshellsx, gridAccuracyx, gridStopperx, 
                 eeInteractionCIx, qedModelx, jjLSx, levelSelectionCIx)
 end
 
 
 function Base.show(io::IO, settings::AsfSettings)
-        println(io, "generateScf:          $(settings.generateScf)  ")
         println(io, "eeInteraction:        $(settings.eeInteraction)  ")
         println(io, "scField:              $(settings.scField)  ")
         println(io, "startScfFrom:         $(settings.startScfFrom)  ")
@@ -278,7 +286,6 @@ end
 """
 function  Base.:(==)(seta::AsfSettings, setb::AsfSettings)
 
-    if  seta.generateScf      !=  setb.generateScf                return( false )    end
     if  seta.eeInteraction    !=  setb.eeInteraction              return( false )    end
     if  seta.scField          !=  setb.scField                    return( false )    end
     if  seta.startScfFrom     !=  setb.startScfFrom               return( false )    end
