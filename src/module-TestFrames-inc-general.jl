@@ -4457,6 +4457,39 @@ function testModule_Rmatrix(; short::Bool=true)
                                       "the Bloch surface correction does not appear to have been added")   end
     end
 
+    # (8) Stage R-7: extractSurfaceAmplitudes sums each CSF's CI coefficient against its own continuum
+    #     subshell's EXACT boundary value P(a) = primitiveVectors[sh][nsL]. Checked two ways: an EXACT
+    #     synthetic identity (a one-hot "eigenvector" picking out a single CSF must return exactly that
+    #     CSF's own P(a), and nothing else), and an end-to-end run on the REAL diagonalized Stage-R6 matrix.
+    r8          = ranges6[1].start
+    contIdxs8   = [ findfirst(==(sh), subshells6)   for  sh  in  channelSubshells6[1] ]
+    shOcc8      = channelSubshells6[1][ findfirst(i -> csfs6[r8].occupation[contIdxs8[i]] == 1, 1:length(contIdxs8)) ]
+    expectedPa8 = vectors6[shOcc8][nsL2]
+
+    eVec8                = zeros(Float64, length(csfs6));   eVec8[r8] = 1.0
+    eigenSynthetic8      = Basics.Eigen( [0.0], [eVec8] )
+    amplitudesSynthetic8 = Rmatrix.extractSurfaceAmplitudes(eigenSynthetic8, channels2, subshells6, csfs6, ranges6,
+                                                             channelSubshells6, vectors6, primitives2)
+    if  length(amplitudesSynthetic8) != 1   ||   abs(amplitudesSynthetic8[1][1] - expectedPa8) > 1.0e-12
+        success = false
+        if printTest   info(iostream, "extractSurfaceAmplitudes on a one-hot eigenvector for CSF $r8 gives " *
+                                      "$(get(amplitudesSynthetic8,1,Float64[])), expected exactly " *
+                                      "[$expectedPa8] (that CSF's own continuum subshell boundary value)")   end
+    end
+
+    #     end-to-end, on the REAL diagonalized Stage-R6 matrix.
+    eigen8      = Basics.diagonalize(MatrixWithLinearAlgebra(), matrix7)
+    amplitudes8 = Rmatrix.extractSurfaceAmplitudes(eigen8, channels2, subshells6, csfs6, ranges6, channelSubshells6,
+                                                    vectors6, primitives2)
+    if  length(amplitudes8) != 1   ||   length(get(amplitudes8,1,Float64[])) != length(eigen8.values)   ||
+        any(!isfinite, get(amplitudes8,1,Float64[]))   ||   all(x -> abs(x) < 1.0e-12, get(amplitudes8,1,Float64[]))
+        success = false
+        if printTest   info(iostream, "extractSurfaceAmplitudes on the real diagonalized matrix gives " *
+                                      "$(length(amplitudes8)) channel(s) of length " *
+                                      "$(length(get(amplitudes8,1,Float64[]))), expected 1 channel of length " *
+                                      "$(length(eigen8.values)), all finite and not all ~zero")   end
+    end
+
     println(iostream, "Rmatrix: Stage R-2a's determineChannels, pinned against the angular-momentum " *
                       "triangle/parity rule worked by hand for two target symmetries, including ordering, " *
                       "threshold energies and the distinctness of the placeholder continuum subshells; " *
@@ -4469,10 +4502,11 @@ function testModule_Rmatrix(; short::Bool=true)
                       "distinctness, orbital energies and per-CSF continuum occupation (now built with " *
                       "canonicalize=false, fixing a 22-Dec-2026 sign-consistency defect, checked by a direct " *
                       "re-generation-equality guard rather than a volume+surface identity that turns out to be " *
-                      "always zero either way for an off-diagonal continuum-continuum pair); and Stage R-6's " *
+                      "always zero either way for an off-diagonal continuum-continuum pair); Stage R-6's " *
                       "setupHamiltonianMatrix, checked against its diagonal volume+surface one-electron " *
                       "identity and end-to-end against the volume-only matrix Hamiltonian.setupMatrix alone " *
-                      "would give.")
+                      "would give; and Stage R-7's extractSurfaceAmplitudes, checked against an exact " *
+                      "one-hot-eigenvector identity and end-to-end on the real diagonalized matrix.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_Rmatrix()::", success)
     return( success )
