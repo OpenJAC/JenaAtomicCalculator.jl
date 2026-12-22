@@ -91,6 +91,8 @@ end
         @test TestFrames.testModule_InteractionStrength()  ## and two quadratures of one operator
         @test TestFrames.testModule_Rmatrix()         ## added 21-Dec-2026; Stage R-2a's determineChannels against
                                                       ## the angular-momentum triangle/parity rule, worked by hand
+        @test TestFrames.testModule_PhotoIonizationRmatrix()   ## added 22-Dec-2026; a Be^+ -> Be^2+ cross
+                                                      ## section, checked structurally/physically, no approved data
         @test TestFrames.testModule_Levin()           ## added 09-Dec-2026; a non-stationary closed form over
                                                        ## three orders of magnitude in omega, a stationary point
                                                        ## against a tightened QuadGK reference, and two degenerate limits

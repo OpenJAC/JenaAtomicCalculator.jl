@@ -18,6 +18,7 @@ println("N)  Examples, tests & development of empirical computations (module Emp
 println("O)  Examples, tests & development of particle-scattering computations (module ParticleScattering)")
 println("P)  Examples, tests & development of photon-scattering computations (module PhotonScattering)")
 println("R)  Examples, tests & development of export, calibration & uncertainty tools")
+println("S)  Examples, tests & development of the inner-region R-matrix photoionization engine")
 println("V)  Examples, tests & development of Mie scattering (module MieScattering) \n")
 print(  "Enter a Letter (A, B, ...) to select the associated branch of examples; ... enter Q to quit:  ")
 char = read(stdin, Char) 
@@ -278,6 +279,12 @@ elseif  char == 'R'
     println("Rb) Apply & test the NistCalibration module: replace computed level energies by measured ones.")
     println("Rc) Apply & test the UncertaintyEstimate module: the spread of a real rate across named models.")
     println("Rd) Apply & test the AdjustedLevels module: fit ONE Coulomb scale factor for a single symmetry.")
+    #
+elseif  char == 'S'
+    println("S)  Examples, tests & development of the inner-region R-matrix photoionization engine")
+    println("--------------------------------------------------------------------------------------")
+    println("Sa) Apply & test PhotoIonizationRmatrix: a density-of-states cross section from Rmatrix.jl's")
+    println("    inner-region engine (Stages R-1 through R-7), Be^+ (1s^2 2s) -> Be^2+ (1s^2) + e-.")
     #
 elseif  char == 'V'
     println("V)  Examples, tests & development of Mie scattering (module MieScattering)")

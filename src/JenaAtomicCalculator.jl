@@ -134,7 +134,7 @@ export AbstractComputeTheme, AbstractConfigurationRestriction, AbstractConfigura
        PairA1P, Parity,
        ParticleScattering, PathwaySelection, perform, PeriodicTable, Photo, PhotoDouble, PhotoDoubleIonization,
        PhotoEmission, PhotoExc, PhotoExcAuto, PhotoExcFluor, PhotoExcitation,
-       PhotoIonization, PhotoIonizationInterference, PhotoIonizationPseudostates, PhotonPair, PhotonScattering, PhotoRecombination,
+       PhotoIonization, PhotoIonizationInterference, PhotoIonizationPseudostates, PhotoIonizationRmatrix, PhotonPair, PhotonScattering, PhotoRecombination,
        PhotoRecombinationInterference, PhysicalConstants, Plasma, plus,
        PointNucleus, PrintWarnings, Pulse,
        QedPetersburg, QedSydney,
@@ -247,6 +247,7 @@ if  incBasicProcesses
 include("module-PhotoExcitation.jl")
 include("module-StarkBroadening.jl")
 include("module-PhotoIonization.jl")
+include("module-PhotoIonizationRmatrix.jl");  using ..PhotoIonizationRmatrix
 include("module-PhotoRecombination.jl")
 include("module-AutoIonization.jl")
 include("module-ElectronCapture.jl")

@@ -2478,3 +2478,140 @@ function testModule_TwoElectronOnePhoton(; short::Bool=true)
     testPrint("testModule_TwoElectronOnePhoton()::", success)
     return( success )
 end
+
+
+"""
+`TestFrames.testModule_PhotoIonizationRmatrix(; short::Bool=true)`  ... tests on module PhotoIonizationRmatrix.
+    No approved reference is used -- every check below is an exact identity or a loose physical sanity bound,
+    following the same discipline `testModule_TwoElectronOnePhoton` and `testModule_PhotoIonization`'s own
+    two-exact-invariants block already use.
+"""
+function testModule_PhotoIonizationRmatrix(; short::Bool=true)
+    Defaults.setDefaults("print summary: open", "test-PhotoIonizationRmatrix-new.sum")
+    printstyled("\n\nTest the module  PhotoIonizationRmatrix  ... \n", color=:cyan)
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+
+    # The bound (N+1)-electron system (Be^+, 1s^2 2s) IS the orbital source for both the initial level and the
+    # hand-built target below -- deliberately, so the two share IDENTICAL 1s orbitals with no BiOrthogonal step
+    # needed, exactly the frozen-core simplification the module's own docstring states.
+    grid9 = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 20.0)
+    nm9   = Nuclear.Model(4.)
+    initialMultiplet9 = redirect_stdout(devnull) do
+        perform(Atomic.Computation(Atomic.Computation(), name="PhotoIonizationRmatrix test", grid=grid9, nuclearModel=nm9,
+                configs=[Configuration("1s^2 2s")]); output=true)[ResultKeys.Multiplet]
+    end
+    initialLevel9 = initialMultiplet9.levels[1]
+
+    sh1s9           = Subshell(1,-1)
+    targetCsfs9     = filter( csf -> csf.J==AngularJ64(0) && csf.parity==Basics.plus,
+                               Basics.generateCsfRs( ConfigurationR(Dict(sh1s9 => 2), 2), [sh1s9] ) )
+    targetBasis9    = Basis(true, 2, [sh1s9], targetCsfs9, Subshell[], Dict(sh1s9 => initialLevel9.basis.orbitals[sh1s9]))
+    targetEnergy9   = Hamiltonian.setupMatrix(LevelSymmetry(AngularJ64(0), Basics.plus), targetBasis9, nm9, grid9,
+                                              AsfSettings(), InteractionStrength.XLCache())[1,1]
+    targetLevel9    = Level(AngularJ64(0), AngularM64(0), Basics.plus, 1, targetEnergy9, 0., true, targetBasis9, [1.0])
+
+    finalSymmetry9 = LevelSymmetry(AngularJ64(1//2), Basics.minus)
+    settings9      = PhotoIonizationRmatrix.Settings( PhotoIonizationRmatrix.Settings(), kappaList=[1], continuumEnergyCutoff=5.0 )
+    results9       = PhotoIonizationRmatrix.computeCrossSections(initialLevel9, [targetLevel9], finalSymmetry9, nm9, grid9, settings9)
+
+    # (1) structural: enough poles, strictly increasing photon energy, every cross section finite and positive.
+    if  length(results9) < 10
+        success = false
+        if printTest   info(iostream, "computeCrossSections returned $(length(results9)) results, expected " *
+                                      "at least 10 over a 5 Ha continuumEnergyCutoff")   end
+    end
+    photonEnergies9 = [r.photonEnergy   for  r  in  results9]
+    if  !issorted(photonEnergies9)   ||   any(x -> x <= 0., photonEnergies9)
+        success = false
+        if printTest   info(iostream, "computeCrossSections's photon energies are not strictly increasing " *
+                                      "and positive: $photonEnergies9")   end
+    end
+    if  any( r -> !isfinite(r.crossSection.Coulomb)    ||  !isfinite(r.crossSection.Babushkin)  ||
+                  r.crossSection.Coulomb <= 0.         ||  r.crossSection.Babushkin <= 0.,       results9 )
+        success = false
+        if printTest   info(iostream, "computeCrossSections gave a non-finite or non-positive cross section")   end
+    end
+
+    # (2) physical: the threshold (target energy minus initial level's own) must be a positive few-eV-scale
+    #     quantity -- a bound (N+1)-electron system's outermost electron, not some unrelated large number --
+    #     and the cross section must fall off with photon energy overall (checked loosely: the last point well
+    #     below the first, not a strict monotonicity which a sparse ladder need not satisfy pointwise).
+    threshold9 = targetEnergy9 - initialLevel9.energy
+    if  !(0.1 < threshold9 < 2.0)
+        success = false
+        if printTest   info(iostream, "the Be^+ -> Be^2+ (1s^2) threshold came out $threshold9 Ha, expected " *
+                                      "a few-eV-scale (0.1-2.0 Ha) bound-electron ionization energy")   end
+    end
+    if  results9[end].crossSection.Coulomb > 0.5 * results9[1].crossSection.Coulomb
+        success = false
+        if printTest   info(iostream, "the cross section did not fall off with photon energy: " *
+                                      "$(results9[1].crossSection.Coulomb) at $(results9[1].photonEnergy) Ha " *
+                                      "vs. $(results9[end].crossSection.Coulomb) at $(results9[end].photonEnergy) Ha")   end
+    end
+
+    # (3) SELF-CONSISTENCY of the density-of-states formula, derived from `results9`'s own PUBLIC fields
+    #     alone (no internal Rmatrix access): dividing out cs's own documented csFactor = 8pi^3/alpha/omega/gi
+    #     and its own documented 1/deltaE, where deltaE is reconstructed from the NEIGHBOURING photon energies
+    #     exactly as computeCrossSections' own docstring says, must leave something proportional to a squared
+    #     dipole amplitude -- smoothly varying with energy, not wildly jumping, for a system with no resonance
+    #     in this range. This would catch a slipped sign or factor in deltaE without re-deriving the physics.
+    gi9       = Basics.twice(initialLevel9.J) + 1.0
+    impliedAmpSq9 = Float64[]
+    for  i = 2:length(results9)-1
+        deltaE_i = (photonEnergies9[i+1] - photonEnergies9[i-1]) / 2
+        csFactor_i = 8 * pi^3 / Defaults.getDefaults("alpha") / photonEnergies9[i] / gi9
+        push!(impliedAmpSq9, results9[i].crossSection.Coulomb * deltaE_i / csFactor_i)
+    end
+    if  any(x -> x <= 0., impliedAmpSq9)
+        success = false
+        if printTest   info(iostream, "the implied squared dipole amplitude, reconstructed from results9's " *
+                                      "own public fields, is non-positive somewhere -- not a valid squared " *
+                                      "amplitude")   end
+    elseif  any( abs(log(impliedAmpSq9[i+1]/impliedAmpSq9[i])) > log(3.0)   for  i = 1:length(impliedAmpSq9)-1 )
+        success = false
+        if printTest   info(iostream, "the implied squared dipole amplitude jumps by more than a factor 3 " *
+                                      "between neighbouring poles: $impliedAmpSq9 -- unexpected for a smooth, " *
+                                      "non-resonant energy range")   end
+    end
+
+    # (4) gauge agreement, LOOSELY: a single-CSF frozen-core target and a modest box are not expected to
+    #     reach the ~1e-11 agreement a fully converged calculation would (see reference_gauge_identity_test),
+    #     but Coulomb and Babushkin must still agree to within 30% near threshold, or something is wrong
+    #     beyond the deliberate simplifications this module's docstring already names.
+    for  r  in  results9[1:min(3,end)]
+        gaugeRatio9 = r.crossSection.Coulomb / r.crossSection.Babushkin
+        if  !(0.7 < gaugeRatio9 < 1.3)
+            success = false
+            if printTest   info(iostream, "Coulomb/Babushkin cross-section ratio $gaugeRatio9 at omega = " *
+                                          "$(r.photonEnergy) Ha is outside the loose 0.7-1.3 sanity band")   end
+            break
+        end
+    end
+
+    # (5) refusal: too few poles above threshold must REFUSE, not silently compute a density from 1-2 points.
+    #     continuumEnergyCutoff bounds the SINGLE-PARTICLE continuum basis energy (Rmatrix.generateContinuumBasis),
+    #     not the many-electron pole energy directly, so a small absolute value (not threshold-relative) is what
+    #     actually starves the many-electron pole count -- confirmed directly: 0.05 Ha here leaves only 2 poles.
+    raised9 = false
+    try
+        PhotoIonizationRmatrix.computeCrossSections(initialLevel9, [targetLevel9], finalSymmetry9, nm9, grid9,
+                                                     PhotoIonizationRmatrix.Settings(settings9, continuumEnergyCutoff=0.05))
+    catch
+        raised9 = true
+    end
+    if  !raised9
+        success = false
+        if printTest   info(iostream, "computeCrossSections accepted a continuumEnergyCutoff leaving too few " *
+                                      "usable poles instead of refusing")   end
+    end
+
+    println(iostream, "PhotoIonizationRmatrix: a Be^+ (1s^2 2s) -> Be^2+ (1s^2) + e-(p1/2) cross section, " *
+                      "checked structurally (pole count, increasing photon energy, finite positive cross " *
+                      "sections), physically (threshold magnitude, overall fall-off with energy, loose " *
+                      "gauge agreement), against its own documented csFactor formula, and against a " *
+                      "too-few-poles refusal. No approved data is used -- see the module's own docstring " *
+                      "for the density-of-states approximation this is deliberately built on.")
+    Defaults.setDefaults("print summary: close", "")
+    testPrint("testModule_PhotoIonizationRmatrix()::", success)
+    return( success )
+end
