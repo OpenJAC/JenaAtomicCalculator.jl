@@ -1066,19 +1066,26 @@ test; the examples are where the physics is actually used, and a branch nobody h
 against the code silently. A first sweep of 200 branches on 28/29-Aug-2026 found two live regressions, nine
 wrong grids and two one-character typos, none of which any test could see.
 
-**THE FIRST TOUR IS COMPLETE.** Six sweeps between 28 and 31-Aug-2026 ran all ~494 branch guards alone at least
-once, and that is why the sampling rule below changed: the point is no longer to REACH every branch but to
-NOTICE what has broken in the ones that already work.
+**THE FIRST TOUR IS COMPLETE.** Six sweeps between 28 and 31-Aug-2026 ran all ~494 branch guards *then existing*
+alone at least once, and that is why the sampling rule below changed: the point is no longer to REACH every branch
+but to NOTICE what has broken in the ones that already work.
+
+**BUT THE TREE HAS GROWN BY A QUARTER SINCE, AND THE COMPLETED TOUR DOES NOT COVER THE NEW PART** -- re-counted
+22-Dec-2026: **626 branch guards in 160 `example-*.jl` files**, against the ~494 of August. So roughly 130 branches
+have never been drawn at all, and for them the first job -- reach it once -- is still open. That is not an argument
+for restoring the unvisited-first preference, whose reason the paragraph below retires on its own grounds; it is a
+reason to READ THE VISITED RECORD when judging a failed branch, since a branch that has never run is not a
+regression and must not be filed as one.
 
 **1. Choose the branches.** A branch is one `if true` / `if false` / `elseif true` / `elseif false` guard in
-`examples/*.jl`; there are about 494. **Draw 150 UNIFORMLY AT RANDOM from ALL of them** — no least-recently-visited
+`examples/*.jl`; there are **626**, counted 22-Dec-2026. **Draw 150 UNIFORMLY AT RANDOM from ALL of them** — no least-recently-visited
 preference, no exclusion of what earlier runs drew. **Record the seed**, so a surprising result can be reproduced
 exactly.
 
 The earlier rule drew from the unvisited pool, because the first job was to reach every branch once. That job is
 done, and with it the reason for the preference: a branch that passed a month ago is now exactly as interesting as
 one never drawn, since what this command looks for is what has BROKEN since. Uniform sampling also keeps the
-statistics honest — 150 of 494 is 30 % of the tree in one run, so two runs see most things and a real regression
+statistics honest — 150 of 626 is 24 % of the tree in one run, so three runs see most things and a real regression
 is unlikely to hide for long. Keep appending to the visited record all the same; it is now a history of WHEN each
 branch last ran, which is worth having when judging a failure.
 
