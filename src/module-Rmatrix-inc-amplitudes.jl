@@ -71,3 +71,71 @@ function extractSurfaceAmplitudes(eigen::Basics.Eigen, channels::Array{Rmatrix.C
 
     return( amplitudes )
 end
+
+
+"""
+`Rmatrix.computeSingleChannelKmatrix(energy::Float64, channelIdx::Int64, channels::Array{Rmatrix.Channel,1},
+                                      poleEnergies::Array{Float64,1}, amplitudes::Dict{Int64,Vector{Float64}},
+                                      primitives::Bsplines.Primitives, settings::Rmatrix.Settings, Zbar::Float64)`
+    ... computes the single-channel K-matrix (the tangent of the extra, non-Coulomb phase shift) at `energy`, for a
+        calculation with exactly ONE channel open and none closed. Re-derived directly from the R-matrix boundary
+        relation `P(a) = R(E) [2ac Q(a) - (b+kappa) P(a)]` (Norrington's DARC manual, eq. 1.20/1.21, whose own
+        conventions already match `Bsplines.setupBlochSurfaceMatrix`'s `Q(a)/P(a) = (b+kappa)/(2ac)` exactly) rather
+        than from that source's multichannel `X`/`K` matrix indexing, whose transcription left real ambiguity for the
+        case of two or more channels. Writing `bracket(P,Q) = 2ac Q(a) - (b+kappa) P(a)` and `P = F + K G` for the
+        exterior (r>a) solution, linearity of the bracket in `(P,Q)` gives
+
+            K = [ R(E) bracket(F,F_Q) - F(a) ] / [ G(a) - R(E) bracket(G,G_Q) ]
+
+        with `R(E) = (1/2a) sum_k w_k(a)^2 / (E_k-E)` built from `amplitudes[channelIdx]` and `poleEnergies`, and
+        `F, F_Q, G, G_Q` the regular/irregular Dirac-Coulomb reference solutions and their small components at `r=a`,
+        read from `Continuum.coulombMatchingPair`. That call needs the free ELECTRON's own kinetic energy, `energy -
+        channels[channelIdx].thresholdEnergy` -- NOT the total (N+1)-electron `energy` the pole sum itself runs on --
+        exactly as `PhotoIonizationRmatrix.computeCrossSections` already forms its own `omega` the same way; passing
+        `energy` unchanged to `coulombMatchingPair` sends a many-electron energy into a single-electron asymptotic
+        formula and fails outright (`q^2 < 0`) the moment the two differ by more than the free electron's own
+        kinetic energy. `K` is independent of any common rescaling of `F` and `G` together, so the result does not
+        depend on which energy-normalization convention that pair happens to carry.
+
+        This is a PHASE-SHIFT diagnostic only -- it says nothing yet about the absolute, energy-normalized amplitude
+        a photoionization cross section needs; that is left to a later stage. Raises an error if `energy` lies within
+        `1.0e-6` of a pole (the sum is singular there by construction), if `energy` is below the channel's own
+        threshold (the channel is closed, and the exterior matching this builds on is only meaningful when open), or
+        if the exterior matching denominator vanishes (the extra phase shift is exactly `pi/2` at that energy).
+        Returns `K::Float64`.
+"""
+function computeSingleChannelKmatrix(energy::Float64, channelIdx::Int64, channels::Array{Rmatrix.Channel,1},
+                                      poleEnergies::Array{Float64,1}, amplitudes::Dict{Int64,Vector{Float64}},
+                                      primitives::Bsplines.Primitives, settings::Rmatrix.Settings, Zbar::Float64)
+    w     = amplitudes[channelIdx]
+    kappa = channels[channelIdx].kappa
+    l     = Basics.subshell_l( Subshell(9, kappa) )
+    a     = primitives.grid.tL[end]
+    α     = Defaults.getDefaults("alpha");   wc = 1/α
+    b     = settings.blochConstant
+
+    minimum( abs.(poleEnergies .- energy) ) < 1.0e-6   &&
+        error("Rmatrix.computeSingleChannelKmatrix(): energy = $energy lies within 1.0e-6 of a pole; " *
+              "the R-matrix sum is singular there by construction.")
+
+    epsilon = energy - channels[channelIdx].thresholdEnergy
+    epsilon <= 0.0   &&
+        error("Rmatrix.computeSingleChannelKmatrix(): energy = $energy is below channel $channelIdx's own " *
+              "threshold $(channels[channelIdx].thresholdEnergy) -- the channel is closed there, and the exterior " *
+              "Coulomb-function matching this function builds on is only meaningful for an open channel.")
+
+    R = sum( w[k]^2 / (poleEnergies[k] - energy)   for  k = 1:length(w) )   / (2*a)
+
+    pair = Continuum.coulombMatchingPair(a, Zbar, epsilon, kappa, l, Zbar)
+
+    bracket(P, PQ) = 2*a*wc*PQ - (b + kappa)*P
+
+    numerator   = R * bracket(pair.fu, pair.fl) - pair.fu
+    denominator = pair.gu - R * bracket(pair.gu, pair.gl)
+
+    abs(denominator) < 1.0e-13   &&
+        error("Rmatrix.computeSingleChannelKmatrix(): the exterior matching denominator vanishes at energy = " *
+              "$energy -- the extra phase shift is exactly pi/2 here, and K itself diverges.")
+
+    return( numerator / denominator )
+end

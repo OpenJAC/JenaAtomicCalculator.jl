@@ -4490,6 +4490,60 @@ function testModule_Rmatrix(; short::Bool=true)
                                       "$(length(eigen8.values)), all finite and not all ~zero")   end
     end
 
+    # (9) Stage R-8: computeSingleChannelKmatrix's own exterior-matching bracket, checked two ways. First, on
+    #     every retained PRIMITIVE continuum orbital itself: Stage R-3/R-4's own boundary condition already
+    #     holds Q(a)/P(a) = (blochConstant+kappa)/(2ac) to 1.0e-7 or better (Bsplines.setupBlochSurfaceMatrix's
+    #     own check (3)), so the SAME bracket formula computeSingleChannelKmatrix builds on must give exactly
+    #     zero there -- a defect in the bracket's sign or factors would show up here, independent of anything
+    #     about Continuum.coulombMatchingPair. Second, end-to-end: K is finite at several open-channel trial
+    #     energies strictly between poles, and the two guard clauses (within 1.0e-6 of a pole; below threshold)
+    #     each raise. The smooth, roughly-pi-per-gap phase progression a finer scan shows (manually verified,
+    #     recorded in `b26.11`) is not re-checked here -- it is a physical trend, not an exact invariant, and
+    #     this module's own established testing style keeps those two apart.
+    nsL2b, nsS2b = primitives2.grid.nsL, primitives2.grid.nsS
+    a9           = primitives2.grid.tL[end]
+    α9           = Defaults.getDefaults("alpha");   wc9 = 1/α9
+    kappa9       = channels2[1].kappa
+    bracket9     = [ 2*a9*wc9*vectors6[sh][nsL2b+nsS2b] - (settings5.blochConstant + kappa9)*vectors6[sh][nsL2b]
+                      for  sh  in  channelSubshells6[1][1:5] ]
+    if  any( abs.(bracket9) .> 1.0e-10 )
+        success = false
+        if printTest   info(iostream, "the exterior-matching bracket, evaluated on Stage R-4's own primitive " *
+                                      "orbitals, gives $bracket9 for the first 5 continuum subshells, expected " *
+                                      "all ~zero (those orbitals satisfy the imposed boundary ratio exactly)")   end
+    end
+
+    Zbar9     = nm2.Z - 2.0    # realTarget's own two electrons
+    openPoles9 = sort( filter(E -> E > channels2[1].thresholdEnergy, eigen8.values) )
+    Ks9        = Float64[]
+    for  j = 1:min(5, length(openPoles9)-1)
+        Emid = 0.5 * (openPoles9[j] + openPoles9[j+1])
+        try
+            push!( Ks9, Rmatrix.computeSingleChannelKmatrix(Emid, 1, channels2, eigen8.values, amplitudes8,
+                                                              primitives2, settings5, Zbar9) )
+        catch
+            push!( Ks9, NaN )
+        end
+    end
+    if  length(Ks9) != min(5, length(openPoles9)-1)   ||   any(!isfinite, Ks9)
+        success = false
+        if printTest   info(iostream, "computeSingleChannelKmatrix gave $Ks9 at open-channel midpoints " *
+                                      "between poles, expected finite values throughout")   end
+    end
+
+    guardRaised9 = try   Rmatrix.computeSingleChannelKmatrix(openPoles9[1], 1, channels2, eigen8.values,
+                                                              amplitudes8, primitives2, settings5, Zbar9);   false
+                   catch;                                                                                     true   end
+    guardRaised9b = try   Rmatrix.computeSingleChannelKmatrix(channels2[1].thresholdEnergy - 1.0, 1, channels2,
+                                                               eigen8.values, amplitudes8, primitives2, settings5,
+                                                               Zbar9);                                   false
+                    catch;                                                                               true   end
+    if  !guardRaised9   ||   !guardRaised9b
+        success = false
+        if printTest   info(iostream, "computeSingleChannelKmatrix failed to raise at a pole itself " *
+                                      "(raised=$guardRaised9) or below threshold (raised=$guardRaised9b)")   end
+    end
+
     println(iostream, "Rmatrix: Stage R-2a's determineChannels, pinned against the angular-momentum " *
                       "triangle/parity rule worked by hand for two target symmetries, including ordering, " *
                       "threshold energies and the distinctness of the placeholder continuum subshells; " *
@@ -4505,8 +4559,11 @@ function testModule_Rmatrix(; short::Bool=true)
                       "always zero either way for an off-diagonal continuum-continuum pair); Stage R-6's " *
                       "setupHamiltonianMatrix, checked against its diagonal volume+surface one-electron " *
                       "identity and end-to-end against the volume-only matrix Hamiltonian.setupMatrix alone " *
-                      "would give; and Stage R-7's extractSurfaceAmplitudes, checked against an exact " *
-                      "one-hot-eigenvector identity and end-to-end on the real diagonalized matrix.")
+                      "would give; Stage R-7's extractSurfaceAmplitudes, checked against an exact " *
+                      "one-hot-eigenvector identity and end-to-end on the real diagonalized matrix; and " *
+                      "Stage R-8's computeSingleChannelKmatrix, checked against the exterior bracket vanishing " *
+                      "on Stage R-4's own primitive orbitals, against finite K at several open-channel " *
+                      "midpoints between poles, and against both guard clauses raising where they should.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_Rmatrix()::", success)
     return( success )

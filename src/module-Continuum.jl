@@ -1558,18 +1558,22 @@ end
 
 
 """
-`Continuum.coulombMatchingPair(i::Int64, pot::Radial.Potential, energy::Float64, kappa::Int64, l::Int64, Zbar::Float64)`
-    ... evaluates, AT THE SINGLE MESH POINT `i`, the pair of reference solutions onto which the Coulomb-function
+`Continuum.coulombMatchingPair(r::Float64, Zr::Float64, energy::Float64, kappa::Int64, l::Int64, Zbar::Float64)`
+    ... evaluates, AT THE SINGLE RADIUS `r`, the pair of reference solutions onto which the Coulomb-function
         normalization matches the numerical orbital:  the regular and irregular relativistic Coulomb functions where the
-        residual charge is appreciable, and the spherical Bessel pair where it is not.  Both large components and their
-        radial derivatives are returned, together with `x = q r_i`, the classical turning point `xTP` in the same
-        variable, and the Coulomb phase -- which depends on `eta`, `lambda`, `l` and `kappa` but NOT on the radius, and
-        is therefore the same whichever point is matched at.  Nothing is printed, so the function may be called at many
-        radii in turn.  A `(fu, gu, fup, gup, cPhase, kind, x, xTP)::NamedTuple` is returned.
+        residual charge is appreciable, and the spherical Bessel pair where it is not.  `Zr` is the potential's own
+        `Z(r) = -r V(r)` at that radius (`Zbar` exactly, once `r` is past the short-range tail); carrying it as its own
+        argument, rather than reading it from a `Radial.Potential` at a mesh point, is what lets this be evaluated at an
+        ARBITRARY radius such as an R-matrix boundary `r = a` that need not coincide with any grid point. Both large AND
+        small components and the large component's radial derivatives are returned, together with `x = q r`, the
+        classical turning point `xTP` in the same variable, and the Coulomb phase -- which depends on `eta`, `lambda`,
+        `l` and `kappa` but NOT on the radius, and is therefore the same whichever point is matched at.  Nothing is
+        printed, so the function may be called at many radii in turn.  A
+        `(fu, gu, fl, gl, fup, gup, cPhase, kind, x, xTP)::NamedTuple` is returned.
 """
-function coulombMatchingPair(i::Int64, pot::Radial.Potential, energy::Float64, kappa::Int64, l::Int64, Zbar::Float64)
+function coulombMatchingPair(r::Float64, Zr::Float64, energy::Float64, kappa::Int64, l::Int64, Zbar::Float64)
     α = Defaults.getDefaults("alpha")  ;      wc = 1/α
-    q  = sqrt( energy * (energy + 2 * wc^2) ) / wc  ;    x  = q * pot.grid.r[i]
+    q  = sqrt( energy * (energy + 2 * wc^2) ) / wc  ;    x  = q * r
 
     if abs(Zbar) > 0.1
         sa = "Normalization with Coulomb functions"
@@ -1614,8 +1618,8 @@ function coulombMatchingPair(i::Int64, pot::Radial.Potential, energy::Float64, k
         fl = -N * ( α * Zbar * sqrt(λ^2 + η^2) * wc * q * f + (kappa + λ) * (λ * wc^2 - kappa * (energy + wc^2)) * fm_1 )
         gl = -N * ( α * Zbar * sqrt(λ^2 + η^2) * wc * q * g + (kappa + λ) * (λ * wc^2 - kappa * (energy + wc^2)) * gm_1 )
     
-        fup = -kappa * fu / pot.grid.r[i] + fl * (energy + pot.Zr[i]/pot.grid.r[i] + 2.0 * wc^2 ) / wc
-        gup = -kappa * gu / pot.grid.r[i] + gl * (energy + pot.Zr[i]/pot.grid.r[i] + 2.0 * wc^2 ) / wc
+        fup = -kappa * fu / r + fl * (energy + Zr/r + 2.0 * wc^2 ) / wc
+        gup = -kappa * gu / r + gl * (energy + Zr/r + 2.0 * wc^2 ) / wc
 
     else
         
@@ -1628,15 +1632,26 @@ function coulombMatchingPair(i::Int64, pot::Radial.Potential, energy::Float64, k
         fl = -sqrt(energy / ( energy + 2*wc^2 )) * ksign * x * SpecialFunctions.sphericalbesselj(l + ksign, x)
         gl =  sqrt(energy / ( energy + 2*wc^2 )) * ksign * x * SpecialFunctions.sphericalbessely(l + ksign, x)
 
-        fup = -kappa * fu / pot.grid.r[i] + fl * (energy + pot.Zr[i]/pot.grid.r[i] + 2.0 * wc^2 ) / wc
-        gup = -kappa * gu / pot.grid.r[i] + gl * (energy + pot.Zr[i]/pot.grid.r[i] + 2.0 * wc^2 ) / wc
+        fup = -kappa * fu / r + fl * (energy + Zr/r + 2.0 * wc^2 ) / wc
+        gup = -kappa * gu / r + gl * (energy + Zr/r + 2.0 * wc^2 ) / wc
 
         Δ   = 0.0
         # A free wave has no classical turning point;  0.0 makes the `x < xTP` test below vacuous, which is correct.
         xTP = 0.0
     end
 
-    return( (fu=fu, gu=gu, fup=fup, gup=gup, cPhase=Δ, kind=sa, x=x, xTP=xTP) )
+    return( (fu=fu, gu=gu, fl=fl, gl=gl, fup=fup, gup=gup, cPhase=Δ, kind=sa, x=x, xTP=xTP) )
+end
+
+
+"""
+`Continuum.coulombMatchingPair(i::Int64, pot::Radial.Potential, energy::Float64, kappa::Int64, l::Int64, Zbar::Float64)`
+    ... the same reference pair, AT THE SINGLE MESH POINT `i` of `pot.grid`, for a caller that already has an orbital's
+        own grid index at hand; a thin wrapper around `Continuum.coulombMatchingPair(r, Zr, energy, kappa, l, Zbar)`.
+"""
+function coulombMatchingPair(i::Int64, pot::Radial.Potential, energy::Float64, kappa::Int64, l::Int64, Zbar::Float64)
+
+    return( coulombMatchingPair(pot.grid.r[i], pot.Zr[i], energy, kappa, l, Zbar) )
 end
 
 

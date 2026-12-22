@@ -63,8 +63,8 @@
 module Rmatrix
 
 
-using  LinearAlgebra, ..AngularMomentum, ..Basics, ..Bsplines, ..Hamiltonian, ..InteractionStrength, ..ManyElectron,
-       ..Nuclear, ..Radial, ..SpinAngular
+using  LinearAlgebra, ..AngularMomentum, ..Basics, ..Bsplines, ..Continuum, ..Defaults, ..Hamiltonian,
+       ..InteractionStrength, ..ManyElectron, ..Nuclear, ..Radial, ..SpinAngular
 
 
 """
