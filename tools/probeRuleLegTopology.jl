@@ -298,6 +298,10 @@ let  j1 = Basic(:j1), j2 = Basic(:j2), j3 = Basic(:j3), j4 = Basic(:j4), j5 = Ba
                       RA.Csq(j1, RA.Csq(RA.Csq(j2,j3,j8), j4, j9), j7) )
     NAMED["gc60"] = ( RA.Csq(RA.Csq(RA.Csq(Jm1,Jp1,J1), RA.Csq(Jm2,Jp2,J2), J12), RA.Csq(Jm3,Jp3,J3), J),
                       RA.Csq(RA.Csq(RA.Csq(RA.Csq(RA.Csq(Jm1,Jp1,Xp1), Jm2, Xm2), Jp2, Xp2), Jm3, Xm3), Jp3, J) )
+    # RETIRED AS AN EXAMPLE 22-Dec-2026, KEPT HERE AS AN INSTRUMENT.  The eight-momentum branch this case replays no
+    # longer exists in examples/example-Gc.jl;  it is kept so the measurement that justified retiring it can be repeated.
+    # Expect it to be OOM-killed on a 16 GB machine after about eight minutes, every verdict OPEN, no CLOSED anywhere.
+    # (The gcNN names are the line numbers the branches had when the cases were written, and have since drifted.)
     NAMED["gc78"] = ( RA.Csq(RA.Csq(RA.Csq(j1,j2,j9), j3, j10),
                              RA.Csq(RA.Csq(RA.Csq(j4,j5,j11), j6, j12), RA.Csq(j7,j8,j13), j14), j15),
                       RA.Csq(RA.Csq(RA.Csq(j1,j4,j16), j7, j17),

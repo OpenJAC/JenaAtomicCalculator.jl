@@ -89,16 +89,16 @@ elseif true
     rightCsq = RacahAlgebra.Csq( j1, RacahAlgebra.Csq( RacahAlgebra.Csq(j2,j3,j8), j4, j9), j7 )
     wa       = RacahAlgebra.evaluate(leftCsq, rightCsq)
     #
-elseif true
-    # Last visit:  08-Nov-2026 (TIMED OUT at 500 s, zero output -- RacahAlgebra.evaluate() prints nothing
-    #                            until it returns, consistent with a long symbolic recoupling, not a hang)
-    # Last visit:  18-Oct-2026 (TIMED OUT at 500 s)
-    # Last successful:  unknown ...
-    # Compute
-    leftCsq  = RacahAlgebra.Csq( RacahAlgebra.Csq( RacahAlgebra.Csq(j1,j2,j9),j3,j10), 
-                                 RacahAlgebra.Csq( RacahAlgebra.Csq( RacahAlgebra.Csq(j4,j5,j11),j6,j12), RacahAlgebra.Csq(j7,j8,j13),j14), j15)
-    rightCsq = RacahAlgebra.Csq( RacahAlgebra.Csq( RacahAlgebra.Csq(j1,j4,j16), j7, j17), 
-                                 RacahAlgebra.Csq( RacahAlgebra.Csq( RacahAlgebra.Csq(j2,j5,j18), RacahAlgebra.Csq(j8,j3,j19), j20), j6,j21), j15)
-    wa       = RacahAlgebra.evaluate(leftCsq, rightCsq)
-    #
 end
+
+# RETIRED 22-Dec-2026 ON THE MAINTAINER'S INSTRUCTION -- the eight-momentum recoupling coefficient that stood here as a ninth branch.
+# Its two coupling trees carried j1...j8 with thirteen intermediate momenta, and neither its provenance nor any correct evaluation of it
+# could be established;  it had never carried a result.  It was not removed for being slow.  What it cost was measured first, so that the
+# retirement rests on a fact rather than on impatience:  rewriteCsq turns it into 14 Wigner 3-j symbols under 20 summations, and the
+# matcher in RacahAlgebra.evaluate then searches every ORDERED selection of up to six of those symbols in every one of their twelve
+# symmetric forms -- a space of order 1e12 before pruning, which this machine does not get through:  the run plateaus at 8.05 GB,
+# climbs again and is killed by the kernel at 14.36 GB after about eight minutes, while the symbolic expression itself never exceeds
+# 1120 characters.  The reduction chain is sound and converges (20 -> 11 summations, 14 -> 4 three-j symbols, both monotone);  the cost
+# is in the SEARCH, not in the physics and not in the expression.
+# Do not re-add an eight-momentum case here.  A case of this size is a question about how evaluate() matches a rule -- a graph reduction
+# rather than a template search -- and not an example.
