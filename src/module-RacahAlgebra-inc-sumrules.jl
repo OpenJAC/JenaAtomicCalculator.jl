@@ -725,6 +725,10 @@ end
 function sumRulesForThreeW3j(rex::RacahAlgebra.RacahExpression)
     # AUDITED 21-Nov-2026: brute-force verified against AngularMomentum.Wigner_3j/Wigner_6j via selectRacahExpression(18);
     # no bug found -- see project_racah_equivalentform_nondeterminism.md
+    # LEG DISTINCTNESS, 22-Dec-2026 -- the check missing here is KNOWN and is not an oversight.  This chain relation does not
+    # verify that its free legs are distinct and unsummed, as sumRulesForFourW3j has since 20-Dec-2026 (grep hasOpenLegs there,
+    # and read the note at its head).  Held as challenge S57, closed 22-Dec-2026 with the exposure unchanged;  a leg-topology
+    # probe reporting CLOSED here is a NEW finding.
     # Make sure that the sum rule could apply at all
     if  length(rex.summations) < 2  ||  length(rex.w3js) < 2     return( (false, RacahExpression()) )    end
     zPhases = RacahAlgebra.zeroPhases(rex)
@@ -801,6 +805,10 @@ end
 function sumRulesForTwoW3jOneW6j(rex::RacahAlgebra.RacahExpression)
     # AUDITED 21-Nov-2026: brute-force verified against AngularMomentum.Wigner_3j/Wigner_6j via selectRacahExpression(19);
     # no bug found -- see project_racah_equivalentform_nondeterminism.md
+    # LEG DISTINCTNESS, 22-Dec-2026 -- the check missing here is KNOWN and is not an oversight.  This chain relation does not
+    # verify that its free legs are distinct and unsummed, as sumRulesForFourW3j has since 20-Dec-2026 (grep hasOpenLegs there,
+    # and read the note at its head).  Held as challenge S57, closed 22-Dec-2026 with the exposure unchanged;  a leg-topology
+    # probe reporting CLOSED here is a NEW finding.
     # Make sure that the sum rule could apply at all
     if  length(rex.summations) < 2  ||  length(rex.w3js) < 2  ||  length(rex.w6js) < 1     return( (false, RacahExpression()) )    end
     zPhases = RacahAlgebra.zeroPhases(rex)
@@ -1444,6 +1452,16 @@ end
 function sumRulesForFourW3j(rex::RacahAlgebra.RacahExpression)
     # AUDITED 21-Nov-2026: brute-force verified against AngularMomentum.Wigner_3j/Wigner_6j via selectRacahExpression(32);
     # no bug found -- see project_racah_equivalentform_nondeterminism.md
+    # AND IT IS THE ONLY RULE THAT CARRIES THAT CHECK, 22-Dec-2026.  Four further chain relations whose free legs survive into
+    # a Wigner symbol -- sumRulesForThreeW3j, sumRulesForTwoW3jOneW6j, sumRulesForFiveW3j and sumRulesForSixW3j -- still lack
+    # it, deliberately rather than by oversight: each is sound when in scope, and no chain has yet been observed handing one of
+    # them a CLOSED graph.  The eight-momentum recoupling case was traced step by step for exactly this question and reported
+    # every verdict OPEN at 3 to 6 legs, none CLOSED, before it was retired as an example.  So a leg-topology probe reporting
+    # CLOSED at any of those four is a NEW finding, not a re-opening: the guard is then XS per rule, and the real cost is an
+    # isolation case per rule showing it blocks no LEGITIMATE application -- a guard that over-refuses turns a wrong number
+    # into no answer at all, which is the worse failure.  Whether the four get four copies of this block or one shared
+    # RacahAlgebra.hasOpenLegs(freeMs, summedMs) is a design call for the maintainer; the helper spans this file and
+    # module-RacahAlgebra.jl, so it wants one deliberate commit.
     # Make sure that the sum rule could apply at all
     if  length(rex.summations) < 4  ||  length(rex.w3js) < 4     return( (false, RacahExpression()) )    end
     zPhases = RacahAlgebra.zeroPhases(rex)
@@ -2242,6 +2260,10 @@ end
 function sumRulesForFiveW3j(rex::RacahAlgebra.RacahExpression)
     # AUDITED 21-Nov-2026: brute-force verified against AngularMomentum.Wigner_3j/Wigner_6j via selectRacahExpression(46);
     # no bug found -- see project_racah_equivalentform_nondeterminism.md
+    # LEG DISTINCTNESS, 22-Dec-2026 -- the check missing here is KNOWN and is not an oversight.  This chain relation does not
+    # verify that its free legs are distinct and unsummed, as sumRulesForFourW3j has since 20-Dec-2026 (grep hasOpenLegs there,
+    # and read the note at its head).  Held as challenge S57, closed 22-Dec-2026 with the exposure unchanged;  a leg-topology
+    # probe reporting CLOSED here is a NEW finding.
     # Make sure that the sum rule could apply at all
     if  length(rex.summations) < 5  ||  length(rex.w3js) < 5     return( (false, RacahExpression()) )    end
     zPhases = RacahAlgebra.zeroPhases(rex)
@@ -2370,6 +2392,10 @@ function sumRulesForSixW3j(rex::RacahAlgebra.RacahExpression)
     # one bug found and fixed here (the RacahExpression(...) constructor call was missing its last two arguments,
     # `rex.ylms, rex.djpqs`, so this rule crashed with a MethodError whenever it fired, `fadb3729`) -- see
     # project_racah_equivalentform_nondeterminism.md
+    # LEG DISTINCTNESS, 22-Dec-2026 -- the check missing here is KNOWN and is not an oversight.  This chain relation does not
+    # verify that its free legs are distinct and unsummed, as sumRulesForFourW3j has since 20-Dec-2026 (grep hasOpenLegs there,
+    # and read the note at its head).  Held as challenge S57, closed 22-Dec-2026 with the exposure unchanged;  a leg-topology
+    # probe reporting CLOSED here is a NEW finding.
     # Make sure that the sum rule could apply at all
     if  length(rex.summations) < 6  ||  length(rex.w3js) < 6     return( (false, RacahExpression()) )    end
     zPhases = RacahAlgebra.zeroPhases(rex)
