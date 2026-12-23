@@ -139,3 +139,60 @@ function computeSingleChannelKmatrix(energy::Float64, channelIdx::Int64, channel
 
     return( numerator / denominator )
 end
+
+
+"""
+`Rmatrix.computeEnergyNormalizedMixing(energy::Float64, channelIdx::Int64, channels::Array{Rmatrix.Channel,1},
+                                        poleEnergies::Array{Float64,1}, amplitudes::Dict{Int64,Vector{Float64}},
+                                        primitives::Bsplines.Primitives, settings::Rmatrix.Settings, Zbar::Float64)`
+    ... computes the real, energy-normalized mixing coefficients `A_Ek` (DARC eq. 1.20/1.75, real K-matrix form)
+        that express the PHYSICAL, energy-normalized single-channel continuum state at `energy` as `Psi_E =
+        sum_k A_Ek Psi_k` over Stage R-6/R-7's own CI eigenstates -- the quantity Stage R-8's K-matrix alone
+        does not give. Re-derived from the SAME trusted boundary relation `P(a) = R(E) bracket(P,Q)(a)` Stage
+        R-8 builds on: since that relation gives `bracket(P,Q)(a) = P(a)/R(E)` directly, DARC's own `A_Ek =
+        [1/2a(E_k-E)] sum_i w_ik(a) bracket(P,Q)_i(a)` collapses, for one channel, to
+
+            A_Ek = w_k(a) P(a) / [ (E_k-E) * 2a R(E) ]
+
+        with `P(a) = N (F(a) + K G(a))`, `K` taken from `Rmatrix.computeSingleChannelKmatrix` (reused, not
+        re-derived -- its own guard clauses, near a pole or below threshold, therefore apply here too), and `N
+        = cos(atan(K)) sqrt(q/(pi*epsilon)) = sqrt(q/(pi*epsilon)) / sqrt(1+K^2)` -- the SAME energy-
+        normalization convention `Continuum.matchAtRadius` already uses for any continuum orbital JAC builds
+        (`q` read off `pair.x/a` rather than recomputed), so this needs no reconciliation with DARC's own
+        cross-section prefactor at all (see Stage R-8's closing note in `b26.11`).
+
+        REGULAR ACROSS A POLE BY CONSTRUCTION, not merely by luck: both `R(E)` and the `1/(E_k-E)` weight
+        diverge as `energy -> poleEnergies[k]`, but their RATIO does not -- `2a R(E) ~ w_k(a)^2/
+        (poleEnergies[k]-energy)` dominates the sum near that pole, so `A_Ek -> P(a)/w_k(a)`, finite. Checked
+        numerically (approaching from both sides), not merely asserted; see `b26.11`.
+
+        ONLY THE REAL, STANDING-WAVE FORM is given here -- sufficient for the TOTAL (angle-integrated)
+        photoionization cross sections `PhotoIonizationRmatrix.jl` computes. The complex `(1+iK)^-1`
+        "minus"-state transform (DARC eq. 1.28), needed only for angle- or polarization-resolved observables,
+        is explicitly NOT attempted; do not extend this function toward it without asking first.
+
+        Returns `A::Vector{Float64}`, one entry per pole, in `poleEnergies`'s own order -- NOT yet wired into
+        any cross-section formula; that is left to a later stage.
+"""
+function computeEnergyNormalizedMixing(energy::Float64, channelIdx::Int64, channels::Array{Rmatrix.Channel,1},
+                                        poleEnergies::Array{Float64,1}, amplitudes::Dict{Int64,Vector{Float64}},
+                                        primitives::Bsplines.Primitives, settings::Rmatrix.Settings, Zbar::Float64)
+    w       = amplitudes[channelIdx]
+    kappa   = channels[channelIdx].kappa
+    l       = Basics.subshell_l( Subshell(9, kappa) )
+    a       = primitives.grid.tL[end]
+    epsilon = energy - channels[channelIdx].thresholdEnergy
+
+    K = computeSingleChannelKmatrix(energy, channelIdx, channels, poleEnergies, amplitudes, primitives, settings, Zbar)
+
+    pair = Continuum.coulombMatchingPair(a, Zbar, epsilon, kappa, l, Zbar)
+    q    = pair.x / a
+    N    = sqrt( q / (pi*epsilon) ) / sqrt(1 + K^2)
+    Pa   = N * (pair.fu + K*pair.gu)
+
+    denomSum = sum( w[k]^2 / (poleEnergies[k] - energy)   for  k = 1:length(w) )
+
+    A = [ w[k] * Pa / ( (poleEnergies[k] - energy) * denomSum )   for  k = 1:length(w) ]
+
+    return( A )
+end

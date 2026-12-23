@@ -4544,6 +4544,43 @@ function testModule_Rmatrix(; short::Bool=true)
                                       "(raised=$guardRaised9) or below threshold (raised=$guardRaised9b)")   end
     end
 
+    # (10) Stage R-9: computeEnergyNormalizedMixing's own A_Ek, checked by the property its derivation claims
+    #     and that nothing else here would catch -- REGULARITY ACROSS A POLE. Both R(E) and the 1/(E_k-E)
+    #     weight in A_Ek's own formula diverge as energy -> a pole, but the derivation says their RATIO does
+    #     not; approaching one interior pole from both sides at two different step sizes, the SPREAD between
+    #     the +delta and -delta values must SHRINK as delta shrinks, not merely happen to be small once. Also
+    #     checked: A stays finite (no NaN/Inf) at the same open-channel midpoints section (9) already used.
+    k10        = findfirst( ==(openPoles9[min(10,length(openPoles9))]), eigen8.values )
+    Ek10       = eigen8.values[k10]
+    spreadAt   = delta -> begin
+        Ap = Rmatrix.computeEnergyNormalizedMixing(Ek10+delta, 1, channels2, eigen8.values, amplitudes8,
+                                                     primitives2, settings5, Zbar9)[k10]
+        Am = Rmatrix.computeEnergyNormalizedMixing(Ek10-delta, 1, channels2, eigen8.values, amplitudes8,
+                                                     primitives2, settings5, Zbar9)[k10]
+        abs(Ap - Am)
+    end
+    spreadCoarse10 = spreadAt(1.0e-3)
+    spreadFine10   = spreadAt(1.0e-5)
+    if  !(spreadFine10 < 0.5*spreadCoarse10)
+        success = false
+        if printTest   info(iostream, "computeEnergyNormalizedMixing's A_Ek at pole $k10 gives a spread of " *
+                                      "$spreadCoarse10 at delta=1e-3 and $spreadFine10 at delta=1e-5 -- " *
+                                      "expected the finer spread well below half the coarser one (convergence " *
+                                      "to a common finite limit across the pole, not a lucky coincidence)")   end
+    end
+
+    As10 = Float64[]
+    for  j = 1:min(5, length(openPoles9)-1)
+        Emid = 0.5 * (openPoles9[j] + openPoles9[j+1])
+        append!( As10, Rmatrix.computeEnergyNormalizedMixing(Emid, 1, channels2, eigen8.values, amplitudes8,
+                                                                primitives2, settings5, Zbar9) )
+    end
+    if  length(As10) == 0   ||   any(!isfinite, As10)
+        success = false
+        if printTest   info(iostream, "computeEnergyNormalizedMixing gave a non-finite A_Ek at an " *
+                                      "open-channel midpoint between poles, expected finite throughout")   end
+    end
+
     println(iostream, "Rmatrix: Stage R-2a's determineChannels, pinned against the angular-momentum " *
                       "triangle/parity rule worked by hand for two target symmetries, including ordering, " *
                       "threshold energies and the distinctness of the placeholder continuum subshells; " *
@@ -4560,10 +4597,13 @@ function testModule_Rmatrix(; short::Bool=true)
                       "setupHamiltonianMatrix, checked against its diagonal volume+surface one-electron " *
                       "identity and end-to-end against the volume-only matrix Hamiltonian.setupMatrix alone " *
                       "would give; Stage R-7's extractSurfaceAmplitudes, checked against an exact " *
-                      "one-hot-eigenvector identity and end-to-end on the real diagonalized matrix; and " *
+                      "one-hot-eigenvector identity and end-to-end on the real diagonalized matrix; " *
                       "Stage R-8's computeSingleChannelKmatrix, checked against the exterior bracket vanishing " *
                       "on Stage R-4's own primitive orbitals, against finite K at several open-channel " *
-                      "midpoints between poles, and against both guard clauses raising where they should.")
+                      "midpoints between poles, and against both guard clauses raising where they should; " *
+                      "and Stage R-9's computeEnergyNormalizedMixing, checked against A_Ek's own regularity " *
+                      "across a pole (a shrinking spread between two step sizes, not a one-off coincidence) " *
+                      "and against finiteness at the same open-channel midpoints.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_Rmatrix()::", success)
     return( success )
