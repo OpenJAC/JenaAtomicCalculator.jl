@@ -12,9 +12,9 @@
     IMPLEMENTED TODAY: bound-free pair creation, gamma + |i(N)> --> |f(N+1)> + e^+, in
     module-PhotonScattering-inc-pair-creation.jl; Rayleigh/Raman scattering in
     module-PhotonScattering-inc-rayleigh.jl; and resonant inelastic scattering (RIXS) in
-    module-PhotonScattering-inc-resonant.jl. The last two share their channel construction
-    (determineSecondOrderChannels) and differ in one physical respect: Rayleigh SKIPS a resonant intermediate level, RIXS keeps it
-    and regularises the denominator with settings.width.
+    module-PhotonScattering-inc-resonant.jl. The last two take their channels and second-order amplitudes from KramersHeisenberg
+    and differ in one physical respect: Rayleigh SKIPS a resonant intermediate level, RIXS keeps it and regularises the denominator
+    with settings.width. This module holds the settings, lines, cross sections and tables; KramersHeisenberg only computes.
 
     ON RAYLEIGH: it is a FRESH implementation, not the older module JAC.RayleighCompton moved here. That module was found on
     21-Aug-2026 not to compute -- its sum over intermediate states runs for the first level only (`if ig != 1 continue end` at
@@ -67,7 +67,9 @@ module PhotonScattering
 
 using  Printf,
         ..AngularMomentum, ..AtomicState, ..Basics, ..Beam, ..Continuum, ..Defaults, ..ManyElectron, ..Nuclear,
-        ..FormFactor, ..ParticleScattering, ..PhotoEmission, ..Radial, ..TableStrings
+        ..FormFactor, ..KramersHeisenberg, ..ParticleScattering, ..PhotoEmission, ..Radial, ..TableStrings
+
+using  ..KramersHeisenberg: AbstractTimeOrdering, AbsorbThenEmit, EmitThenAbsorb
 
 
 include("module-PhotonScattering-inc-structs.jl")
@@ -353,36 +355,6 @@ function displaySupportedCombinations(stream::IO)
     return( nothing )
 end
 
-
-
-"""
-`PhotonScattering.intermediateLevels(gMultiplet::Multiplet, Jsym::LevelSymmetry)`
-    ... to select those intermediate levels of the given multiplet that carry the symmetry Jsym, i.e. the levels over which a
-        second-order amplitude of that intermediate symmetry is summed. An Array{Level,1} is returned, empty if the multiplet
-        does not span Jsym at all -- which the caller must treat as a reason to warn rather than as a zero amplitude.
-
-        This mirrors MultiPhotonTransition.intermediateLevels, deliberately and by the same name, but is implemented locally:
-        MultiPhotonTransition is included AFTER this module in JenaAtomicCalculator.jl and is therefore not visible here, and a
-        module-level dependency of photon scattering on multiphoton transitions would be a heavy price for a filter.
-"""
-function intermediateLevels(gMultiplet::Multiplet, Jsym::LevelSymmetry)
-    return( filter(lev -> LevelSymmetry(lev.J, lev.parity) == Jsym, gMultiplet.levels) )
-end
-
-
-"""
-`PhotonScattering.intermediateLevels(gChannels::Array{AtomicState.GreenChannel,1}, Jsym::LevelSymmetry)`
-    ... to select those intermediate levels of the given Green-function channels that carry the symmetry Jsym; the levels of every
-        channel whose own symmetry matches are collected. An Array{Level,1} is returned, empty if no channel carries Jsym.
-"""
-function intermediateLevels(gChannels::Array{AtomicState.GreenChannel,1}, Jsym::LevelSymmetry)
-    levels = Level[]
-    for  ch in gChannels
-        if  Jsym == ch.symmetry    append!(levels, ch.gMultiplet.levels)    end
-    end
-
-    return( levels )
-end
 
 
 include("module-PhotonScattering-inc-pair-creation.jl")

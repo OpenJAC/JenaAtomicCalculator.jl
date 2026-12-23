@@ -65,24 +65,11 @@ struct     FirstOrderVertex        <:  AbstractScatteringApproximation  end
 
 
 """
-`abstract type PhotonScattering.AbstractTimeOrdering`
-    ... defines an abstract type to distinguish the two time-orderings of a second-order amplitude. They are NOT a bookkeeping
-        convenience: the orderings carry DIFFERENT energy denominators, so they must be evaluated and kept apart rather than
-        folded into one term.
-
-    + struct AbsorbThenEmit   ... the incoming photon is absorbed first; the denominator is E_i + omega_in - E_nu.
-    + struct EmitThenAbsorb   ... the outgoing photon is emitted first; the denominator is E_i - omega_out - E_nu.
-    + struct NoTimeOrdering   ... for a FIRST-order process, which has one vertex and therefore no ordering at all.
+`struct  PhotonScattering.NoTimeOrdering  <:  KramersHeisenberg.AbstractTimeOrdering`
+    ... to indicate that no time ordering applies to a channel since a first-order process, such as bound-free pair creation, has a single
+        photon vertex. The two orderings of a second-order amplitude, AbsorbThenEmit and EmitThenAbsorb, are those of KramersHeisenberg.
 """
-abstract type  AbstractTimeOrdering                             end
-struct     AbsorbThenEmit    <:  AbstractTimeOrdering           end
-struct     EmitThenAbsorb    <:  AbstractTimeOrdering           end
 struct     NoTimeOrdering    <:  AbstractTimeOrdering           end
-
-@doc "... the incoming photon is absorbed first, the denominator being E_i + omega_in - E_nu."               AbsorbThenEmit
-@doc "... the outgoing photon is emitted first, the denominator being E_i - omega_out - E_nu."               EmitThenAbsorb
-@doc "... no time ordering applies; a first-order process has a single vertex. This is the honest value for " *
-     "bound-free pair creation, rather than an arbitrary choice between the other two."                      NoTimeOrdering
 
 
 """

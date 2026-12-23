@@ -195,42 +195,17 @@ end
         one respect: the resonant (AbsorbThenEmit) denominator carries the width, E_i + omega_in - E_nu + i*Gamma/2, and NO
         intermediate level is skipped. An amplitude::ComplexF64 is returned.
 
-        The off-shell correction of PhotonScattering.offShellFactor applies here unchanged and for the same reason: the vertices are
+        The off-shell correction of KramersHeisenberg.offShellFactor applies here unchanged and for the same reason: the vertices are
         evaluated at a free photon energy, where the length-velocity identity does not hold.
 """
 function resonantAmplitude(channel::PhotonScattering.Channel, finalLevel::Level, initialLevel::Level,
                            inOmega::Float64, outOmega::Float64, grid::Radial.Grid,
                            settings::PhotonScattering.Settings; printout::Bool=true)
-    U        = ComplexF64(0.)
-    nuLevels = PhotonScattering.intermediateLevels(settings.gMultiplet, channel.totalSymmetry)
+    khChannel = KramersHeisenberg.Channel(channel.inMultipole, channel.outMultipole, channel.gauge, channel.timeOrdering,
+                                          channel.totalSymmetry, ComplexF64(0.))
 
-    for  nuLevel in nuLevels
-        if      channel.timeOrdering == PhotonScattering.AbsorbThenEmit()
-            # THE RESONANT TERM. No level is skipped; the width keeps it finite where Rayleigh would have to skip.
-            denom = ComplexF64( initialLevel.energy + inOmega - nuLevel.energy, 0.5 * settings.width )
-            wa = PhotoEmission.amplitude(Basics.Emission(),   channel.outMultipole, channel.gauge, outOmega,
-                                         finalLevel, nuLevel, grid; display=false, printout=printout) *
-                 PhotonScattering.offShellFactor(channel.gauge, outOmega, nuLevel, finalLevel)
-            wb = PhotoEmission.amplitude(Basics.Absorption(), channel.inMultipole,  channel.gauge, inOmega,
-                                         nuLevel, initialLevel, grid; display=false, printout=printout) *
-                 PhotonScattering.offShellFactor(channel.gauge, inOmega, nuLevel, initialLevel)
-        else
-            # The NON-resonant ordering: emitting first moves away from the intermediate manifold, so this denominator cannot
-            # vanish and carries no width. It is still guarded, since a pathological level set could bring it near zero.
-            denomReal = initialLevel.energy - outOmega - nuLevel.energy
-            if  abs(denomReal) < settings.selfTolerance    continue    end
-            denom = ComplexF64(denomReal, 0.)
-            wa = PhotoEmission.amplitude(Basics.Absorption(), channel.inMultipole,  channel.gauge, inOmega,
-                                         finalLevel, nuLevel, grid; display=false, printout=printout) *
-                 PhotonScattering.offShellFactor(channel.gauge, inOmega, finalLevel, nuLevel)
-            wb = PhotoEmission.amplitude(Basics.Emission(),   channel.outMultipole, channel.gauge, outOmega,
-                                         nuLevel, initialLevel, grid; display=false, printout=printout) *
-                 PhotonScattering.offShellFactor(channel.gauge, outOmega, initialLevel, nuLevel)
-        end
-        U = U + wa * wb / denom
-    end
-
-    return( U )
+    return( KramersHeisenberg.amplitude(khChannel, finalLevel, initialLevel, inOmega, outOmega, settings.gMultiplet, grid;
+                                        rescaleLength=true, width=settings.width, selfTolerance=settings.selfTolerance, printout=printout) )
 end
 
 
@@ -247,7 +222,7 @@ end
 function resonantDetuning(line::PhotonScattering.Line, settings::PhotonScattering.Settings)
     best = 0.;   found = false
     for  channel in PhotonScattering.determineSecondOrderChannels(line.finalLevel, line.initialLevel, settings)
-        for  nuLevel in PhotonScattering.intermediateLevels(settings.gMultiplet, channel.totalSymmetry)
+        for  nuLevel in KramersHeisenberg.intermediateLevels(settings.gMultiplet, channel.totalSymmetry)
             d = line.initialLevel.energy + line.inPhotonEnergy - nuLevel.energy
             if  !found  ||  abs(d) < abs(best)    best = d;   found = true    end
         end

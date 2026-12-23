@@ -10,16 +10,12 @@
         missing symmetry is a property of the INPUT and is knowable before a single radial integral is done.
 """
 function checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, settings::PhotonScattering.Settings)
-    wanted = LevelSymmetry[]
+    channels = KramersHeisenberg.Channel[]
     for  line in lines
-        for  channel in PhotonScattering.determineSecondOrderChannels(line.finalLevel, line.initialLevel, settings)
-            if  !(channel.totalSymmetry in wanted)    push!(wanted, channel.totalSymmetry)    end
-        end
+        append!( channels, KramersHeisenberg.determineChannels(line.finalLevel, line.initialLevel, settings.multipoles, settings.gauges) )
     end
-    missingSyms = LevelSymmetry[]
-    for  symt in wanted
-        if  length( PhotonScattering.intermediateLevels(settings.gMultiplet, symt) ) == 0    push!(missingSyms, symt)    end
-    end
+    wanted      = unique( [channel.symmetry  for channel in channels] )
+    missingSyms = KramersHeisenberg.missingSymmetries(channels, settings.gMultiplet)
     if  length(missingSyms) > 0
         @warn "PhotonScattering: settings.gMultiplet spans no level of the intermediate symmetries $missingSyms, which the " *
               "channels of this computation require. Those channels contribute exactly zero, which is an artefact of the " *
@@ -149,32 +145,15 @@ end
 
 """
 `PhotonScattering.determineSecondOrderChannels(finalLevel::Level, initialLevel::Level, settings::PhotonScattering.Settings)`
-    ... to determine the allowed (incoming multipole, outgoing multipole, intermediate symmetry, gauge, time ordering) channels of
-        one SECOND-ORDER line -- Rayleigh, Raman and resonant inelastic scattering alike, which share this construction exactly. The
-        intermediate symmetries are those reachable from the initial symmetry by the incoming
-        multipole AND from which the final symmetry is reachable by the outgoing one, which is what
-        AngularMomentum.allowedTotalSymmetries computes. Both time orderings are generated for every such combination. An
+    ... to determine the channels of one second-order line for the multipoles and gauges of the given settings, as provided by
+        KramersHeisenberg.determineChannels(). They are shared by Rayleigh, Raman and resonant inelastic scattering. An
         Array{PhotonScattering.Channel,1} is returned with the amplitudes not yet evaluated.
 """
 function determineSecondOrderChannels(finalLevel::Level, initialLevel::Level, settings::PhotonScattering.Settings)
     channels = PhotonScattering.Channel[]
-    symi = LevelSymmetry(initialLevel.J, initialLevel.parity);    symf = LevelSymmetry(finalLevel.J, finalLevel.parity)
-    orderings = PhotonScattering.AbstractTimeOrdering[ PhotonScattering.AbsorbThenEmit(), PhotonScattering.EmitThenAbsorb() ]
-    for  mp1 in settings.multipoles
-        for  mp2 in settings.multipoles
-            for  symt in AngularMomentum.allowedTotalSymmetries(symf, mp2, mp1, symi)
-                for  gauge in settings.gauges
-                    if      mp1.electric  &&  mp2.electric  &&  gauge == Basics.UseCoulomb      gaugex = Basics.Coulomb
-                    elseif  mp1.electric  &&  mp2.electric  &&  gauge == Basics.UseBabushkin    gaugex = Basics.Babushkin
-                    elseif  !mp1.electric && !mp2.electric  &&  gauge == settings.gauges[1]     gaugex = Basics.Magnetic
-                    else    continue
-                    end
-                    for  ordering in orderings
-                        push!( channels, PhotonScattering.Channel(0, mp1, mp2, gaugex, ordering, symt, ComplexF64(0.)) )
-                    end
-                end
-            end
-        end
+    for  ch in KramersHeisenberg.determineChannels(finalLevel, initialLevel, settings.multipoles, settings.gauges)
+        push!( channels, PhotonScattering.Channel(0, ch.inMultipole, ch.outMultipole, ch.gauge, ch.timeOrdering, ch.symmetry,
+                                                  ch.amplitude) )
     end
 
     return( channels )
@@ -242,90 +221,22 @@ end
 
 
 """
-`PhotonScattering.offShellFactor(gauge::EmGauge, omega::Float64, levelA::Level, levelB::Level)`
-    ... to correct a photon vertex that is evaluated OFF SHELL, i.e. at a photon energy other than the transition energy of the two
-        levels it connects. A factor::Float64 is returned, to multiply the amplitude by; it is exactly 1 for the Coulomb and
-        Magnetic gauges and for an on-shell vertex.
-
-        WHY THIS IS NEEDED AT ALL. Length-velocity equivalence is an ON-SHELL identity: the forms are related through
-        [H, r] = -i p / m, and turning <f|p|i> into omega <f|r|i> uses (E_f - E_i) = omega. In a second-order sum the photon energy
-        is a FREE parameter and the intermediate level is virtual, so both vertices are evaluated off shell, where that step is
-        false. Measurement makes the consequence exact: over omega = 0.5 ... 4 eV the Coulomb amplitude is flat to four digits
-        while the BABUSHKIN one is strictly proportional to omega, the ratio falling by 0.5000 per doubling. The structural source
-        is InteractionStrength.multipoleTransition, whose length branch carries j_L(qr) against the velocity branch's j_L(qr)/(qr)
-        and j'_L(qr): for small argument j_1(x) ~ x/3 against j_1(x)/x ~ 1/3.
-
-        WHAT IS DONE. The length vertex is proportional to the photon energy, so evaluating it at omega rather than at its own
-        transition energy dE scales it by omega/dE. Multiplying by dE/omega therefore returns it to the point where the identity
-        holds, while the energy DENOMINATOR of the sum keeps the true photon energy, which is where the physics of the virtual
-        intermediate state lives.
-
-        THE APPROXIMATION IS THE LONG-WAVELENGTH LIMIT: it assumes retardation across the orbital is negligible, so that the vertex
-        depends on omega only through that overall factor and not through the shape of j_L(qr). For E1 at a few eV that is amply
-        true; it would NOT be for the ~1 MeV photons of the pair-creation and annihilation modules, where q a_0 ~ 274 and the
-        Bessel functions oscillate across the orbital. This correction is therefore local to Rayleigh/Raman and must not be copied
-        to those files without rederivation.
-
-        A CONSEQUENCE WORTH KNOWING: after this correction the two gauges no longer differ by a power of omega, so the
-        Coulomb/Babushkin comparison becomes what a gauge check is supposed to be -- a measure of WAVE-FUNCTION QUALITY. For the
-        test system it should reproduce the on-shell disagreement, which was measured as 0.191 and 0.738 and is correlation-limited
-        rather than a defect.
-"""
-function offShellFactor(gauge::EmGauge, omega::Float64, levelA::Level, levelB::Level)
-    if  gauge != Basics.Babushkin    return( 1.0 )    end
-    dE = abs(levelA.energy - levelB.energy)
-    if  omega < 1.0e-12  ||  dE < 1.0e-12    return( 1.0 )    end
-
-    return( dE / omega )
-end
-
-
-"""
 `PhotonScattering.rayleighAmplitude(channel::PhotonScattering.Channel, finalLevel::Level, initialLevel::Level,
                                     inOmega::Float64, outOmega::Float64, grid::Radial.Grid,
                                     settings::PhotonScattering.Settings; printout::Bool=true)`
-    ... to compute the second-order amplitude of one Rayleigh/Raman channel, i.e. the sum over those intermediate levels of
-        settings.gMultiplet that carry the channel's symmetry,
-
-            SUM_nu   <f || O(mp_out, omega_out) || nu> <nu || O(mp_in, omega_in) || i>  /  denominator(nu) ,
-
-        the two vertices and the denominator both depending on the channel's time ordering. A resonant level, where the denominator
-        falls below settings.selfTolerance, is SKIPPED -- the perturbative expression is not defined there. An
-        amplitude::ComplexF64 is returned; it is exactly zero if the intermediate basis carries no level of this symmetry, which
-        PhotonScattering.checkIntermediateBasis warns about before any of this is reached.
+    ... to compute the second-order amplitude of one Rayleigh/Raman channel by means of KramersHeisenberg.amplitude(), summed over the
+        levels of settings.gMultiplet with the channel's symmetry. No width is applied, and a resonant level, for which the denominator
+        falls below settings.selfTolerance, is SKIPPED. The length-form vertices are rescaled (rescaleLength = true), as
+        PhotonScattering.rayleighCrossSection() expects. An amplitude::ComplexF64 is returned.
 """
 function rayleighAmplitude(channel::PhotonScattering.Channel, finalLevel::Level, initialLevel::Level,
                            inOmega::Float64, outOmega::Float64, grid::Radial.Grid,
                            settings::PhotonScattering.Settings; printout::Bool=true)
-    U        = ComplexF64(0.)
-    nuLevels = PhotonScattering.intermediateLevels(settings.gMultiplet, channel.totalSymmetry)
+    khChannel = KramersHeisenberg.Channel(channel.inMultipole, channel.outMultipole, channel.gauge, channel.timeOrdering,
+                                          channel.totalSymmetry, ComplexF64(0.))
 
-    for  nuLevel in nuLevels
-        if      channel.timeOrdering == PhotonScattering.AbsorbThenEmit()
-            # |i> absorbs omega_in to reach |nu>, which then emits omega_out to reach |f>
-            denom = initialLevel.energy + inOmega - nuLevel.energy
-            if  abs(denom) < settings.selfTolerance    continue    end
-            wa = PhotoEmission.amplitude(Basics.Emission(),   channel.outMultipole, channel.gauge, outOmega,
-                                         finalLevel, nuLevel, grid; display=false, printout=printout) *
-                 PhotonScattering.offShellFactor(channel.gauge, outOmega, nuLevel, finalLevel)
-            wb = PhotoEmission.amplitude(Basics.Absorption(), channel.inMultipole,  channel.gauge, inOmega,
-                                         nuLevel, initialLevel, grid; display=false, printout=printout) *
-                 PhotonScattering.offShellFactor(channel.gauge, inOmega, nuLevel, initialLevel)
-        else
-            # |i> emits omega_out to reach |nu>, which then absorbs omega_in to reach |f>
-            denom = initialLevel.energy - outOmega - nuLevel.energy
-            if  abs(denom) < settings.selfTolerance    continue    end
-            wa = PhotoEmission.amplitude(Basics.Absorption(), channel.inMultipole,  channel.gauge, inOmega,
-                                         finalLevel, nuLevel, grid; display=false, printout=printout) *
-                 PhotonScattering.offShellFactor(channel.gauge, inOmega, finalLevel, nuLevel)
-            wb = PhotoEmission.amplitude(Basics.Emission(),   channel.outMultipole, channel.gauge, outOmega,
-                                         nuLevel, initialLevel, grid; display=false, printout=printout) *
-                 PhotonScattering.offShellFactor(channel.gauge, outOmega, initialLevel, nuLevel)
-        end
-        U = U + wa * wb / denom
-    end
-
-    return( U )
+    return( KramersHeisenberg.amplitude(khChannel, finalLevel, initialLevel, inOmega, outOmega, settings.gMultiplet, grid;
+                                        rescaleLength=true, selfTolerance=settings.selfTolerance, printout=printout) )
 end
 
 
@@ -392,7 +303,7 @@ end
 
         BOTH ARE NOW RESOLVED, and neither the way it first looked.
 
-        Fault (1) is FIXED by PhotonScattering.offShellFactor, and confirmed four ways: both gauges now give the omega^4 exponents
+        Fault (1) is FIXED by KramersHeisenberg.offShellFactor, and confirmed four ways: both gauges now give the omega^4 exponents
         4.014 and 4.056 identically; the Coulomb numbers are BIT-IDENTICAL to the pre-fix run, so only Babushkin moved; the gauge
         ratio is constant to five digits at 3.3634 where it previously varied by 256 across the scan; and that residual falls
         BETWEEN the two independently measured on-shell ratios, 5.228 and 1.354, which is where a weighted combination of the two
