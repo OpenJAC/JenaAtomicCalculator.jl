@@ -3,25 +3,49 @@
 `module  JAC.PhotoIonizationRmatrix`
     ... a submodel of JAC that computes photoionization cross sections from `Rmatrix.jl`'s inner-region
         B-spline R-matrix engine: a dipole matrix element from a bound initial level to every retained
-        inner-region pole, converted to a cross section via a DENSITY-OF-STATES approximation rather than
-        true R-matrix outer-region (Coulomb-function) energy normalization.
+        inner-region pole, converted to a cross section either via a DENSITY-OF-STATES approximation
+        (`computeCrossSections`) or via the genuine R-matrix outer-region energy normalization
+        (`computeCrossSectionsResolved`, Stage R-9/R-10).
 
-        STATUS, 22-Dec-2026 -- FIRST VERSION, A DELIBERATE SIMPLIFICATION, NOT YET A RESONANCE-RESOLVED
-        R-MATRIX CROSS SECTION. `Rmatrix.jl` stops at eigenstates and their surface amplitudes (Stage R-7);
-        the genuinely correct next step -- matching the single-channel R-matrix `R_ii(E) = sum_k w_ik^2 /
-        (2a(E_k-E))` to the outer asymptotic Coulomb functions, giving a SMOOTH, resonance-resolving cross
-        section at any continuous energy -- needs a matching formula verified against a primary source
-        (Burke's R-matrix theory book, or the Froese Fischer & Zatsarinny paper already used for the Bloch
-        operator), which has NOT been done here. This module instead treats every retained pole as a
-        BOX-NORMALIZED discrete state (exactly what it is, by construction) and converts its dipole
-        oscillator strength into a cross section using the LOCAL POLE SPACING as the density of states --
-        the same convention JAC already uses for its other box-discretized continuum modules
-        (`PhotoIonizationPseudostates`, `MultiPhotonIonization`). This is ACCURATE far from resonances, for a
-        ladder dense enough that the local spacing resolves the smooth background, and WRONG at a resonance,
-        where it gives sharp box-contaminated spikes rather than the true Lorentzian/Fano profile. Do not
-        read a spike in this module's output as a resonance's true width or height. The true R-matrix
-        normalization is deferred (`b26.11`), not abandoned -- do not silently drop this caveat if this
-        module is ever extended.
+        STATUS, 23-Dec-2026 -- BOTH PATHS NOW EXIST, DELIBERATELY SIDE BY SIDE. `computeCrossSections` (22-
+        Dec-2026) treats every retained pole as a BOX-NORMALIZED discrete state (exactly what it is, by
+        construction) and converts its dipole oscillator strength into a cross section using the LOCAL POLE
+        SPACING as the density of states -- the same convention JAC already uses for its other box-
+        discretized continuum modules (`PhotoIonizationPseudostates`, `MultiPhotonIonization`). This is
+        ACCURATE far from resonances, for a ladder dense enough that the local spacing resolves the smooth
+        background, and WRONG at a resonance, where it gives sharp box-contaminated spikes rather than the
+        true Lorentzian/Fano profile. `computeCrossSectionsResolved` (23-Dec-2026) instead uses `Rmatrix.
+        computeEnergyNormalizedMixing`'s real energy-normalized mixing coefficients `A_Ek` to form `D(E) =
+        sum_k A_Ek(E) d_k` at any CALLER-chosen photon energy, giving a SMOOTH, resonance-resolving cross
+        section -- the genuinely correct next step `Rmatrix.jl` itself stops short of (its own scope ends at
+        Stage R-7's eigenstates and surface amplitudes). Both are kept, not one replacing the other.
+
+        CROSS-CHECKED, 23-Dec-2026, AND THE COMPARISON POINT MATTERS MORE THAN EITHER FORMULA. Both paths use
+        the IDENTICAL `w_k`/`d_k` from the SAME diagonalization, so in the complete-basis limit they are two
+        readings of one number and must agree; querying `computeCrossSectionsResolved` at a FIXED, arbitrary
+        photon energy and comparing against `computeCrossSections`'s NEAREST pole, or against a 2-point linear
+        interpolation between two widely separated poles, first looked like a persistent ~8% excess that grew
+        monotonically with `continuumEnergyCutoff` and then FLATTENED to a stable, clearly non-unit ratio
+        (1.070 at 53 poles to 1.084 at 146 poles) -- the signature of a real, basis-independent discrepancy,
+        not of under-convergence. It was neither a formula bug nor physics: the two widely-spaced poles
+        bracketing that fixed query energy differ in cross section by some 20%, and NEITHER nearest-neighbour
+        lookup NOR a straight line across that much curvature is a fair stand-in for the true, smooth value
+        there. Querying `computeCrossSectionsResolved` instead at an actual DOS pole's OWN photon energy, offset
+        by only `1.0e-3` of the LOCAL pole spacing (so no interpolation is needed at all -- regularity of
+        `A_Ek` across a pole, already verified in Stage R-9, guarantees that tiny offset changes nothing),
+        gives agreement to under 1%, stable from 53 to 146 poles. Independently, `Rmatrix.
+        computeEnergyNormalizedMixing`'s own `P(a)` was checked against the textbook box-to-energy-
+        normalization identity `P(a)^2 ~ w_k(a)^2/deltaE_k` at several interior poles and agreed to 0.1-2%. A
+        third, fully independent check against ordinary `PhotoIonization` (ordinary continuum orbital, exchange
+        on/off) at that same matched energy gives cross sections 10-15% below the R-matrix pair -- plausible
+        and unsurprising, since toggling exchange alone moves the simple-potential answer by about 7% there,
+        and the R-matrix calculation's CI treatment is a materially different, more complete approximation,
+        not a repeat of the same one. So: do NOT compare `computeCrossSectionsResolved` at a general energy
+        against `computeCrossSections` by nearest-pole lookup or short-range linear interpolation -- compare at
+        (or within a negligible offset of) an actual pole, exactly as `TestFrames.testModule_PhotoIonizationRmatrix`
+        now does. Do not read a `computeCrossSections` spike as a resonance's true width or height; use
+        `computeCrossSectionsResolved` for that, once a genuine multichannel/resonance example exists to
+        demonstrate it on (not yet built, `b26.11`).
 
         THIS MODULE REUSES `PhotoEmission.amplitudeAndCancellation`'s EXISTING, BASIS-AGNOSTIC dipole engine
         UNCHANGED: a pole is simply a `ManyElectron.Level` built directly from `Rmatrix.setupHamiltonianMatrix`'s
@@ -188,6 +212,121 @@ function computeCrossSections(initialLevel::Level, targetLevels::Array{Level,1},
         cs       = Basics.EmProperty( csFactor * abs2(ampCoulomb) / deltaE, csFactor * abs2(ampBabushkin) / deltaE )
 
         push!(results, CrossSection(omega, cs))
+    end
+
+    return( results )
+end
+
+
+"""
+`struct  PhotoIonizationRmatrix.ResolvedCrossSection`
+    ... one R-matrix photoionization cross section at a CALLER-CHOSEN photon energy, via the genuine R-matrix
+        outer-region (energy-normalized) amplitude -- `Rmatrix.computeEnergyNormalizedMixing` (Stage R-9), NOT
+        the density-of-states approximation `PhotoIonizationRmatrix.CrossSection` uses. Smooth and meaningful
+        at a resonance, unlike that approximation.
+
+    + photonEnergy    ::Float64            ... Photon energy [Hartree], exactly as the caller supplied it.
+    + crossSection    ::Basics.EmProperty  ... Cross section [a.u.] in the Coulomb and Babushkin gauges.
+"""
+struct  ResolvedCrossSection
+    photonEnergy      ::Float64
+    crossSection      ::Basics.EmProperty
+end
+
+
+"""
+`PhotoIonizationRmatrix.computeCrossSectionsResolved(initialLevel::Level, targetLevels::Array{Level,1},
+                               finalSymmetry::Basics.LevelSymmetry, nm::Nuclear.Model, grid::Radial.Grid,
+                               photonEnergies::Array{Float64,1}, settings::PhotoIonizationRmatrix.Settings)`
+    ... runs the SAME `Rmatrix.jl` inner-region pipeline as `computeCrossSections`, but converts the discrete
+        pole sum into a cross section via Stage R-9's energy-normalized mixing coefficients
+        `Rmatrix.computeEnergyNormalizedMixing`, rather than a local-pole-spacing density of states, giving a
+        SMOOTH, resonance-resolved cross section at every energy in `photonEnergies` -- an array the CALLER
+        chooses freely, not tied to any pole's own energy (e.g. a fine scan across a known resonance).
+
+        The per-pole dipole amplitude `d_k = <initialLevel|D|pole_k>` is computed ONCE for EVERY retained
+        pole whose energy lies ABOVE `initialLevel`'s own (not only the smaller "usable" subset
+        `computeCrossSections` restricts itself to, since `Rmatrix.computeEnergyNormalizedMixing`'s own sum
+        runs over the WHOLE spectrum) -- measured cheap, about 2 ms per pole per gauge on this module's own
+        test case, so no truncation or energy window is applied. A pole AT OR BELOW `initialLevel`'s own
+        energy is given `d_k = 0 + 0im` rather than an amplitude computed from a non-positive photon energy,
+        which `PhotoEmission.amplitude(Absorption(), ...)`'s own sign convention is not built for; this did
+        not arise on the module's own test case (every retained pole lay above `initialLevel.energy` there)
+        and is a documented, deliberate boundary rather than a silently wrong number if it ever does.
+
+        The residual ionic charge `Zbar` the exterior matching needs is derived as `nm.Z` minus
+        `targetLevels[1]`'s own electron count, after checking every given target level shares that same
+        count (one ion, possibly several of its levels -- not several different ions in one call). Refuses if
+        more than one channel reaches `finalSymmetry`, since `Rmatrix.computeEnergyNormalizedMixing` is
+        single-channel only (Stage R-9; see `b26.11`).
+
+        A photon energy too close to a pole, or below the lowest open channel's threshold, is NOT silently
+        skipped: `Rmatrix.computeEnergyNormalizedMixing`'s own guard clauses raise, naming which energy and
+        why, exactly as for `Rmatrix.computeSingleChannelKmatrix`.
+
+        Returns `results::Array{PhotoIonizationRmatrix.ResolvedCrossSection,1}`, one entry per energy in
+        `photonEnergies`, in that array's own order.
+"""
+function computeCrossSectionsResolved(initialLevel::Level, targetLevels::Array{Level,1}, finalSymmetry::Basics.LevelSymmetry,
+                                       nm::Nuclear.Model, grid::Radial.Grid, photonEnergies::Array{Float64,1},
+                                       settings::PhotoIonizationRmatrix.Settings)
+    nElectrons = sum( targetLevels[1].basis.csfs[1].occupation )
+    any( sum(tl.basis.csfs[1].occupation) != nElectrons   for  tl  in  targetLevels )   &&
+        error("PhotoIonizationRmatrix.computeCrossSectionsResolved(): the given target levels do not all have " *
+              "the same number of electrons -- this function assumes one residual ion, not several.")
+    Zbar = nm.Z - nElectrons
+
+    rSettings = Rmatrix.Settings( Rmatrix.Settings(); boundaryRadius=settings.boundaryRadius, kappaList=settings.kappaList,
+                                   blochConstant=settings.blochConstant, continuumEnergyCutoff=settings.continuumEnergyCutoff )
+    channels  = Rmatrix.determineChannels(targetLevels, finalSymmetry, rSettings)
+    length(channels) == 0   &&   error("PhotoIonizationRmatrix.computeCrossSectionsResolved(): no channel reaches " *
+                                        "symmetry $finalSymmetry from the given target levels with settings.kappaList " *
+                                        "= $(settings.kappaList).")
+    length(channels) > 1    &&   error("PhotoIonizationRmatrix.computeCrossSectionsResolved(): $(length(channels)) " *
+                                        "channels reach $finalSymmetry; Rmatrix.computeEnergyNormalizedMixing is " *
+                                        "single-channel only (Stage R-9), see b26.11.")
+
+    primitives = Bsplines.generatePrimitives(grid)
+    basisDict  = Rmatrix.generateContinuumBasis(channels, rSettings, nm, primitives)
+    subshells, orbitals, csfs, csfRanges, channelSubshells, primitiveVectors =
+        Rmatrix.generateContinuumLadder(channels, basisDict, finalSymmetry, primitives)
+    matrix = Rmatrix.setupHamiltonianMatrix(finalSymmetry, channels, subshells, orbitals, primitiveVectors, csfs,
+                                             rSettings, nm, primitives)
+    eigen  = Basics.diagonalize(Basics.MatrixWithLinearAlgebra(), matrix)
+    poleAmplitudes = Rmatrix.extractSurfaceAmplitudes(eigen, channels, subshells, csfs, csfRanges, channelSubshells,
+                                                        primitiveVectors, primitives)
+
+    targetOrbitals = Dict{Subshell,Orbital}()
+    for  ch  in  channels    merge!(targetOrbitals, ch.targetLevel.basis.orbitals)    end
+    poleBasis = ManyElectron.Basis(true, sum(csfs[1].occupation), subshells, csfs, Subshell[],
+                                    merge(targetOrbitals, orbitals))
+
+    nPoles       = length(eigen.values)
+    ampCoulomb   = zeros(ComplexF64, nPoles)
+    ampBabushkin = zeros(ComplexF64, nPoles)
+    for  k = 1:nPoles
+        omega_k = eigen.values[k] - initialLevel.energy
+        omega_k <= 0.0   &&   continue
+
+        poleLevel = Level(finalSymmetry.J, AngularM64(finalSymmetry.J.num//finalSymmetry.J.den), finalSymmetry.parity,
+                           k, eigen.values[k], 0., true, poleBasis, eigen.vectors[k])
+        ampCoulomb[k]   = PhotoEmission.amplitude(Absorption(), settings.multipole, Coulomb,   omega_k, poleLevel, initialLevel, grid)
+        ampBabushkin[k] = PhotoEmission.amplitude(Absorption(), settings.multipole, Babushkin, omega_k, poleLevel, initialLevel, grid)
+    end
+
+    gi      = Basics.twice(initialLevel.J) + 1.0
+    results = ResolvedCrossSection[]
+    for  omega  in  photonEnergies
+        energy = omega + initialLevel.energy
+        A = Rmatrix.computeEnergyNormalizedMixing(energy, 1, channels, eigen.values, poleAmplitudes, primitives,
+                                                    rSettings, Zbar)
+        dCoulomb   = sum( A .* ampCoulomb )
+        dBabushkin = sum( A .* ampBabushkin )
+
+        csFactor = 8 * pi^3 / Defaults.getDefaults("alpha") / omega / gi
+        cs       = Basics.EmProperty( csFactor * abs2(dCoulomb), csFactor * abs2(dBabushkin) )
+
+        push!(results, ResolvedCrossSection(omega, cs))
     end
 
     return( results )

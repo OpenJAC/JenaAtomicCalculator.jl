@@ -2605,12 +2605,72 @@ function testModule_PhotoIonizationRmatrix(; short::Bool=true)
                                       "usable poles instead of refusing")   end
     end
 
+    # (6) Stage R-10: computeCrossSectionsResolved, checked against computeCrossSections (density-of-states)
+    #     AT THE SAME ENERGY -- not against a different, nearby pole, which earlier (b26.11) looked like an
+    #     8% discrepancy until the comparison point itself was fixed. Querying a photon energy offset from an
+    #     actual DOS pole by only 1.0e-3 of the LOCAL pole spacing needs no interpolation at all: both methods
+    #     then answer the same question, "what is the smooth cross section at this pole's own energy", and
+    #     REGULARITY of A_Ek (section (10) of testModule_Rmatrix) guarantees that tiny offset itself changes
+    #     nothing. Comparing resolved instead against a DOS value at a DIFFERENT, more widely separated pole --
+    #     by nearest-neighbour lookup or by a 2-point linear interpolation across a background cross section
+    #     that is not linear there -- is not this module's identity and must not be mistaken for one.
+    settings10  = PhotoIonizationRmatrix.Settings( settings9, continuumEnergyCutoff=90.0 )
+    results10   = PhotoIonizationRmatrix.computeCrossSections(initialLevel9, [targetLevel9], finalSymmetry9, nm9, grid9, settings10)
+    idx10       = 25
+    omega0_10   = results10[idx10].photonEnergy
+    spacing10   = min(results10[idx10].photonEnergy - results10[idx10-1].photonEnergy,
+                       results10[idx10+1].photonEnergy - results10[idx10].photonEnergy)
+    omegaQ10    = omega0_10 + 1.0e-3*spacing10
+    resolved10  = PhotoIonizationRmatrix.computeCrossSectionsResolved(initialLevel9, [targetLevel9], finalSymmetry9,
+                                                                       nm9, grid9, [omegaQ10], settings10)[1]
+    if  resolved10.photonEnergy != omegaQ10
+        success = false
+        if printTest   info(iostream, "computeCrossSectionsResolved did not return the caller's own photon " *
+                                      "energy unchanged")   end
+    end
+    ratioC10 = resolved10.crossSection.Coulomb   / results10[idx10].crossSection.Coulomb
+    ratioB10 = resolved10.crossSection.Babushkin / results10[idx10].crossSection.Babushkin
+    if  !(0.9 < ratioC10 < 1.1)   ||   !(0.9 < ratioB10 < 1.1)
+        success = false
+        if printTest   info(iostream, "computeCrossSectionsResolved at omega = $omegaQ10 (1.0e-3 of a pole " *
+                                      "spacing past pole $idx10's own omega = $omega0_10) gives a cross " *
+                                      "section $(ratioC10)x (Coulomb) / $(ratioB10)x (Babushkin) the " *
+                                      "density-of-states value AT THAT SAME POLE -- expected within 10%, the " *
+                                      "two formulas being two readings of the identical pole data")   end
+    end
+
+    #     structural and loose gauge sanity at several further, arbitrary (non-pole) photon energies, exactly
+    #     as section (1)/(4) above already do for computeCrossSections.
+    omegas10       = [ results10[10].photonEnergy + 0.1, results10[20].photonEnergy + 0.1, results10[30].photonEnergy + 0.1 ]
+    resolvedMany10 = PhotoIonizationRmatrix.computeCrossSectionsResolved(initialLevel9, [targetLevel9], finalSymmetry9,
+                                                                          nm9, grid9, omegas10, settings10)
+    if  length(resolvedMany10) != length(omegas10)   ||
+        any( r -> !isfinite(r.crossSection.Coulomb)   ||  !isfinite(r.crossSection.Babushkin)  ||
+                  r.crossSection.Coulomb <= 0.         ||  r.crossSection.Babushkin <= 0.,       resolvedMany10 )
+        success = false
+        if printTest   info(iostream, "computeCrossSectionsResolved gave a non-finite, non-positive, or " *
+                                      "miscounted cross section over $omegas10")   end
+    end
+    for  r  in  resolvedMany10
+        gaugeRatio10 = r.crossSection.Coulomb / r.crossSection.Babushkin
+        if  !(0.7 < gaugeRatio10 < 1.3)
+            success = false
+            if printTest   info(iostream, "computeCrossSectionsResolved's Coulomb/Babushkin ratio " *
+                                          "$gaugeRatio10 at omega = $(r.photonEnergy) Ha is outside the loose " *
+                                          "0.7-1.3 sanity band")   end
+            break
+        end
+    end
+
     println(iostream, "PhotoIonizationRmatrix: a Be^+ (1s^2 2s) -> Be^2+ (1s^2) + e-(p1/2) cross section, " *
                       "checked structurally (pole count, increasing photon energy, finite positive cross " *
                       "sections), physically (threshold magnitude, overall fall-off with energy, loose " *
                       "gauge agreement), against its own documented csFactor formula, and against a " *
-                      "too-few-poles refusal. No approved data is used -- see the module's own docstring " *
-                      "for the density-of-states approximation this is deliberately built on.")
+                      "too-few-poles refusal. Stage R-10's computeCrossSectionsResolved is then checked " *
+                      "against computeCrossSections at the SAME energy (a pole plus a 1.0e-3-of-spacing " *
+                      "offset, needing no interpolation), and structurally/gauge-wise at several further, " *
+                      "arbitrary photon energies. No approved data is used -- see the module's own docstring " *
+                      "for the density-of-states approximation computeCrossSections is deliberately built on.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_PhotoIonizationRmatrix()::", success)
     return( success )
