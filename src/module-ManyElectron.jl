@@ -95,15 +95,12 @@ end
 `struct  ManyElectron.LSjjSettings`  ... defines a type for the details and parameters for performing jj-LS expansions.
 
     + makeIt         ::Bool            ... True, if the jj-LS expansion is to be made and false otherwise.
-    + minWeight      ::Float64         ... minimum weight with which a (relativistic) CSF must contribute 
-                                            to (at least one) level.
     + printWeight    ::Float64         ... minimum weight of a nonrelativistic CSF to be printed out in the 
                                             final expansion.
     + levelSelection ::LevelSelection  ... Specifies the selected levels, if any.
 """
 struct LSjjSettings 
     makeIt          ::Bool
-    minWeight       ::Float64 
     printWeight     ::Float64  
     levelSelection  ::LevelSelection
 end 
@@ -114,13 +111,34 @@ end
         A `lSjjSettings::ManyElectron.LSjjSettings` is returned.
 """
 function LSjjSettings(makeIt::Bool)
-    LSjjSettings(makeIt, 0.05, 0.1, LevelSelection() )
+    LSjjSettings(makeIt, 0.1, LevelSelection() )
+end
+
+
+"""
+`ManyElectron.LSjjSettings(makeIt::Bool, minWeight::Float64, printWeight::Float64, levelSelection::LevelSelection)`
+    ... constructor that ACCEPTS the retired second argument, so that the call sites written against the four-field
+        struct keep working.  A `lSjjSettings::ManyElectron.LSjjSettings` is returned.
+"""
+function LSjjSettings(makeIt::Bool, minWeight::Float64, printWeight::Float64, levelSelection::LevelSelection)
+    # minWeight was REMOVED as a field:  NOTHING in src/ read it.  Only printWeight is honoured, in LSjj.displayLevels,
+    # where it is the fraction below which an LS component is left out of the printed table;  no relativistic CSF is
+    # ever dropped from the expansion itself, which is what minWeight promised.  Every call site passed the 0.05
+    # default, so this refusal cannot fire on code that worked before.  The two fields sat side by side and did
+    # nearly the same kind of thing, which is exactly the shape that hides a field nothing reads.
+    if  minWeight != 0.05
+        error("ManyElectron.LSjjSettings no longer carries minWeight, and giving it a value never had an effect:  no " *
+              "relativistic CSF was dropped from the jj-LS expansion on its account.  To control what the expansion "  *
+              "PRINTS, use printWeight;  there is no setting that truncates the expansion itself.  Pass 0.05 (or use "  *
+              "the three-argument form) to keep the previous behaviour.")
+    end
+
+    LSjjSettings(makeIt, printWeight, levelSelection)
 end
 
 
 function Base.show(io::IO, settings::LSjjSettings) 
     println(io, "makeIt:            $(settings.makeIt)  ")
-    println(io, "minWeight:         $(settings.minWeight)  ")
     println(io, "printWeight:       $(settings.printWeight)  ")
     println(io, "levelSelection:    $(settings.levelSelection)  ")
 end

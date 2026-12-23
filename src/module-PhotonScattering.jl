@@ -89,7 +89,6 @@ include("module-PhotonScattering-inc-structs.jl")
                                                     internal check on a photon amplitude, so both are the default.
     + polarThetas         ::Array{Float64,1}    ... polar angles at which the differential observables are wanted [rad].
     + polarPhis           ::Array{Float64,1}    ... azimuthal angles [rad].
-    + incidentStokes      ::ExpStokes           ... Stokes parameters of the incident radiation.
     + maxKappa            ::Int64               ... largest |kappa| of the continuum particle to be included.
     + gMultiplet          ::Union{Multiplet, Array{AtomicState.GreenChannel,1}}
         ... the intermediate levels over which a SECOND-order amplitude is summed, needed by every SecondOrderGreen process and
@@ -121,7 +120,6 @@ struct Settings  <:  AbstractProcessSettings
     gauges                ::Array{UseGauge,1}
     polarThetas           ::Array{Float64,1}
     polarPhis             ::Array{Float64,1}
-    incidentStokes        ::ExpStokes
     maxKappa              ::Int64
     gMultiplet            ::Union{Multiplet, Array{AtomicState.GreenChannel,1}}
     impactVectors         ::Array{Tuple{Float64,Float64},1}
@@ -139,7 +137,7 @@ end
 function Settings()
     Settings( PhotonScattering.BoundFreePairCreation(), PhotonScattering.FirstOrderVertex(), Beam.PlaneWave(),
               Float64[], EmMultipole[E1], UseGauge[Basics.UseCoulomb, Basics.UseBabushkin], Float64[], Float64[],
-              Basics.ExpStokes(), 4, Multiplet(), [(0., 0.)], 0., 1.0e-8, false, LineSelection() )
+              4, Multiplet(), [(0., 0.)], 0., 1.0e-8, false, LineSelection() )
 end
 
 
@@ -179,7 +177,17 @@ function Settings(set::PhotonScattering.Settings;
     if  isnothing(gauges)           gaugesx         = set.gauges          else  gaugesx         = gauges          end
     if  isnothing(polarThetas)      polarThetasx    = set.polarThetas     else  polarThetasx    = polarThetas     end
     if  isnothing(polarPhis)        polarPhisx      = set.polarPhis       else  polarPhisx      = polarPhis       end
-    if  isnothing(incidentStokes)   incidentStokesx = set.incidentStokes  else  incidentStokesx = incidentStokes  end
+    # incidentStokes was REMOVED as a field:  NOTHING in src/ read it.  This module declares P1, P2 and P3 on its
+    # PhotonScattering.Observables, and EVERY path -- the form-factor one and the twisted one alike -- pushes them as
+    # NaN, NaN, NaN;  so there is no outgoing Stokes parameter for an incident one to influence.  The Stokes observable
+    # itself is unbuilt, which is a capability question and not a setting:  wiring this field up would mean deriving
+    # the polarization transfer, not reading a value.
+    if  !isnothing(incidentStokes)
+        error("PhotonScattering.Settings no longer carries incidentStokes, and setting it never had an effect:  the "  *
+              "Stokes parameters P1, P2 and P3 of PhotonScattering.Observables are returned as NaN on every path of "  *
+              "this module, so no polarization transfer is computed that an incident polarization could enter.  "      *
+              "Remove the keyword to keep the previous behaviour;  the differential cross section is unaffected.")
+    end
     if  isnothing(maxKappa)         maxKappax       = set.maxKappa        else  maxKappax       = maxKappa        end
     if  isnothing(gMultiplet)       gMultipletx     = set.gMultiplet      else  gMultipletx     = gMultiplet      end
     if  isnothing(impactVectors)    impactVectorsx    = set.impactVectors    else impactVectorsx    = impactVectors    end
@@ -189,7 +197,7 @@ function Settings(set::PhotonScattering.Settings;
     if  isnothing(lineSelection)    lineSelectionx  = set.lineSelection   else  lineSelectionx  = lineSelection   end
 
     Settings( processx, approximationx, beamTypex, photonEnergiesx, multipolesx, gaugesx, polarThetasx, polarPhisx,
-              incidentStokesx, maxKappax, gMultipletx, impactVectorsx, widthx, selfTolerancex, printBeforex,
+              maxKappax, gMultipletx, impactVectorsx, widthx, selfTolerancex, printBeforex,
               lineSelectionx )
 end
 
@@ -203,7 +211,6 @@ function Base.show(io::IO, settings::PhotonScattering.Settings)
     println(io, "gauges:                $(settings.gauges)  ")
     println(io, "polarThetas:           $(settings.polarThetas)  ")
     println(io, "polarPhis:             $(settings.polarPhis)  ")
-    println(io, "incidentStokes:        $(settings.incidentStokes)  ")
     println(io, "maxKappa:              $(settings.maxKappa)  ")
     println(io, "gMultiplet:            $(typeof(settings.gMultiplet))  ")
     println(io, "impactVectors:         $(settings.impactVectors)  ")

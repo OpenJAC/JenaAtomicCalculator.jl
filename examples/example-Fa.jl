@@ -240,9 +240,10 @@ elseif  false
 
     # The API had drifted twice since this branch was written, on top of the JLD/JLD2 breakage:
     #   * Cascade.Simulation takes a SINGLE `property`, not a `properties` array;
-    #   * Cascade.SimulationSettings lost two fields and now carries only
-    #     (printTree, printLongTree, initialPhotonEnergy) -- the initial level occupations, which used to be
-    #     its last argument, now belong to the property itself, i.e. to Cascade.IonDistribution.
+    #   * Cascade.SimulationSettings lost two fields and now carries only (printTree, printLongTree) -- the
+    #     initial level occupations, which used to be its last argument, now belong to the property itself, i.e.
+    #     to Cascade.IonDistribution. A third field, initialPhotonEnergy, was retired on 23-Dec-2026 because
+    #     nothing read it; the three-argument form below still works and the 0. is still accepted.
     # Starting occupation: all of the population in level 1, the K-hole level that the cascade begins from.
     wc   = Cascade.Simulation(Cascade.Simulation(), name=name,
                               property=Cascade.IonDistribution([(1, 1.0)], Configuration[]),

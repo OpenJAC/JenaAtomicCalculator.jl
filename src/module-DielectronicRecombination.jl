@@ -303,18 +303,11 @@ end
 
     + multipoles            ::Array{EmMultipoles}  ... Multipoles of the radiation field that are to be included.
     + gauges                ::Array{UseGauge}      ... Specifies the gauges to be included into the computations.
-    + calcOnlyPassages      ::Bool                 
-        ... Only compute resonance strength but without making all the pathways explicit. This option is useful
-            for the capture into high-n shells or if the photons are not considered explicit. It also treats the 
-            shells differently due to the given core shells < final-state shells < hydrogenically-scaled shells <
-            capture-shells < asymptotic-shells. Various correction and multi-threading techniques can be applied
-            to deal with or omit different classes of these shells.
     + calcRateAlpha         ::Bool                 
         ... True, if the DR rate coefficients are to be calculated, and false o/w.
     + calcHyperfineResolved ::Bool                 
-        ... True, if the DR resonance strength are calculated for hyperfine-resolved levels, and false o/w.
-            If true, it need to come together with calcOnlyPassages = true, and no fine-structure resolved rates
-            and strength are computed in this case.
+        ... True, if the DR resonance strength are calculated for hyperfine-resolved levels, and false o/w. No
+            fine-structure resolved rates and strength are computed in this case.
     + hfDrivenCapture       ::Bool                 
         ... True, if the capture is DRIVEN BY the hyperfine transition of the core itself, i.e. if the resonance
             exists only because the core flips F' -> F and so supplies the energy E_res = E_HFS - E_b(nlj). It
@@ -367,7 +360,6 @@ end
 struct Settings  <:  AbstractProcessSettings
     multipoles              ::Array{EmMultipole,1}
     gauges                  ::Array{UseGauge}
-    calcOnlyPassages        ::Bool
     calcRateAlpha           ::Bool
     calcHyperfineResolved   ::Bool
     hfDrivenCapture         ::Bool
@@ -392,7 +384,7 @@ end
         A `settings::DielectronicRecombination.Settings` is returned.
 """
 function Settings()
-    Settings([E1], UseGauge[], false, false, false, false, false, false, PathwaySelection(), 0., 0., 0., Float64[],
+    Settings([E1], UseGauge[], false, false, false, false, false, PathwaySelection(), 0., 0., 0., Float64[],
              (0., 0.), Float64[], DielectronicRecombination.AbstractCorrections[], CoulombInteraction(), nothing)
 end
 
@@ -427,7 +419,18 @@ function Settings(set::DielectronicRecombination.Settings;
 
     if  isnothing(multipoles)            multipolesx           = set.multipoles            else  multipolesx           = multipoles            end
     if  isnothing(gauges)                gaugesx               = set.gauges                else  gaugesx               = gauges                end
-    if  isnothing(calcOnlyPassages)      calcOnlyPassagesx     = set.calcOnlyPassages      else  calcOnlyPassagesx     = calcOnlyPassages      end
+    # calcOnlyPassages was REMOVED as a field:  NOTHING in src/ read it, and the passage route it selected NO LONGER
+    # EXISTS -- the one remaining trace of it is a comment in module-DielectronicRecombination-inc-FS-resolved.jl saying
+    # "the old passage route".  So a false asserted what happens anyway and is still accepted;  a true asked for a mode
+    # that cannot run and is refused here, rather than being silently served the full pathway computation.
+    if  calcOnlyPassages === true
+        error("DielectronicRecombination.Settings no longer carries calcOnlyPassages, and setting it true never had an "  *
+              "effect:  the passage route it once selected has been removed, and the FULL pathway computation ran "       *
+              "regardless.  Every pathway is made explicit, which for a high-n Rydberg intermediate is what makes the "   *
+              "run expensive;  to keep that affordable, restrict the intermediate shells or use the hydrogenic and "      *
+              "Rydberg-tail corrections of DielectronicRecombination.AbstractCorrections.  Remove the keyword, or "       *
+              "pass false, to keep the previous behaviour.")
+    end
     if  isnothing(calcRateAlpha)         calcRateAlphax        = set.calcRateAlpha         else  calcRateAlphax        = calcRateAlpha         end
     if  isnothing(calcHyperfineResolved) calcHyperfineResolvedx= set.calcHyperfineResolved else  calcHyperfineResolvedx= calcHyperfineResolved end
     if  isnothing(hfDrivenCapture)       hfDrivenCapturex      = set.hfDrivenCapture       else  hfDrivenCapturex      = hfDrivenCapture       end
@@ -444,7 +447,7 @@ function Settings(set::DielectronicRecombination.Settings;
     if  isnothing(augerOperator)         augerOperatorx        = set.augerOperator         else  augerOperatorx        = augerOperator         end
     if  isnothing(continuumExchange)     continuumExchangex    = set.continuumExchange      else  continuumExchangex    = continuumExchange     end
 
-    Settings( multipolesx, gaugesx, calcOnlyPassagesx, calcRateAlphax, calcHyperfineResolvedx, hfDrivenCapturex,
+    Settings( multipolesx, gaugesx, calcRateAlphax, calcHyperfineResolvedx, hfDrivenCapturex,
               calcPhotonSpectrumx, printBeforex,
               pathwaySelectionx, electronEnergyShiftx, photonEnergyShiftx, mimimumPhotonEnergyx, temperaturesx,
               mergedBeamKTx, mergedBeamEnergiesx, correctionsx, augerOperatorx, continuumExchangex )
@@ -458,7 +461,6 @@ end
 function Base.show(io::IO, settings::DielectronicRecombination.Settings)
     println(io, "multipoles:                 $(settings.multipoles)  ")
     println(io, "use-gauges:                 $(settings.gauges)  ")
-    println(io, "calcOnlyPassages:           $(settings.calcOnlyPassages)  ")
     println(io, "calcRateAlpha:              $(settings.calcRateAlpha)  ")
     println(io, "calcHyperfineResolved:      $(settings.calcHyperfineResolved)  ")
     println(io, "hfDrivenCapture:            $(settings.hfDrivenCapture)  ")

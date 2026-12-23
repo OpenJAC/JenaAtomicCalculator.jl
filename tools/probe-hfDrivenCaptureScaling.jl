@@ -82,8 +82,7 @@ const REFERENCE = Dict(20 => 5.420412e-05, 24 => 3.120295e-05, 28 => 1.957580e-0
 """
 function captureRateAt(n::Int64, epsEV::Float64, grid::Radial.Grid, nm::Nuclear.Model)
     asfSettings = AsfSettings(AsfSettings(); scField = Basics.DFSField())
-    drSettings  = DR.Settings(DR.Settings(); multipoles=[Basics.E1], gauges=[Basics.UseCoulomb],
-                              calcOnlyPassages=true)
+    drSettings  = DR.Settings(DR.Settings(); multipoles=[Basics.E1], gauges=[Basics.UseCoulomb])
     mult(confs, name) = redirect_stdout(devnull) do
         perform(Atomic.Computation(Atomic.Computation(); name=name, grid=grid, nuclearModel=nm,
                 configs=confs, asfSettings=asfSettings); output=true)["multiplet:"]

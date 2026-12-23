@@ -236,8 +236,10 @@ end
 
         Of the further settings, settings.levelSelection chooses which levels are transformed (an inactive LevelSelection(), the
         default, takes all of them) and settings.printWeight is the FRACTION below which an LS component is left out of the table
-        -- 0.1, i.e. 10 %, from the LSjjSettings(makeIt) constructor. settings.minWeight is NOT honoured: it belongs to the
-        expansion rather than to its display, and no CSF is skipped today. nothing is returned.
+        -- 0.1, i.e. 10 %, from the LSjjSettings(makeIt) constructor. A second field, minWeight, promised to drop a
+        relativistic CSF from the EXPANSION rather than from its display; it was honoured nowhere, this docstring said so
+        in prose from 2026 onwards, and it was retired on 23-Dec-2026 -- saying that a setting is ignored does not stop a
+        user setting it, so the four-argument constructor now refuses a value other than the old default. nothing is returned.
 """
 function expandLevelsIntoLS(multiplet::Multiplet, settings::ManyElectron.LSjjSettings)
     # Return immediately if not expansion is to be made.

@@ -39,7 +39,6 @@ include("module-ParticleScattering-inc-structs.jl")
     + process             ::ParticleScattering.AbstractScatteringProcess  ... elastic or inelastic scattering.
     + interaction         ::ParticleScattering.AbstractInteractionModel   ... how the target is represented.
     + beamType            ::Beam.AbstractBeamType                         ... how the projectile is prepared.
-    + polarization        ::Basics.AbstractPolarization                   ... polarization of the beam.
     + impactEnergies      ::Array{Float64,1}                              ... impact energies of the projectile.
     + polarThetas         ::Array{Float64,1}                              ... polar scattering angles [rad].
     + polarPhis           ::Array{Float64,1}                              ... azimuthal scattering angles [rad].
@@ -65,7 +64,6 @@ struct Settings  <:  AbstractProcessSettings
     process               ::ParticleScattering.AbstractScatteringProcess
     interaction           ::ParticleScattering.AbstractInteractionModel
     beamType              ::Beam.AbstractBeamType
-    polarization          ::Basics.AbstractPolarization
     impactEnergies        ::Array{Float64,1}
     polarThetas           ::Array{Float64,1}
     polarPhis             ::Array{Float64,1}
@@ -84,7 +82,7 @@ end
 """
 function Settings()
     Settings( ParticleScattering.Electron(), ParticleScattering.ElasticScattering(),
-              ParticleScattering.StaticFieldFurnessMcCarthy(), Beam.PlaneWave(), Basics.LinearPolarization(),
+              ParticleScattering.StaticFieldFurnessMcCarthy(), Beam.PlaneWave(),
               Float64[], Float64[], Float64[], false, LineSelection(), 1.0e-6, 200,
               EmMultipole[E1], UseGauge[Basics.UseCoulomb, Basics.UseBabushkin] )
 end
@@ -122,7 +120,16 @@ function Settings(set::ParticleScattering.Settings;
     if  isnothing(process)          processx        = set.process         else  processx        = process         end
     if  isnothing(interaction)      interactionx    = set.interaction     else  interactionx    = interaction     end
     if  isnothing(beamType)         beamTypex       = set.beamType        else  beamTypex       = beamType        end
-    if  isnothing(polarization)     polarizationx   = set.polarization    else  polarizationx   = polarization    end
+    # polarization was REMOVED as a field:  NOTHING in src/ read it.  The observable this module computes beside the
+    # differential cross section is the SHERMAN FUNCTION, which is an analysing power -- a property of the scattering
+    # amplitudes themselves, defined for an UNPOLARIZED incident beam -- so no beam polarization enters it, and none
+    # was ever consumed.  A polarization-dependent observable would be new physics here, not a setting.
+    if  !isnothing(polarization)
+        error("ParticleScattering.Settings no longer carries polarization, and setting it never had an effect:  the "    *
+              "cross section and the Sherman function were computed regardless of it.  The Sherman function IS the "     *
+              "polarization observable of this module and is defined for an unpolarized beam;  there is no "             *
+              "polarization-dependent cross section here to select.  Remove the keyword to keep the previous behaviour.")
+    end
     if  isnothing(impactEnergies)   impactEnergiesx = set.impactEnergies  else  impactEnergiesx = impactEnergies  end
     if  isnothing(polarThetas)      polarThetasx    = set.polarThetas     else  polarThetasx    = polarThetas     end
     if  isnothing(polarPhis)        polarPhisx      = set.polarPhis       else  polarPhisx      = polarPhis       end
@@ -133,7 +140,7 @@ function Settings(set::ParticleScattering.Settings;
     if  isnothing(multipoles)       multipolesx     = set.multipoles      else  multipolesx     = multipoles      end
     if  isnothing(gauges)           gaugesx         = set.gauges          else  gaugesx         = gauges          end
 
-    Settings( projectilex, processx, interactionx, beamTypex, polarizationx, impactEnergiesx, polarThetasx, polarPhisx,
+    Settings( projectilex, processx, interactionx, beamTypex, impactEnergiesx, polarThetasx, polarPhisx,
               printBeforex, lineSelectionx, epsPartialWavex, maxLx, multipolesx, gaugesx )
 end
 
@@ -143,7 +150,6 @@ function Base.show(io::IO, settings::ParticleScattering.Settings)
     println(io, "process:               $(settings.process)  ")
     println(io, "interaction:           $(settings.interaction)  ")
     println(io, "beamType:              $(settings.beamType)  ")
-    println(io, "polarization:          $(settings.polarization)  ")
     println(io, "impactEnergies:        $(settings.impactEnergies)  ")
     println(io, "polarThetas:           $(settings.polarThetas)  ")
     println(io, "polarPhis:             $(settings.polarPhis)  ")

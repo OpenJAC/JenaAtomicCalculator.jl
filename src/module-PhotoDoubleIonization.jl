@@ -270,7 +270,6 @@ using Printf, ..AngularMomentum, ..Basics, ..Bsplines, ..Continuum, ..Defaults, 
         cross section at a FIXED sharing then grew with the number of sharings -- measured at equal sharing, a factor 2.7 between 3 and 41
         sharings, with the partial-wave set unchanged. 0 means fall back to `NoEnergySharings`, i.e. the old, entangled behaviour.
     + maxKappa                ::Int64                   ... Maximum kappa value of partial waves to be included.
-    + calcDifferentialCs      ::Bool                    ... True, if the energy-differential cs are to be calculated and false otherwise.  
     + printBefore             ::Bool                    ... True, if all energies and lines are printed before their evaluation.
     + lineSelection           ::LineSelection           ... Specifies the selected levels, if any.
     + eeInteraction           ::AbstractEeInteraction   ... Type of the electron-electron interaction in the second-order treatment.
@@ -295,7 +294,6 @@ struct Settings  <:  AbstractProcessSettings
     NoIntermediateEnergies    ::Int64
     intermediateEnergyFactor  ::Float64
     maxKappa                  ::Int64
-    calcDifferentialCs        ::Bool
     printBefore               ::Bool
     lineSelection             ::LineSelection
     eeInteraction             ::AbstractEeInteraction
@@ -309,7 +307,7 @@ end
         A `settings::PhotoDoubleIonization.Settings` is returned.
 """
 function Settings()
-    Settings(Basics.EmMultipole[E1], Basics.UseGauge[Basics.UseCoulomb, Basics.UseBabushkin], Float64[], 0., 0, 0, 3., 0, false, false,
+    Settings(Basics.EmMultipole[E1], Basics.UseGauge[Basics.UseCoulomb, Basics.UseBabushkin], Float64[], 0., 0, 0, 3., 0, false,
                 LineSelection(), CoulombInteraction(), Multiplet(), nothing)
 end
 
@@ -346,7 +344,17 @@ function Settings(set::PhotoDoubleIonization.Settings;
     if  isnothing(NoIntermediateEnergies)  NoIntermediateEnergiesx = set.NoIntermediateEnergies  else  NoIntermediateEnergiesx = NoIntermediateEnergies  end
     if  isnothing(intermediateEnergyFactor)  intermediateEnergyFactorx = set.intermediateEnergyFactor  else  intermediateEnergyFactorx = intermediateEnergyFactor  end
     if  isnothing(maxKappa)             maxKappax           = set.maxKappa           else  maxKappax           = maxKappa            end
-    if  isnothing(calcDifferentialCs)   calcDifferentialCsx = set.calcDifferentialCs else  calcDifferentialCsx = calcDifferentialCs  end
+    # calcDifferentialCs was REMOVED as a field:  NOTHING in src/ read it, because the energy-differential cross section
+    # is computed UNCONDITIONALLY -- every PhotoDoubleIonization.Sharing carries its own differentialCs, and the total is
+    # formed from them as sum(weight * differentialCs) -- and displayResults always prints the column.  So a true asserted
+    # what happens anyway and is still accepted;  only a false was ever a lie, and it is refused here.
+    if  calcDifferentialCs === false
+        error("PhotoDoubleIonization.Settings no longer carries calcDifferentialCs, and setting it false never had an "   *
+              "effect:  the energy-differential cross section dsigma/depsilon1 is computed at every energy sharing in "   *
+              "any case, because the TOTAL cross section is formed by integrating it over the sharings.  It cannot be "  *
+              "switched off without giving up the total as well.  Remove the keyword, or pass true, to keep the "        *
+              "previous behaviour.")
+    end
     if  isnothing(printBefore)          printBeforex        = set.printBefore        else  printBeforex        = printBefore         end
     if  isnothing(lineSelection)        lineSelectionx      = set.lineSelection      else  lineSelectionx      = lineSelection       end
     if  isnothing(eeInteraction)        eeInteractionx      = set.eeInteraction      else  eeInteractionx      = eeInteraction       end
@@ -355,7 +363,7 @@ function Settings(set::PhotoDoubleIonization.Settings;
 
     Settings( multipolesx, gaugesx, photonEnergiesx, electronEnergyShiftx, NoEnergySharingsx, NoIntermediateEnergiesx,
                 intermediateEnergyFactorx, maxKappax,
-                calcDifferentialCsx, printBeforex, lineSelectionx, eeInteractionx, gMultipletx, continuumExchangex)
+                printBeforex, lineSelectionx, eeInteractionx, gMultipletx, continuumExchangex)
 end
 
 
@@ -368,7 +376,6 @@ function Base.show(io::IO, settings::PhotoDoubleIonization.Settings)
     println(io, "NoIntermediateEnergies:   $(settings.NoIntermediateEnergies)  ")
     println(io, "intermediateEnergyFactor: $(settings.intermediateEnergyFactor)  ")
     println(io, "maxKappa:                 $(settings.maxKappa)  ")
-    println(io, "calcDifferentialCs:       $(settings.calcDifferentialCs)  ")
     println(io, "printBefore:              $(settings.printBefore)  ")
     println(io, "lineSelection:            $(settings.lineSelection)  ")
     println(io, "eeInteraction:            $(settings.eeInteraction)  ")

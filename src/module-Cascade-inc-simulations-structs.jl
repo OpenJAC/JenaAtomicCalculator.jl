@@ -1029,12 +1029,10 @@ struct   RateEquations    <:  AbstractSimulationMethod   end
 
     + printTree           ::Bool        ... Print the cascade tree in a short form
     + printLongTree       ::Bool        ... Print the cascade tree in a long form
-    + initialPhotonEnergy ::Float64     ... Photon energy for which photoionization data are considered. 
 """
 struct  SimulationSettings
     printTree             ::Bool
     printLongTree         ::Bool 
-    initialPhotonEnergy   ::Float64
 end 
 
 
@@ -1043,14 +1041,35 @@ end
         A `simulationSettings::Cascade.SimulationSettings` is returned.
 """
 function SimulationSettings()
-    SimulationSettings(false, false, 0.)
+    SimulationSettings(false, false)
+end
+
+
+"""
+`Cascade.SimulationSettings(printTree::Bool, printLongTree::Bool, initialPhotonEnergy::Float64)`
+    ... constructor that ACCEPTS the retired third argument, so that the thirty call sites written against the
+        three-field struct keep working.  A `simulationSettings::Cascade.SimulationSettings` is returned.
+"""
+function SimulationSettings(printTree::Bool, printLongTree::Bool, initialPhotonEnergy::Float64)
+    # initialPhotonEnergy was REMOVED as a field:  NOTHING in src/ read it.  A photon energy for which
+    # photoionization data are to be considered is selected by the simulation PROPERTY -- cf. Cascade.IonDistribution
+    # and the photo-absorption properties -- not by these settings.  Every one of the thirty call sites in the
+    # repository passed 0., so this refusal cannot fire on code that worked before;  it fires only on a value that
+    # would silently have been discarded.
+    if  initialPhotonEnergy != 0.
+        error("Cascade.SimulationSettings no longer carries initialPhotonEnergy, and giving it a value never had "  *
+              "an effect:  the simulation ignored it.  Select the photon energy on the simulation PROPERTY instead, " *
+              "or on the photo-absorption step that produced the data.  Pass 0. (or use the two-argument form) to "  *
+              "keep the previous behaviour.")
+    end
+
+    SimulationSettings(printTree, printLongTree)
 end
 
 
 function Base.show(io::IO, settings::SimulationSettings) 
     println(io, "printTree:                $(settings.printTree)  ")
     println(io, "printLongTree:            $(settings.printLongTree)  ")
-    println(io, "initialPhotonEnergy:      $(settings.initialPhotonEnergy)  ")
 end
 
 

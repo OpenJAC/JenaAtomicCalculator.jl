@@ -170,7 +170,7 @@ for (rbox, nInt, fac) in RUNS
     dSet = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
                multipoles=[E1], gauges=[UseCoulomb, UseBabushkin], photonEnergies=[OMEGA],
                NoEnergySharings=NSHARE, NoIntermediateEnergies=nInt, intermediateEnergyFactor=fac,
-               maxKappa=MAXKAP, calcDifferentialCs=false, printBefore=false,
+               maxKappa=MAXKAP, printBefore=false,
                lineSelection=LineSelection(true, indexPairs=[(1,0)]),
                eeInteraction=CoulombInteraction(), gMultiplet=gMp )
     println("  >>>> MARK  box=$(rbox)  nInt=$(nInt)  factor=$(fac)")

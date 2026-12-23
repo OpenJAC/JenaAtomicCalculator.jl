@@ -27,9 +27,11 @@ setDefaults("method: normalization, pure sine")       ## setDefaults("method: no
 ##   h)  K-LL DR of Li-like C3+ with a HYPERFINE-RESOLVED initial ion -- the hyperfine route
 ##
 ## THE TWO STRATEGIES OF THIS MODULE, for orientation:
-##   * FINE-STRUCTURE resolved (module-DielectronicRecombination-inc-FS-resolved.jl) -- the working path. Two
-##     sub-modes: full pathway computation (default), and `calcOnlyPassages`, which collects each resonance's
-##     contribution directly and is meant for high-n Rydberg intermediates and semi-empirical corrections.
+##   * FINE-STRUCTURE resolved (module-DielectronicRecombination-inc-FS-resolved.jl) -- the working path. It makes
+##     every pathway explicit. A second sub-mode that collected each resonance's contribution directly, selected by
+##     `calcOnlyPassages`, was described here until 23-Dec-2026 and did not exist: the route had been removed and the
+##     setting was read nowhere, so a branch asking for it was served the full pathway computation. The keyword now
+##     refuses a true; for high-n Rydberg intermediates, restrict the shells or use the AbstractCorrections instead.
 ##   * HYPERFINE resolved (module-DielectronicRecombination-inc-HF-resolved.jl) -- REWRITTEN 05-Aug-2026 and now
 ##     a peer of the fine-structure path, selected simply by `calcHyperfineResolved = true`. IT HAS TWO MODES
 ##     SINCE 05-Oct-2026 and the description below is the DEFAULT one; `hfDrivenCapture = true` selects the other,
@@ -871,7 +873,6 @@ elseif  false
     dfSets = DielectronicRecombination.Settings(DielectronicRecombination.Settings();
                                                 multipoles            = [E1],
                                                 gauges                = [UseCoulomb],
-                                                calcOnlyPassages      = true,
                                                 calcHyperfineResolved = true,
                                                 hfDrivenCapture       = true,
                                                 electronEnergyShift   = 951.9,
