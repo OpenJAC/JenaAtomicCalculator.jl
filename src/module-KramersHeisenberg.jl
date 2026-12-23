@@ -1,0 +1,330 @@
+
+"""
+`module  JAC.KramersHeisenberg`
+... a submodel of JAC that provides the SECOND-ORDER AMPLITUDES of photon scattering, gamma(omega_in) + |i> --> |f> + gamma(omega_out),
+    i.e. the sum over intermediate levels in both time orderings (Kramers-Heisenberg).
+
+    THIS MODULE COMPUTES AMPLITUDES AND NOTHING ELSE. It defines no Settings, no Line and no cross section, it prints nothing, and it is
+    never reached by Basics.perform(). Cross sections, angular distributions, tables and the user's settings belong to PhotonScattering;
+    every quantity that is needed here is passed explicitly.
+
+    THE TWO TIME ORDERINGS carry different energy denominators and are therefore kept as separate channels:
+
+        AbsorbThenEmit :   |i> --absorb omega_in-->  |nu> --emit omega_out-->  |f>     denominator  E_i + omega_in  - E_nu  [+ i Gamma/2]
+        EmitThenAbsorb :   |i> --emit omega_out-->   |nu> --absorb omega_in--> |f>     denominator  E_i - omega_out - E_nu
+
+    THE RANK-K AMPLITUDES. For given multipoles (L_in, L_out) the observables of a scattering event are not formed from the amplitudes of
+    the individual intermediate symmetries J_nu but from their recoupling to a total rank K of the two photons,
+
+        U^(K)  =  SUM_{J_nu}  (-1)^(J_nu - J_f + K)             { J_f  L_out  J_nu ;  L_in   J_i  K }   A(AbsorbThenEmit, J_nu)
+                           +  (-1)^(J_nu - J_i + L_in + L_out)  { J_f  L_in   J_nu ;  L_out  J_i  K }   A(EmitThenAbsorb, J_nu) ,
+
+    so that the sum over all magnetic quantum numbers of the squared matrix element becomes  SUM_K (2K+1) |U^(K)|^2. The two orderings
+    enter with DIFFERENT 6-j symbols and phases, since the photons couple in the opposite sequence, and different J_nu interfere.
+
+    WHAT IS NOT INCLUDED: the intermediate sum runs over the levels that are supplied by the caller, i.e. over positive-energy states only.
+    In the Coulomb (velocity) gauge the seagull (A^2) term of the non-relativistic theory arises from the negative-energy states and is
+    hence missing, so that the velocity form alone does not describe low-frequency scattering.
+"""
+module KramersHeisenberg
+
+
+using  ..AngularMomentum, ..AtomicState, ..Basics, ..ManyElectron, ..PhotoEmission, ..Radial
+
+
+"""
+`abstract type KramersHeisenberg.AbstractTimeOrdering`
+    ... defines an abstract type to distinguish the two time orderings of a second-order scattering amplitude.
+
+    + struct AbsorbThenEmit   ... the incoming photon is absorbed first; the denominator is E_i + omega_in - E_nu.
+    + struct EmitThenAbsorb   ... the outgoing photon is emitted first; the denominator is E_i - omega_out - E_nu.
+"""
+abstract type  AbstractTimeOrdering                             end
+struct     AbsorbThenEmit    <:  AbstractTimeOrdering           end
+struct     EmitThenAbsorb    <:  AbstractTimeOrdering           end
+
+
+"""
+`struct  KramersHeisenberg.Channel`
+    ... defines a type for a single second-order amplitude of well-defined multipoles, gauge, time ordering and intermediate symmetry.
+
+    + inMultipole     ::EmMultipole            ... multipole of the incoming photon.
+    + outMultipole    ::EmMultipole            ... multipole of the outgoing photon.
+    + gauge           ::EmGauge                ... gauge in which both photon vertices are evaluated.
+    + timeOrdering    ::AbstractTimeOrdering   ... time ordering of the two photon vertices.
+    + symmetry        ::LevelSymmetry          ... total symmetry J^P of the intermediate levels.
+    + amplitude       ::ComplexF64             ... second-order amplitude, summed over all intermediate levels of this symmetry.
+"""
+struct  Channel
+    inMultipole       ::EmMultipole
+    outMultipole      ::EmMultipole
+    gauge             ::EmGauge
+    timeOrdering      ::KramersHeisenberg.AbstractTimeOrdering
+    symmetry          ::LevelSymmetry
+    amplitude         ::ComplexF64
+end
+
+
+"""
+`KramersHeisenberg.Channel()`
+    ... constructor for an `empty` instance of KramersHeisenberg.Channel.
+"""
+function Channel()
+    Channel(E1, E1, Basics.Coulomb, AbsorbThenEmit(), LevelSymmetry(AngularJ64(0), Basics.plus), ComplexF64(0.))
+end
+
+
+# `Base.show(io::IO, channel::KramersHeisenberg.Channel)`  ... prepares a proper printout of the variable channel.
+function Base.show(io::IO, channel::KramersHeisenberg.Channel)
+    println(io, "inMultipole:        $(channel.inMultipole)  ")
+    println(io, "outMultipole:       $(channel.outMultipole)  ")
+    println(io, "gauge:              $(channel.gauge)  ")
+    println(io, "timeOrdering:       $(channel.timeOrdering)  ")
+    println(io, "symmetry:           $(channel.symmetry)  ")
+    println(io, "amplitude:          $(channel.amplitude)  ")
+end
+
+
+"""
+`struct  KramersHeisenberg.ReducedAmplitude`
+    ... defines a type for a rank-K amplitude U^(K), summed coherently over all intermediate symmetries and both time orderings.
+
+    + K               ::AngularJ64             ... rank to which the two photon multipoles are coupled.
+    + inMultipole     ::EmMultipole            ... multipole of the incoming photon.
+    + outMultipole    ::EmMultipole            ... multipole of the outgoing photon.
+    + gauge           ::EmGauge                ... gauge in which both photon vertices are evaluated.
+    + amplitude       ::ComplexF64             ... reduced amplitude U^(K).
+"""
+struct  ReducedAmplitude
+    K                 ::AngularJ64
+    inMultipole       ::EmMultipole
+    outMultipole      ::EmMultipole
+    gauge             ::EmGauge
+    amplitude         ::ComplexF64
+end
+
+
+"""
+`KramersHeisenberg.ReducedAmplitude()`
+    ... constructor for an `empty` instance of KramersHeisenberg.ReducedAmplitude.
+"""
+function ReducedAmplitude()
+    ReducedAmplitude(AngularJ64(0), E1, E1, Basics.Coulomb, ComplexF64(0.))
+end
+
+
+# `Base.show(io::IO, reduced::KramersHeisenberg.ReducedAmplitude)`  ... prepares a proper printout of the variable reduced.
+function Base.show(io::IO, reduced::KramersHeisenberg.ReducedAmplitude)
+    println(io, "K:                  $(reduced.K)  ")
+    println(io, "inMultipole:        $(reduced.inMultipole)  ")
+    println(io, "outMultipole:       $(reduced.outMultipole)  ")
+    println(io, "gauge:              $(reduced.gauge)  ")
+    println(io, "amplitude:          $(reduced.amplitude)  ")
+end
+
+
+#################################################################################################################################
+#################################################################################################################################
+
+
+"""
+`KramersHeisenberg.amplitude(channel::KramersHeisenberg.Channel, finalLevel::Level, initialLevel::Level, inOmega::Float64,
+                             outOmega::Float64, intermediates::Union{Multiplet, Array{AtomicState.GreenChannel,1}}, grid::Radial.Grid;
+                             rescaleLength::Bool, width::Float64=0., selfTolerance::Float64=1.0e-6, printout::Bool=false)`
+    ... to compute the second-order amplitude of the given channel, i.e. the sum over all intermediate levels of the channel symmetry,
+
+            SUM_nu   <f || O(second vertex) || nu> <nu || O(first vertex) || i>  /  denominator(nu) .
+
+        For width = 0., an intermediate level with |denominator| < selfTolerance is skipped since the perturbative expression is not defined
+        there. For width > 0., the denominator of the AbsorbThenEmit ordering becomes E_i + omega_in - E_nu + i*width/2 and no level is
+        skipped; the EmitThenAbsorb ordering moves away from the intermediate levels and carries no width in either case.
+
+        rescaleLength has deliberately NO default: with rescaleLength = true each vertex in Babushkin gauge is multiplied with
+        KramersHeisenberg.offShellFactor(), and this decides which power of the photon energies the amplitude carries. The caller must know
+        which form its cross section expects. All energies are in [a.u.]. An amplitude::ComplexF64 is returned, which is zero if
+        no intermediate level has the requested symmetry; see KramersHeisenberg.missingSymmetries().
+"""
+function amplitude(channel::KramersHeisenberg.Channel, finalLevel::Level, initialLevel::Level, inOmega::Float64, outOmega::Float64,
+                   intermediates::Union{Multiplet, Array{AtomicState.GreenChannel,1}}, grid::Radial.Grid;
+                   rescaleLength::Bool, width::Float64=0., selfTolerance::Float64=1.0e-6, printout::Bool=false)
+    if  width < 0.    error("KramersHeisenberg.amplitude(): a negative width = $width is not allowed.")    end
+
+    U = ComplexF64(0.)
+    for  nuLevel in KramersHeisenberg.intermediateLevels(intermediates, channel.symmetry)
+        if      channel.timeOrdering == AbsorbThenEmit()
+            denominator = initialLevel.energy + inOmega - nuLevel.energy
+            if      width > 0.                              denominator = ComplexF64(denominator, 0.5 * width)
+            elseif  abs(denominator) < selfTolerance        continue
+            end
+            wa = emissionVertex(  channel.outMultipole, channel.gauge, outOmega, finalLevel, nuLevel,      grid, rescaleLength, printout)
+            wb = absorptionVertex(channel.inMultipole,  channel.gauge, inOmega,  nuLevel,    initialLevel, grid, rescaleLength, printout)
+        else
+            denominator = initialLevel.energy - outOmega - nuLevel.energy
+            if  abs(denominator) < selfTolerance            continue    end
+            wa = absorptionVertex(channel.inMultipole,  channel.gauge, inOmega,  finalLevel, nuLevel,      grid, rescaleLength, printout)
+            wb = emissionVertex(  channel.outMultipole, channel.gauge, outOmega, nuLevel,    initialLevel, grid, rescaleLength, printout)
+        end
+        U = U + wa * wb / denominator
+    end
+
+    return( U )
+end
+
+
+"""
+`KramersHeisenberg.absorptionVertex(mp::EmMultipole, gauge::EmGauge, omega::Float64, upperLevel::Level, lowerLevel::Level,
+                                    grid::Radial.Grid, rescaleLength::Bool, printout::Bool)`
+    ... to compute the reduced matrix element <upperLevel || O(mp, absorption) || lowerLevel> for a photon of energy omega, which need not
+        agree with the transition energy. A value::ComplexF64 is returned.
+"""
+function absorptionVertex(mp::EmMultipole, gauge::EmGauge, omega::Float64, upperLevel::Level, lowerLevel::Level,
+                          grid::Radial.Grid, rescaleLength::Bool, printout::Bool)
+    wa = PhotoEmission.amplitude(Basics.Absorption(), mp, gauge, omega, upperLevel, lowerLevel, grid; display=false, printout=printout)
+    if  rescaleLength    wa = wa * KramersHeisenberg.offShellFactor(gauge, omega, upperLevel, lowerLevel)    end
+
+    return( wa )
+end
+
+
+"""
+`KramersHeisenberg.determineChannels(finalLevel::Level, initialLevel::Level, multipoles::Array{EmMultipole,1}, gauges::Array{UseGauge,1})`
+    ... to determine all channels (incoming and outgoing multipole, gauge, time ordering, intermediate symmetry) that contribute to the
+        scattering from initialLevel to finalLevel. Two electric multipoles give rise to one channel per requested gauge, two magnetic
+        multipoles to a single channel with gauge = Basics.Magnetic; combinations of an electric with a magnetic multipole are NOT
+        generated. For inMultipole != outMultipole, the two time orderings proceed via different intermediate symmetries.
+        A channels::Array{KramersHeisenberg.Channel,1} is returned with all amplitudes still set to zero.
+"""
+function determineChannels(finalLevel::Level, initialLevel::Level, multipoles::Array{EmMultipole,1}, gauges::Array{UseGauge,1})
+    channels = KramersHeisenberg.Channel[]
+    symi     = LevelSymmetry(initialLevel.J, initialLevel.parity);    symf = LevelSymmetry(finalLevel.J, finalLevel.parity)
+    for  mpIn in multipoles,  mpOut in multipoles
+        absorbFirst = AngularMomentum.allowedTotalSymmetries(symf, mpOut, mpIn, symi)
+        emitFirst   = AngularMomentum.allowedTotalSymmetries(symf, mpIn, mpOut, symi)
+        for  symmetry in union(absorbFirst, emitFirst)
+            for  gauge in gauges
+                if      mpIn.electric   &&  mpOut.electric   &&  gauge == Basics.UseCoulomb      gaugex = Basics.Coulomb
+                elseif  mpIn.electric   &&  mpOut.electric   &&  gauge == Basics.UseBabushkin    gaugex = Basics.Babushkin
+                elseif  !mpIn.electric  &&  !mpOut.electric  &&  gauge == gauges[1]              gaugex = Basics.Magnetic
+                else    continue
+                end
+                if  symmetry in absorbFirst   push!(channels, Channel(mpIn, mpOut, gaugex, AbsorbThenEmit(), symmetry, 0.0im))    end
+                if  symmetry in emitFirst     push!(channels, Channel(mpIn, mpOut, gaugex, EmitThenAbsorb(), symmetry, 0.0im))    end
+            end
+        end
+    end
+
+    return( channels )
+end
+
+
+"""
+`KramersHeisenberg.emissionVertex(mp::EmMultipole, gauge::EmGauge, omega::Float64, lowerLevel::Level, upperLevel::Level,
+                                  grid::Radial.Grid, rescaleLength::Bool, printout::Bool)`
+    ... to compute the reduced matrix element <lowerLevel || O(mp, emission) || upperLevel> for a photon of energy omega, which need not
+        agree with the transition energy. A value::ComplexF64 is returned.
+"""
+function emissionVertex(mp::EmMultipole, gauge::EmGauge, omega::Float64, lowerLevel::Level, upperLevel::Level,
+                        grid::Radial.Grid, rescaleLength::Bool, printout::Bool)
+    wa = PhotoEmission.amplitude(Basics.Emission(), mp, gauge, omega, lowerLevel, upperLevel, grid; display=false, printout=printout)
+    if  rescaleLength    wa = wa * KramersHeisenberg.offShellFactor(gauge, omega, lowerLevel, upperLevel)    end
+
+    return( wa )
+end
+
+
+"""
+`KramersHeisenberg.intermediateLevels(multiplet::Multiplet, symmetry::LevelSymmetry)`
+    ... to select all levels of the multiplet with the given symmetry; a levels::Array{Level,1} is returned, empty if there is none.
+"""
+function intermediateLevels(multiplet::Multiplet, symmetry::LevelSymmetry)
+    return( filter(level -> LevelSymmetry(level.J, level.parity) == symmetry, multiplet.levels) )
+end
+
+
+"""
+`KramersHeisenberg.intermediateLevels(gChannels::Array{AtomicState.GreenChannel,1}, symmetry::LevelSymmetry)`
+    ... to collect the levels of all Green-function channels with the given symmetry; a levels::Array{Level,1} is returned, empty if there
+        is no such channel.
+"""
+function intermediateLevels(gChannels::Array{AtomicState.GreenChannel,1}, symmetry::LevelSymmetry)
+    levels = Level[]
+    for  gChannel in gChannels
+        if  gChannel.symmetry == symmetry    append!(levels, gChannel.gMultiplet.levels)    end
+    end
+
+    return( levels )
+end
+
+
+"""
+`KramersHeisenberg.missingSymmetries(channels::Array{KramersHeisenberg.Channel,1},
+                                     intermediates::Union{Multiplet, Array{AtomicState.GreenChannel,1}})`
+    ... to determine those symmetries that are required by the channels but for which there is no intermediate level. The amplitudes of
+        these channels are zero because of an incomplete intermediate basis and not because of a selection rule, and the caller should say
+        so before any amplitude is computed. A symmetries::Array{LevelSymmetry,1} is returned.
+"""
+function missingSymmetries(channels::Array{KramersHeisenberg.Channel,1}, intermediates::Union{Multiplet, Array{AtomicState.GreenChannel,1}})
+    symmetries = LevelSymmetry[]
+    for  channel in channels
+        if  channel.symmetry in symmetries    continue    end
+        if  isempty( KramersHeisenberg.intermediateLevels(intermediates, channel.symmetry) )    push!(symmetries, channel.symmetry)    end
+    end
+
+    return( symmetries )
+end
+
+
+"""
+`KramersHeisenberg.offShellFactor(gauge::EmGauge, omega::Float64, levelA::Level, levelB::Level)`
+    ... to compute the factor |E_A - E_B| / omega by which a length-form vertex is multiplied if it is to be brought to the velocity form.
+        The length and velocity forms agree only on shell, omega = |E_A - E_B|, whereas both vertices of a second-order amplitude are
+        evaluated at photon energies that differ from the transition energy. For small omega the length-form amplitude of
+        PhotoEmission.amplitude() is proportional to omega and the velocity-form amplitude is independent of it.
+
+        The factor holds in the long-wavelength limit of an E1 vertex only, and it REPLACES the length form by the velocity form rather than
+        correcting it. Two amplitudes that agree after this rescaling have therefore been compared on shell and not off shell.
+        A factor::Float64 is returned, which is 1. for all gauges but Basics.Babushkin and for a vanishing omega or transition energy.
+"""
+function offShellFactor(gauge::EmGauge, omega::Float64, levelA::Level, levelB::Level)
+    if  gauge != Basics.Babushkin                              return( 1.0 )    end
+    deltaE = abs(levelA.energy - levelB.energy)
+    if  omega < 1.0e-12  ||  deltaE < 1.0e-12                  return( 1.0 )    end
+
+    return( deltaE / omega )
+end
+
+
+"""
+`KramersHeisenberg.reducedAmplitudes(channels::Array{KramersHeisenberg.Channel,1}, finalLevel::Level, initialLevel::Level)`
+    ... to recouple the (already computed) channel amplitudes to the rank-K amplitudes U^(K), as given in the docstring of this module; one
+        amplitude is formed for each combination of multipoles, gauge and allowed rank K. The sum over all magnetic quantum numbers of the
+        squared matrix element is then SUM_K (2K+1) |U^(K)|^2. A reduced::Array{KramersHeisenberg.ReducedAmplitude,1} is returned.
+"""
+function reducedAmplitudes(channels::Array{KramersHeisenberg.Channel,1}, finalLevel::Level, initialLevel::Level)
+    reduced = KramersHeisenberg.ReducedAmplitude[]
+    Ji      = initialLevel.J;    Jf = finalLevel.J
+    for  (mpIn, mpOut, gauge) in unique( [(ch.inMultipole, ch.outMultipole, ch.gauge)  for ch in channels] )
+        Lin = AngularJ64(mpIn.L);    Lout = AngularJ64(mpOut.L)
+        for  K in intersect( Basics.oplus(Ji, Jf), Basics.oplus(Lin, Lout) )
+            U = ComplexF64(0.)
+            for  ch in channels
+                if  (ch.inMultipole, ch.outMultipole, ch.gauge) != (mpIn, mpOut, gauge)    continue    end
+                J = ch.symmetry.J
+                # All phases are obtained from twice the angular momenta; each of the two exponents is an integer.
+                if      ch.timeOrdering == AbsorbThenEmit()
+                    exponent = div( Basics.twice(J) - Basics.twice(Jf) + Basics.twice(K), 2)
+                    w6j      = AngularMomentum.Wigner_6j(Jf, Lout, J, Lin, Ji, K)
+                else
+                    exponent = div( Basics.twice(J) - Basics.twice(Ji), 2) + mpIn.L + mpOut.L
+                    w6j      = AngularMomentum.Wigner_6j(Jf, Lin, J, Lout, Ji, K)
+                end
+                U = U + (iseven(exponent) ? 1.0 : -1.0) * w6j * ch.amplitude
+            end
+            push!( reduced, ReducedAmplitude(K, mpIn, mpOut, gauge, U) )
+        end
+    end
+
+    return( reduced )
+end
+
+end # module

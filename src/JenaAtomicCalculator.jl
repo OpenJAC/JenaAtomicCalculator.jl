@@ -121,7 +121,7 @@ export AbstractComputeTheme, AbstractConfigurationRestriction, AbstractConfigura
        Integral,
        InteractionStrength, InternalConv, InternalConversion, InternalRecombination, IsOccupied,
        IsotopeShift, IsotopicFraction,
-       Kronecker,
+       KramersHeisenberg, Kronecker,
        LandeZeeman, LeadingConfiguration, LeadingConfigurationR, LeftCircular, Level, LevelSelection,
        LevelSymmetry, LineSelection, Liouville, LSjj, LSjjSettings,
        M1, M2, M3, M4, ManyElectron, MeanConfiguration, MeanFieldBasis, MeanFieldMultiplet, MeanFieldSettings,
@@ -252,6 +252,7 @@ include("module-PhotoRecombination.jl")
 include("module-AutoIonization.jl")
 include("module-ElectronCapture.jl")
 include("module-DielectronicRecombination.jl")
+include("module-KramersHeisenberg.jl")
 include("module-RayleighCompton.jl")
 include("module-ParticleScattering.jl")
 include("module-PhotonScattering.jl")
