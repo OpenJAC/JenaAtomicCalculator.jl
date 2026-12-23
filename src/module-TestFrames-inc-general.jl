@@ -4497,9 +4497,7 @@ function testModule_Rmatrix(; short::Bool=true)
     #     zero there -- a defect in the bracket's sign or factors would show up here, independent of anything
     #     about Continuum.coulombMatchingPair. Second, end-to-end: K is finite at several open-channel trial
     #     energies strictly between poles, and the two guard clauses (within 1.0e-6 of a pole; below threshold)
-    #     each raise. The smooth, roughly-pi-per-gap phase progression a finer scan shows (manually verified,
-    #     recorded in `b26.11`) is not re-checked here -- it is a physical trend, not an exact invariant, and
-    #     this module's own established testing style keeps those two apart.
+    #     each raise. That K is also RIGHT is what section (11) checks.
     nsL2b, nsS2b = primitives2.grid.nsL, primitives2.grid.nsS
     a9           = primitives2.grid.tL[end]
     α9           = Defaults.getDefaults("alpha");   wc9 = 1/α9
@@ -4520,7 +4518,7 @@ function testModule_Rmatrix(; short::Bool=true)
         Emid = 0.5 * (openPoles9[j] + openPoles9[j+1])
         try
             push!( Ks9, Rmatrix.computeSingleChannelKmatrix(Emid, 1, channels2, eigen8.values, amplitudes8,
-                                                              primitives2, settings5, Zbar9) )
+                                                              primitives2, settings5, Zbar9, 0.) )
         catch
             push!( Ks9, NaN )
         end
@@ -4532,11 +4530,11 @@ function testModule_Rmatrix(; short::Bool=true)
     end
 
     guardRaised9 = try   Rmatrix.computeSingleChannelKmatrix(openPoles9[1], 1, channels2, eigen8.values,
-                                                              amplitudes8, primitives2, settings5, Zbar9);   false
+                                                              amplitudes8, primitives2, settings5, Zbar9, 0.);   false
                    catch;                                                                                     true   end
     guardRaised9b = try   Rmatrix.computeSingleChannelKmatrix(channels2[1].thresholdEnergy - 1.0, 1, channels2,
                                                                eigen8.values, amplitudes8, primitives2, settings5,
-                                                               Zbar9);                                   false
+                                                               Zbar9, 0.);                                   false
                     catch;                                                                               true   end
     if  !guardRaised9   ||   !guardRaised9b
         success = false
@@ -4554,9 +4552,9 @@ function testModule_Rmatrix(; short::Bool=true)
     Ek10       = eigen8.values[k10]
     spreadAt   = delta -> begin
         Ap = Rmatrix.computeEnergyNormalizedMixing(Ek10+delta, 1, channels2, eigen8.values, amplitudes8,
-                                                     primitives2, settings5, Zbar9)[k10]
+                                                     primitives2, settings5, Zbar9, 0.)[k10]
         Am = Rmatrix.computeEnergyNormalizedMixing(Ek10-delta, 1, channels2, eigen8.values, amplitudes8,
-                                                     primitives2, settings5, Zbar9)[k10]
+                                                     primitives2, settings5, Zbar9, 0.)[k10]
         abs(Ap - Am)
     end
     spreadCoarse10 = spreadAt(1.0e-3)
@@ -4573,12 +4571,32 @@ function testModule_Rmatrix(; short::Bool=true)
     for  j = 1:min(5, length(openPoles9)-1)
         Emid = 0.5 * (openPoles9[j] + openPoles9[j+1])
         append!( As10, Rmatrix.computeEnergyNormalizedMixing(Emid, 1, channels2, eigen8.values, amplitudes8,
-                                                                primitives2, settings5, Zbar9) )
+                                                                primitives2, settings5, Zbar9, 0.) )
     end
     if  length(As10) == 0   ||   any(!isfinite, As10)
         success = false
         if printTest   info(iostream, "computeEnergyNormalizedMixing gave a non-finite A_Ek at an " *
                                       "open-channel midpoint between poles, expected finite throughout")   end
+    end
+
+    # (11) K = 0 EXACTLY, at every energy, for one electron in the field of the bare nucleus. Evaluated MIDWAY between two
+    #     poles, where a wrong sign of the charge in the Coulomb functions (K = 0.9 ... 2) or a missing Buttle correction
+    #     (K = -0.17 for this cutoff) shows; next to a pole neither can be seen.
+    keep11     = [ i   for  i = 1:length(basisDict[1].values)   if  basisDict[1].values[i] < 40. ]
+    basis11    = Basics.Eigen( basisDict[1].values[keep11], basisDict[1].vectors[keep11] )
+    channels11 = [ Rmatrix.Channel(realTarget, 1, Subshell(1000, 1), 0.) ]
+    w11        = Dict( 1 => [ v[nsL2b]   for  v in basis11.vectors ] )
+    poles11    = filter(en -> 1. < en < 6., basis11.values)
+    Ks11       = Float64[]
+    for  j = 1:length(poles11)-1
+        en     = (poles11[j] + poles11[j+1]) / 2 + 0.1 * (poles11[j+1] - poles11[j])
+        buttle = Rmatrix.computeButtleCorrection(en, 1, basis11, primitives2, settings5, nm2.Z)
+        push!( Ks11, Rmatrix.computeSingleChannelKmatrix(en, 1, channels11, basis11.values, w11, primitives2, settings5, nm2.Z, buttle) )
+    end
+    if  length(Ks11) < 3   ||   maximum(abs.(Ks11)) > 1.0e-3
+        success = false
+        if printTest   info(iostream, "computeSingleChannelKmatrix gives $Ks11 between the poles of a pure Coulomb problem, " *
+                                      "expected zero")   end
     end
 
     println(iostream, "Rmatrix: Stage R-2a's determineChannels, pinned against the angular-momentum " *
@@ -4603,7 +4621,8 @@ function testModule_Rmatrix(; short::Bool=true)
                       "midpoints between poles, and against both guard clauses raising where they should; " *
                       "and Stage R-9's computeEnergyNormalizedMixing, checked against A_Ek's own regularity " *
                       "across a pole (a shrinking spread between two step sizes, not a one-off coincidence) " *
-                      "and against finiteness at the same open-channel midpoints.")
+                      "and against finiteness at the same open-channel midpoints; and K = 0 between the poles " *
+                      "of a pure Coulomb problem, including the Buttle correction.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_Rmatrix()::", success)
     return( success )

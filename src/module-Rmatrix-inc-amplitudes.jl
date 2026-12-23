@@ -74,44 +74,136 @@ end
 
 
 """
+`Rmatrix.computeButtleCorrection(epsilon::Float64, kappa::Int64, basis::Basics.Eigen, primitives::Bsplines.Primitives,
+                                 settings::Rmatrix.Settings, Znuc::Float64)`
+    ... computes the part of the pole sum `sum_k w_k(a)^2 / (E_k-E)` that is missing because only finitely many states are
+        retained. The missing high poles are taken from the zero-order ONE-ELECTRON problem in the nuclear potential, the same
+        problem whose eigenstates `basis = basisDict[kappa]` (`Rmatrix.generateContinuumBasis`) carry the ladder: its complete
+        sum follows from the exact regular solution at `r = a`, and the retained states are subtracted from it. `epsilon` is
+        the kinetic energy of the free electron and `Znuc` the bare nuclear charge.
+
+        That regular solution is `F + K0 G` in Coulomb functions of charge `Znuc`. `K0` (zero for a point nucleus) is not
+        assumed but read from the retained eigenstates, which satisfy the boundary condition exactly at their own energies.
+        The complete sum and the retained sum both diverge at each of these energies while their difference is smooth; the
+        difference is therefore evaluated midway between them and interpolated linearly in `epsilon`.
+
+        WITHOUT THIS TERM the error of `R(E)` is largest midway between two poles and vanishes at the poles, so that a cross
+        section oscillates with the pole spacing: by about 20 % for Be^+ with a cutoff of 40 Ha. A check made next to a pole
+        cannot see it.
+
+        Raises an error if `epsilon` lies above the range that the retained states cover. Returns `buttle::Float64`, to be
+        added to the pole sum, i.e. in units of `2a R(E)`.
+"""
+function computeButtleCorrection(epsilon::Float64, kappa::Int64, basis::Basics.Eigen, primitives::Bsplines.Primitives,
+                                 settings::Rmatrix.Settings, Znuc::Float64)
+    a     = primitives.grid.tL[end];    nsL = primitives.grid.nsL
+    b     = settings.blochConstant;     l   = Basics.subshell_l( Subshell(9, kappa) )
+    w     = [ v[nsL]   for  v in basis.vectors ]
+    # Coulomb functions become unreliable very close to threshold; the correction is smooth and is extrapolated there.
+    poles = [ en   for  en in basis.values   if  en > 0.05 ]
+    length(poles) < 3   &&   error("Rmatrix.computeButtleCorrection(): only $(length(poles)) retained states of kappa = $kappa " *
+                                   "lie above threshold, at least 3 are needed; enlarge continuumEnergyCutoff.")
+    mids  = [ (poles[i] + poles[i+1]) / 2   for  i = 1:length(poles)-1 ]
+    epsilon > mids[end]   &&   error("Rmatrix.computeButtleCorrection(): the electron energy $epsilon Ha is above the range " *
+                                     "covered by the retained states of kappa = $kappa (up to $(mids[end]) Ha); enlarge " *
+                                     "continuumEnergyCutoff.")
+    # The charge has the sign of V(r) in the Coulomb functions, i.e. it is negative for an attractive nucleus.
+    pairAt(en)  = Continuum.coulombMatchingPair(a, Znuc, en, kappa, l, -Znuc)
+    phaseAt(en) = begin   p = pairAt(en);   atan( -exteriorBracket(p.fu, p.fl, a, kappa, b) / exteriorBracket(p.gu, p.gl, a, kappa, b) )   end
+
+    i     = clamp( searchsortedlast(mids, epsilon), 1, length(mids)-1 )
+    tails = Float64[]
+    for  j in (i, i+1)
+        p     = pairAt(mids[j])
+        K0    = tan( (phaseAt(poles[j]) + phaseAt(poles[j+1])) / 2 )
+        exact = 2a * (p.fu + K0*p.gu) / exteriorBracket(p.fu + K0*p.gu, p.fl + K0*p.gl, a, kappa, b)
+        push!( tails, exact - sum( w.^2 ./ (basis.values .- mids[j]) ) )
+    end
+    buttle = tails[1] + (tails[2] - tails[1]) * (epsilon - mids[i]) / (mids[i+1] - mids[i])
+
+    return( buttle )
+end
+
+
+"""
+`Rmatrix.computeEnergyNormalizedMixing(energy::Float64, channelIdx::Int64, channels::Array{Rmatrix.Channel,1},
+                                        poleEnergies::Array{Float64,1}, amplitudes::Dict{Int64,Vector{Float64}},
+                                        primitives::Bsplines.Primitives, settings::Rmatrix.Settings, Zbar::Float64,
+                                        buttle::Float64)`
+    ... computes the real, energy-normalized mixing coefficients `A_Ek` (DARC eq. 1.20/1.75, real K-matrix form) that express
+        the single-channel continuum state at `energy` as `Psi_E = sum_k A_Ek Psi_k` over the inner-region eigenstates. With
+        the boundary relation `P(a) = R(E) bracket(P,Q)(a)` of `Rmatrix.computeSingleChannelKmatrix`, one obtains for one
+        open channel
+
+            A_Ek = w_k(a) P(a) / [ (E_k-E) * 2a R(E) ],      P(a) = N (F(a) + K G(a)),
+
+        where `2a R(E)` includes the `buttle` term (`Rmatrix.computeButtleCorrection`) and `N = sqrt(q/(pi*epsilon)) /
+        sqrt(1+K^2)` is the energy normalization that `Continuum.matchAtRadius` uses for every continuum orbital in JAC.
+
+        `A_Ek` is regular across a pole: `R(E)` and `1/(E_k-E)` both diverge there, but their ratio tends to `P(a)/w_k(a)`.
+        This also means that near a pole `A_Ek` hardly depends on `K` or on `buttle`; the result must be tested between poles.
+
+        Only the real, standing-wave form is given, which is sufficient for total cross sections; the complex `(1+iK)^-1`
+        transform (DARC eq. 1.28) is needed for angle-resolved observables only and is not attempted.
+
+        Returns `A::Vector{Float64}`, one entry per pole, in the order of `poleEnergies`.
+"""
+function computeEnergyNormalizedMixing(energy::Float64, channelIdx::Int64, channels::Array{Rmatrix.Channel,1},
+                                        poleEnergies::Array{Float64,1}, amplitudes::Dict{Int64,Vector{Float64}},
+                                        primitives::Bsplines.Primitives, settings::Rmatrix.Settings, Zbar::Float64,
+                                        buttle::Float64)
+    w       = amplitudes[channelIdx]
+    kappa   = channels[channelIdx].kappa
+    l       = Basics.subshell_l( Subshell(9, kappa) )
+    a       = primitives.grid.tL[end]
+    epsilon = energy - channels[channelIdx].thresholdEnergy
+
+    K = computeSingleChannelKmatrix(energy, channelIdx, channels, poleEnergies, amplitudes, primitives, settings, Zbar, buttle)
+
+    pair = Continuum.coulombMatchingPair(a, Zbar, epsilon, kappa, l, -Zbar)
+    q    = pair.x / a
+    N    = sqrt( q / (pi*epsilon) ) / sqrt(1 + K^2)
+    Pa   = N * (pair.fu + K*pair.gu)
+
+    poleSum = sum( w[k]^2 / (poleEnergies[k] - energy)   for  k = 1:length(w) )  +  buttle
+
+    A = [ w[k] * Pa / ( (poleEnergies[k] - energy) * poleSum )   for  k = 1:length(w) ]
+
+    return( A )
+end
+
+
+"""
 `Rmatrix.computeSingleChannelKmatrix(energy::Float64, channelIdx::Int64, channels::Array{Rmatrix.Channel,1},
                                       poleEnergies::Array{Float64,1}, amplitudes::Dict{Int64,Vector{Float64}},
-                                      primitives::Bsplines.Primitives, settings::Rmatrix.Settings, Zbar::Float64)`
-    ... computes the single-channel K-matrix (the tangent of the extra, non-Coulomb phase shift) at `energy`, for a
-        calculation with exactly ONE channel open and none closed. Re-derived directly from the R-matrix boundary
-        relation `P(a) = R(E) [2ac Q(a) - (b+kappa) P(a)]` (Norrington's DARC manual, eq. 1.20/1.21, whose own
-        conventions already match `Bsplines.setupBlochSurfaceMatrix`'s `Q(a)/P(a) = (b+kappa)/(2ac)` exactly) rather
-        than from that source's multichannel `X`/`K` matrix indexing, whose transcription left real ambiguity for the
-        case of two or more channels. Writing `bracket(P,Q) = 2ac Q(a) - (b+kappa) P(a)` and `P = F + K G` for the
-        exterior (r>a) solution, linearity of the bracket in `(P,Q)` gives
+                                      primitives::Bsplines.Primitives, settings::Rmatrix.Settings, Zbar::Float64,
+                                      buttle::Float64)`
+    ... computes the single-channel K-matrix, the tangent of the non-Coulomb phase shift, at `energy` for exactly one open
+        channel. It is derived from the R-matrix boundary relation `P(a) = R(E) [2ac Q(a) - (b+kappa) P(a)]` (Norrington's
+        DARC manual, eq. 1.20/1.21; the bracket matches `Bsplines.setupBlochSurfaceMatrix`). With the exterior solution
+        `P = F + K G` and `bracket` linear in `(P,Q)`,
 
-            K = [ R(E) bracket(F,F_Q) - F(a) ] / [ G(a) - R(E) bracket(G,G_Q) ]
+            K = [ R(E) bracket(F,F_Q) - F(a) ] / [ G(a) - R(E) bracket(G,G_Q) ],
 
-        with `R(E) = (1/2a) sum_k w_k(a)^2 / (E_k-E)` built from `amplitudes[channelIdx]` and `poleEnergies`, and
-        `F, F_Q, G, G_Q` the regular/irregular Dirac-Coulomb reference solutions and their small components at `r=a`,
-        read from `Continuum.coulombMatchingPair`. That call needs the free ELECTRON's own kinetic energy, `energy -
-        channels[channelIdx].thresholdEnergy` -- NOT the total (N+1)-electron `energy` the pole sum itself runs on --
-        exactly as `PhotoIonizationRmatrix.computeCrossSections` already forms its own `omega` the same way; passing
-        `energy` unchanged to `coulombMatchingPair` sends a many-electron energy into a single-electron asymptotic
-        formula and fails outright (`q^2 < 0`) the moment the two differ by more than the free electron's own
-        kinetic energy. `K` is independent of any common rescaling of `F` and `G` together, so the result does not
-        depend on which energy-normalization convention that pair happens to carry.
+        where `2a R(E) = sum_k w_k(a)^2 / (E_k-E) + buttle` and `buttle` is the contribution of the states that are not
+        retained (`Rmatrix.computeButtleCorrection`). It is a required argument, since omitting it gives a `K` that is right
+        at the poles and wrong between them.
 
-        This is a PHASE-SHIFT diagnostic only -- it says nothing yet about the absolute, energy-normalized amplitude
-        a photoionization cross section needs; that is left to a later stage. Raises an error if `energy` lies within
-        `1.0e-6` of a pole (the sum is singular there by construction), if `energy` is below the channel's own
-        threshold (the channel is closed, and the exterior matching this builds on is only meaningful when open), or
-        if the exterior matching denominator vanishes (the extra phase shift is exactly `pi/2` at that energy).
-        Returns `K::Float64`.
+        `Zbar` is the (positive) residual charge of the ion. The Coulomb functions need the free electron's kinetic energy
+        `energy - thresholdEnergy`, not the total energy of the pole sum. For a pure Coulomb problem `K = 0` at every energy,
+        which is the test to apply to any change of this function.
+
+        Raises an error if `energy` lies within `1.0e-6` of a pole, if the channel is closed at `energy`, or if the matching
+        denominator vanishes, i.e. if the phase shift is exactly `pi/2`. Returns `K::Float64`.
 """
 function computeSingleChannelKmatrix(energy::Float64, channelIdx::Int64, channels::Array{Rmatrix.Channel,1},
                                       poleEnergies::Array{Float64,1}, amplitudes::Dict{Int64,Vector{Float64}},
-                                      primitives::Bsplines.Primitives, settings::Rmatrix.Settings, Zbar::Float64)
+                                      primitives::Bsplines.Primitives, settings::Rmatrix.Settings, Zbar::Float64,
+                                      buttle::Float64)
     w     = amplitudes[channelIdx]
     kappa = channels[channelIdx].kappa
     l     = Basics.subshell_l( Subshell(9, kappa) )
     a     = primitives.grid.tL[end]
-    α     = Defaults.getDefaults("alpha");   wc = 1/α
     b     = settings.blochConstant
 
     minimum( abs.(poleEnergies .- energy) ) < 1.0e-6   &&
@@ -124,14 +216,13 @@ function computeSingleChannelKmatrix(energy::Float64, channelIdx::Int64, channel
               "threshold $(channels[channelIdx].thresholdEnergy) -- the channel is closed there, and the exterior " *
               "Coulomb-function matching this function builds on is only meaningful for an open channel.")
 
-    R = sum( w[k]^2 / (poleEnergies[k] - energy)   for  k = 1:length(w) )   / (2*a)
+    R = ( sum( w[k]^2 / (poleEnergies[k] - energy)   for  k = 1:length(w) ) + buttle )  /  (2*a)
 
-    pair = Continuum.coulombMatchingPair(a, Zbar, epsilon, kappa, l, Zbar)
+    # Z(r) = -r V(r) is +Zbar, but the charge has the sign of V(r) in the Coulomb functions: attractive is negative.
+    pair = Continuum.coulombMatchingPair(a, Zbar, epsilon, kappa, l, -Zbar)
 
-    bracket(P, PQ) = 2*a*wc*PQ - (b + kappa)*P
-
-    numerator   = R * bracket(pair.fu, pair.fl) - pair.fu
-    denominator = pair.gu - R * bracket(pair.gu, pair.gl)
+    numerator   = R * exteriorBracket(pair.fu, pair.fl, a, kappa, b) - pair.fu
+    denominator = pair.gu - R * exteriorBracket(pair.gu, pair.gl, a, kappa, b)
 
     abs(denominator) < 1.0e-13   &&
         error("Rmatrix.computeSingleChannelKmatrix(): the exterior matching denominator vanishes at energy = " *
@@ -142,57 +233,10 @@ end
 
 
 """
-`Rmatrix.computeEnergyNormalizedMixing(energy::Float64, channelIdx::Int64, channels::Array{Rmatrix.Channel,1},
-                                        poleEnergies::Array{Float64,1}, amplitudes::Dict{Int64,Vector{Float64}},
-                                        primitives::Bsplines.Primitives, settings::Rmatrix.Settings, Zbar::Float64)`
-    ... computes the real, energy-normalized mixing coefficients `A_Ek` (DARC eq. 1.20/1.75, real K-matrix form)
-        that express the PHYSICAL, energy-normalized single-channel continuum state at `energy` as `Psi_E =
-        sum_k A_Ek Psi_k` over Stage R-6/R-7's own CI eigenstates -- the quantity Stage R-8's K-matrix alone
-        does not give. Re-derived from the SAME trusted boundary relation `P(a) = R(E) bracket(P,Q)(a)` Stage
-        R-8 builds on: since that relation gives `bracket(P,Q)(a) = P(a)/R(E)` directly, DARC's own `A_Ek =
-        [1/2a(E_k-E)] sum_i w_ik(a) bracket(P,Q)_i(a)` collapses, for one channel, to
-
-            A_Ek = w_k(a) P(a) / [ (E_k-E) * 2a R(E) ]
-
-        with `P(a) = N (F(a) + K G(a))`, `K` taken from `Rmatrix.computeSingleChannelKmatrix` (reused, not
-        re-derived -- its own guard clauses, near a pole or below threshold, therefore apply here too), and `N
-        = cos(atan(K)) sqrt(q/(pi*epsilon)) = sqrt(q/(pi*epsilon)) / sqrt(1+K^2)` -- the SAME energy-
-        normalization convention `Continuum.matchAtRadius` already uses for any continuum orbital JAC builds
-        (`q` read off `pair.x/a` rather than recomputed), so this needs no reconciliation with DARC's own
-        cross-section prefactor at all (see Stage R-8's closing note in `b26.11`).
-
-        REGULAR ACROSS A POLE BY CONSTRUCTION, not merely by luck: both `R(E)` and the `1/(E_k-E)` weight
-        diverge as `energy -> poleEnergies[k]`, but their RATIO does not -- `2a R(E) ~ w_k(a)^2/
-        (poleEnergies[k]-energy)` dominates the sum near that pole, so `A_Ek -> P(a)/w_k(a)`, finite. Checked
-        numerically (approaching from both sides), not merely asserted; see `b26.11`.
-
-        ONLY THE REAL, STANDING-WAVE FORM is given here -- sufficient for the TOTAL (angle-integrated)
-        photoionization cross sections `PhotoIonizationRmatrix.jl` computes. The complex `(1+iK)^-1`
-        "minus"-state transform (DARC eq. 1.28), needed only for angle- or polarization-resolved observables,
-        is explicitly NOT attempted; do not extend this function toward it without asking first.
-
-        Returns `A::Vector{Float64}`, one entry per pole, in `poleEnergies`'s own order -- NOT yet wired into
-        any cross-section formula; that is left to a later stage.
+`Rmatrix.exteriorBracket(P::Float64, Q::Float64, a::Float64, kappa::Int64, blochConstant::Float64)`
+    ... evaluates `2ac Q - (b+kappa) P` for the two components at `r = a`; it vanishes for every eigenstate of the
+        Bloch-corrected problem. A value::Float64 is returned.
 """
-function computeEnergyNormalizedMixing(energy::Float64, channelIdx::Int64, channels::Array{Rmatrix.Channel,1},
-                                        poleEnergies::Array{Float64,1}, amplitudes::Dict{Int64,Vector{Float64}},
-                                        primitives::Bsplines.Primitives, settings::Rmatrix.Settings, Zbar::Float64)
-    w       = amplitudes[channelIdx]
-    kappa   = channels[channelIdx].kappa
-    l       = Basics.subshell_l( Subshell(9, kappa) )
-    a       = primitives.grid.tL[end]
-    epsilon = energy - channels[channelIdx].thresholdEnergy
-
-    K = computeSingleChannelKmatrix(energy, channelIdx, channels, poleEnergies, amplitudes, primitives, settings, Zbar)
-
-    pair = Continuum.coulombMatchingPair(a, Zbar, epsilon, kappa, l, Zbar)
-    q    = pair.x / a
-    N    = sqrt( q / (pi*epsilon) ) / sqrt(1 + K^2)
-    Pa   = N * (pair.fu + K*pair.gu)
-
-    denomSum = sum( w[k]^2 / (poleEnergies[k] - energy)   for  k = 1:length(w) )
-
-    A = [ w[k] * Pa / ( (poleEnergies[k] - energy) * denomSum )   for  k = 1:length(w) ]
-
-    return( A )
+function exteriorBracket(P::Float64, Q::Float64, a::Float64, kappa::Int64, blochConstant::Float64)
+    return( 2 * a * Defaults.getDefaults("speed of light: c") * Q  -  (blochConstant + kappa) * P )
 end

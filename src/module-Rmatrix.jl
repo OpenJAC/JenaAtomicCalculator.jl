@@ -14,10 +14,10 @@
         BSR themselves keep one inner-region stage shared by both kinds of calculation -- it is the field's own
         architecture, not a JAC invention.
 
-        STATUS, 22-Dec-2026 -- UNDER CONSTRUCTION, STAGES R-1 THROUGH R-7 (data model, channel determination,
+        STATUS, 23-Dec-2026 -- UNDER CONSTRUCTION, STAGES R-1 THROUGH R-9 (data model, channel determination,
         channel-CSF generation, the Bloch surface operator, the per-kappa continuum radial basis, the
         per-(channel,basis-state) CSF ladder, the Bloch-corrected Hamiltonian matrix, and the surface-
-        amplitude extraction) IN PLACE. Argued, planned and recorded in `internal/maintainance/b26.11` before
+        amplitude extraction; the single-channel K-matrix, energy-normalized mixing) IN PLACE. Argued, planned and recorded in `internal/maintainance/b26.11` before
         a single line of this file was written. WHAT EXISTS: `Rmatrix.Channel`/`Rmatrix.Settings` (Stage
         R-1); `Rmatrix.determineChannels` (Stage R-2a), which applies the angular-momentum triangle/parity
         rule to decide which (targetLevel,kappa) pairs reach a given total symmetry and assigns each survivor
@@ -48,11 +48,10 @@
         per channel and per pole, each CSF's CI coefficient against its own continuum subshell's EXACT
         boundary value `P(a) = primitiveVectors[sh][nsL]` -- the clamped-B-spline identity that the last
         large-component spline equals exactly 1 at `r = a`, every other spline exactly 0 there. BOUND-TYPE
-        (N+1)-electron correlation CSFs are NOT part of the ladder -- see `b26.11`. WHAT DOES NOT EXIST YET,
-        AND MUST NOT BE ASSUMED TO: assembling `R_ij(E) = sum_k w_ik w_jk / (2a(E_k-E))` itself from these
-        amplitudes, and anything downstream of it (a process-specific driver's own job, `PhotoIonizationRmatrix`
-        not yet started) -- calling anything beyond the functions and types above raises `UndefVarError`, not
-        a silently wrong result.
+        (N+1)-electron correlation CSFs are NOT part of the ladder -- see `b26.11`. Stage
+        R-8/R-9 add the outer-region matching for ONE open channel: `Rmatrix.computeSingleChannelKmatrix`,
+        `Rmatrix.computeEnergyNormalizedMixing` and the Buttle correction `Rmatrix.computeButtleCorrection`
+        both need. WHAT DOES NOT EXIST YET: the K-matrix of two or more simultaneously open channels.
 
         SCOPE, STATED SO IT IS NOT MISREAD LATER: this module and its planned companion
         `PhotoIonizationRmatrix` are bounded to PHOTOIONIZATION rate coefficients. Electron-impact excitation,
