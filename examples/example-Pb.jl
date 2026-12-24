@@ -380,52 +380,98 @@ elseif  false
     #
 elseif  false
     # Last visit:       24-Dec-2026
-    # Last successful:  unknown ... new branch, not yet judged.
+    # Last successful:  24-Dec-2026 ... sigma = 1.7621e-11, 1.4497e-09, 5.5166e-08 and 2.4913e-07 a.u. at 20, 60, 90 and 125 keV with
+    #                   E1, M1, E2, M2, identical in both gauges.
+    #                   The date rests on the physics: the gauges agree for all multipoles and angles, as they must for a complete spectrum,
+    #                   and the results do not change with a finer grid or a larger box. No width is included.
     #
     # Branch f (A HEAVY ION, MULTIPOLES): Rayleigh scattering on hydrogen-like uranium, 1s, at 20, 60 and 90 keV, below the 1s -> 2p
-    #   resonances near 98 and 102 keV, with the E1 multipole alone and with E1, M1, E2, M2.
+    #   resonances near 98 and 102 keV, and at 125 keV between the n = 4 and n = 5 resonances and the threshold at 132 keV. The E1
+    #   multipole alone is compared with E1, M1, E2, M2. The intermediate levels form the complete one-electron spectrum in the box, with
+    #   bound, continuum and negative-energy states.
     #
-    #   WHAT TO EXPECT. (1) With E1 alone, forward and backward scattering are equal; the other multipoles interfere with E1 and break this
-    #   symmetry. (2) At 20 keV, scattering at the MAGNETIC MOMENT of the 1s electron is as strong as the E1 scattering. Its cross section
-    #   for M1 alone is sigma = (pi/12) alpha^8 omega^2 g^4 with the bound-electron g-factor g = (2/3) (1 + 2 sqrt(1 - (alpha Z)^2)). It
-    #   grows with omega^2 only, against omega^4 for E1, and becomes small at 60 and 90 keV. (3) The gauges agree within 2 %, since the
-    #   wave functions of a hydrogen-like ion are exact.
+    #   WHAT TO EXPECT. (1) Both gauges agree to all digits printed. This is a test of the complete spectrum, since the gauges are
+    #   equivalent only if the continuum and the negative-energy states are included. (2) With E1 alone, forward and backward scattering
+    #   are equal; the other multipoles interfere with E1 and break this symmetry. (3) At 20 keV, scattering at the MAGNETIC MOMENT of the
+    #   1s electron is as strong as the E1 scattering. It grows with omega^2 only, against omega^4 for E1, and becomes small above 60 keV.
     #
-    #   WHAT IS MISSING. The intermediate levels are bound (n <= 4) and lack the continuum, which contributes noticeably to E1. The
-    #   diamagnetic part of the M1 amplitude arises from negative-energy states and is not included.
-    #
-    #   REPORT, 24-Dec-2026 (in a.u., Babushkin gauge):
+    #   REPORT, 24-Dec-2026 (in a.u., identical in Coulomb and Babushkin gauge):
     #
     #                                                            4 pi/sigma d sigma/d Omega  at
     #       omega [keV]   multipoles        sigma               0          90         180 degrees
-    #          20         E1                5.648e-12           1.4993     0.7504     1.4993
-    #                     E1, M1, E2, M2    1.414e-11           1.0498     0.9755     1.0484
-    #          60         E1                9.283e-10           1.4907     0.7546     1.4907
-    #                     E1, M1, E2, M2    1.003e-09           1.4286     0.7849     1.4318
-    #          90         E1                4.672e-08           1.4241     0.7880     1.4241
-    #                     E1, M1, E2, M2    4.704e-08           1.3816     0.8056     1.3959
+    #          20         E1                9.1227e-12          1.4998     0.7501     1.4998
+    #                     E1, M1, E2, M2    1.7621e-11          1.0860     0.9309     1.1903
+    #          60         E1                1.3737e-09          1.4958     0.7521     1.4958
+    #                     E1, M1, E2, M2    1.4497e-09          1.3940     0.7734     1.5125
+    #          90         E1                5.4797e-08          1.4400     0.7800     1.4400
+    #                     E1, M1, E2, M2    5.5166e-08          1.3881     0.7965     1.4262
+    #         125         E1                2.4385e-07          1.4355     0.7823     1.4355
+    #                     E1, M1, E2, M2    2.4913e-07          1.7224     0.7322     1.3578
     #
-    #   M1 scattering at the 1s level alone gives 8.508e-12 a.u. at 20 keV against 8.529e-12 of the closed form above.
-    #
-    #   THE SMALL FORWARD-BACKWARD ASYMMETRY IS NOT RELIABLE YET: at 60 keV the Coulomb gauge gives 1.4609 and 1.4220 at 0 and 180 degrees.
-    #   The velocity form is brought to the length form in the long-wavelength limit only, and the neglected terms are of the same order
-    #   as the interference of E1 with the higher multipoles.
+    #   THE CONTINUUM IS NOT A SMALL CORRECTION: with bound levels up to n = 4 only, the E1 cross section is 5.648e-12 at 20 keV, 9.283e-10
+    #   at 60 keV and 4.672e-08 a.u. at 90 keV. The difference between forward and backward scattering changes its sign between 90 and
+    #   125 keV. No width is included, so that the photon energies must stay away from the resonances.
     #
     grid       = Radial.Grid(Radial.Grid(true), rnt = 1.0e-7, h = 3.0e-2, rbox = 1.5)
     nm         = Nuclear.Model(92.)
-    gMultiplet = SelfConsistent.performSCF([Configuration(sa)  for sa in ["1s", "2s", "2p", "3s", "3p", "3d", "4s", "4p", "4d", "4f"]],
-                                           nm, grid, AsfSettings())
+    gMultiplet = KramersHeisenberg.oneElectronSpectrum(nm, AngularJ64(5//2), grid)
     for  multipoles in [ [E1], [E1, M1, E2, M2] ]
         scattering = PhotonScattering.Settings(PhotonScattering.Settings();
                         process        = PhotonScattering.RayleighScattering(),
                         approximation  = PhotonScattering.SecondOrderGreen(),
-                        photonEnergies = [2.0e4, 6.0e4, 9.0e4], multipoles = multipoles, gMultiplet = gMultiplet,
+                        photonEnergies = [2.0e4, 6.0e4, 9.0e4, 1.25e5], multipoles = multipoles, gMultiplet = gMultiplet,
                         polarThetas    = [0., pi/4, pi/2, 3pi/4, pi] )
 
         ion = Atomic.Computation(Atomic.Computation(), name="Rayleigh scattering on hydrogen-like uranium", grid=grid,
                                  nuclearModel=nm, initialConfigs = [Configuration("1s")], finalConfigs = [Configuration("1s")],
                                  processSettings = scattering )
         perform(ion; output=true)
+    end
+    #
+elseif  false
+    # Last visit:       24-Dec-2026
+    # Last successful:  24-Dec-2026 ... sigma = 2.146939e-08 a.u. (1s -> 1s, 0.30 a.u.) and 5.240648e-09 a.u. (1s -> 2s, 0.42 a.u.)
+    #                   The date rests on the physics: polarizabilities and Raman cross sections agree with exact non-relativistic values up
+    #                   to relativistic corrections, and both gauges agree.
+    #
+    # Branch g (HYDROGEN, COMPLETE SPECTRUM): Rayleigh scattering 1s -> 1s and Raman scattering 1s -> 2s on hydrogen below the ionization
+    #   threshold, with the complete one-electron spectrum in the box as intermediate levels.
+    #
+    #   WHAT TO EXPECT. The cross section is (8 pi/3) alpha^4 omega^4 alpha_d(omega)^2 with the dynamic dipole polarizability, and
+    #   (8 pi/3) alpha^4 omega omega_out^3 |M|^2 for the Raman line. The exact non-relativistic references were computed independently in a
+    #   Sturmian basis with 400-bit arithmetic. Relativistic corrections are of the order alpha^2 = 5e-5; they are enhanced next to a
+    #   resonance, near a zero of the amplitude and for a small energy of the outgoing photon.
+    #
+    #   REPORT, 24-Dec-2026 (both gauges agree to 6 digits; the polarizability is derived from the cross section):
+    #
+    #       1s -> 1s   omega [a.u.]   sigma [a.u.]    |alpha_d(omega)|   exact, non-relativistic
+    #                     0.10        5.437091e-11         4.78402             4.78430
+    #                     0.20        1.341710e-09         5.94127             5.94168
+    #                     0.30        2.146939e-08        10.56276            10.56389
+    #                     0.40        1.722041e-07        16.82720            16.82265     between the 2p and 3p resonances
+    #                     0.43        6.979848e-11         0.29315             0.29713     near a zero of the amplitude
+    #
+    #       1s -> 2s   omega [a.u.]   sigma [a.u.]    sigma/sigma_Thomson   exact, non-relativistic
+    #                     0.38        2.352651e-10         9.9032e-03          9.9092e-03
+    #                     0.40        1.608344e-09         6.7702e-02          6.7721e-02
+    #                     0.42        5.240648e-09         2.2060e-01          2.2069e-01
+    #                     0.43        1.177776e-08         4.9577e-01          4.9610e-01
+    #                     0.46        1.408672e-09         5.9297e-02          5.9512e-02
+    #
+    grid       = Radial.Grid(Radial.Grid(true), rnt = 4.0e-6, h = 5.0e-2, hp = 6.0e-2, rbox = 60.0)
+    nm         = Nuclear.Model(1., Nuclear.PointNucleus())
+    gMultiplet = KramersHeisenberg.oneElectronSpectrum(nm, AngularJ64(3//2), grid)
+    atomic(omega) = Defaults.convertUnits("energy: from atomic to eV", omega)
+    for  (process, final, energies) in [ (PhotonScattering.RayleighScattering(), "1s", [0.1, 0.2, 0.3, 0.4, 0.43]),
+                                         (PhotonScattering.RamanScattering(),    "2s", [0.38, 0.4, 0.42, 0.43, 0.46]) ]
+        scattering = PhotonScattering.Settings(PhotonScattering.Settings();
+                        process        = process,             approximation = PhotonScattering.SecondOrderGreen(),
+                        photonEnergies = atomic.(energies),   multipoles    = [E1],   gMultiplet = gMultiplet )
+
+        atom = Atomic.Computation(Atomic.Computation(), name="Photon scattering on hydrogen", grid=grid, nuclearModel=nm,
+                                  initialConfigs = [Configuration("1s")], finalConfigs = [Configuration(final)],
+                                  processSettings = scattering )
+        perform(atom; output=true)
     end
     #
 end

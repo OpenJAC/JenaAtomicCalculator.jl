@@ -202,7 +202,7 @@ end
         one respect: the resonant (AbsorbThenEmit) denominator carries the width, E_i + omega_in - E_nu + i*Gamma/2, and NO
         intermediate level is skipped. An amplitude::ComplexF64 is returned.
 
-        The velocity-form vertices are brought to the length form as for Rayleigh scattering; see KramersHeisenberg.offShellFactor().
+        The velocity-form vertices are treated as for Rayleigh scattering; see PhotonScattering.rayleighAmplitude().
 """
 function resonantAmplitude(channel::PhotonScattering.Channel, finalLevel::Level, initialLevel::Level,
                            inOmega::Float64, outOmega::Float64, grid::Radial.Grid,
@@ -211,8 +211,8 @@ function resonantAmplitude(channel::PhotonScattering.Channel, finalLevel::Level,
                                           channel.totalSymmetry, ComplexF64(0.))
 
     return( KramersHeisenberg.amplitude(khChannel, finalLevel, initialLevel, inOmega, outOmega, settings.gMultiplet, grid;
-                                        velocityAsLength=true, width=settings.width, selfTolerance=settings.selfTolerance,
-                                        printout=printout) )
+                                        velocityAsLength=!KramersHeisenberg.hasNegativeEnergyStates(settings.gMultiplet, initialLevel),
+                                        width=settings.width, selfTolerance=settings.selfTolerance, printout=printout) )
 end
 
 

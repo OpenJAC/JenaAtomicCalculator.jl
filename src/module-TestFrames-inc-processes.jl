@@ -865,6 +865,34 @@ function testModule_PhotonScattering(; short::Bool=true)
     line     = PhotonScattering.computeRayleighAmplitudesProperties(line, Nuclear.Model(10.), grid, settings; printout=false)
     check("magnetic scattering at the electron spin", line.crossSection.Babushkin, pi/12 * alpha^8 * omega^2 * gFactor^4, 1.0e-3)
 
+    # Test 8: the complete spectrum of hydrogen with the continuum and the negative-energy states. References: the exact non-relativistic
+    # polarizability at omega = 0.3 and the Raman cross section 1s -> 2s at omega = 0.42 in units of the Thomson cross section (Sturmian
+    # basis); the diamagnetic susceptibility -alpha^2 <r^2>/6 from the scalar M1 amplitude; both gauges for E1, M1 and E2.
+    nm       = Nuclear.Model(1., Nuclear.PointNucleus());    thomson = 8pi/3 * alpha^4
+    grid     = Radial.Grid(Radial.Grid(true), rnt = 4.0e-6, h = 5.0e-2, hp = 6.0e-2, rbox = 40.0)
+    spectrum = KramersHeisenberg.oneElectronSpectrum(nm, AngularJ64(5//2), grid)
+    s1, s2   = filter(lev -> lev.J == AngularJ64(1//2)  &&  lev.parity == Basics.plus  &&  -1. < lev.energy, spectrum.levels)[1:2]
+    function scatter(final, omega, multipoles)
+        settings = PhotonScattering.Settings(PhotonScattering.Settings(); multipoles=multipoles, gauges=[UseCoulomb, UseBabushkin],
+                                             gMultiplet=spectrum)
+        line     = PhotonScattering.Line(s1, final, omega, omega - final.energy + s1.energy, 0., EmProperty(0., 0.),
+                                         PhotonScattering.Channel[], PhotonScattering.Observables[])
+        return( PhotonScattering.computeRayleighAmplitudesProperties(line, nm, grid, settings; printout=false) )
+    end
+    sigma1s  = scatter(s1, 0.3,  [E1]).crossSection
+    sigma2s  = scatter(s2, 0.42, [E1]).crossSection
+    check("polarizability of hydrogen",     sqrt(sigma1s.Babushkin / thomson) / 0.3^2, 10.563889, 3.0e-4)
+    check("Raman scattering of hydrogen",   sigma2s.Babushkin / thomson, 0.2206875, 2.0e-3)
+    check("gauge agreement of Raman scattering, complete spectrum", sigma2s.Coulomb, sigma2s.Babushkin, 1.0e-5)
+    line     = scatter(s1, 0.01, [E1, M1, E2])
+    check("gauge agreement of Rayleigh scattering, complete spectrum", line.crossSection.Coulomb, line.crossSection.Babushkin, 1.0e-5)
+    channels = [KramersHeisenberg.Channel(ch.inMultipole, ch.outMultipole, ch.gauge, ch.timeOrdering, ch.totalSymmetry, ch.amplitude)
+                for ch in line.channels]
+    reduced  = KramersHeisenberg.reducedAmplitudes(channels, s1, s1)
+    scalar(mp, gauge) = first( red.amplitude  for red in reduced
+                               if  red.K == AngularJ64(0)  &&  red.inMultipole == red.outMultipole == mp  &&  red.gauge == gauge )
+    check("diamagnetic susceptibility", real(scalar(M1, Basics.Magnetic) / scalar(E1, Basics.Babushkin)), -alpha^2/2 / 4.5, 2.0e-3)
+
     testPrint("testModule_PhotonScattering()::", success)
 
     return( success )

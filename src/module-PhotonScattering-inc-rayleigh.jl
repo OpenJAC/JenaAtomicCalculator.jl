@@ -3,7 +3,11 @@
 `PhotonScattering.checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, settings::PhotonScattering.Settings)`
     ... to check, BEFORE any amplitude is evaluated, that settings.gMultiplet spans every intermediate symmetry the channels of the
         given lines will ask for, and to warn if it does not. A second warning is given if an intermediate level is nearly degenerate with
-        the initial or final level, since the Coulomb-gauge results are then unreliable. Nothing is returned.
+        the initial or final level, since the Coulomb-gauge results are then unreliable.
+
+        If the intermediate levels include negative-energy states, as provided by KramersHeisenberg.oneElectronSpectrum(), an error is
+        raised for all ions with more than one electron. Warnings are given if the initial level does not belong to this spectrum, and if
+        the photon energy exceeds the ionization energy, for which the pole in the continuum is not treated. Nothing is returned.
 
         A missing symmetry is a property of the INPUT and is known before a single radial integral is computed.
 """
@@ -20,6 +24,24 @@ function checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, settings:
               "intermediate basis and NOT a selection rule. Extend gMultiplet, or read the result as a partial sum."
     else
         println(">> PhotonScattering: the intermediate basis spans all $(length(wanted)) required symmetries.")
+    end
+    if  any( KramersHeisenberg.hasNegativeEnergyStates(settings.gMultiplet, line.initialLevel)  for line in lines )
+        if  any( line.initialLevel.basis.NoElectrons != 1  for line in lines )
+            error("PhotonScattering: intermediate levels with negative-energy states are supported for ions with one electron only.")
+        end
+        for  level in unique(lev -> lev.index, [line.initialLevel  for line in lines])
+            sameSymmetry = KramersHeisenberg.intermediateLevels(settings.gMultiplet, LevelSymmetry(level.J, level.parity))
+            if  !any( abs(nuLevel.energy - level.energy) < 1.0e-6 * abs(level.energy)  for nuLevel in sameSymmetry )
+                @warn "PhotonScattering: the initial level $(level.index) is not part of the one-electron spectrum in " *
+                      "settings.gMultiplet. Use the same nuclear model and grid, and no larger J than covered by the spectrum; " *
+                      "the gauges disagree otherwise."
+            end
+        end
+        if  any( line.initialLevel.energy + line.inPhotonEnergy > 0.  for line in lines )
+            @warn "PhotonScattering: some photon energy exceeds the ionization energy of the initial level. The pole in the continuum is " *
+                  "not treated, so that the imaginary part of the amplitude is missing and the result depends on the box."
+        end
+        return( nothing )
     end
     # The velocity form is brought to the length form by a factor omega / (transition energy), which amplifies every error of the
     # amplitude if an intermediate level is nearly degenerate with the initial or final level.
@@ -322,8 +344,9 @@ end
                                     settings::PhotonScattering.Settings; printout::Bool=true)`
     ... to compute the second-order amplitude of one Rayleigh/Raman channel by means of KramersHeisenberg.amplitude(), summed over the
         levels of settings.gMultiplet with the channel's symmetry. No width is applied, and a resonant level, for which the denominator
-        falls below settings.selfTolerance, is SKIPPED. The velocity-form vertices are brought to the length form
-        (velocityAsLength = true), as PhotonScattering.rayleighCrossSection() expects. An amplitude::ComplexF64 is returned.
+        falls below settings.selfTolerance, is SKIPPED. The velocity-form vertices are brought to the length form, unless the intermediate
+        levels include the negative-energy states, for which the bare vertices of both gauges are equivalent. An amplitude::ComplexF64 is
+        returned.
 """
 function rayleighAmplitude(channel::PhotonScattering.Channel, finalLevel::Level, initialLevel::Level,
                            inOmega::Float64, outOmega::Float64, grid::Radial.Grid,
@@ -332,7 +355,8 @@ function rayleighAmplitude(channel::PhotonScattering.Channel, finalLevel::Level,
                                           channel.totalSymmetry, ComplexF64(0.))
 
     return( KramersHeisenberg.amplitude(khChannel, finalLevel, initialLevel, inOmega, outOmega, settings.gMultiplet, grid;
-                                        velocityAsLength=true, selfTolerance=settings.selfTolerance, printout=printout) )
+                                        velocityAsLength=!KramersHeisenberg.hasNegativeEnergyStates(settings.gMultiplet, initialLevel),
+                                        selfTolerance=settings.selfTolerance, printout=printout) )
 end
 
 

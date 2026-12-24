@@ -22,15 +22,19 @@
     so that the sum over all magnetic quantum numbers of the squared matrix element becomes  SUM_K (2K+1) |U^(K)|^2. The two orderings
     enter with DIFFERENT 6-j symbols and phases, since the photons couple in the opposite sequence, and different J_nu interfere.
 
-    WHAT IS NOT INCLUDED: the intermediate sum runs over the levels that are supplied by the caller, i.e. over positive-energy states only.
-    In the Coulomb (velocity) gauge the seagull (A^2) term of the non-relativistic theory arises from the negative-energy states and is
-    hence missing, so that the velocity form describes low-frequency scattering only if it is brought to the length form;
-    see KramersHeisenberg.offShellFactor().
+    THE INTERMEDIATE LEVELS are supplied by the caller, and two cases must be distinguished:
+
+        (a) A set of bound levels, i.e. of positive-energy states only. The continuum is then missing, and so is the seagull (A^2) term of
+            the non-relativistic theory, which arises here from the negative-energy states. The velocity form describes low-frequency
+            scattering only if it is brought to the length form; see KramersHeisenberg.offShellFactor().
+        (b) For ions with ONE electron, the complete spectrum in a box with bound, continuum and negative-energy states, as provided by
+            KramersHeisenberg.oneElectronSpectrum(). The two gauges are then equivalent for the bare vertices, for all multipoles and
+            photon energies, and the diamagnetic part of the magnetic multipoles is included.
 """
 module KramersHeisenberg
 
 
-using  ..AngularMomentum, ..AtomicState, ..Basics, ..ManyElectron, ..PhotoEmission, ..Radial
+using  ..AngularMomentum, ..AtomicState, ..Basics, ..Bsplines, ..Defaults, ..ManyElectron, ..Nuclear, ..PhotoEmission, ..Radial
 
 
 """
@@ -142,7 +146,8 @@ end
 
         velocityAsLength has deliberately NO default: with velocityAsLength = true each vertex in Coulomb gauge is multiplied with
         KramersHeisenberg.offShellFactor() and thus brought to the length form, whose cross section needs no contribution from the
-        negative-energy states. All energies are in [a.u.]. An amplitude::ComplexF64 is returned, which is zero if
+        negative-energy states. It must be false if the intermediate levels include the negative-energy states;
+        see KramersHeisenberg.hasNegativeEnergyStates(). All energies are in [a.u.]. An amplitude::ComplexF64 is returned, which is zero if
         no intermediate level has the requested symmetry; see KramersHeisenberg.missingSymmetries().
 """
 function amplitude(channel::KramersHeisenberg.Channel, finalLevel::Level, initialLevel::Level, inOmega::Float64, outOmega::Float64,
@@ -236,6 +241,19 @@ end
 
 
 """
+`KramersHeisenberg.hasNegativeEnergyStates(intermediates::Union{Multiplet, Array{AtomicState.GreenChannel,1}}, level::Level)`
+    ... to determine whether the intermediate levels include states of the negative-energy continuum, i.e. states that lie more than m c^2
+        below the given (initial) level. A value::Bool is returned.
+"""
+function hasNegativeEnergyStates(intermediates::Union{Multiplet, Array{AtomicState.GreenChannel,1}}, level::Level)
+    limit      = level.energy - Defaults.getDefaults("speed of light: c")^2
+    multiplets = intermediates isa Multiplet  ?  [intermediates]  :  [gChannel.gMultiplet  for gChannel in intermediates]
+
+    return( any( nuLevel.energy < limit  for multiplet in multiplets  for nuLevel in multiplet.levels ) )
+end
+
+
+"""
 `KramersHeisenberg.intermediateLevels(multiplet::Multiplet, symmetry::LevelSymmetry)`
     ... to select all levels of the multiplet with the given symmetry; a levels::Array{Level,1} is returned, empty if there is none.
 """
@@ -294,6 +312,45 @@ function offShellFactor(gauge::EmGauge, omega::Float64, transitionEnergy::Float6
     if  gauge != Basics.Coulomb  ||  abs(transitionEnergy) < 1.0e-12    return( 1.0 )    end
 
     return( omega / transitionEnergy )
+end
+
+
+"""
+`KramersHeisenberg.oneElectronSpectrum(nm::Nuclear.Model, maxJ::AngularJ64, grid::Radial.Grid)`
+    ... to compute the complete spectrum of an ion with ONE electron in the box of the given grid, for all symmetries J^P with J <= maxJ and
+        both parities. It comprises the bound states, the discretized (positive) continuum as well as the states of the negative-energy
+        continuum, and it can be used as intermediate levels of a second-order amplitude. For an initial level J_i and multipoles up to
+        rank L, all intermediate symmetries are covered by maxJ = J_i + L.
+
+        The states are the eigenstates of the Dirac Hamiltonian in the B-spline basis of the grid, for the potential of the nucleus alone.
+        The box must hold the initial and final level as well as those levels that are close to resonance; higher bound levels and the
+        continuum are represented by box states. Each level is built on its own subshell n kappa, where n > 5000 numbers the
+        negative-energy states. A multiplet::Multiplet is returned, whose energies are orbital energies, i.e. without the rest energy.
+"""
+function oneElectronSpectrum(nm::Nuclear.Model, maxJ::AngularJ64, grid::Radial.Grid)
+    if  iseven( Basics.twice(maxJ) )    error("KramersHeisenberg.oneElectronSpectrum(): maxJ = $maxJ must be half-integer.")    end
+    primitives = Bsplines.generatePrimitives(grid);    potential = Nuclear.nuclearPotential(nm, grid)
+    storage    = Dict{String,Array{Float64,2}}();      nsL = grid.nsL;    nsS = grid.nsS
+    overlap    = zeros(nsL+nsS, nsL+nsS)
+    overlap[1:nsL,1:nsL]                 = Bsplines.generateTTpMatrix!("LL-overlap", 0, primitives, storage)
+    overlap[nsL+1:nsL+nsS,nsL+1:nsL+nsS] = Bsplines.generateTTpMatrix!("SS-overlap", 0, primitives, storage)
+
+    levels = Level[];    maxKappa = div(Basics.twice(maxJ) + 1, 2)
+    for  kappa in vcat(-maxKappa:-1, 1:maxKappa)
+        hamiltonian = Bsplines.setupLocalMatrix(kappa, primitives, potential, storage)
+        eigen       = Bsplines.diagonalizeLocalMatrix(kappa, hamiltonian, overlap, primitives)
+        nPositive   = Bsplines.findPositiveBranchStart(eigen.values)
+        for  (i, energy) in enumerate(eigen.values)
+            n        = i >= nPositive  ?  AngularMomentum.kappa_l(kappa).num + 1 + i - nPositive  :  5000 + nPositive - i
+            subshell = Subshell(n, kappa);    symmetry = LevelSymmetry(subshell);    J = symmetry.J
+            orbital  = Bsplines.generateOrbitalFromVector(subshell, energy, eigen.vectors[i], primitives)
+            csf      = CsfR(true, J, symmetry.parity, [1], [1], [J], [J], Subshell[])
+            basis    = Basis(true, 1, [subshell], [csf], Subshell[], Dict(subshell => orbital))
+            push!( levels, Level(J, AngularM64(J), symmetry.parity, length(levels) + 1, energy, 0., true, basis, [1.0]) )
+        end
+    end
+
+    return( Multiplet("one-electron spectrum", levels) )
 end
 
 

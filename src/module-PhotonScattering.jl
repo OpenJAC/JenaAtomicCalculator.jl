@@ -48,7 +48,12 @@
       ANGULAR DISTRIBUTION        for Rayleigh, Raman and RIXS with all multipoles interfering: equal to the explicit sum over all
                                   magnetic quantum numbers, with the multipole phases of the plane wave alpha.e exp(ikz), and equal
                                   on resonance to the anisotropy functions of PhotoEmission. Unpolarized light only, no Stokes
-                                  parameters. The diamagnetic part of the M1 amplitude needs negative-energy states and is missing.
+                                  parameters.
+      COMPLETE SPECTRUM           for ions with one electron, with gMultiplet = KramersHeisenberg.oneElectronSpectrum(): both gauges agree
+                                  to six digits from hydrogen to U^91+ for all multipoles; the exact polarizability and Raman
+                                  amplitudes of hydrogen, the Thomson amplitude of the negative-energy states and the diamagnetic
+                                  susceptibility are reproduced. Below the ionization threshold only. For all other ions, the continuum
+                                  and the diamagnetic part of the M1 amplitude are missing.
       BOUND-FREE PAIR CREATION    energy conservation and the lowered threshold verified; detailed balance against the
                                   annihilation crossing partner FAILS, with prefactor and amplitude both implicated.
                                   Undated. example-Pa.jl.
