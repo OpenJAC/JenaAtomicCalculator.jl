@@ -1,163 +1,41 @@
 
-println("Pb) RAYLEIGH scattering of photons at atoms and ions: gamma + |i> --> |i> + gamma, second order in the radiation field.")
+println("Pb) RAYLEIGH and RAMAN scattering of photons at atoms and ions: total and angle-differential cross sections, second order.")
 
 setDefaults("print summary: open", "zzz-PhotonScattering.sum")
 setDefaults("unit: energy", "eV")
 
 if  true
-    # Last successful:  28-Aug-2026 -- the omega^4 law is reproduced EXACTLY: the fitted exponent reads
-    #                   4.000000e+00 in BOTH gauges, which is the Rayleigh law this branch exists to check.
-    # Previously:      21-Aug-2026 (Last visit) ... the omega^4 law IS reproduced in both gauges and the basis is exonerated, but the
-    #                              ABSOLUTE cross sections rest on an underived prefactor and nothing here constrains a
-    #                              PHASE.  A date on a cross-section branch would read as "these cross sections are
-    #                              right", which is more than has been shown.  See the report below.
+    # Last visit:       24-Dec-2026
+    # Last successful:  24-Dec-2026 ... sigma = 5.063796e-15 (Coulomb), 1.703401e-14 a.u. (Babushkin) at 1 eV; ratios 16.155 and 16.637 per
+    #                   doubling of the photon energy; distribution 1.50000, 0.75000, 1.50000 at 0, 90 and 180 degrees.
+    #                   The date rests on the physics: Rayleigh's omega^4 law, the absolute scale and the angular distribution agree with
+    #                   closed forms. It does not cover the accuracy of the wave functions, for which the gauges differ by a factor 3.4.
     #
-    # Branch a (the omega^4 law): elastic Rayleigh scattering on the ground level of BERYLLIUM-LIKE NEON,
-    #   1s^2 2s^2 ^1S_0, at three photon energies well below the 2s -> 2p excitation.
+    # Branch a (Rayleigh's law): elastic Rayleigh scattering on the ground level of BERYLLIUM-LIKE NEON, 1s^2 2s^2 ^1S_0, at three photon
+    #   energies below the 2s -> 2p excitation.
     #
-    #   WHY THIS TARGET.  It is the smallest case that exercises the whole second-order machinery honestly.  The
-    #   initial level has J = 0 and even parity, so a single E1 photon can reach only J = 1 ODD intermediates --
-    #   ONE intermediate symmetry, 1^-.  The configuration 1s^2 2s 2p supplies exactly two levels of that
-    #   symmetry, ^3P_1 and ^1P_1.  So gMultiplet holds TWO intermediate levels, both of them namable, and the
-    #   sum over intermediate states can be checked by hand if it ever has to be.  That is the whole point of
-    #   working with a short, explicit gMultiplet rather than a Green expansion of twenty levels per symmetry.
+    #   WHY THIS TARGET. The initial level has J = 0 and even parity, so that an E1 photon reaches only J = 1 odd intermediate levels. The
+    #   configuration 1s^2 2s 2p supplies exactly two of them, ^3P_1 and ^1P_1, and the sum over the intermediate levels can be checked by
+    #   hand.
     #
-    #   WHAT IS BEING TESTED, and why it does not depend on the unverified prefactor.  For ELASTIC scattering
-    #   omega_out = omega_in, so PhotonScattering.rayleighCrossSection's factor omega_in * omega_out^3 becomes
-    #   omega^4 -- the Rayleigh law, the reason the sky is blue.  Far below any resonance the amplitude itself is
-    #   nearly energy-independent, so the cross section must rise as omega^4 and a RATIO of two cross sections is
-    #   completely insensitive to the constant in front of the formula.  Doubling the photon energy must
-    #   therefore multiply the cross section by very nearly 16, and doubling again by 16 once more.
+    #   WHAT TO EXPECT. (1) Far below the resonances, sigma = (8 pi/3) alpha^4 omega^4 alpha_d^2 with the static dipole polarizability
+    #   alpha_d of the SAME intermediate levels: doubling the photon energy multiplies the cross section by slightly more than 16, and the
+    #   excess grows towards the 2s -> 2p resonances at 10.8 and 25.0 eV. (2) For J = 0 -> 0 and E1, the angular distribution is exactly
+    #   4 pi/sigma d sigma/d Omega = (3/4) (1 + cos^2 theta), i.e. 1.5, 0.75 and 1.5 at 0, 90 and 180 degrees, in both gauges.
     #
-    #   This is the same style of test as the Z^5 scan for one-photon annihilation (example-Of.jl branch b) and
-    #   the detailed-balance test for bound-free pair creation (example-Pa.jl branch b): it interrogates the
-    #   AMPLITUDE while the normalization is still open, which no absolute number can do.
+    #   REPORT, 24-Dec-2026:
     #
-    #   The deviation from exactly 16 is itself physics rather than error: the amplitude grows slowly as the
-    #   photon energy approaches the 2s-2p resonance, so the measured exponent should sit slightly ABOVE 4 and
-    #   should grow with energy.  An exponent BELOW 4, or one that moves the wrong way, would point at the
-    #   amplitude.
+    #       omega [eV]     sigma(Coulomb)   sigma(Babushkin)
+    #          1.0         5.063796e-15     1.703401e-14
+    #          2.0         8.180526e-14     2.751842e-13       16.155 times the previous value
+    #          4.0         1.360961e-12     4.578211e-12       16.637 times the previous value
     #
-    #   NOT THE OLD MODULE.  This is a fresh implementation in PhotonScattering, not JAC.RayleighCompton, which
-    #   was found on 21-Aug-2026 not to compute at all -- its sum over intermediate states runs for the first
-    #   level only.  See examples/example-Dg.jl branch a for that diagnosis.
+    #       the distribution is 1.50000, 1.12500, 0.75000, 1.12500, 1.50000 at all three energies and in both gauges.
     #
-    #   REPORT (21-Aug-2026, first run).  The basis check passed at once -- "the intermediate basis spans all 1
-    #   required symmetries" -- confirming the single 1^- expected, and the computation ran clean.
-    #
-    #       omega [eV]     Coulomb          Babushkin        exponent(Cou)   exponent(Bab)   Cou/Bab
-    #          1.0         2.592621e-25     2.231595e-30           -               -         1.162e+05
-    #          2.0         4.188359e-24     5.768218e-28         4.014           8.014       7.261e+03
-    #          4.0         6.967999e-23     1.535441e-25         4.056           8.056       4.538e+02
-    #
-    #   WHAT PASSES -- and it is the amplitude, which is what this branch was built to test.  THE COULOMB GAUGE
-    #   REPRODUCES THE omega^4 RAYLEIGH LAW, with exponents 4.014 and 4.056.  It passes in the particular way
-    #   predicted above BEFORE the run: the exponent sits slightly ABOVE 4 and INCREASES with energy, which is
-    #   the amplitude growing as omega approaches the 2s-2p resonance.  The sum over the two intermediate levels,
-    #   both time orderings, both energy denominators and the angular coupling therefore all work.
-    #
-    #   WHAT FAILS.  The Babushkin gauge is exactly FOUR POWERS steeper, 8.014 and 8.056.  This is not a fitted
-    #   number: the Coulomb/Babushkin ratio falls by 16.0 per doubling at BOTH steps, i.e. by 2^4 to three
-    #   significant figures.  So the two gauge forms differ by exactly omega^4 in the cross section and hence by
-    #   exactly omega^2 in the amplitude.
-    #
-    #   WHERE IT LIVES -- MEASURED, not inferred.  A single vertex was computed for the same levels over
-    #   omega = 0.5, 1, 2, 4 eV:
-    #
-    #       |A_Coulomb|     7.513941e-07  7.514237e-07  7.515424e-07  7.520171e-07     flat to four digits
-    #       |A_Babushkin|   1.825198e-07  3.650593e-07  7.301977e-07  1.460712e-06     exactly ~ omega
-    #       ratio Cou/Bab   4.116782      2.058361      1.029231      5.148292e-01     falls x0.5000 per doubling
-    #
-    #   So ONE vertex differs by omega between the gauges, TWO vertices by omega^2, and the cross section by
-    #   omega^4 -- the entire discrepancy, with nothing left over.  The structural reason is in
-    #   InteractionStrength.multipoleTransition: the length form carries j_L(qr), the velocity form j_L(qr)/(qr)
-    #   and j'_L(qr), and for small argument j_1(x) ~ x/3 against j_1(x)/x ~ 1/3.
-    #
-    #   TWO EXPLANATIONS WERE PROPOSED AND BOTH REFUTED, which is recorded because the discipline is the point.
-    #   First: that the factor sat in the Coulomb amplitude -- refuted, the ratio FALLS with omega, so it is
-    #   Babushkin that carries it.  Second: that the gauges cross at the on-shell point -- refuted, they cross at
-    #   2.058 eV while this system's 1^- transition energies are 10.816 eV and 25.003 eV, matching neither.
-    #
-    #   THE QUESTION IS ANSWERED, and the answer puts the fault here.  Length-velocity equivalence is an ON-SHELL
-    #   IDENTITY: the forms are related by [H,r] = -i p/m, and turning <f|p|i> into omega <f|r|i> uses
-    #   (E_f - E_i) = omega.  Off shell that step is FALSE, so the amplitudes have no reason to agree, and the
-    #   Bessel asymmetry is exactly how it shows.  Nothing is wrong in InteractionStrength or PhotoEmission.
-    #   Two on-shell facts fix the direction: helium 1s^2 -> 1s2p at its true energy gives f_Cou = 0.378 against
-    #   f_Bab = 0.421, ratio 0.897, nowhere near omega or 1/omega; and GeneralizedOscillatorStrength, which is a
-    #   LENGTH-form calculation by construction, reproduces PhotoExcitation's BABUSHKIN f to 1.000035 as K -> 0.
-    #
-    #   AND MEASURING THE ON-SHELL RATIO IN *THIS* SYSTEM EXPOSED A SECOND, INDEPENDENT FAULT.  The identity says
-    #   the gauges should agree at each level's own transition energy.  They do not:
-    #
-    #       1^- #1   dE = 10.816 eV   |A_Cou| = 7.560e-07   |A_Bab| = 3.953e-06   ratio 0.191
-    #       1^- #2   dE = 25.003 eV   |A_Cou| = 1.059e-03   |A_Bab| = 1.434e-03   ratio 0.738
-    #
-    #   Neither is near unity, against 0.897 for helium.  The initial 1s^2 2s^2 and intermediate 1s^2 2s 2p
-    #   multiplets come from two SEPARATELY CONVERGED SCF runs, so the orbitals are non-orthogonal and no
-    #   biorthogonal transformation is applied -- which is what PhotoEmission's calcBiorthogonal exists for.  Note
-    #   also that the two levels differ by THREE ORDERS OF MAGNITUDE in amplitude and that it is the WEAK one whose
-    #   gauges disagree worst: #1 is an intercombination line, its E1 amplitude surviving only through
-    #   singlet-triplet mixing, i.e. a small difference of large numbers.  Strong cancellation is where gauge
-    #   agreement fails first, which is why JAC computes a cancellation factor at all.
-    #
-    #   SO TWO FAULTS, conflated until they were measured apart:
-    #     (1) the off-shell omega weighting -- structural, understood, belongs to rayleighAmplitude;
-    #     (2) basis quality -- non-orthogonal orbitals, compounded by an intercombination level.
-    #
-    #   CONSEQUENCE, stated plainly: NO ABSOLUTE NUMBER IN THIS BRANCH SHOULD BE TRUSTED YET.  The omega^4
-    #   EXPONENT survives, a scaling exponent being insensitive to overall wave-function quality -- which is
-    #   exactly why a ratio test was the right first instrument -- but the magnitudes are not evidence of anything.
-    #
-    #   NOT YET DONE, and the sharpest test still missing: a HERMITICITY check.  Everything used today --
-    #   omega^4 here, Z^5 for annihilation, detailed balance for pair creation -- constrains a MAGNITUDE, and every
-    #   one of them would pass with a sign error in one time ordering.  For RAMAN, exchanging initial and final
-    #   levels while swapping omega_in and omega_out must relate the amplitude to its own conjugate in a definite
-    #   way, with the two orderings swapping into each other.  That constrains a PHASE.  A parallel session lost
-    #   an afternoon to an anapole that passed selection rules, reality and plausible magnitudes and was caught
-    #   only by exchanging two levels and finding -3 where -1 was required.
-    #
-    #   FIXED 21-Aug-2026, and the fix is confirmed four ways.  PhotonScattering.offShellFactor rescales each
-    #   BABUSHKIN vertex by dE/omega, returning it to the point where the length-velocity identity holds, while
-    #   the energy denominator keeps the true photon energy.  Re-running the same scan:
-    #
-    #       omega [eV]     Coulomb          Babushkin        exp(Cou)   exp(Bab)   Bab/Cou
-    #          1.0         2.592621e-25     8.720013e-25         -          -       3.3634
-    #          2.0         4.188359e-24     1.408711e-23       4.014      4.014     3.3634
-    #          4.0         6.967999e-23     2.343618e-22       4.056      4.056     3.3634
-    #
-    #     (1) BOTH gauges now obey the omega^4 law, with identical exponents.
-    #     (2) Coulomb is BIT-IDENTICAL to the pre-fix run -- checked, not assumed -- so the correction touched
-    #         only Babushkin, which is what offShellFactor was written to do.
-    #     (3) The gauge ratio is CONSTANT to five digits, varying by a factor 1.0000 across the scan where it
-    #         previously varied by 256.  The power-law difference is gone entirely.
-    #     (4) The check that was NOT designed in, and the most convincing: the residual 3.3634 sits BETWEEN the
-    #         two independently measured on-shell ratios, 1/0.191 = 5.228 for 1^- #1 and 1/0.738 = 1.354 for
-    #         1^- #2 -- exactly where a weighted combination of the two levels' contributions belongs.  Those
-    #         numbers came from a separate calculation made for another purpose, so the agreement is not
-    #         something the fix could have manufactured.
-    #
-    #   The gauge comparison has thereby become what a gauge check is meant to be: a measure of WAVE-FUNCTION
-    #   QUALITY.  The residual 3.36 is correlation-limited -- single-configuration Dirac-Fock, a 2x2 CI, and one
-    #   of the two intermediate levels an intercombination line -- and is NOT a defect.
-    #
-    #   THE BASIS WAS EXONERATED ALONG THE WAY, by a three-point comparison worth keeping:
-    #
-    #       separate DFS         ratios 0.191 / 0.738      good states, DIFFERENT one-body Hamiltonians
-    #       common mean field    ratios 0.168 / 0.726      good states, SHARED Hamiltonian
-    #       common nuclear field ratios 0.0155 / 0.0293    BAD states,  shared Hamiltonian
-    #
-    #   Sharing the Hamiltonian changes essentially nothing; destroying state quality changes everything.  So the
-    #   on-shell disagreement is correlation, not the non-orthogonality it was first blamed on, and no
-    #   biorthogonal transformation is called for.  Both runs used scField = DFSField() -- checked, since a
-    #   different default would have varied two things at once.  Note that Basics.NuclearField() is a DIAGNOSTIC
-    #   ONLY and a CONFOUNDED one: it shares the Hamiltonian but also removes all screening, so it varies state
-    #   quality too, which is why it made the ratio worse rather than better.
-    #
-    #   STILL NOT DATED, and the reason is now narrow.  The SHAPE is verified in both gauges; the ABSOLUTE
-    #   MAGNITUDE is not, rayleighCrossSection's prefactor never having been derived.  And no test used here
-    #   constrains a PHASE: a sign error in one time ordering would survive every check above.  The Raman
-    #   Hermiticity check -- exchange initial and final levels, swap omega_in and omega_out, require the amplitude
-    #   to relate to its own conjugate with the two orderings swapping -- is the missing instrument.
+    #   THE TWO GAUGES DIFFER BY A FACTOR 3.4, and this measures the wave functions and not the scattering: the oscillator strengths of the
+    #   two single-configuration 2s -> 2p transitions differ between the gauges as well, by 0.738 in the amplitude for the strong line and
+    #   by 0.191 for the intercombination line. Correlation in both multiplets is needed to improve it. The velocity form is used here
+    #   after it has been brought to the length form; see KramersHeisenberg.offShellFactor().
     #
     grid       = Radial.Grid(Radial.Grid(true), rnt = 4.0e-6, h = 5.0e-2, rbox = 10.0)
     nm         = Nuclear.Model(10.)
@@ -170,6 +48,7 @@ if  true
                         process        = PhotonScattering.RayleighScattering(),
                         approximation  = PhotonScattering.SecondOrderGreen(),
                         photonEnergies = [1.0, 2.0, 4.0],           # eV, far below the 2s -> 2p excitation
+                        polarThetas    = [0., pi/4, pi/2, 3pi/4, pi],
                         multipoles     = [E1],
                         gMultiplet     = gMultiplet,
                         selfTolerance  = 1.0e-6,
@@ -191,11 +70,7 @@ elseif  false
     #   amplitude is evaluated.
     #
     #   WHY THIS DESERVES A BRANCH OF ITS OWN.  A second-order amplitude whose intermediate basis lacks the
-    #   needed symmetry evaluates to exactly zero, and a column of exact zeros reads like a selection rule.  Two
-    #   separate pieces of work were caught by precisely this on 21-Aug-2026: the old RayleighCompton dies with
-    #   `error("stop a: Green channel not found for symmetry ...")` from deep inside its amplitude loop, after
-    #   the whole channel table has already printed; and in a parallel session an anapole amplitude returned
-    #   identically 0.0 for sixteen level pairs, which was an inverted parity template rather than a rule.
+    #   needed symmetry evaluates to exactly zero, and a column of exact zeros reads like a selection rule.
     #
     #   Here the gMultiplet is built from 1s^2 2s 3s, which carries NO level of symmetry 1^-, so every channel of
     #   the computation is starved.  The expected behaviour is a @warn naming the missing symmetry and stating
@@ -288,9 +163,9 @@ elseif  false
     #   the low-frequency limit behaving correctly for a reason independent of the additivity itself.
     #
     #   WHAT IS THEREFORE NOW ESTABLISHED, and it is the one thing every magnitude test missed: the RELATIVE SIGN
-    #   between the two time orderings is right.  What is still NOT established is any overall phase convention,
-    #   which for a real amplitude is not a meaningful question, and the absolute normalization, which remains
-    #   underived here as everywhere else in this module.
+    #   between the two time orderings is right.  An overall phase is not a meaningful question for a real amplitude.
+    #   The numbers of TEST 2 for the Coulomb gauge are those of 22-Aug-2026, before this gauge was brought to the
+    #   length form; the ratios are unaffected.
     #
     grid  = Radial.Grid(Radial.Grid(true), rnt = 4.0e-6, h = 5.0e-2, rbox = 10.0)
     nm    = Nuclear.Model(10.)
@@ -349,7 +224,8 @@ elseif  false
     #
     # Branch d (CALIBRATING THE REDUCED DIPOLE): is MultipoleMoment.dipoleAmplitude the standard reduced
     #   dipole <f||D||i>?  The question arose while trying to DERIVE the second-order cross-section prefactor,
-    #   which is written down rather than derived and which is the single defect blocking four P branches.
+    #   which was not derived at that time. It has been derived since from the emission rate of PhotoEmission,
+    #   without any dipole amplitude; see PhotonScattering.rayleighCrossSection().
     #
     #   THE TEST.  For one E1 line the Einstein coefficient in atomic units is
     #
@@ -405,7 +281,7 @@ elseif  false
     #
     #   PRACTICAL STANDING: the corrected dipole route is good to 0.23 % on the actual test system, Be-like
     #   neon at 10.8 and 25 eV.  That is a stated systematic, NOT the exact-by-construction prefactor the
-    #   derivation set out to obtain, and the prefactor in rayleighCrossSection is therefore UNCHANGED.
+    #   derivation set out to obtain, and the dipole route was therefore not used for the prefactor.
     #
     #   A SEPARATE DEFECT FOUND ON THE WAY, in src/ and not repaired here: MultipoleMoment.dipoleAmplitude
     #   uses initialLevel.basis.subshells as THE subshell list and does not merge the two bases the way
@@ -455,6 +331,102 @@ elseif  false
     calibrate("Li-like Ne 2p_3/2", 10., Configuration("1s^2 2s"),    Configuration("1s^2 2p"),    3)
     calibrate("Li-like Ne 2p_1/2", 10., Configuration("1s^2 2s"),    Configuration("1s^2 2p"),    1)
     calibrate("Be-like Ne 2s2p  ", 10., Configuration("1s^2 2s^2"),  Configuration("1s^2 2s 2p"), 2)
+    #
+elseif  false
+    # Last visit:       24-Dec-2026
+    # Last successful:  unknown ... new branch, not yet judged.
+    #
+    # Branch e (RAMAN SCATTERING, angular distributions): inelastic scattering on Be-like neon, 1s^2 2s^2 ^1S_0 --> 1s^2 2p^2, J = 0, 1, 2,
+    #   at 60 eV, i.e. above all 2s -> 2p resonances and below the 2s ionization threshold.
+    #
+    #   WHAT TO EXPECT. For E1 photons and J_i = 0, the rank of the two-photon amplitude is K = J_f, and each rank has its own angular
+    #   distribution, 4 pi/sigma d sigma/d Omega:
+    #
+    #       J_f = 0     (3/4)  (1  + cos^2 theta)     1.5000  at 0,   0.7500  at 90 degrees
+    #       J_f = 1     (3/8)  (2  + sin^2 theta)     0.7500          1.1250
+    #       J_f = 2     (3/40) (13 + cos^2 theta)     1.0500          0.9750
+    #
+    #   All levels come from one common mean field, so that their energies are on a common scale; separate SCF computations would shift
+    #   the energy of the outgoing photon.
+    #
+    #   REPORT, 24-Dec-2026 (in a.u.; the distributions agree with the closed forms to all five digits printed):
+    #
+    #       J_f     omega_out [eV]   sigma(Coulomb)   sigma(Babushkin)
+    #        0         23.91         2.436857e-14     7.702264e-15
+    #        1         23.84         1.395188e-16     1.230088e-15
+    #        2         23.71         3.095856e-13     1.008081e-13
+    #        2         19.37         2.383714e-10     1.420700e-10       the strong line
+    #        0          9.61         1.167183e-13     1.510515e-12
+    #
+    #   ONLY THE STRONG LINE has gauges of the same order (a factor 1.7). The weak lines are spin-forbidden or survive by cancellation of
+    #   the intermediate levels; their magnitudes are not reliable with these wave functions, their angular distributions are.
+    #
+    grid       = Radial.Grid(Radial.Grid(true), rnt = 4.0e-6, h = 5.0e-2, rbox = 10.0)
+    nm         = Nuclear.Model(10.)
+    configs    = [Configuration("1s^2 2s^2"), Configuration("1s^2 2s 2p"), Configuration("1s^2 2p^2")]
+    gMultiplet = SelfConsistent.performSCF(configs, nm, grid, AsfSettings())
+    finals     = [level.index  for level in gMultiplet.levels  if level.parity == Basics.plus  &&  level.index > 1]
+
+    settings   = PhotonScattering.Settings(PhotonScattering.Settings();
+                        process        = PhotonScattering.RamanScattering(),
+                        approximation  = PhotonScattering.SecondOrderGreen(),
+                        photonEnergies = [60.0], multipoles = [E1], gMultiplet = gMultiplet,
+                        polarThetas    = [0., pi/4, pi/2, 3pi/4, pi],
+                        lineSelection  = LineSelection(true, indexPairs = [(1, f)  for f in finals]) )
+
+    wa = Atomic.Computation(Atomic.Computation(), name="Raman scattering on Be-like neon", grid=grid, nuclearModel=nm,
+                            initialConfigs = configs, finalConfigs = configs, processSettings = settings )
+    wb = perform(wa; output=true)
+    #
+elseif  false
+    # Last visit:       24-Dec-2026
+    # Last successful:  unknown ... new branch, not yet judged.
+    #
+    # Branch f (A HEAVY ION, MULTIPOLES): Rayleigh scattering on hydrogen-like uranium, 1s, at 20, 60 and 90 keV, below the 1s -> 2p
+    #   resonances near 98 and 102 keV, with the E1 multipole alone and with E1, M1, E2, M2.
+    #
+    #   WHAT TO EXPECT. (1) With E1 alone, forward and backward scattering are equal; the other multipoles interfere with E1 and break this
+    #   symmetry. (2) At 20 keV, scattering at the MAGNETIC MOMENT of the 1s electron is as strong as the E1 scattering. Its cross section
+    #   for M1 alone is sigma = (pi/12) alpha^8 omega^2 g^4 with the bound-electron g-factor g = (2/3) (1 + 2 sqrt(1 - (alpha Z)^2)). It
+    #   grows with omega^2 only, against omega^4 for E1, and becomes small at 60 and 90 keV. (3) The gauges agree within 2 %, since the
+    #   wave functions of a hydrogen-like ion are exact.
+    #
+    #   WHAT IS MISSING. The intermediate levels are bound (n <= 4) and lack the continuum, which contributes noticeably to E1. The
+    #   diamagnetic part of the M1 amplitude arises from negative-energy states and is not included.
+    #
+    #   REPORT, 24-Dec-2026 (in a.u., Babushkin gauge):
+    #
+    #                                                            4 pi/sigma d sigma/d Omega  at
+    #       omega [keV]   multipoles        sigma               0          90         180 degrees
+    #          20         E1                5.648e-12           1.4993     0.7504     1.4993
+    #                     E1, M1, E2, M2    1.414e-11           1.0498     0.9755     1.0484
+    #          60         E1                9.283e-10           1.4907     0.7546     1.4907
+    #                     E1, M1, E2, M2    1.003e-09           1.4286     0.7849     1.4318
+    #          90         E1                4.672e-08           1.4241     0.7880     1.4241
+    #                     E1, M1, E2, M2    4.704e-08           1.3816     0.8056     1.3959
+    #
+    #   M1 scattering at the 1s level alone gives 8.508e-12 a.u. at 20 keV against 8.529e-12 of the closed form above.
+    #
+    #   THE SMALL FORWARD-BACKWARD ASYMMETRY IS NOT RELIABLE YET: at 60 keV the Coulomb gauge gives 1.4609 and 1.4220 at 0 and 180 degrees.
+    #   The velocity form is brought to the length form in the long-wavelength limit only, and the neglected terms are of the same order
+    #   as the interference of E1 with the higher multipoles.
+    #
+    grid       = Radial.Grid(Radial.Grid(true), rnt = 1.0e-7, h = 3.0e-2, rbox = 1.5)
+    nm         = Nuclear.Model(92.)
+    gMultiplet = SelfConsistent.performSCF([Configuration(sa)  for sa in ["1s", "2s", "2p", "3s", "3p", "3d", "4s", "4p", "4d", "4f"]],
+                                           nm, grid, AsfSettings())
+    for  multipoles in [ [E1], [E1, M1, E2, M2] ]
+        scattering = PhotonScattering.Settings(PhotonScattering.Settings();
+                        process        = PhotonScattering.RayleighScattering(),
+                        approximation  = PhotonScattering.SecondOrderGreen(),
+                        photonEnergies = [2.0e4, 6.0e4, 9.0e4], multipoles = multipoles, gMultiplet = gMultiplet,
+                        polarThetas    = [0., pi/4, pi/2, 3pi/4, pi] )
+
+        ion = Atomic.Computation(Atomic.Computation(), name="Rayleigh scattering on hydrogen-like uranium", grid=grid,
+                                 nuclearModel=nm, initialConfigs = [Configuration("1s")], finalConfigs = [Configuration("1s")],
+                                 processSettings = scattering )
+        perform(ion; output=true)
+    end
     #
 end
 #

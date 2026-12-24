@@ -6,23 +6,19 @@ setDefaults("unit: energy", "eV")
 
 if  true
     # Last visit:      16-Oct-2026
-    # Last successful:  unknown ... the Lorentzian IS reproduced to 0.6 %, but the absolute cross sections rest on
-    #                              an underived prefactor, Gamma was chosen rather than computed, and nothing here
-    #                              constrains a PHASE.  See the report below.
+    # Last successful:  unknown ... the Lorentzian is reproduced to 0.6 %, but Gamma was chosen rather than computed. See the report below.
     #
     # Branch a (the resonance profile): beryllium-like neon, scanning the incoming photon energy ACROSS the
     #   1s^2 2s^2 ^1S_0 --> 1s^2 2s 2p (1^-) resonance at 25.003 eV, on the resonant-ELASTIC channel.
     #
-    #   WHY THIS IS THE RIGHT FIRST TEST, and why it needs no prefactor.  On resonance the amplitude is governed by
+    #   WHY THIS IS THE RIGHT FIRST TEST.  On resonance the amplitude is governed by
     #   the regularised denominator E_i + omega_in - E_nu + i*Gamma/2, so the cross section traces a LORENTZIAN in
     #   the detuning delta:
     #
     #       sigma(delta) / sigma(0)  =  (Gamma^2/4) / (delta^2 + Gamma^2/4)
     #
-    #   That is a RATIO, so the underived constant in rayleighCrossSection cancels completely -- the same trick as
-    #   the omega^4 law in example-Pb.jl and the Z^5 scan in example-Of.jl.  It yields one sharp, falsifiable
-    #   number: the HALF MAXIMUM must fall at a detuning of exactly Gamma/2, i.e. the profile's FWHM must equal the
-    #   width that was put in.  With Gamma = 0.1 eV the points at delta = +-0.05 eV must sit at half the peak.
+    #   This yields one sharp, falsifiable number: the HALF MAXIMUM must fall at a detuning of exactly Gamma/2, i.e. the profile's FWHM
+    #   must equal the width that was put in.  With Gamma = 0.1 eV the points at delta = +-0.05 eV must sit at half the peak.
     #
     #   THE WIDTH IS CHOSEN, NOT COMPUTED, and that is worth stating plainly.  Gamma = 0.1 eV is picked so the
     #   resonance is resolvable on a practical scan.  The PHYSICAL width of a 2s2p level in Be-like neon is set by
@@ -43,7 +39,7 @@ if  true
     #   TWO DESIGN ERRORS OF MINE, recorded because neither was a code fault and both are easy to repeat.
     #     (1) THE FIRST ATTEMPT SCANNED THE WRONG RESONANCE, the 1^- level at 10.816 eV, and showed NO resonance
     #         at all -- the cross section merely rose 37 % across the scan, which was almost entirely the
-    #         omega_in*omega_out^3 prefactor.  That level is the INTERCOMBINATION line, amplitude 7.56e-07 against
+    #         non-resonant growth with omega^4.  That level is the INTERCOMBINATION line, amplitude 7.56e-07 against
     #         1.06e-03 for the 25.003 eV line.  The resonant numerator goes as the SQUARE of the vertex, so a weak
     #         intermediate is doubly penalised: the resonant term came to ~3e-10 while the strong level 14 eV OFF
     #         resonance contributed ~2e-06, beating it by four orders of magnitude.  The same smallness that gave
@@ -56,7 +52,9 @@ if  true
     #         from separate SCF runs are not on a common scale, so any DIFFERENCE taken across them is meaningless.
     #         Both configurations lists are now identical and omega_out = omega_in exactly, as the table shows.
     #
-    #   REPORT (21-Aug-2026, after retargeting to 25.003 eV):
+    #   REPORT (21-Aug-2026, after retargeting to 25.003 eV).  The ABSOLUTE values in the column sigma(Coulomb) are superseded, the cross
+    #   sections being absolute only since 23-Dec-2026; at the peak they are now 1.23e-04 (Coulomb) and 4.15e-04 a.u. (Babushkin).  The
+    #   ratios are unchanged:
     #
     #     detuning [eV]   sigma(Coulomb)   obs/peak   Lorentzian   Babushkin obs/peak
     #        -0.400        9.254062e-17     0.0147      0.0154          0.0147
@@ -74,12 +72,8 @@ if  true
     #   TWO THINGS TO READ CORRECTLY.  First, BOTH GAUGES GIVE IDENTICAL PROFILE RATIOS, and that is not a bonus:
     #   the profile is set by the DENOMINATOR, which carries no gauge, so this test validates the resonance
     #   machinery and says NOTHING about the amplitude's gauge behaviour.  For that, see example-Pb.jl.  Second,
-    #   the small asymmetry -- the + side high by ~9 % -- is the omega_in*omega_out^3 prefactor, which rises by
-    #   13.7 % across the scan; it is not a Fano asymmetry and should not be read as one.
-    #
-    #   NOT DATED.  The SHAPE is verified to sub-percent, but the ABSOLUTE cross sections rest on the same
-    #   underived prefactor as everything else in this module, Gamma was chosen rather than computed, and nothing
-    #   here constrains a PHASE.
+    #   the small asymmetry -- the + side high by ~9 % -- comes from the photon energies in the amplitudes, i.e. from the factor omega^4,
+    #   which rises by 13.7 % across the scan; it is not a Fano asymmetry and should not be read as one.
     #
     grid       = Radial.Grid(Radial.Grid(true), rnt = 4.0e-6, h = 5.0e-2, rbox = 10.0)
     nm         = Nuclear.Model(10.)
@@ -140,6 +134,56 @@ elseif  false
                             finalConfigs    = [Configuration("1s^2 2s^2")],
                             processSettings = settings )
     wb = perform(wa; output=true)
+    #
+elseif  false
+    # Last visit:       24-Dec-2026
+    # Last successful:  unknown ... new branch, not yet judged.
+    #
+    # Branch c (ANGULAR DISTRIBUTION ON RESONANCE): elastic scattering 1s -> 2p_3/2 -> 1s on hydrogen-like uranium at 102.4 keV, with the
+    #   E1 multipole alone and with E1 and M2. The width of the 2p_3/2 level is computed here from its two decay rates.
+    #
+    #   WHAT TO EXPECT. (1) The distribution is 1 + beta P_2(cos theta) with beta = f_2^2 and the anisotropy function f_2 of the decay
+    #   2p_3/2 -> 1s, since the absorption aligns the 2p_3/2 level exactly as the emission analyses it. For E1 alone, f_2 = 1/2 and beta =
+    #   1/4. (2) The M2 decay has less than 1 % of the E1 rate, but the two amplitudes INTERFERE in the angular distribution: f_2 is
+    #   enhanced by a factor of about 1.28 for uranium, which is well known for the angular distribution of the Lyman-alpha_1 radiation.
+    #   (3) The total cross section on resonance is close to that of a two-level system, (2J+1)/(2J_i+1) lambda^2 / (2 pi) = 4 pi / (alpha
+    #   omega)^2.
+    #
+    #   REPORT, 24-Dec-2026 (in a.u., both gauges alike):
+    #
+    #       width = 26.00 eV,   rate(M2)/rate(E1) = 0.00710,   4 pi / (alpha omega)^2 = 1.6651e-02 a.u.
+    #
+    #       multipoles     sigma            0          45         90 degrees      beta      f_2
+    #       E1             1.6417e-02       1.25000    1.06250    0.87500         0.2500    0.5000
+    #       E1, M2         1.6651e-02       1.40687    1.10172    0.79656         0.4069    0.6379
+    #
+    #       f_2 is enhanced by 1.276; PhotoEmission.computeAnisotropyFunctions() returns f_2 = 0.63786 for the same decay.
+    #
+    grid       = Radial.Grid(Radial.Grid(true), rnt = 1.0e-7, h = 3.0e-2, rbox = 1.5)
+    nm         = Nuclear.Model(92.)
+    gMultiplet = SelfConsistent.performSCF([Configuration("1s"), Configuration("2p")], nm, grid, AsfSettings())
+    lower      = gMultiplet.levels[1]
+    upper      = gMultiplet.levels[ findfirst(level -> level.J == AngularJ64(3//2), gMultiplet.levels) ]
+    omega      = upper.energy - lower.energy
+    rate(mp, gauge) = 8pi * Defaults.getDefaults("alpha") * omega / (Basics.twice(upper.J) + 1) *
+                      abs2( PhotoEmission.amplitude(Basics.Emission(), mp, gauge, omega, lower, upper, grid) )
+    width      = rate(E1, Basics.Babushkin) + rate(M2, Basics.Magnetic)
+    println("\n  2p_3/2 --> 1s:  width = " * string(Defaults.convertUnits("energy: from atomic", width)) * " eV,  rate(M2)/rate(E1) = " *
+            string(rate(M2, Basics.Magnetic) / rate(E1, Basics.Babushkin)) * ",  4 pi / (alpha omega)^2 = " *
+            string(4pi / (Defaults.getDefaults("alpha") * omega)^2) * " a.u.")
+
+    for  multipoles in [ [E1], [E1, M2] ]
+        scattering = PhotonScattering.Settings(PhotonScattering.Settings();
+                        process        = PhotonScattering.ResonantScattering(),
+                        approximation  = PhotonScattering.SecondOrderGreen(),
+                        photonEnergies = [Defaults.convertUnits("energy: from atomic", omega)], multipoles = multipoles,
+                        gMultiplet     = gMultiplet, width = width, polarThetas = [0., pi/4, pi/2, 3pi/4, pi] )
+
+        ion = Atomic.Computation(Atomic.Computation(), name="Resonant scattering on hydrogen-like uranium", grid=grid,
+                                 nuclearModel=nm, initialConfigs = [Configuration("1s")], finalConfigs = [Configuration("1s")],
+                                 processSettings = scattering )
+        perform(ion; output=true)
+    end
     #
 end
 #

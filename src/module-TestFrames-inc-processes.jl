@@ -735,8 +735,9 @@ end
 `TestFrames.testModule_PhotonScattering(; short::Bool=true)`
     ... tests on the second-order amplitudes of module KramersHeisenberg and the Rayleigh, Raman and resonant cross sections of module
         PhotonScattering. All references are closed forms: the explicit sum over the magnetic quantum numbers, Rayleigh's law with the
-        static polarizability, the Breit-Wigner formula with the rates of PhotoEmission, detailed balance and the agreement of the two
-        gauges for a hydrogen-like target. A success::Bool is returned.
+        static polarizability, the Breit-Wigner formula with the rates of PhotoEmission, detailed balance, the agreement of the two
+        gauges for a hydrogen-like target, the integral and the resonant anisotropy of the angular distribution, and the magnetic
+        scattering at the spin of a 1s electron. A success::Bool is returned.
 """
 function testModule_PhotonScattering(; short::Bool=true)
     printstyled("\n\nTest the module  PhotonScattering  ... \n", color=:cyan)
@@ -823,6 +824,46 @@ function testModule_PhotonScattering(; short::Bool=true)
     forward  = sigma(excited, ground, omegaIn, multiplet);    backward = sigma(ground, excited, omegaOut, multiplet)
     check("detailed balance", omegaIn^2 * forward.Babushkin, omegaOut^2 * backward.Babushkin, 1.0e-10)
     check("gauge agreement of Raman scattering", forward.Coulomb, forward.Babushkin, 2.0e-2)
+
+    # Test 5: the angular distribution. Its integral must return the total cross section if all multipoles interfere, here with arbitrary
+    # amplitudes; the integrand is a polynomial of degree 4 in cos(theta), for which the three-point Gauss rule is exact.
+    for  (Ji, Jf) in [(1//2, 1//2), (3//2, 1//2), (1//1, 2//1)],  parity in [Basics.plus, Basics.minus]
+        iLevel    = aLevel(Ji)
+        fLevel    = Level(AngularJ64(Jf), AngularM64(Jf), parity, 1, 0., 0., false, ManyElectron.Basis(), Float64[])
+        channels  = [PhotonScattering.Channel(0, ch.inMultipole, ch.outMultipole, ch.gauge, ch.timeOrdering, ch.symmetry,
+                                              cis(1.7n) * (1 + 0.03n))
+                     for (n, ch) in enumerate( KramersHeisenberg.determineChannels(fLevel, iLevel, [E1, M1, E2], [UseCoulomb]) )]
+        reference = PhotonScattering.rayleighCrossSection(channels, fLevel, iLevel, 1., 1.).Coulomb
+        integral  = 2pi * sum( wt * PhotonScattering.differentialCrossSection(channels, fLevel, iLevel, 1., 1., acos(x)).Coulomb
+                               for (x, wt) in [(-sqrt(0.6), 5/9), (0., 8/9), (sqrt(0.6), 5/9)] )
+        check("integral of the angular distribution", integral, reference, 1.0e-12)
+    end
+
+    # Test 6: an isolated resonance 1/2 -> 3/2 -> 1/2 with two multipoles of arbitrary amplitudes. The distribution is 1 + f_2^2 P_2 with
+    # the anisotropy function f_2 of PhotoEmission. The relative phases of the multipoles enter by their interference; the factor i^(L+p)
+    # matters only for the pair M1, E2 and the helicity factor for both pairs.
+    for  (mpa, mpb, parity) in [(E1, M2, Basics.minus), (M1, E2, Basics.plus)]
+        values   = Dict(mpa => 0.8, mpb => 0.3)
+        ionLevel = aLevel(1//2);    symmetry = LevelSymmetry(AngularJ64(3//2), parity)
+        upper    = Level(AngularJ64(3//2), AngularM64(3//2), parity, 1, 1., 0., false, ManyElectron.Basis(), Float64[])
+        decay    = [PhotoEmission.MultipoleAmplitude(mp, EmPropertyC(ComplexF64(values[mp])))  for mp in [mpa, mpb]]
+        f2, f4   = PhotoEmission.computeAnisotropyFunctions(
+                        PhotoEmission.Line(upper, ionLevel, 1., EmProperty(0., 0.), EmProperty(0., 0.), decay) )
+        a2       = abs2(f2.Coulomb)
+        channels = [PhotonScattering.Channel(0, mpIn, mpOut, Basics.Coulomb, KramersHeisenberg.AbsorbThenEmit(), symmetry,
+                                             ComplexF64(values[mpIn] * values[mpOut]))
+                    for mpIn in [mpa, mpb]  for mpOut in [mpa, mpb]]
+        dcs(th)  = PhotonScattering.differentialCrossSection(channels, ionLevel, ionLevel, 1., 1., th).Coulomb
+        check("anisotropy on resonance with $mpa and $mpb", dcs(0.) / dcs(pi/2), (1 + a2) / (1 - a2/2), 1.0e-10)
+    end
+
+    # Test 7: magnetic (M1) scattering at the spin of the 1s electron, sigma = (pi/12) alpha^8 omega^2 g^4 with the bound-electron g-factor.
+    omega    = 10.;    gFactor = 2/3 * (1 + 2 * sqrt(1 - (10. * alpha)^2))
+    settings = PhotonScattering.Settings(PhotonScattering.Settings(); multipoles=[M1], gMultiplet=Multiplet("ground level", [ground]))
+    line     = PhotonScattering.Line(ground, ground, omega, omega, 0., EmProperty(0., 0.), PhotonScattering.Channel[],
+                                     PhotonScattering.Observables[])
+    line     = PhotonScattering.computeRayleighAmplitudesProperties(line, Nuclear.Model(10.), grid, settings; printout=false)
+    check("magnetic scattering at the electron spin", line.crossSection.Babushkin, pi/12 * alpha^8 * omega^2 * gFactor^4, 1.0e-3)
 
     testPrint("testModule_PhotonScattering()::", success)
 

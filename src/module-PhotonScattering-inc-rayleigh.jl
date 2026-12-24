@@ -5,10 +5,7 @@
         given lines will ask for, and to warn if it does not. A second warning is given if an intermediate level is nearly degenerate with
         the initial or final level, since the Coulomb-gauge results are then unreliable. Nothing is returned.
 
-        This exists because of how the old module failed: RayleighCompton raised `error("stop a: Green channel not found for
-        symmetry ...")` from inside computeChannelAmplitude, after all the setup and the entire channel table had been printed, so
-        the user learned of an incomplete intermediate basis at the latest possible moment and in the least informative place. A
-        missing symmetry is a property of the INPUT and is knowable before a single radial integral is done.
+        A missing symmetry is a property of the INPUT and is known before a single radial integral is computed.
 """
 function checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, settings::PhotonScattering.Settings)
     channels = KramersHeisenberg.Channel[]
@@ -44,17 +41,8 @@ end
 
 # Rayleigh and Raman scattering:   gamma(omega_in) + |i>  -->  |f> + gamma(omega_out) ,   omega_out fixed by energy conservation.
 
-# A FRESH IMPLEMENTATION, not the older JAC.RayleighCompton moved here. That module was found on 21-Aug-2026 not to compute: its
-# sum over intermediate states runs for the first level only -- `if ig != 1 continue end` at module-RayleighCompton.jl:338, under
-# a comment reading "Sum over all terms of the Green function channel" -- so a second-order amplitude is reduced to its first term,
-# and its pole branch throws a MethodError besides. examples/example-Dg.jl branch a carries the full diagnosis. The maintainer's
-# decision was that getting this right is a new implementation rather than a repair.
-
-# THE PATTERN FOLLOWED IS MultiPhotonTransition's two-photon amplitude, which does the same kind of sum, is validated across eight
-# dated example branches, and differs from RayleighCompton in the one respect that matters: a RESONANT intermediate level, where
-# the energy denominator vanishes, is SKIPPED by tolerance rather than integrated over as a pole. That is the honest boundary
-# between non-resonant and resonant scattering -- the perturbative expression is simply not defined there -- and it removes the
-# machinery that broke.
+# A RESONANT intermediate level, where the energy denominator vanishes, is SKIPPED by tolerance rather than integrated over as a pole.
+# This is the boundary between non-resonant and resonant scattering, since the perturbative expression is not defined there.
 
 # THE TWO TIME-ORDERINGS are kept apart, because they carry different denominators and cannot be folded into one term:
 
@@ -91,8 +79,10 @@ function computeRayleighAmplitudesProperties(line::PhotonScattering.Line, nm::Nu
 
     crossSection = PhotonScattering.rayleighCrossSection(newChannels, line.finalLevel, line.initialLevel, line.inPhotonEnergy,
                                                          line.outPhotonEnergy)
+    observables  = PhotonScattering.secondOrderObservables(newChannels, line.finalLevel, line.initialLevel, line.inPhotonEnergy,
+                                                           line.outPhotonEnergy, settings)
     newLine      = PhotonScattering.Line( line.initialLevel, line.finalLevel, line.inPhotonEnergy, line.outPhotonEnergy,
-                                          0., crossSection, newChannels, PhotonScattering.Observables[] )
+                                          0., crossSection, newChannels, observables )
 
     return( newLine )
 end
@@ -122,8 +112,12 @@ function computeRayleighLines(finalMultiplet::Multiplet, initialMultiplet::Multi
         push!( newLines, PhotonScattering.computeRayleighAmplitudesProperties(line, nm, grid, settings; printout=false) )
     end
     PhotonScattering.displayRayleighResults(stdout, newLines)
+    PhotonScattering.displayDifferentialCrossSections(stdout, newLines)
     printSummary, iostream = Defaults.getDefaults("summary flag/stream")
-    if  printSummary   PhotonScattering.displayRayleighResults(iostream, newLines)     end
+    if  printSummary
+        PhotonScattering.displayRayleighResults(iostream, newLines)
+        PhotonScattering.displayDifferentialCrossSections(iostream, newLines)
+    end
 
     if    output    return( newLines )
     else            return( nothing )
@@ -172,6 +166,93 @@ function determineSecondOrderChannels(finalLevel::Level, initialLevel::Level, se
     end
 
     return( channels )
+end
+
+
+"""
+`PhotonScattering.differentialCrossSection(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
+                                           inOmega::Float64, outOmega::Float64, theta::Float64)`
+    ... to compute the angle-differential cross section d sigma / d Omega of a Rayleigh, Raman or resonant inelastic line, with theta the
+        angle between the incoming and outgoing photon, for unpolarized light and an unpolarized target and summed over the polarizations
+        of the outgoing photon,
+
+            d sigma             2 pi^2   omega_out
+            -------  =  -------------- --------  SUM_{lambda, lambda' = +-1}  SUM_{K, q}  (2K+1)  | T^(K)_q (lambda, lambda') |^2 ,
+            d Omega       (2 J_i + 1)  omega_in
+
+            T^(K)_q  =  SUM_{mp, mp'}  i^(L + p - L' - p')  lambda^p  lambda'^p'  sqrt( (2L+1) (2L'+1) )
+                                       ( L  L'  K ; lambda  -m  -q )   d^L'_{m lambda'} (theta)   U^(K)(mp, mp') ,      m = lambda - q .
+
+        Here, mp = (L, p) and mp' = (L', p') denote the multipoles of the incoming and outgoing photon with p = 1 for the electric and
+        p = 0 for the magnetic ones, and lambda, lambda' are the two helicities. In contrast to the total cross section, all pairs of
+        multipoles INTERFERE. The integral over all directions returns PhotonScattering.rayleighCrossSection(). The phases of the
+        multipoles are those of the plane wave  alpha . e_lambda exp(i k z)  for the amplitudes of PhotoEmission.
+
+        A dcs::EmProperty [a.u.] is returned.
+"""
+function differentialCrossSection(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
+                                  inOmega::Float64, outOmega::Float64, theta::Float64)
+    khChannels = [KramersHeisenberg.Channel(ch.inMultipole, ch.outMultipole, ch.gauge, ch.timeOrdering, ch.totalSymmetry, ch.amplitude)
+                  for ch in channels]
+    allReduced = KramersHeisenberg.reducedAmplitudes(khChannels, finalLevel, initialLevel)
+    dcs        = zeros(2)
+    for  (ig, gauge) in enumerate([Basics.Coulomb, Basics.Babushkin])
+        reduced = filter(red -> red.gauge in [gauge, Basics.Magnetic], allReduced)
+        for  K in unique([red.K  for red in reduced])
+            Kx = div(Basics.twice(K), 2)
+            for  q = -Kx:Kx,  lambdaIn in [-1, 1],  lambdaOut in [-1, 1]
+                T = ComplexF64(0.);    m = lambdaIn - q
+                for  red in reduced
+                    Lin = red.inMultipole.L;    Lout = red.outMultipole.L
+                    if  red.K != K  ||  abs(m) > Lout    continue    end
+                    pIn = Basics.multipole_p(red.inMultipole);    pOut = Basics.multipole_p(red.outMultipole)
+                    T   = T + (1.0im)^(Lin + pIn - Lout - pOut) * lambdaIn^pIn * lambdaOut^pOut * sqrt( (2Lin+1) * (2Lout+1) ) *
+                              AngularMomentum.Wigner_3j(Lin, Lout, Kx, lambdaIn, -m, -q) *
+                              AngularMomentum.Wigner_dmatrix(Lout, m, lambdaOut, theta) * red.amplitude
+                end
+                dcs[ig] = dcs[ig] + (2Kx + 1) * abs2(T)
+            end
+        end
+    end
+    factor = 2 * pi^2 * outOmega / inOmega / (Basics.twice(initialLevel.J) + 1)
+
+    return( EmProperty(factor * dcs[1], factor * dcs[2]) )
+end
+
+
+"""
+`PhotonScattering.displayDifferentialCrossSections(stream::IO, lines::Array{PhotonScattering.Line,1})`
+    ... to print the angle-differential cross sections of the given second-order lines, one row per line and angle, together with the ratio
+        to the mean value sigma / (4 pi), which shows the shape of the angular distribution. Nothing is printed if no angles were requested.
+        A neat table is printed but nothing is returned otherwise.
+"""
+function displayDifferentialCrossSections(stream::IO, lines::Array{PhotonScattering.Line,1})
+    if  all( isempty(line.observables)  for line in lines )    return( nothing )    end
+    nx = 142
+    println(stream, " ")
+    println(stream, "  Angle-differential cross sections  d sigma / d Omega  [a.u.]  for unpolarized light:")
+    println(stream, " ")
+    println(stream, "  ", TableStrings.hLine(nx))
+    sa = "  " * TableStrings.center(18, "i-level-f"; na=2) * TableStrings.center(18, "i--J^P--f"; na=4) *
+                TableStrings.center(16, "Energy in"; na=2) * TableStrings.center(12, "theta [deg]"; na=4) *
+                TableStrings.center(30, "Cou--d sigma/d Omega--Bab"; na=4) * TableStrings.center(26, "Cou--4pi/sigma * dcs--Bab"; na=0)
+    println(stream, sa)
+    println(stream, "  ", TableStrings.hLine(nx))
+    ratio(dcs, sigma) = sigma == 0.  ?  0.  :  4pi * dcs / sigma
+    for  line in lines,  obs in line.observables
+        sa = "  " * TableStrings.levels_if(line.initialLevel.index, line.finalLevel.index) * "    "
+        sa = sa * TableStrings.symmetries_if(LevelSymmetry(line.initialLevel.J, line.initialLevel.parity),
+                                             LevelSymmetry(line.finalLevel.J,   line.finalLevel.parity)) * "    "
+        sa = sa * @sprintf("%.6e", Defaults.convertUnits("energy: from atomic", line.inPhotonEnergy)) * "    "
+        sa = sa * @sprintf("%8.3f", obs.theta * 180 / pi) * "        "
+        sa = sa * @sprintf("%.6e", obs.dcs.Coulomb) * "  " * @sprintf("%.6e", obs.dcs.Babushkin) * "        "
+        sa = sa * @sprintf("%8.5f", ratio(obs.dcs.Coulomb,   line.crossSection.Coulomb)) * "    "
+        sa = sa * @sprintf("%8.5f", ratio(obs.dcs.Babushkin, line.crossSection.Babushkin))
+        println(stream, sa)
+    end
+    println(stream, "  ", TableStrings.hLine(nx))
+
+    return( nothing )
 end
 
 
@@ -288,4 +369,24 @@ function rayleighCrossSection(channels::Array{PhotonScattering.Channel,1}, final
     factor = 32 * pi^3 * outOmega / inOmega / (Basics.twice(initialLevel.J) + 1)
 
     return( EmProperty(factor * wCo, factor * wBa) )
+end
+
+
+"""
+`PhotonScattering.secondOrderObservables(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
+                                         inOmega::Float64, outOmega::Float64, settings::PhotonScattering.Settings)`
+    ... to compute the angle-differential cross sections of one second-order line at all angles settings.polarThetas. The incident light is
+        unpolarized, so that nothing depends on the azimuth, and the Stokes parameters of the outgoing photon are NaN since they are not
+        computed. An observables::Array{PhotonScattering.Observables,1} is returned.
+"""
+function secondOrderObservables(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
+                                inOmega::Float64, outOmega::Float64, settings::PhotonScattering.Settings)
+    observables = PhotonScattering.Observables[]
+    phi         = length(settings.polarPhis) > 0  ?  settings.polarPhis[1]  :  0.
+    for  theta in settings.polarThetas
+        dcs = PhotonScattering.differentialCrossSection(channels, finalLevel, initialLevel, inOmega, outOmega, theta)
+        push!( observables, PhotonScattering.Observables(theta, phi, dcs, NaN, NaN, NaN) )
+    end
+
+    return( observables )
 end

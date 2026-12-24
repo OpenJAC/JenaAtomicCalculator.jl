@@ -48,8 +48,10 @@ function computeResonantAmplitudesProperties(line::PhotonScattering.Line, nm::Nu
 
     crossSection = PhotonScattering.rayleighCrossSection(newChannels, line.finalLevel, line.initialLevel, line.inPhotonEnergy,
                                                          line.outPhotonEnergy)
+    observables  = PhotonScattering.secondOrderObservables(newChannels, line.finalLevel, line.initialLevel, line.inPhotonEnergy,
+                                                           line.outPhotonEnergy, settings)
     newLine      = PhotonScattering.Line( line.initialLevel, line.finalLevel, line.inPhotonEnergy, line.outPhotonEnergy,
-                                          0., crossSection, newChannels, PhotonScattering.Observables[] )
+                                          0., crossSection, newChannels, observables )
 
     return( newLine )
 end
@@ -85,8 +87,12 @@ function computeResonantLines(finalMultiplet::Multiplet, initialMultiplet::Multi
         push!( newLines, PhotonScattering.computeResonantAmplitudesProperties(line, nm, grid, settings; printout=false) )
     end
     PhotonScattering.displayResonantResults(stdout, newLines, settings)
+    PhotonScattering.displayDifferentialCrossSections(stdout, newLines)
     printSummary, iostream = Defaults.getDefaults("summary flag/stream")
-    if  printSummary   PhotonScattering.displayResonantResults(iostream, newLines, settings)     end
+    if  printSummary
+        PhotonScattering.displayResonantResults(iostream, newLines, settings)
+        PhotonScattering.displayDifferentialCrossSections(iostream, newLines)
+    end
 
     if    output    return( newLines )
     else            return( nothing )

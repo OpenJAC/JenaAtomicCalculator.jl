@@ -16,14 +16,6 @@
     and differ in one physical respect: Rayleigh SKIPS a resonant intermediate level, RIXS keeps it and regularises the denominator
     with settings.width. This module holds the settings, lines, cross sections and tables; KramersHeisenberg only computes.
 
-    ON RAYLEIGH: it is a FRESH implementation, not the older module JAC.RayleighCompton moved here. That module was found on
-    21-Aug-2026 not to compute -- its sum over intermediate states runs for the first level only (`if ig != 1 continue end` at
-    module-RayleighCompton.jl:338), so a second-order amplitude is reduced to its first term, and the pole branch throws a
-    MethodError besides. The maintainer's decision was that getting it right is a new implementation rather than a repair; see
-    examples/example-Dg.jl branch a for the full diagnosis. This file follows MultiPhotonTransition's two-photon amplitudes
-    instead, which perform the same kind of sum, are validated across eight dated example branches, and skip resonant
-    denominators by tolerance rather than integrating over a pole.
-
     ON COMPTON: `ComptonScattering()` presently means Raman-type inelastic scattering into DISCRETE final levels, which is what
     a final-state Multiplet can express. The CONTINUUM Compton profile -- an ejected electron and the doubly differential
     d^2 sigma / dOmega dOmega_out -- is NOT implemented in JAC under any name, and no current `Line` can express it, since a
@@ -53,6 +45,10 @@
                                   open shells. The result is as complete as the given intermediate levels.
       RESONANT (RIXS)             magnitude ABSOLUTE as above: the Breit-Wigner formula with the partial widths of PhotoEmission
                                   for isolated resonances. The total width is an input and not computed.
+      ANGULAR DISTRIBUTION        for Rayleigh, Raman and RIXS with all multipoles interfering: equal to the explicit sum over all
+                                  magnetic quantum numbers, with the multipole phases of the plane wave alpha.e exp(ikz), and equal
+                                  on resonance to the anisotropy functions of PhotoEmission. Unpolarized light only, no Stokes
+                                  parameters. The diamagnetic part of the M1 amplitude needs negative-energy states and is missing.
       BOUND-FREE PAIR CREATION    energy conservation and the lowered threshold verified; detailed balance against the
                                   annihilation crossing partner FAILS, with prefactor and amplitude both implicated.
                                   Undated. example-Pa.jl.

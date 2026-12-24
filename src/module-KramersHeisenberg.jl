@@ -51,7 +51,7 @@ struct     EmitThenAbsorb    <:  AbstractTimeOrdering           end
 
     + inMultipole     ::EmMultipole            ... multipole of the incoming photon.
     + outMultipole    ::EmMultipole            ... multipole of the outgoing photon.
-    + gauge           ::EmGauge                ... gauge in which both photon vertices are evaluated.
+    + gauge           ::EmGauge                ... gauge of the electric multipoles; Basics.Magnetic if both multipoles are magnetic.
     + timeOrdering    ::AbstractTimeOrdering   ... time ordering of the two photon vertices.
     + symmetry        ::LevelSymmetry          ... total symmetry J^P of the intermediate levels.
     + amplitude       ::ComplexF64             ... second-order amplitude, summed over all intermediate levels of this symmetry.
@@ -150,6 +150,8 @@ function amplitude(channel::KramersHeisenberg.Channel, finalLevel::Level, initia
                    velocityAsLength::Bool, width::Float64=0., selfTolerance::Float64=1.0e-6, printout::Bool=false)
     if  width < 0.    error("KramersHeisenberg.amplitude(): a negative width = $width is not allowed.")    end
 
+    inGauge  = channel.inMultipole.electric   ?  channel.gauge  :  Basics.Magnetic
+    outGauge = channel.outMultipole.electric  ?  channel.gauge  :  Basics.Magnetic
     U = ComplexF64(0.)
     for  nuLevel in KramersHeisenberg.intermediateLevels(intermediates, channel.symmetry)
         if      channel.timeOrdering == AbsorbThenEmit()
@@ -157,13 +159,13 @@ function amplitude(channel::KramersHeisenberg.Channel, finalLevel::Level, initia
             if      width > 0.                              denominator = ComplexF64(denominator, 0.5 * width)
             elseif  abs(denominator) < selfTolerance        continue
             end
-            wa = emissionVertex(  channel.outMultipole, channel.gauge, outOmega, finalLevel, nuLevel,      grid, velocityAsLength, printout)
-            wb = absorptionVertex(channel.inMultipole,  channel.gauge, inOmega,  nuLevel,    initialLevel, grid, velocityAsLength, printout)
+            wa = emissionVertex(  channel.outMultipole, outGauge, outOmega, finalLevel, nuLevel,      grid, velocityAsLength, printout)
+            wb = absorptionVertex(channel.inMultipole,  inGauge,  inOmega,  nuLevel,    initialLevel, grid, velocityAsLength, printout)
         else
             denominator = initialLevel.energy - outOmega - nuLevel.energy
             if  abs(denominator) < selfTolerance            continue    end
-            wa = absorptionVertex(channel.inMultipole,  channel.gauge, inOmega,  finalLevel, nuLevel,      grid, velocityAsLength, printout)
-            wb = emissionVertex(  channel.outMultipole, channel.gauge, outOmega, nuLevel,    initialLevel, grid, velocityAsLength, printout)
+            wa = absorptionVertex(channel.inMultipole,  inGauge,  inOmega,  finalLevel, nuLevel,      grid, velocityAsLength, printout)
+            wb = emissionVertex(  channel.outMultipole, outGauge, outOmega, nuLevel,    initialLevel, grid, velocityAsLength, printout)
         end
         U = U + wa * wb / denominator
     end
@@ -190,9 +192,8 @@ end
 """
 `KramersHeisenberg.determineChannels(finalLevel::Level, initialLevel::Level, multipoles::Array{EmMultipole,1}, gauges::Array{UseGauge,1})`
     ... to determine all channels (incoming and outgoing multipole, gauge, time ordering, intermediate symmetry) that contribute to the
-        scattering from initialLevel to finalLevel. Two electric multipoles give rise to one channel per requested gauge, two magnetic
-        multipoles to a single channel with gauge = Basics.Magnetic; combinations of an electric with a magnetic multipole are NOT
-        generated. For inMultipole != outMultipole, the two time orderings proceed via different intermediate symmetries.
+        scattering from initialLevel to finalLevel. Two magnetic multipoles give rise to a single channel with gauge = Basics.Magnetic, and
+        all other pairs, including those of an electric with a magnetic multipole, to one channel per requested gauge. For inMultipole != outMultipole, the two time orderings proceed via different intermediate symmetries.
         A channels::Array{KramersHeisenberg.Channel,1} is returned with all amplitudes still set to zero.
 """
 function determineChannels(finalLevel::Level, initialLevel::Level, multipoles::Array{EmMultipole,1}, gauges::Array{UseGauge,1})
@@ -203,9 +204,10 @@ function determineChannels(finalLevel::Level, initialLevel::Level, multipoles::A
         emitFirst   = AngularMomentum.allowedTotalSymmetries(symf, mpIn, mpOut, symi)
         for  symmetry in union(absorbFirst, emitFirst)
             for  gauge in gauges
-                if      mpIn.electric   &&  mpOut.electric   &&  gauge == Basics.UseCoulomb      gaugex = Basics.Coulomb
-                elseif  mpIn.electric   &&  mpOut.electric   &&  gauge == Basics.UseBabushkin    gaugex = Basics.Babushkin
-                elseif  !mpIn.electric  &&  !mpOut.electric  &&  gauge == gauges[1]              gaugex = Basics.Magnetic
+                electric = mpIn.electric  ||  mpOut.electric
+                if      electric   &&  gauge == Basics.UseCoulomb      gaugex = Basics.Coulomb
+                elseif  electric   &&  gauge == Basics.UseBabushkin    gaugex = Basics.Babushkin
+                elseif  !electric  &&  gauge == gauges[1]              gaugex = Basics.Magnetic
                 else    continue
                 end
                 if  symmetry in absorbFirst   push!(channels, Channel(mpIn, mpOut, gaugex, AbsorbThenEmit(), symmetry, 0.0im))    end
