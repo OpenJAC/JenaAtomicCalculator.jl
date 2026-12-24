@@ -47,12 +47,12 @@
       FORM-FACTOR COMPTON         both LIMITS verified -- sigma ~ omega^2 at small q from S(q) ~ N q^2 <r^2>/3, and
                                   sigma/N sigma_T rising toward 1 -- the middle resting on the closure approximation.
                                   Undated. example-Pd.jl branch b.
-      RAYLEIGH / RAMAN, 2nd order SHAPE verified: omega^4 in BOTH gauges (4.014, 4.056) after the off-shell correction,
-                                  and the RELATIVE SIGN of the two time orderings, by low-frequency additivity at a
-                                  discrimination of 140. Magnitude rests on an underived prefactor. Undated.
-      RESONANT (RIXS)             SHAPE verified: Lorentzian to 0.6 %, FWHM equal to the width supplied. The profile comes
-                                  from the DENOMINATOR and is gauge-blind, so it tests the resonance machinery and says
-                                  nothing about the amplitude. Undated. example-Pc.jl.
+      RAYLEIGH / RAMAN, 2nd order magnitude ABSOLUTE since 23-Dec-2026, the prefactor being derived from the emission rate of
+                                  PhotoEmission: (8 pi/3) alpha^4 omega^4 alpha_d^2 with the polarizability of the same
+                                  intermediate levels, (sum f)^2 sigma_Thomson far above them, and detailed balance for
+                                  open shells. The result is as complete as the given intermediate levels.
+      RESONANT (RIXS)             magnitude ABSOLUTE as above: the Breit-Wigner formula with the partial widths of PhotoEmission
+                                  for isolated resonances. The total width is an input and not computed.
       BOUND-FREE PAIR CREATION    energy conservation and the lowered threshold verified; detailed balance against the
                                   annihilation crossing partner FAILS, with prefactor and amplitude both implicated.
                                   Undated. example-Pa.jl.

@@ -732,6 +732,105 @@ end
 
 
 """
+`TestFrames.testModule_PhotonScattering(; short::Bool=true)`
+    ... tests on the second-order amplitudes of module KramersHeisenberg and the Rayleigh, Raman and resonant cross sections of module
+        PhotonScattering. All references are closed forms: the explicit sum over the magnetic quantum numbers, Rayleigh's law with the
+        static polarizability, the Breit-Wigner formula with the rates of PhotoEmission, detailed balance and the agreement of the two
+        gauges for a hydrogen-like target. A success::Bool is returned.
+"""
+function testModule_PhotonScattering(; short::Bool=true)
+    printstyled("\n\nTest the module  PhotonScattering  ... \n", color=:cyan)
+    success = true
+    alpha   = Defaults.getDefaults("alpha")
+    check(sa, value, reference, accuracy) = begin
+        if  !(abs(value/reference - 1) < accuracy)
+            success = false;   println("** PhotonScattering, $sa:  $value  instead of  $reference")
+        end
+    end
+
+    # Test 1: the rank-K amplitudes against the explicit sum over all magnetic quantum numbers; the channel amplitudes are arbitrary.
+    wigner(ja, jb, jc, ma, mb, mc) = AngularMomentum.Wigner_3j(AngularJ64(ja), AngularJ64(jb), AngularJ64(jc),
+                                                               AngularM64(ma), AngularM64(mb), AngularM64(mc))
+    aLevel(J) = Level(AngularJ64(J), AngularM64(J), Basics.plus, 1, 0., 0., false, ManyElectron.Basis(), Float64[])
+    for  (Ji, Jf) in [(0//1, 0//1), (1//2, 3//2), (1//1, 1//1), (3//2, 3//2)]
+        channels = KramersHeisenberg.determineChannels(aLevel(Jf), aLevel(Ji), [E1], [UseCoulomb])
+        channels = [KramersHeisenberg.Channel(ch.inMultipole, ch.outMultipole, ch.gauge, ch.timeOrdering, ch.symmetry,
+                                              cis(1.7n) * (1 + 0.3n))
+                    for (n, ch) in enumerate(channels)]
+        direct   = 0.
+        for  Mi = -Ji:Ji,  Mf = -Jf:Jf,  M1 = -1:1,  M2 = -1:1
+            wa = 0.0im
+            for  ch in channels
+                J = Basics.twice(ch.symmetry.J) // 2
+                if  ch.timeOrdering == KramersHeisenberg.AbsorbThenEmit()
+                    m = Mi - M1;    if  abs(m) > J  ||  Mf - M2 != m    continue    end
+                    wa = wa + (iseven(Int(Jf - Mf + Ji - Mi)) ? 1 : -1) * wigner(Jf, 1//1, J, -Mf, M2, m) *
+                              wigner(Ji, 1//1, J, -Mi, M1, m) * ch.amplitude
+                else
+                    m = Mi + M2;    if  abs(m) > J  ||  Mf + M1 != m    continue    end
+                    wa = wa + wigner(J, 1//1, Jf, -m, M1, Mf) * wigner(J, 1//1, Ji, -m, M2, Mi) * ch.amplitude
+                end
+            end
+            direct = direct + abs2(wa)
+        end
+        reduced = KramersHeisenberg.reducedAmplitudes(channels, aLevel(Jf), aLevel(Ji))
+        check("recoupling for J_i = $Ji, J_f = $Jf", sum((Basics.twice(r.K) + 1) * abs2(r.amplitude)  for r in reduced), direct, 1.0e-12)
+    end
+
+    # All further tests use hydrogen-like neon, for which length and velocity form agree. No two of the shells 1s, 2p, 3s and 4p are
+    # degenerate, as it is needed for the velocity form.
+    grid  = Radial.Grid(Radial.Grid(true), rnt = 4.0e-6, h = 5.0e-2, rbox = 12.0)
+    multiplet = redirect_stdout(devnull) do
+        SelfConsistent.performSCF([Configuration("1s"), Configuration("2p"), Configuration("3s"), Configuration("4p")],
+                                  Nuclear.Model(10.), grid, AsfSettings())
+    end
+    levels(J, parity) = filter(lev -> lev.J == AngularJ64(J)  &&  lev.parity == parity, multiplet.levels)
+    ground, excited   = levels(1//2, Basics.plus)
+    rate(final, initial) = 8pi * alpha * (initial.energy - final.energy) / (Basics.twice(initial.J) + 1) *
+                           abs2( PhotoEmission.amplitude(Basics.Emission(), E1, Basics.Babushkin, initial.energy - final.energy,
+                                                         final, initial, grid) )
+    function sigma(final, initial, omega, intermediates; width=0.)
+        settings = PhotonScattering.Settings(PhotonScattering.Settings(); multipoles=[E1], gauges=[UseCoulomb, UseBabushkin],
+                                             gMultiplet=intermediates, width=width)
+        line     = PhotonScattering.Line(initial, final, omega, omega - final.energy + initial.energy, 0., EmProperty(0., 0.),
+                                         PhotonScattering.Channel[], PhotonScattering.Observables[])
+        compute  = width > 0. ? PhotonScattering.computeResonantAmplitudesProperties : PhotonScattering.computeRayleighAmplitudesProperties
+        return( compute(line, Nuclear.Model(10.), grid, settings; printout=false).crossSection )
+    end
+
+    # Test 2: Rayleigh's law at a small frequency, with the polarizability from the same intermediate levels; the line strengths are taken
+    # at this frequency since the rates at the transition energies include retardation.
+    omega  = 0.02;    polarizability = 0.
+    for  level in vcat( levels(1//2, Basics.minus), levels(3//2, Basics.minus) )
+        energy         = level.energy - ground.energy
+        lineStrength   = 6pi * abs2( PhotoEmission.amplitude(Basics.Emission(), E1, Basics.Babushkin, omega, ground, level, grid) ) /
+                         (alpha * omega)^2
+        polarizability = polarizability + 2/3 * lineStrength / energy / (Basics.twice(ground.J) + 1)
+    end
+    check("Rayleigh's law", sigma(ground, ground, omega, multiplet).Babushkin, 8pi/3 * (alpha * omega)^4 * polarizability^2, 1.0e-4)
+
+    # Test 3: the Breit-Wigner formula on top of an isolated resonance, 1s -> 4p_3/2 -> 1s and 3s.
+    resonance = levels(3//2, Basics.minus)[2];    width = 1.0e-5;    omega = resonance.energy - ground.energy
+    single    = Multiplet("single resonance", [resonance])
+    for  final in [ground, excited]
+        reference = pi / (alpha * omega)^2 * (Basics.twice(resonance.J) + 1) / (2 * (Basics.twice(ground.J) + 1)) *
+                    rate(ground, resonance) * rate(final, resonance) / (width^2 / 4)
+        check("Breit-Wigner formula", sigma(final, ground, omega, single, width=width).Babushkin, reference, 1.0e-6)
+    end
+
+    # Test 4: Raman scattering 1s -> 3s with intermediate levels below (2p) and above (4p) the final one: detailed balance and the gauges.
+    omegaOut = 7.0;    omegaIn = omegaOut + excited.energy - ground.energy
+    forward  = sigma(excited, ground, omegaIn, multiplet);    backward = sigma(ground, excited, omegaOut, multiplet)
+    check("detailed balance", omegaIn^2 * forward.Babushkin, omegaOut^2 * backward.Babushkin, 1.0e-10)
+    check("gauge agreement of Raman scattering", forward.Coulomb, forward.Babushkin, 2.0e-2)
+
+    testPrint("testModule_PhotonScattering()::", success)
+
+    return( success )
+end
+
+
+"""
 `TestFrames.testModule_ParticleScattering(; short::Bool=true)`  ... tests on module ParticleScattering.
 """
 function testModule_ParticleScattering(; short::Bool=true)

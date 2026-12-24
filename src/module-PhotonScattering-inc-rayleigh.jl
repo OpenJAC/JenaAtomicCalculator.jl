@@ -2,7 +2,8 @@
 """
 `PhotonScattering.checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, settings::PhotonScattering.Settings)`
     ... to check, BEFORE any amplitude is evaluated, that settings.gMultiplet spans every intermediate symmetry the channels of the
-        given lines will ask for, and to warn once per missing symmetry if it does not. Nothing is returned.
+        given lines will ask for, and to warn if it does not. A second warning is given if an intermediate level is nearly degenerate with
+        the initial or final level, since the Coulomb-gauge results are then unreliable. Nothing is returned.
 
         This exists because of how the old module failed: RayleighCompton raised `error("stop a: Green channel not found for
         symmetry ...")` from inside computeChannelAmplitude, after all the setup and the entire channel table had been printed, so
@@ -22,6 +23,19 @@ function checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, settings:
               "intermediate basis and NOT a selection rule. Extend gMultiplet, or read the result as a partial sum."
     else
         println(">> PhotonScattering: the intermediate basis spans all $(length(wanted)) required symmetries.")
+    end
+    # The velocity form is brought to the length form by a factor omega / (transition energy), which amplifies every error of the
+    # amplitude if an intermediate level is nearly degenerate with the initial or final level.
+    velocitySyms = unique( [channel.symmetry  for channel in channels  if channel.gauge == Basics.Coulomb] )
+    if  length(velocitySyms) > 0
+        nearby = any( any( min(abs(level.energy - line.initialLevel.energy), abs(level.energy - line.finalLevel.energy)) <
+                           0.02 * max(line.inPhotonEnergy, line.outPhotonEnergy)
+                           for symt in velocitySyms  for level in KramersHeisenberg.intermediateLevels(settings.gMultiplet, symt) )
+                      for line in lines )
+        if  nearby
+            @warn "PhotonScattering: some intermediate level lies closer to the initial or final level than 2 % of the photon energy. " *
+                  "The Coulomb-gauge cross sections are then unreliable; use those in Babushkin gauge."
+        end
     end
 
     return( nothing )
@@ -75,7 +89,8 @@ function computeRayleighAmplitudesProperties(line::PhotonScattering.Line, nm::Nu
                                                       channel.timeOrdering, channel.totalSymmetry, amplitude) )
     end
 
-    crossSection = PhotonScattering.rayleighCrossSection(newChannels, line.inPhotonEnergy, line.outPhotonEnergy, line.initialLevel)
+    crossSection = PhotonScattering.rayleighCrossSection(newChannels, line.finalLevel, line.initialLevel, line.inPhotonEnergy,
+                                                         line.outPhotonEnergy)
     newLine      = PhotonScattering.Line( line.initialLevel, line.finalLevel, line.inPhotonEnergy, line.outPhotonEnergy,
                                           0., crossSection, newChannels, PhotonScattering.Observables[] )
 
@@ -197,7 +212,7 @@ end
 function displayRayleighResults(stream::IO, lines::Array{PhotonScattering.Line,1})
     nx = 130
     println(stream, " ")
-    println(stream, "  Rayleigh/Raman scattering cross sections:")
+    println(stream, "  Rayleigh/Raman scattering cross sections [a.u.]:")
     println(stream, " ")
     println(stream, "  ", TableStrings.hLine(nx))
     sa = "  " * TableStrings.center(18, "i-level-f"; na=2) * TableStrings.center(18, "i--J^P--f"; na=4) *
@@ -226,8 +241,8 @@ end
                                     settings::PhotonScattering.Settings; printout::Bool=true)`
     ... to compute the second-order amplitude of one Rayleigh/Raman channel by means of KramersHeisenberg.amplitude(), summed over the
         levels of settings.gMultiplet with the channel's symmetry. No width is applied, and a resonant level, for which the denominator
-        falls below settings.selfTolerance, is SKIPPED. The length-form vertices are rescaled (rescaleLength = true), as
-        PhotonScattering.rayleighCrossSection() expects. An amplitude::ComplexF64 is returned.
+        falls below settings.selfTolerance, is SKIPPED. The velocity-form vertices are brought to the length form
+        (velocityAsLength = true), as PhotonScattering.rayleighCrossSection() expects. An amplitude::ComplexF64 is returned.
 """
 function rayleighAmplitude(channel::PhotonScattering.Channel, finalLevel::Level, initialLevel::Level,
                            inOmega::Float64, outOmega::Float64, grid::Radial.Grid,
@@ -236,110 +251,41 @@ function rayleighAmplitude(channel::PhotonScattering.Channel, finalLevel::Level,
                                           channel.totalSymmetry, ComplexF64(0.))
 
     return( KramersHeisenberg.amplitude(khChannel, finalLevel, initialLevel, inOmega, outOmega, settings.gMultiplet, grid;
-                                        rescaleLength=true, selfTolerance=settings.selfTolerance, printout=printout) )
+                                        velocityAsLength=true, selfTolerance=settings.selfTolerance, printout=printout) )
 end
 
 
 """
-`PhotonScattering.rayleighCrossSection(channels::Array{PhotonScattering.Channel,1}, inOmega::Float64, outOmega::Float64,
-                                       initialLevel::Level)`
-    ... to form the total Rayleigh/Raman cross section from the evaluated channel amplitudes. Amplitudes feeding the SAME
-        intermediate symmetry interfere and are summed coherently first -- across both multipoles and both time orderings, which is
-        the point of keeping the orderings as separate channels rather than separate results; the squared moduli are then summed
-        over the symmetries, the gauges kept apart, and divided by the statistical weight of the initial level,
+`PhotonScattering.rayleighCrossSection(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
+                                       inOmega::Float64, outOmega::Float64)`
+    ... to compute the total cross section of a Rayleigh, Raman or resonant inelastic line for unpolarized light and an unpolarized target,
+        summed over all directions and polarizations of the outgoing photon,
 
-            sigma  =  (8 pi / 3) (omega_in omega_out^3 / c^4) / (2 J_i + 1)  *  SUM_symt | SUM_{mp_in, mp_out, ordering} A |^2 .
+            sigma  =  32 pi^3  (omega_out / omega_in)  /  (2 J_i + 1)   SUM_{mp_in, mp_out}  SUM_K  (2K+1)  | U^(K)(mp_in, mp_out) |^2 .
 
-        A crossSection::EmProperty [a.u.] is returned.
+        The U^(K) are the rank-K amplitudes of KramersHeisenberg.reducedAmplitudes(), in which all intermediate symmetries and both time
+        orderings interfere; different pairs of multipoles do not interfere in the total cross section.
 
-        THE PREFACTOR IS NOT INDEPENDENTLY VERIFIED, in common with the other cross sections of this module and its crossing
-        partner in ParticleScattering. What CAN be checked without it is the shape: the factor omega_in omega_out^3 is the Rayleigh
-        law, so for ELASTIC scattering (omega_out = omega_in) far below any resonance the cross section must rise as omega^4, and a
-        RATIO of cross sections at two energies is completely insensitive to the constant in front.
+        The prefactor follows from the emission rate 8 pi alpha omega |A|^2 / (2J+1) of PhotoEmission: a single vertex for photon states
+        normalized per unit energy is 2 sqrt(alpha omega) A, the second-order T-matrix is 4 alpha sqrt(omega_in omega_out) times the sum
+        over the products of amplitudes, and sigma = pi / k_in^2 * |2 pi T|^2, summed over all final and averaged over all initial substates
+        including the two polarizations. For J_i = J_f = 0 and small frequencies, it becomes (8 pi/3) alpha^4 omega^4 alpha_d^2 with the
+        static dipole polarizability alpha_d; near an isolated resonance, it becomes the Breit-Wigner formula with the partial widths of
+        PhotoEmission. No factor omega^4 occurs explicitly since the length-form amplitudes are already proportional to the photon energies.
 
-        THAT TEST HAS BEEN RUN, on beryllium-like neon at 1, 2 and 4 eV (example-Pb.jl branch a), and it SPLITS THE GAUGES. The
-        Coulomb gauge reproduces the law with exponents 4.014 and 4.056 -- slightly above 4 and rising toward the 2s-2p resonance,
-        which is what it should do -- so the amplitude, the sum over intermediate levels, the two time orderings and their
-        denominators are all doing their job. The Babushkin gauge comes out exactly four powers steeper, 8.014 and 8.056, and the
-        Coulomb/Babushkin ratio falls by 16.0 per doubling at BOTH steps, i.e. by 2^4 to three significant figures.
-
-        An EXACT power localizes the fault, and it is not in this prefactor -- a constant cannot change a power law. It was then
-        MEASURED at a single vertex, which is where it lives. For the same Be-like neon levels, |<nu||O(E1,omega)||i>| over
-        omega = 0.5, 1, 2, 4 eV:
-
-            Coulomb     7.513941e-07  7.514237e-07  7.515424e-07  7.520171e-07     flat to four digits
-            Babushkin   1.825198e-07  3.650593e-07  7.301977e-07  1.460712e-06     exactly proportional to omega
-
-        the ratio falling by 0.5000, 0.5000, 0.5002 per doubling. Two such vertices give omega^2 in the amplitude and omega^4 in
-        the cross section, which is the whole of the discrepancy. The structural reason is visible in
-        InteractionStrength.multipoleTransition: the length form carries j_L(qr) while the velocity form carries j_L(qr)/(qr) and
-        j'_L(qr), and for small argument j_1(x) ~ x/3 against j_1(x)/x ~ 1/3.
-
-        THE QUESTION THIS RAISED IS ANSWERED, and the answer puts the fault here rather than in PhotoEmission. Length-velocity
-        equivalence is an ON-SHELL IDENTITY: the two forms are related through the commutator [H, r] = -i p / m, and turning
-        <f|p|i> into omega <f|r|i> uses (E_f - E_i) = omega. OFF SHELL that step is false, so the two amplitudes have no reason to
-        agree, and the Bessel asymmetry above is exactly how the discrepancy appears -- the length form picks up the power of omega
-        that the commutator identity would have supplied. Nothing is wrong in InteractionStrength or PhotoEmission; this file uses
-        a real-photon amplitude at a FREE omega and must supply the weighting itself. Two on-shell facts settle the direction:
-        helium 1s^2 -> 1s2p at its true transition energy gives f_Coulomb = 0.378 against f_Babushkin = 0.421, a ratio of 0.897
-        and nowhere near omega or 1/omega; and the GeneralizedOscillatorStrength module, which computes the LENGTH form by
-        construction, reproduces PhotoExcitation's BABUSHKIN oscillator strength to 1.000035 in the K -> 0 limit.
-
-        SO THERE ARE TWO INDEPENDENT FAULTS, and they were conflated until measured apart:
-
-          (1) THE OFF-SHELL WEIGHTING, above: structural, understood, and belonging to this file.
-          (2) BASIS QUALITY, exposed by measuring the gauge ratio AT the on-shell points of the test system rather than assuming
-              it would be unity there:
-
-                  1^- #1   dE = 10.816 eV   |A_Cou| = 7.560e-07   |A_Bab| = 3.953e-06   ratio 0.191
-                  1^- #2   dE = 25.003 eV   |A_Cou| = 1.059e-03   |A_Bab| = 1.434e-03   ratio 0.738
-
-              Neither is near unity. The initial and intermediate multiplets come from two SEPARATELY CONVERGED SCF runs, so the
-              orbitals are non-orthogonal and no biorthogonal transformation is applied -- which is what PhotoEmission's
-              calcBiorthogonal exists for. The two levels also differ by three orders of magnitude in amplitude, and it is the WEAK
-              one whose gauges disagree worst: #1 is an intercombination line whose E1 amplitude survives only through
-              singlet-triplet mixing, i.e. a small difference of large numbers. Strong cancellation is where gauge agreement fails
-              first, which is why JAC computes a cancellation factor at all.
-
-        BOTH ARE NOW RESOLVED, and neither the way it first looked.
-
-        Fault (1) is FIXED by KramersHeisenberg.offShellFactor, and confirmed four ways: both gauges now give the omega^4 exponents
-        4.014 and 4.056 identically; the Coulomb numbers are BIT-IDENTICAL to the pre-fix run, so only Babushkin moved; the gauge
-        ratio is constant to five digits at 3.3634 where it previously varied by 256 across the scan; and that residual falls
-        BETWEEN the two independently measured on-shell ratios, 5.228 and 1.354, which is where a weighted combination of the two
-        intermediate levels belongs. The fourth was not designed in and came from a calculation made for another purpose.
-
-        Fault (2) is EXONERATED. A three-point comparison -- separate DFS 0.191/0.738, common mean field 0.168/0.726, common
-        nuclear field 0.0155/0.0293 -- shows that sharing the one-body Hamiltonian changes essentially nothing while destroying
-        state quality changes everything. Both DFS runs used scField = DFSField(), checked rather than assumed. The on-shell
-        disagreement is therefore CORRELATION, not the non-orthogonality it was blamed on, and no biorthogonal transformation is
-        called for. Note also that Basics.NuclearField() is a confounded diagnostic: it shares the Hamiltonian but removes all
-        screening, varying two things at once, which is why it made the ratio ten times worse instead of better.
-
-        WHAT REMAINS. The SHAPE is verified in both gauges; the ABSOLUTE MAGNITUDE is not, this function's prefactor never having
-        been derived. And nothing tested here constrains a PHASE -- a sign error in one time ordering would survive every check
-        above. The Raman Hermiticity test is the missing instrument.
+        Magnetic amplitudes contribute alike to both gauges. A crossSection::EmProperty [a.u.] is returned.
 """
-function rayleighCrossSection(channels::Array{PhotonScattering.Channel,1}, inOmega::Float64, outOmega::Float64,
-                              initialLevel::Level)
-    wc = Defaults.getDefaults("speed of light: c")
+function rayleighCrossSection(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
+                              inOmega::Float64, outOmega::Float64)
+    khChannels = [KramersHeisenberg.Channel(ch.inMultipole, ch.outMultipole, ch.gauge, ch.timeOrdering, ch.totalSymmetry, ch.amplitude)
+                  for ch in channels]
     wCo = 0.;   wBa = 0.
-    for  gauge in [Basics.Coulomb, Basics.Babushkin, Basics.Magnetic]
-        symmetries = LevelSymmetry[]
-        for  ch in channels    if  ch.gauge == gauge  &&  !(ch.totalSymmetry in symmetries)   push!(symmetries, ch.totalSymmetry)   end   end
-        for  symt in symmetries
-            wa = ComplexF64(0.)
-            for  ch in channels
-                if  ch.gauge == gauge  &&  ch.totalSymmetry == symt    wa = wa + ch.amplitude    end
-            end
-            # A magnetic multipole has no gauge freedom and therefore contributes to both gauge sums alike
-            if      gauge == Basics.Magnetic     wCo = wCo + abs(wa)^2;    wBa = wBa + abs(wa)^2
-            elseif  gauge == Basics.Coulomb      wCo = wCo + abs(wa)^2
-            else                                 wBa = wBa + abs(wa)^2
-            end
-        end
+    for  reduced in KramersHeisenberg.reducedAmplitudes(khChannels, finalLevel, initialLevel)
+        wa = (Basics.twice(reduced.K) + 1) * abs2(reduced.amplitude)
+        if  reduced.gauge in [Basics.Coulomb,   Basics.Magnetic]    wCo = wCo + wa    end
+        if  reduced.gauge in [Basics.Babushkin, Basics.Magnetic]    wBa = wBa + wa    end
     end
-    factor = 8pi / 3 * inOmega * outOmega^3 / wc^4 / (Basics.twice(initialLevel.J) + 1)
+    factor = 32 * pi^3 * outOmega / inOmega / (Basics.twice(initialLevel.J) + 1)
 
     return( EmProperty(factor * wCo, factor * wBa) )
 end

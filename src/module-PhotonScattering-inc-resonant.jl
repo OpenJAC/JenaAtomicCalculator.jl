@@ -46,7 +46,8 @@ function computeResonantAmplitudesProperties(line::PhotonScattering.Line, nm::Nu
                                                       channel.timeOrdering, channel.totalSymmetry, amplitude) )
     end
 
-    crossSection = PhotonScattering.rayleighCrossSection(newChannels, line.inPhotonEnergy, line.outPhotonEnergy, line.initialLevel)
+    crossSection = PhotonScattering.rayleighCrossSection(newChannels, line.finalLevel, line.initialLevel, line.inPhotonEnergy,
+                                                         line.outPhotonEnergy)
     newLine      = PhotonScattering.Line( line.initialLevel, line.finalLevel, line.inPhotonEnergy, line.outPhotonEnergy,
                                           0., crossSection, newChannels, PhotonScattering.Observables[] )
 
@@ -160,7 +161,7 @@ end
 function displayResonantResults(stream::IO, lines::Array{PhotonScattering.Line,1}, settings::PhotonScattering.Settings)
     nx = 148
     println(stream, " ")
-    println(stream, "  Resonant (RIXS) scattering cross sections   [width Gamma = " *
+    println(stream, "  Resonant (RIXS) scattering cross sections [a.u.]   [width Gamma = " *
                     @sprintf("%.4e", Defaults.convertUnits("energy: from atomic", settings.width)) * " " *
                     TableStrings.inUnits("energy") * "]:")
     println(stream, " ")
@@ -195,8 +196,7 @@ end
         one respect: the resonant (AbsorbThenEmit) denominator carries the width, E_i + omega_in - E_nu + i*Gamma/2, and NO
         intermediate level is skipped. An amplitude::ComplexF64 is returned.
 
-        The off-shell correction of KramersHeisenberg.offShellFactor applies here unchanged and for the same reason: the vertices are
-        evaluated at a free photon energy, where the length-velocity identity does not hold.
+        The velocity-form vertices are brought to the length form as for Rayleigh scattering; see KramersHeisenberg.offShellFactor().
 """
 function resonantAmplitude(channel::PhotonScattering.Channel, finalLevel::Level, initialLevel::Level,
                            inOmega::Float64, outOmega::Float64, grid::Radial.Grid,
@@ -205,7 +205,8 @@ function resonantAmplitude(channel::PhotonScattering.Channel, finalLevel::Level,
                                           channel.totalSymmetry, ComplexF64(0.))
 
     return( KramersHeisenberg.amplitude(khChannel, finalLevel, initialLevel, inOmega, outOmega, settings.gMultiplet, grid;
-                                        rescaleLength=true, width=settings.width, selfTolerance=settings.selfTolerance, printout=printout) )
+                                        velocityAsLength=true, width=settings.width, selfTolerance=settings.selfTolerance,
+                                        printout=printout) )
 end
 
 

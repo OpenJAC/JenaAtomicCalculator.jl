@@ -24,7 +24,8 @@
 
     WHAT IS NOT INCLUDED: the intermediate sum runs over the levels that are supplied by the caller, i.e. over positive-energy states only.
     In the Coulomb (velocity) gauge the seagull (A^2) term of the non-relativistic theory arises from the negative-energy states and is
-    hence missing, so that the velocity form alone does not describe low-frequency scattering.
+    hence missing, so that the velocity form describes low-frequency scattering only if it is brought to the length form;
+    see KramersHeisenberg.offShellFactor().
 """
 module KramersHeisenberg
 
@@ -130,7 +131,7 @@ end
 """
 `KramersHeisenberg.amplitude(channel::KramersHeisenberg.Channel, finalLevel::Level, initialLevel::Level, inOmega::Float64,
                              outOmega::Float64, intermediates::Union{Multiplet, Array{AtomicState.GreenChannel,1}}, grid::Radial.Grid;
-                             rescaleLength::Bool, width::Float64=0., selfTolerance::Float64=1.0e-6, printout::Bool=false)`
+                             velocityAsLength::Bool, width::Float64=0., selfTolerance::Float64=1.0e-6, printout::Bool=false)`
     ... to compute the second-order amplitude of the given channel, i.e. the sum over all intermediate levels of the channel symmetry,
 
             SUM_nu   <f || O(second vertex) || nu> <nu || O(first vertex) || i>  /  denominator(nu) .
@@ -139,14 +140,14 @@ end
         there. For width > 0., the denominator of the AbsorbThenEmit ordering becomes E_i + omega_in - E_nu + i*width/2 and no level is
         skipped; the EmitThenAbsorb ordering moves away from the intermediate levels and carries no width in either case.
 
-        rescaleLength has deliberately NO default: with rescaleLength = true each vertex in Babushkin gauge is multiplied with
-        KramersHeisenberg.offShellFactor(), and this decides which power of the photon energies the amplitude carries. The caller must know
-        which form its cross section expects. All energies are in [a.u.]. An amplitude::ComplexF64 is returned, which is zero if
+        velocityAsLength has deliberately NO default: with velocityAsLength = true each vertex in Coulomb gauge is multiplied with
+        KramersHeisenberg.offShellFactor() and thus brought to the length form, whose cross section needs no contribution from the
+        negative-energy states. All energies are in [a.u.]. An amplitude::ComplexF64 is returned, which is zero if
         no intermediate level has the requested symmetry; see KramersHeisenberg.missingSymmetries().
 """
 function amplitude(channel::KramersHeisenberg.Channel, finalLevel::Level, initialLevel::Level, inOmega::Float64, outOmega::Float64,
                    intermediates::Union{Multiplet, Array{AtomicState.GreenChannel,1}}, grid::Radial.Grid;
-                   rescaleLength::Bool, width::Float64=0., selfTolerance::Float64=1.0e-6, printout::Bool=false)
+                   velocityAsLength::Bool, width::Float64=0., selfTolerance::Float64=1.0e-6, printout::Bool=false)
     if  width < 0.    error("KramersHeisenberg.amplitude(): a negative width = $width is not allowed.")    end
 
     U = ComplexF64(0.)
@@ -156,13 +157,13 @@ function amplitude(channel::KramersHeisenberg.Channel, finalLevel::Level, initia
             if      width > 0.                              denominator = ComplexF64(denominator, 0.5 * width)
             elseif  abs(denominator) < selfTolerance        continue
             end
-            wa = emissionVertex(  channel.outMultipole, channel.gauge, outOmega, finalLevel, nuLevel,      grid, rescaleLength, printout)
-            wb = absorptionVertex(channel.inMultipole,  channel.gauge, inOmega,  nuLevel,    initialLevel, grid, rescaleLength, printout)
+            wa = emissionVertex(  channel.outMultipole, channel.gauge, outOmega, finalLevel, nuLevel,      grid, velocityAsLength, printout)
+            wb = absorptionVertex(channel.inMultipole,  channel.gauge, inOmega,  nuLevel,    initialLevel, grid, velocityAsLength, printout)
         else
             denominator = initialLevel.energy - outOmega - nuLevel.energy
             if  abs(denominator) < selfTolerance            continue    end
-            wa = absorptionVertex(channel.inMultipole,  channel.gauge, inOmega,  finalLevel, nuLevel,      grid, rescaleLength, printout)
-            wb = emissionVertex(  channel.outMultipole, channel.gauge, outOmega, nuLevel,    initialLevel, grid, rescaleLength, printout)
+            wa = absorptionVertex(channel.inMultipole,  channel.gauge, inOmega,  finalLevel, nuLevel,      grid, velocityAsLength, printout)
+            wb = emissionVertex(  channel.outMultipole, channel.gauge, outOmega, nuLevel,    initialLevel, grid, velocityAsLength, printout)
         end
         U = U + wa * wb / denominator
     end
@@ -173,14 +174,14 @@ end
 
 """
 `KramersHeisenberg.absorptionVertex(mp::EmMultipole, gauge::EmGauge, omega::Float64, upperLevel::Level, lowerLevel::Level,
-                                    grid::Radial.Grid, rescaleLength::Bool, printout::Bool)`
+                                    grid::Radial.Grid, velocityAsLength::Bool, printout::Bool)`
     ... to compute the reduced matrix element <upperLevel || O(mp, absorption) || lowerLevel> for a photon of energy omega, which need not
         agree with the transition energy. A value::ComplexF64 is returned.
 """
 function absorptionVertex(mp::EmMultipole, gauge::EmGauge, omega::Float64, upperLevel::Level, lowerLevel::Level,
-                          grid::Radial.Grid, rescaleLength::Bool, printout::Bool)
+                          grid::Radial.Grid, velocityAsLength::Bool, printout::Bool)
     wa = PhotoEmission.amplitude(Basics.Absorption(), mp, gauge, omega, upperLevel, lowerLevel, grid; display=false, printout=printout)
-    if  rescaleLength    wa = wa * KramersHeisenberg.offShellFactor(gauge, omega, upperLevel, lowerLevel)    end
+    if  velocityAsLength    wa = wa * KramersHeisenberg.offShellFactor(gauge, omega, upperLevel.energy - lowerLevel.energy)    end
 
     return( wa )
 end
@@ -219,14 +220,14 @@ end
 
 """
 `KramersHeisenberg.emissionVertex(mp::EmMultipole, gauge::EmGauge, omega::Float64, lowerLevel::Level, upperLevel::Level,
-                                  grid::Radial.Grid, rescaleLength::Bool, printout::Bool)`
+                                  grid::Radial.Grid, velocityAsLength::Bool, printout::Bool)`
     ... to compute the reduced matrix element <lowerLevel || O(mp, emission) || upperLevel> for a photon of energy omega, which need not
         agree with the transition energy. A value::ComplexF64 is returned.
 """
 function emissionVertex(mp::EmMultipole, gauge::EmGauge, omega::Float64, lowerLevel::Level, upperLevel::Level,
-                        grid::Radial.Grid, rescaleLength::Bool, printout::Bool)
+                        grid::Radial.Grid, velocityAsLength::Bool, printout::Bool)
     wa = PhotoEmission.amplitude(Basics.Emission(), mp, gauge, omega, lowerLevel, upperLevel, grid; display=false, printout=printout)
-    if  rescaleLength    wa = wa * KramersHeisenberg.offShellFactor(gauge, omega, lowerLevel, upperLevel)    end
+    if  velocityAsLength    wa = wa * KramersHeisenberg.offShellFactor(gauge, omega, upperLevel.energy - lowerLevel.energy)    end
 
     return( wa )
 end
@@ -275,22 +276,22 @@ end
 
 
 """
-`KramersHeisenberg.offShellFactor(gauge::EmGauge, omega::Float64, levelA::Level, levelB::Level)`
-    ... to compute the factor |E_A - E_B| / omega by which a length-form vertex is multiplied if it is to be brought to the velocity form.
-        The length and velocity forms agree only on shell, omega = |E_A - E_B|, whereas both vertices of a second-order amplitude are
-        evaluated at photon energies that differ from the transition energy. For small omega the length-form amplitude of
-        PhotoEmission.amplitude() is proportional to omega and the velocity-form amplitude is independent of it.
+`KramersHeisenberg.offShellFactor(gauge::EmGauge, omega::Float64, transitionEnergy::Float64)`
+    ... to compute the factor omega / transitionEnergy by which a velocity-form (Coulomb) vertex is multiplied to bring it to the length
+        form. The transitionEnergy is the energy that the atom gives to (emission) or takes from (absorption) the photon, and it is NEGATIVE
+        if the photon is emitted towards a higher or absorbed towards a lower level, as it occurs for virtual intermediate levels. This sign
+        matters since it differs among the intermediate levels of an inelastic amplitude.
 
-        The factor holds in the long-wavelength limit of an E1 vertex only, and it REPLACES the length form by the velocity form rather than
-        correcting it. Two amplitudes that agree after this rescaling have therefore been compared on shell and not off shell.
-        A factor::Float64 is returned, which is 1. for all gauges but Basics.Babushkin and for a vanishing omega or transition energy.
+        The length and velocity forms agree only on shell, omega = transitionEnergy, whereas both vertices of a second-order amplitude are
+        evaluated at other photon energies. In the non-relativistic theory, the difference of the two forms is compensated by the seagull
+        (A^2) term, which arises here from the negative-energy states and is not part of the intermediate sum. With this factor, the two
+        gauges differ only by the quality of the wave functions. The factor holds in the long-wavelength limit. A factor::Float64 is
+        returned, which is 1. for all gauges but Basics.Coulomb and for a vanishing transition energy.
 """
-function offShellFactor(gauge::EmGauge, omega::Float64, levelA::Level, levelB::Level)
-    if  gauge != Basics.Babushkin                              return( 1.0 )    end
-    deltaE = abs(levelA.energy - levelB.energy)
-    if  omega < 1.0e-12  ||  deltaE < 1.0e-12                  return( 1.0 )    end
+function offShellFactor(gauge::EmGauge, omega::Float64, transitionEnergy::Float64)
+    if  gauge != Basics.Coulomb  ||  abs(transitionEnergy) < 1.0e-12    return( 1.0 )    end
 
-    return( deltaE / omega )
+    return( omega / transitionEnergy )
 end
 
 
