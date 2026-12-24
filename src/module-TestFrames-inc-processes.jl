@@ -2771,13 +2771,57 @@ function testModule_PhotoIonizationRmatrix(; short::Bool=true)
         if printTest   info(iostream, "Coulomb over Babushkin cross section is $(csC10 ./ csB10), expected 1 within 3 %")   end
     end
 
+    # (7) A CORRELATED GROUND STATE OF HELIUM. generateCorrelatedLevel is variational, and the absolute cross section must agree in both
+    #     gauges with published values (arXiv:1008.4165, Table 1) at 40 and 50 eV above the exact ground state, -2.903724 Ha. A
+    #     fault in the shared labels or signs of the orbitals destroys the gauge agreement. No resonance lies in this range.
+    grid11    = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 14.0)
+    nm11      = Nuclear.Model(2.)
+    targets11 = redirect_stdout(devnull) do
+        perform(Atomic.Computation(Atomic.Computation(), name="He^+ 1s", grid=grid11, nuclearModel=nm11,
+                configs=[Configuration("1s")]); output=true)[ResultKeys.Multiplet].levels
+    end
+    settings11 = PhotoIonizationRmatrix.Settings( PhotoIonizationRmatrix.Settings(), kappaList=[1, -2], continuumEnergyCutoff=5.0,
+                                                  correlationCutoff=3.0, correlationMaxL=1 )
+    even11     = LevelSymmetry(AngularJ64(0), Basics.plus);    odd11 = LevelSymmetry(AngularJ64(1), Basics.minus)
+    level11    = PhotoIonizationRmatrix.generateCorrelatedLevel(even11, targets11, nm11, grid11, settings11)
+    if  !(-2.9039 < level11.energy < -2.87)
+        success = false
+        if printTest   info(iostream, "the correlated ground state of helium has the energy $(level11.energy) Ha, expected slightly " *
+                                      "above -2.9037 Ha")   end
+    end
+    omegas11   = [40.0, 50.0] ./ Defaults.convertUnits("energy: from atomic to eV", 1.0) .- 2.903724 .- level11.energy
+    results11  = PhotoIonizationRmatrix.computeCrossSectionsResolved(level11, targets11, odd11, nm11, grid11, omegas11, settings11)
+    ratios11   = [ 28.00285 * cs / ref   for  (r, ref) in zip(results11, [3.181, 2.043])
+                                         for  cs in (r.crossSection.Coulomb, r.crossSection.Babushkin) ]
+    if  any( abs.(ratios11 .- 1.) .> 0.04 )
+        success = false
+        if printTest   info(iostream, "photoionization of helium at 40 and 50 eV: ratios to the published cross section are $ratios11 " *
+                                      "(Coulomb, Babushkin), expected 1 within 4 %")   end
+    end
+
+    # (8) refusals: an initial level whose orbitals differ from those of the final states, and correlation CSF for a two-electron target.
+    screened11 = redirect_stdout(devnull) do
+        perform(Atomic.Computation(Atomic.Computation(), name="He 1s^2", grid=grid11, nuclearModel=nm11,
+                configs=[Configuration("1s^2")]); output=true)[ResultKeys.Multiplet].levels[1]
+    end
+    refused11 = [ try    f();   false    catch;    true    end   for  f in (
+        () -> PhotoIonizationRmatrix.checkSharedOrbitals(screened11, level11.basis, grid11),
+        () -> PhotoIonizationRmatrix.generateInnerRegion([targetLevel9], finalSymmetry9, nm9, grid9,
+                                                         PhotoIonizationRmatrix.Settings(settings9, correlationCutoff=1.0)) ) ]
+    if  !all(refused11)
+        success = false
+        if printTest   info(iostream, "differing orbitals, or correlation CSF for a two-electron target, were not refused: $refused11")   end
+    end
+    success   ||   println(iostream, "helium ratios: $ratios11,  ground-state energy: $(level11.energy)")
+
     println(iostream, "PhotoIonizationRmatrix: a Be^+ (1s^2 2s) -> Be^2+ (1s^2) + e-(p1/2) cross section, " *
                       "checked structurally (pole count, increasing photon energy, finite positive cross " *
                       "sections), physically (threshold magnitude, overall fall-off with energy, loose " *
                       "gauge agreement), against its own documented csFactor formula, and against a " *
                       "too-few-poles refusal; and computeCrossSectionsResolved across two pole gaps, " *
                       "which must fall monotonically, agree midway with the interpolated density-of-states " *
-                      "result, and be gauge-independent. No approved data is used -- see the module's own docstring " *
+                      "result, and be gauge-independent. Helium with a correlated ground state is compared with published " *
+                      "cross sections at two energies. No approved data is used -- see the module's own docstring " *
                       "for the density-of-states approximation computeCrossSections is deliberately built on.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_PhotoIonizationRmatrix()::", success)

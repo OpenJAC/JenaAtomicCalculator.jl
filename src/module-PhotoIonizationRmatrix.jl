@@ -28,6 +28,13 @@
         interpolation of `computeCrossSections`, and the two gauges agree to about 1 %. It lies 14-18 % above ordinary
         `PhotoIonization` with exchange; this difference is not yet explained.
 
+        TWO-ELECTRON SYSTEMS, 24-Dec-2026.  If all targets have one electron, the target orbitals, the free electron and the initial
+        level use ONE set of orbitals, the eigenfunctions of the bare nucleus in the box, with one label `nl_j` per function
+        (`generateInnerRegion`). This makes a correlated initial level possible (`generateCorrelatedLevel`) and further CSF of two
+        correlated electrons in the final states (`settings.correlationCutoff`). Both are needed for a resonance profile: for
+        2s2p ^1P^o of helium, `examples/example-Sb.jl` reproduces the published energy, width and q within 0.03 eV, 2 % and 4 %, whereas a
+        bare 1s^2 initial level gives q = -0.15 instead of -2.8. Many-electron targets have neither yet.
+
         THIS MODULE REUSES `PhotoEmission.amplitudeAndCancellation`'s EXISTING, BASIS-AGNOSTIC dipole engine
         UNCHANGED: a pole is simply a `ManyElectron.Level` built directly from `Rmatrix.setupHamiltonianMatrix`'s
         own `Basis` and one CI eigenvector (`Hamiltonian.performCI`'s own pattern, without the per-symmetry-
@@ -39,7 +46,7 @@
 module PhotoIonizationRmatrix
 
 
-using  ..Basics, ..Bsplines, ..Defaults, ..ManyElectron, ..Nuclear, ..PhotoEmission, ..Radial, ..Rmatrix
+using  ..Basics, ..Bsplines, ..Defaults, ..ManyElectron, ..Nuclear, ..PhotoEmission, ..Radial, ..RadialIntegrals, ..Rmatrix
 
 
 """
@@ -53,6 +60,11 @@ using  ..Basics, ..Bsplines, ..Defaults, ..ManyElectron, ..Nuclear, ..PhotoEmiss
                                                               Settings`'s own default (`b = 0`) is the standard choice.
     + continuumEnergyCutoff   ::Float64                  ... Upper energy [Hartree] a retained continuum basis state
                                                               may have; 0. (the default) means NO cutoff.
+    + correlationCutoff       ::Float64                  ... One-electron targets only: add the CSF of all pairs of orbitals whose
+                                                              one-electron energies sum up to at most this value [Hartree], to
+                                                              describe the correlation of the two electrons; 0. (the default) means
+                                                              NO such CSF. Their number grows with the square of the box size.
+    + correlationMaxL         ::Int64                    ... Largest orbital angular momentum l in these pairs.
     + multipole                ::Basics.EmMultipole       ... The radiation multipole, `Basics.E1` by default.
     + printBefore              ::Bool                     ... True, if a summary is to be printed before the computation starts.
 """
@@ -61,6 +73,8 @@ struct  Settings
     kappaList                 ::Array{Int64,1}
     blochConstant              ::Float64
     continuumEnergyCutoff      ::Float64
+    correlationCutoff          ::Float64
+    correlationMaxL            ::Int64
     multipole                  ::Basics.EmMultipole
     printBefore                ::Bool
 end
@@ -71,7 +85,7 @@ end
     ... constructor for an `empty` instance of PhotoIonizationRmatrix.Settings; a settings::Settings is returned.
 """
 function Settings()
-    Settings( nothing, Int64[-1, 1], 0., 0., Basics.E1, false )
+    Settings( nothing, Int64[-1, 1], 0., 0., 0., 2, Basics.E1, false )
 end
 
 
@@ -79,6 +93,7 @@ end
 `PhotoIonizationRmatrix.Settings(set::PhotoIonizationRmatrix.Settings;
                    boundaryRadius::Union{Nothing,Float64}=nothing,          kappaList::Union{Nothing,Array{Int64,1}}=nothing,
                    blochConstant::Union{Nothing,Float64}=nothing,           continuumEnergyCutoff::Union{Nothing,Float64}=nothing,
+                   correlationCutoff::Union{Nothing,Float64}=nothing,       correlationMaxL::Union{Nothing,Int64}=nothing,
                    multipole::Union{Nothing,Basics.EmMultipole}=nothing,    printBefore::Union{Nothing,Bool}=nothing)`
 
     ... keyword copy-constructor for re-defining selected values of a settings::PhotoIonizationRmatrix.Settings;
@@ -87,16 +102,20 @@ end
 function Settings(set::PhotoIonizationRmatrix.Settings;
     boundaryRadius::Union{Nothing,Float64}=nothing,              kappaList::Union{Nothing,Array{Int64,1}}=nothing,
     blochConstant::Union{Nothing,Float64}=nothing,                continuumEnergyCutoff::Union{Nothing,Float64}=nothing,
+    correlationCutoff::Union{Nothing,Float64}=nothing,            correlationMaxL::Union{Nothing,Int64}=nothing,
     multipole::Union{Nothing,Basics.EmMultipole}=nothing,         printBefore::Union{Nothing,Bool}=nothing)
 
     if  isnothing(boundaryRadius)          boundaryRadiusx         = set.boundaryRadius          else   boundaryRadiusx         = boundaryRadius          end
     if  isnothing(kappaList)               kappaListx              = set.kappaList               else   kappaListx              = kappaList               end
     if  isnothing(blochConstant)           blochConstantx          = set.blochConstant           else   blochConstantx          = blochConstant           end
     if  isnothing(continuumEnergyCutoff)   continuumEnergyCutoffx  = set.continuumEnergyCutoff   else   continuumEnergyCutoffx  = continuumEnergyCutoff   end
+    if  isnothing(correlationCutoff)       correlationCutoffx      = set.correlationCutoff       else   correlationCutoffx      = correlationCutoff       end
+    if  isnothing(correlationMaxL)         correlationMaxLx        = set.correlationMaxL         else   correlationMaxLx        = correlationMaxL         end
     if  isnothing(multipole)               multipolex              = set.multipole               else   multipolex              = multipole               end
     if  isnothing(printBefore)             printBeforex            = set.printBefore             else   printBeforex            = printBefore             end
 
-    Settings( boundaryRadiusx, kappaListx, blochConstantx, continuumEnergyCutoffx, multipolex, printBeforex )
+    Settings( boundaryRadiusx, kappaListx, blochConstantx, continuumEnergyCutoffx, correlationCutoffx, correlationMaxLx,
+              multipolex, printBeforex )
 end
 
 
@@ -106,6 +125,8 @@ function Base.show(io::IO, settings::PhotoIonizationRmatrix.Settings)
     println(io, "kappaList:               $(settings.kappaList)  ")
     println(io, "blochConstant:           $(settings.blochConstant)  ")
     println(io, "continuumEnergyCutoff:   $(settings.continuumEnergyCutoff)  ")
+    println(io, "correlationCutoff:       $(settings.correlationCutoff)  ")
+    println(io, "correlationMaxL:         $(settings.correlationMaxL)  ")
     println(io, "multipole:               $(settings.multipole)  ")
     println(io, "printBefore:             $(settings.printBefore)  ")
 end
@@ -146,25 +167,9 @@ end
 """
 function computeCrossSections(initialLevel::Level, targetLevels::Array{Level,1}, finalSymmetry::Basics.LevelSymmetry,
                                nm::Nuclear.Model, grid::Radial.Grid, settings::PhotoIonizationRmatrix.Settings)
-    rSettings = Rmatrix.Settings( Rmatrix.Settings(); boundaryRadius=settings.boundaryRadius, kappaList=settings.kappaList,
-                                   blochConstant=settings.blochConstant, continuumEnergyCutoff=settings.continuumEnergyCutoff )
-    channels  = Rmatrix.determineChannels(targetLevels, finalSymmetry, rSettings)
-    length(channels) == 0   &&   error("PhotoIonizationRmatrix.computeCrossSections(): no channel reaches symmetry " *
-                                        "$finalSymmetry from the given target levels with settings.kappaList = " *
-                                        "$(settings.kappaList).")
-
-    primitives = Bsplines.generatePrimitives(grid)
-    basisDict  = Rmatrix.generateContinuumBasis(channels, rSettings, nm, primitives)
-    subshells, orbitals, csfs, csfRanges, channelSubshells, primitiveVectors =
-        Rmatrix.generateContinuumLadder(channels, basisDict, finalSymmetry, primitives)
-    matrix = Rmatrix.setupHamiltonianMatrix(finalSymmetry, channels, subshells, orbitals, primitiveVectors, csfs,
-                                             rSettings, nm, primitives)
-    eigen  = Basics.diagonalize(Basics.MatrixWithLinearAlgebra(), matrix)
-
-    targetOrbitals = Dict{Subshell,Orbital}()
-    for  ch  in  channels    merge!(targetOrbitals, ch.targetLevel.basis.orbitals)    end
-    poleBasis = ManyElectron.Basis(true, sum(csfs[1].occupation), subshells, csfs, Subshell[],
-                                    merge(targetOrbitals, orbitals))
+    inner     = generateInnerRegion(targetLevels, finalSymmetry, nm, grid, settings)
+    channels  = inner.channels;    eigen = inner.eigen;    poleBasis = inner.basis
+    checkSharedOrbitals(initialLevel, poleBasis, grid)
 
     lowestThreshold = minimum( ch.thresholdEnergy   for  ch  in  channels )
     openIdx = [ k   for  k = 1:length(eigen.values)
@@ -225,15 +230,10 @@ end
         SMOOTH, resonance-resolved cross section at every energy in `photonEnergies` -- an array the CALLER
         chooses freely, not tied to any pole's own energy (e.g. a fine scan across a known resonance).
 
-        The per-pole dipole amplitude `d_k = <initialLevel|D|pole_k>` is computed ONCE for EVERY retained
-        pole whose energy lies ABOVE `initialLevel`'s own (not only the smaller "usable" subset
-        `computeCrossSections` restricts itself to, since `Rmatrix.computeEnergyNormalizedMixing`'s own sum
-        runs over the WHOLE spectrum) -- measured cheap, about 2 ms per pole per gauge on this module's own
-        test case, so no truncation or energy window is applied. A pole AT OR BELOW `initialLevel`'s own
-        energy is given `d_k = 0 + 0im` rather than an amplitude computed from a non-positive photon energy,
-        which `PhotoEmission.amplitude(Absorption(), ...)`'s own sign convention is not built for; this did
-        not arise on the module's own test case (every retained pole lay above `initialLevel.energy` there)
-        and is a documented, deliberate boundary rather than a silently wrong number if it ever does.
+        The dipole amplitudes `d_k = <initialLevel|D|pole_k>` enter for EVERY retained pole, and all of them are taken at the
+        requested photon energy (`computePoleAmplitudes`), not at the energy of the pole: the operator depends on the photon
+        energy, in Babushkin gauge even proportionally to it. Using the pole energies, as before 24-Dec-2026, adds an oscillation
+        of 1-2 % to the Babushkin cross section of helium.
 
         The residual ionic charge `Zbar` the exterior matching needs is derived as `nm.Z` minus
         `targetLevels[1]`'s own electron count, after checking every given target level shares that same
@@ -258,40 +258,11 @@ function computeCrossSectionsResolved(initialLevel::Level, targetLevels::Array{L
               "the same number of electrons -- this function assumes one residual ion, not several.")
     Zbar = nm.Z - nElectrons
 
-    rSettings = Rmatrix.Settings( Rmatrix.Settings(); boundaryRadius=settings.boundaryRadius, kappaList=settings.kappaList,
-                                   blochConstant=settings.blochConstant, continuumEnergyCutoff=settings.continuumEnergyCutoff )
-    channels  = Rmatrix.determineChannels(targetLevels, finalSymmetry, rSettings)
-    length(channels) == 0   &&   error("PhotoIonizationRmatrix.computeCrossSectionsResolved(): no channel reaches " *
-                                        "symmetry $finalSymmetry from the given target levels with settings.kappaList " *
-                                        "= $(settings.kappaList).")
-
-    primitives = Bsplines.generatePrimitives(grid)
-    basisDict  = Rmatrix.generateContinuumBasis(channels, rSettings, nm, primitives)
-    subshells, orbitals, csfs, csfRanges, channelSubshells, primitiveVectors =
-        Rmatrix.generateContinuumLadder(channels, basisDict, finalSymmetry, primitives)
-    matrix = Rmatrix.setupHamiltonianMatrix(finalSymmetry, channels, subshells, orbitals, primitiveVectors, csfs,
-                                             rSettings, nm, primitives)
-    eigen  = Basics.diagonalize(Basics.MatrixWithLinearAlgebra(), matrix)
-    poleAmplitudes = Rmatrix.extractSurfaceAmplitudes(eigen, channels, subshells, csfs, csfRanges, channelSubshells,
-                                                        primitiveVectors, primitives)
-
-    targetOrbitals = Dict{Subshell,Orbital}()
-    for  ch  in  channels    merge!(targetOrbitals, ch.targetLevel.basis.orbitals)    end
-    poleBasis = ManyElectron.Basis(true, sum(csfs[1].occupation), subshells, csfs, Subshell[],
-                                    merge(targetOrbitals, orbitals))
-
-    nPoles       = length(eigen.values)
-    ampCoulomb   = zeros(ComplexF64, nPoles)
-    ampBabushkin = zeros(ComplexF64, nPoles)
-    for  k = 1:nPoles
-        omega_k = eigen.values[k] - initialLevel.energy
-        omega_k <= 0.0   &&   continue
-
-        poleLevel = Level(finalSymmetry.J, AngularM64(finalSymmetry.J.num//finalSymmetry.J.den), finalSymmetry.parity,
-                           k, eigen.values[k], 0., true, poleBasis, eigen.vectors[k])
-        ampCoulomb[k]   = PhotoEmission.amplitude(Absorption(), settings.multipole, Coulomb,   omega_k, poleLevel, initialLevel, grid)
-        ampBabushkin[k] = PhotoEmission.amplitude(Absorption(), settings.multipole, Babushkin, omega_k, poleLevel, initialLevel, grid)
-    end
+    inner     = generateInnerRegion(targetLevels, finalSymmetry, nm, grid, settings)
+    channels  = inner.channels
+    any(photonEnergies .<= 0.)   &&   error("PhotoIonizationRmatrix.computeCrossSectionsResolved(): photon energies must be positive.")
+    checkSharedOrbitals(initialLevel, inner.basis, grid)
+    dipole    = computePoleAmplitudes(initialLevel, finalSymmetry, inner, photonEnergies, settings.multipole, grid)
 
     gi      = Basics.twice(initialLevel.J) + 1.0
     results = ResolvedCrossSection[]
@@ -302,19 +273,20 @@ function computeCrossSectionsResolved(initialLevel::Level, targetLevels::Array{L
             error("PhotoIonizationRmatrix.computeCrossSectionsResolved(): none of the $(length(channels)) channels reaching " *
                   "$finalSymmetry is open at omega = $omega (energy = $energy).")
         buttle  = [ Rmatrix.computeButtleCorrection(energy - channels[i].thresholdEnergy, channels[i].kappa,
-                                                    basisDict[channels[i].kappa], primitives, rSettings, nm.Z)   for  i in openIdx ]
-        A = Rmatrix.computeEnergyNormalizedMixing(energy, openIdx, channels, eigen.values, poleAmplitudes, primitives,
-                                                    rSettings, Zbar, buttle)
+                                                    inner.basisDict[channels[i].kappa], inner.primitives, inner.settings, nm.Z)
+                    for  i in openIdx ]
+        A = Rmatrix.computeEnergyNormalizedMixing(energy, openIdx, channels, inner.eigen.values, inner.surface, inner.primitives,
+                                                    inner.settings, Zbar, buttle)
 
         # The closed channels must have died out at the box edge, or their effect on the open ones is wrong.
-        edge(idx) = maximum( [ maximum(abs.(A' * poleAmplitudes[i]))   for  i in idx ]; init=0. )
+        edge(idx) = maximum( [ maximum(abs.(A' * inner.surface[i]))   for  i in idx ]; init=0. )
         leak      = edge( setdiff(1:length(channels), openIdx) ) / edge(openIdx)
         leak > 0.05   &&   @warn("PhotoIonizationRmatrix.computeCrossSectionsResolved(): at omega = $omega, a closed channel still " *
                                  "has $(round(100*leak, digits=1)) % of the open-channel amplitude at the box edge; the energy is " *
                                  "too close to its threshold for this box.")
 
-        dCoulomb   = transpose(A) * ampCoulomb
-        dBabushkin = transpose(A) * ampBabushkin
+        dCoulomb   = transpose(A) * dipole(Coulomb, omega)
+        dBabushkin = transpose(A) * dipole(Babushkin, omega)
 
         csFactor = 8 * pi^3 / Defaults.getDefaults("alpha") / omega / gi
         cs       = Basics.EmProperty( csFactor * sum(abs2, dCoulomb), csFactor * sum(abs2, dBabushkin) )
@@ -323,6 +295,259 @@ function computeCrossSectionsResolved(initialLevel::Level, targetLevels::Array{L
     end
 
     return( results )
+end
+
+
+"""
+`PhotoIonizationRmatrix.checkSharedOrbitals(initialLevel::Level, basis::Basis, grid::Radial.Grid)`
+    ... compares the orbitals of the initial level with those of the final states in `basis`. Orbitals with the same label are taken as
+        equal in the dipole amplitudes, so that different functions, or functions of opposite sign, would give wrong amplitudes
+        without any sign of it. An error is raised if the overlap of two such orbitals is below 0.999; nothing is returned.
+"""
+function checkSharedOrbitals(initialLevel::Level, basis::Basis, grid::Radial.Grid)
+    for  (sh, orbital)  in  initialLevel.basis.orbitals
+        (haskey(basis.orbitals, sh)   &&   !(orbital === basis.orbitals[sh]))   ||   continue
+        overlap = RadialIntegrals.overlap(orbital, basis.orbitals[sh], grid)
+        overlap < 0.999   &&
+            error("PhotoIonizationRmatrix.checkSharedOrbitals(): the orbital $sh of the initial level has an overlap of only $overlap " *
+                  "with the same orbital of the final states, but the amplitudes assume the two to be equal. Build the initial level " *
+                  "from the target orbitals; for two-electron systems, see PhotoIonizationRmatrix.generateCorrelatedLevel.")
+    end
+
+    return( nothing )
+end
+
+
+"""
+`PhotoIonizationRmatrix.computePoleAmplitudes(initialLevel::Level, finalSymmetry::Basics.LevelSymmetry, inner::NamedTuple,
+                                              photonEnergies::Array{Float64,1}, multipole::Basics.EmMultipole, grid::Radial.Grid)`
+    ... computes the absorption amplitudes from `initialLevel` to all poles of the inner region (`generateInnerRegion`) as a function of
+        the photon energy. They are calculated for the individual CSF at the lowest, middle and highest of the given photon energies,
+        and by quadratic interpolation in between; for a single photon energy, there is no interpolation. A function
+        `(gauge::EmGauge, omega::Float64) -> amplitudes::Vector{ComplexF64}` is returned, with one amplitude per pole.
+"""
+function computePoleAmplitudes(initialLevel::Level, finalSymmetry::Basics.LevelSymmetry, inner::NamedTuple,
+                               photonEnergies::Array{Float64,1}, multipole::Basics.EmMultipole, grid::Radial.Grid)
+    low, high = extrema(photonEnergies)
+    nodes     = high - low < 1.0e-6 * high   ?   [low]   :   [low, (low + high)/2, high]
+    vectors   = reduce(hcat, inner.eigen.vectors)
+    basis     = inner.basis;    M = AngularM64(finalSymmetry.J.num//finalSymmetry.J.den)
+
+    amplitudes = Dict{Tuple{EmGauge,Int64},Vector{ComplexF64}}()
+    for  gauge in (Coulomb, Babushkin),  (n, omega) in enumerate(nodes)
+        ampCsf = zeros(ComplexF64, length(basis.csfs))
+        for  (r, csf)  in  enumerate(basis.csfs)
+            csfBasis  = ManyElectron.Basis(true, basis.NoElectrons, basis.subshells, [csf], Subshell[], basis.orbitals)
+            level     = Level(finalSymmetry.J, M, finalSymmetry.parity, r, initialLevel.energy + omega, 0., true, csfBasis, [1.0])
+            ampCsf[r] = PhotoEmission.amplitude(Absorption(), multipole, gauge, omega, level, initialLevel, grid)
+        end
+        amplitudes[(gauge, n)] = transpose(vectors) * ampCsf
+    end
+
+    # Lagrange interpolation between the nodes.
+    weight(n, omega) = prod( [ (omega - nodes[m]) / (nodes[n] - nodes[m])   for  m = 1:length(nodes)  if  m != n ]; init=1.0 )
+    interpolate(gauge::EmGauge, omega::Float64) = sum( weight(n, omega) .* amplitudes[(gauge, n)]   for  n = 1:length(nodes) )
+
+    return( interpolate )
+end
+
+
+"""
+`PhotoIonizationRmatrix.generateCorrelatedLevel(symmetry::Basics.LevelSymmetry, targetLevels::Array{Level,1}, nm::Nuclear.Model,
+                                                grid::Radial.Grid, settings::PhotoIonizationRmatrix.Settings)`
+    ... generates the lowest level of the given symmetry of a two-electron system, such as the ground state of helium, as the initial
+        level for `computeCrossSectionsResolved` with the SAME targets, grid and settings. It is expanded in all pairs of the common
+        orbitals (`generateCommonOrbitals`) up to `settings.correlationCutoff` and `settings.correlationMaxL`, and is therefore
+        orthogonal to, and consistent with, the final states.
+
+        THE ENERGY of this level converges slowly with the cutoff; for helium, it lies about 0.01 Ha too high for a cutoff of 5 Ha.
+        Photon energies count from this computed energy. To compare with experiment, add the difference to the exact energy.
+
+        Raises an error if a target has more than one electron or if no cutoff is given. A level::Level is returned.
+"""
+function generateCorrelatedLevel(symmetry::Basics.LevelSymmetry, targetLevels::Array{Level,1}, nm::Nuclear.Model,
+                                 grid::Radial.Grid, settings::PhotoIonizationRmatrix.Settings)
+    all( tl.basis.NoElectrons == 1   for  tl in targetLevels )   ||
+        error("PhotoIonizationRmatrix.generateCorrelatedLevel(): only two-electron systems are supported, i.e. targets with one electron.")
+    settings.correlationCutoff == 0.   &&
+        error("PhotoIonizationRmatrix.generateCorrelatedLevel(): settings.correlationCutoff must be given; it selects the CSF.")
+
+    rSettings  = innerRegionSettings(settings)
+    primitives = Bsplines.generatePrimitives(grid)
+    common     = generateCommonOrbitals(targetLevels, nm, primitives, settings, rSettings)
+    csfs       = generateCorrelationCsfs(symmetry, common, Set{Set{Subshell}}(), settings)
+    length(csfs) == 0   &&   error("PhotoIonizationRmatrix.generateCorrelatedLevel(): no CSF of symmetry $symmetry within the cutoff.")
+
+    channels   = [ Rmatrix.Channel(targetLevels[1], targetLevels[1].basis.subshells[1].kappa, Subshell(1001,-1), targetLevels[1].energy) ]
+    matrix     = Rmatrix.setupHamiltonianMatrix(symmetry, channels, common.subshells, common.orbitals, common.vectors, csfs,
+                                                rSettings, nm, primitives)
+    eigen      = Basics.diagonalize(Basics.MatrixWithLinearAlgebra(), matrix)
+    basis      = ManyElectron.Basis(true, 2, common.subshells, csfs, Subshell[], common.orbitals)
+    level      = Level(symmetry.J, AngularM64(symmetry.J.num//symmetry.J.den), symmetry.parity, 1, eigen.values[1], 0., true,
+                       basis, eigen.vectors[1])
+
+    return( level )
+end
+
+
+"""
+`PhotoIonizationRmatrix.generateCommonOrbitals(targetLevels::Array{Level,1}, nm::Nuclear.Model, primitives::Bsplines.Primitives,
+                                               settings::PhotoIonizationRmatrix.Settings, rSettings::Rmatrix.Settings)`
+    ... generates the common set of orbitals of a two-electron system: the eigenfunctions of the bare nucleus in the box, for all kappa
+        that occur in `settings.kappaList`, in the targets or in the correlation CSF. The j-th state of a kappa carries the label
+        `Subshell(j+l, kappa)`, so that 1s_1/2, 2p_3/2, ... are what they are called and agree with the labels of the targets.
+        The signs follow the target orbitals.
+
+        Raises an error if a target orbital is not an eigenfunction of the bare nucleus. A `(basisDict::Dict{Int64,Basics.Eigen},
+        subshells::Array{Subshell,1}, orbitals::Dict{Subshell,Orbital}, vectors::Dict{Subshell,Vector{Float64}},
+        energies::Dict{Subshell,Float64})::NamedTuple` is returned, with the B-spline coefficients of the orbitals in `vectors`.
+"""
+function generateCommonOrbitals(targetLevels::Array{Level,1}, nm::Nuclear.Model, primitives::Bsplines.Primitives,
+                                settings::PhotoIonizationRmatrix.Settings, rSettings::Rmatrix.Settings)
+    targetOrbitals = Dict{Subshell,Orbital}()
+    for  tl in targetLevels,  conf in Rmatrix.uniqueTargetConfigurations(tl),  sh in keys(conf.subshells)
+        targetOrbitals[sh] = tl.basis.orbitals[sh]
+    end
+    kappas = union( settings.kappaList, [sh.kappa   for  sh in keys(targetOrbitals)] )
+    if  settings.correlationCutoff != 0.
+        for  l = 0:settings.correlationMaxL    kappas = union( kappas, l == 0  ?  [-1]  :  [l, -l-1] )    end
+    end
+
+    dummies   = [ Rmatrix.Channel(targetLevels[1], kappa, Subshell(1001,kappa), 0.)   for  kappa in kappas ]
+    basisDict = Rmatrix.generateContinuumBasis(dummies, rSettings, nm, primitives)
+    orbitals  = Dict{Subshell,Orbital}();    vectors = Dict{Subshell,Vector{Float64}}();    energies = Dict{Subshell,Float64}()
+    for  kappa in kappas,  j = 1:length(basisDict[kappa].values)
+        sh     = Subshell( j + Basics.subshell_l(Subshell(9,kappa)), kappa )
+        energy = basisDict[kappa].values[j];    vector = basisDict[kappa].vectors[j]
+        orbital = Bsplines.generateOrbitalFromVector(sh, energy, vector, primitives; canonicalize=false)
+        if  haskey(targetOrbitals, sh)
+            overlap = RadialIntegrals.overlap(targetOrbitals[sh], orbital, primitives.grid)
+            abs(overlap) < 0.999   &&
+                error("PhotoIonizationRmatrix.generateCommonOrbitals(): the target orbital $sh has an overlap of only $overlap with " *
+                      "the $sh of the bare nucleus. Generate one-electron targets in the field of the nucleus alone, and in a " *
+                      "box that is large enough for them.")
+            # The orbital and its B-spline coefficients must change sign together.
+            if  overlap < 0.
+                vector  = -vector;    basisDict[kappa].vectors[j] = vector
+                orbital = Bsplines.generateOrbitalFromVector(sh, energy, vector, primitives; canonicalize=false)
+            end
+        end
+        orbitals[sh] = orbital;    vectors[sh] = vector;    energies[sh] = energy
+    end
+    for  sh in keys(targetOrbitals)
+        haskey(orbitals, sh)   ||   error("PhotoIonizationRmatrix.generateCommonOrbitals(): the target orbital $sh is not among the " *
+                                          "retained states; enlarge continuumEnergyCutoff.")
+    end
+    subshells = Base.sort( collect(keys(orbitals)), lt=Base.isless )
+
+    return( (basisDict=basisDict, subshells=subshells, orbitals=orbitals, vectors=vectors, energies=energies) )
+end
+
+
+"""
+`PhotoIonizationRmatrix.generateCorrelationCsfs(symmetry::Basics.LevelSymmetry, common::NamedTuple, pairs::Set{Set{Subshell}},
+                                                settings::PhotoIonizationRmatrix.Settings)`
+    ... generates the two-electron CSF of `symmetry` for all pairs of the common orbitals (`generateCommonOrbitals`) up to
+        `settings.correlationCutoff` and `settings.correlationMaxL`, except for those in `pairs`, which are present already. A
+        csfs::Array{CsfR,1} is returned.
+"""
+function generateCorrelationCsfs(symmetry::Basics.LevelSymmetry, common::NamedTuple, pairs::Set{Set{Subshell}},
+                                 settings::PhotoIonizationRmatrix.Settings)
+    csfs   = CsfR[]
+    active = [ sh   for  sh in common.subshells   if  Basics.subshell_l(sh) <= settings.correlationMaxL ]
+    for  (i, a) in enumerate(active),  b in active[i:end]
+        (common.energies[a] + common.energies[b] > settings.correlationCutoff   ||   Set([a, b]) in pairs)   &&   continue
+        append!( csfs, generatePairCsfs(symmetry, a, b, common.subshells) )
+    end
+
+    return( csfs )
+end
+
+
+"""
+`PhotoIonizationRmatrix.generateInnerRegion(targetLevels::Array{Level,1}, finalSymmetry::Basics.LevelSymmetry, nm::Nuclear.Model,
+                                            grid::Radial.Grid, settings::PhotoIonizationRmatrix.Settings)`
+    ... runs the inner-region calculation of `Rmatrix` for `finalSymmetry`: channels, one-electron basis, CSF, Hamiltonian matrix,
+        diagonalization and surface amplitudes. For one-electron targets, the CSF are built from the common set of orbitals
+        (`generateCommonOrbitals`), and correlation CSF are added if requested. For all other targets, the ladder of
+        `Rmatrix.generateContinuumLadder` is used, and correlation CSF are refused.
+
+        SEVERAL OPEN CHANNELS AND CORRELATION: the correlation CSF contain pairs with target states that are not in `targetLevels`,
+        such as 2s + kp if only 1s is given. Above the threshold of such a state, these pairs give false resonances; all targets with
+        thresholds below the energies of interest must be given explicitly.
+
+        A `(channels, basisDict, primitives, settings::Rmatrix.Settings, basis::Basis, eigen::Basics.Eigen,
+        surface::Dict{Int64,Vector{Float64}})::NamedTuple` is returned.
+"""
+function generateInnerRegion(targetLevels::Array{Level,1}, finalSymmetry::Basics.LevelSymmetry, nm::Nuclear.Model,
+                             grid::Radial.Grid, settings::PhotoIonizationRmatrix.Settings)
+    rSettings  = innerRegionSettings(settings)
+    channels   = Rmatrix.determineChannels(targetLevels, finalSymmetry, rSettings)
+    length(channels) == 0   &&   error("PhotoIonizationRmatrix.generateInnerRegion(): no channel reaches symmetry $finalSymmetry from " *
+                                        "the given target levels with settings.kappaList = $(settings.kappaList).")
+    primitives = Bsplines.generatePrimitives(grid)
+
+    if  all( tl.basis.NoElectrons == 1   for  tl in targetLevels )
+        common    = generateCommonOrbitals(targetLevels, nm, primitives, settings, rSettings)
+        basisDict = common.basisDict;    subshells = common.subshells;    orbitals = common.orbitals
+        csfs      = CsfR[];    pairs = Set{Set{Subshell}}()
+        freeOf    = Tuple{Int64,Subshell}[]        # channel and free electron of each channel CSF
+        for  (idx, ch) in enumerate(channels)
+            confs = Rmatrix.uniqueTargetConfigurations(ch.targetLevel)
+            length(confs) == 1   ||   error("PhotoIonizationRmatrix.generateInnerRegion(): a one-electron target level has " *
+                                            "$(length(confs)) configurations; apply Basics.generateLevelWithSymmetryReducedBasis to it.")
+            shT = first(keys(confs[1].subshells))
+            for  sh in subshells
+                (sh.kappa == ch.kappa   &&   !(Set([shT, sh]) in pairs))   ||   continue
+                push!( pairs, Set([shT, sh]) )
+                for  csf in generatePairCsfs(finalSymmetry, shT, sh, subshells)    push!(csfs, csf);    push!(freeOf, (idx, sh))    end
+            end
+        end
+        settings.correlationCutoff == 0.   ||   append!( csfs, generateCorrelationCsfs(finalSymmetry, common, pairs, settings) )
+        matrix  = Rmatrix.setupHamiltonianMatrix(finalSymmetry, channels, subshells, orbitals, common.vectors, csfs, rSettings, nm,
+                                                 primitives)
+        eigen   = Basics.diagonalize(Basics.MatrixWithLinearAlgebra(), matrix)
+        surface = Dict{Int64,Vector{Float64}}( idx => zeros(length(eigen.values))   for  idx = 1:length(channels) )
+        for  (r, (idx, sh)) in enumerate(freeOf),  k = 1:length(eigen.values)
+            surface[idx][k] += eigen.vectors[k][r] * common.vectors[sh][primitives.grid.nsL]
+        end
+    else
+        settings.correlationCutoff == 0.   ||
+            error("PhotoIonizationRmatrix.generateInnerRegion(): settings.correlationCutoff is supported only for one-electron targets.")
+        basisDict = Rmatrix.generateContinuumBasis(channels, rSettings, nm, primitives)
+        subshells, orbitals, csfs, csfRanges, channelSubshells, vectors =
+            Rmatrix.generateContinuumLadder(channels, basisDict, finalSymmetry, primitives)
+        matrix  = Rmatrix.setupHamiltonianMatrix(finalSymmetry, channels, subshells, orbitals, vectors, csfs, rSettings, nm, primitives)
+        eigen   = Basics.diagonalize(Basics.MatrixWithLinearAlgebra(), matrix)
+        surface = Rmatrix.extractSurfaceAmplitudes(eigen, channels, subshells, csfs, csfRanges, channelSubshells, vectors,
+                                                   primitives)
+        for  ch in channels    orbitals = merge(ch.targetLevel.basis.orbitals, orbitals)    end
+    end
+    basis = ManyElectron.Basis(true, sum(csfs[1].occupation), subshells, csfs, Subshell[], orbitals)
+
+    return( (channels=channels, basisDict=basisDict, primitives=primitives, settings=rSettings, basis=basis, eigen=eigen, surface=surface) )
+end
+
+
+"""
+`PhotoIonizationRmatrix.generatePairCsfs(symmetry::Basics.LevelSymmetry, a::Subshell, b::Subshell, subshells::Array{Subshell,1})`
+    ... generates the CSF of `symmetry` for two electrons in the subshells `a` and `b`, which may be equal, with regard to the given list
+        of subshells. A csfs::Array{CsfR,1} is returned, which is empty if the pair does not reach the symmetry.
+"""
+function generatePairCsfs(symmetry::Basics.LevelSymmetry, a::Subshell, b::Subshell, subshells::Array{Subshell,1})
+    conf = ConfigurationR( a == b  ?  Dict(a => 2)  :  Dict(a => 1, b => 1), 2 )
+
+    return( filter( csf -> LevelSymmetry(csf.J, csf.parity) == symmetry, Basics.generateCsfRs(conf, subshells) ) )
+end
+
+
+"""
+`PhotoIonizationRmatrix.innerRegionSettings(settings::PhotoIonizationRmatrix.Settings)`
+    ... extracts the settings of the inner region; an rSettings::Rmatrix.Settings is returned.
+"""
+function innerRegionSettings(settings::PhotoIonizationRmatrix.Settings)
+    return( Rmatrix.Settings( Rmatrix.Settings(); boundaryRadius=settings.boundaryRadius, kappaList=settings.kappaList,
+                              blochConstant=settings.blochConstant, continuumEnergyCutoff=settings.continuumEnergyCutoff ) )
 end
 
 end # module
