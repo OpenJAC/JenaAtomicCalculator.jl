@@ -137,7 +137,10 @@ elseif  false
     #
 elseif  false
     # Last visit:       24-Dec-2026
-    # Last successful:  unknown ... new branch, not yet judged.
+    # Last successful:  24-Dec-2026 ... sigma = 1.6417e-02 (E1) and 1.6651e-02 a.u. (E1, M2); distribution 1.25000 and 1.40687 at 0 degrees,
+    #                   0.87500 and 0.79656 at 90 degrees, in both gauges.
+    #                   The date rests on the physics: sigma agrees with 4 pi/(alpha omega)^2, both gauges agree, and the E1-M2 interference
+    #                   enhances f_2 by 1.276 as known for the Lyman-alpha_1 radiation of U^91+.
     #
     # Branch c (ANGULAR DISTRIBUTION ON RESONANCE): elastic scattering 1s -> 2p_3/2 -> 1s on hydrogen-like uranium at 102.4 keV, with the
     #   E1 multipole alone and with E1 and M2. The width of the 2p_3/2 level is computed here from its two decay rates.
