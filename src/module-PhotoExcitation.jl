@@ -322,13 +322,15 @@ end
         photons whose polarization is given by the Stokes parameters, with the photon beam as the quantization axis.
         The sublevel density matrix is formed directly from the Wigner-Eckart decomposition,
 
-            rho(M_f,M_f')  =  1/(2J_i+1) SUM_(M_i) SUM_(lambda,lambda') rho^gamma_(lambda lambda')
-                              SUM_(L,L')  <J_i M_i, L lambda | J_f M_f> <J_i M_i, L' lambda' | J_f M_f'>
+            rho(M_f,M_f')  =  1/((2J_i+1) (2J_f+1)) SUM_(M_i) SUM_(lambda,lambda') rho^gamma_(lambda lambda')
+                              SUM_(L,L')  sqrt( (2L+1) (2L'+1) )  <J_i M_i, L lambda | J_f M_f> <J_i M_i, L' lambda' | J_f M_f'>
                               i^(L-L'+p-p') lambda^p lambda'^p'  A_L conj(A_L')
 
         and passed to `Statistical.computeTensors`, which owns the definition of rho_kq for the whole code. Summing over M_i, M_f and M_f'
-        explicitly costs nothing at these angular
-        momenta and avoids a Racah reduction whose 6j phases cannot be checked independently.
+        explicitly costs nothing at these angular momenta and avoids a Racah reduction whose 6j phases cannot be checked independently.
+        The factor sqrt(2L+1) belongs to each multipole of the plane wave. The trace of rho is 2/(2J_i+1) SUM_L |A_L|^2, i.e. the total
+        population of the excited level is proportional to its excitation probability, and different multipoles interfere only in the
+        tensors with k > 0.
 
         THE PHOTON DENSITY MATRIX FOLLOWS THE CONVENTION ALREADY IN USE in `PhotoIonization`: in the helicity basis
         rho^gamma_(lambda lambda) = 1 + lambda P3 and rho^gamma_(lambda != lambda') = P1 - i lambda P2, with the factor
@@ -352,7 +354,7 @@ function  computeExcitedLevelTensors(kmax::Int64, Ji::AngularJ64, fKey::LevelKey
     MiList = AngularMomentum.m_values(Ji);        MfList = AngularMomentum.m_values(Jf)
     rhoGamma(l::Int64, lp::Int64) = l == lp ? ComplexF64(1.0 + l*stokes.P3, 0.) : ComplexF64(stokes.P1, -l*stokes.P2)
     amp(ma::MultipoleAmplitude) = gauge == Basics.Babushkin ? ma.amplitude.Babushkin : ma.amplitude.Coulomb
-    wgt = 1.0 / (Basics.twice(Ji) + 1)
+    wgt = 1.0 / ( (Basics.twice(Ji) + 1) * (Basics.twice(Jf) + 1) )
 
     dm = Dict{Tuple{AngularM64,AngularM64},ComplexF64}()
     for  Mf in MfList
@@ -373,7 +375,7 @@ function  computeExcitedLevelTensors(kmax::Int64, Ji::AngularJ64, fKey::LevelKey
                                                                     Jfx, AngularMomentum.oneM(Mfp))
                                 if  cg2 == 0.    continue    end
                                 wa = wa + (1.0im)^(L - Lp + p - pp) * lambda^p * lambdap^pp * cg1 * cg2 * rg * wgt *
-                                          amp(cha) * conj(amp(chp))
+                                          sqrt( (2L+1) * (2Lp+1) ) * amp(cha) * conj(amp(chp))
                             end
                         end
                     end

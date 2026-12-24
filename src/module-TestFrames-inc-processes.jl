@@ -1141,6 +1141,28 @@ function testModule_PhotoExcitation(; short::Bool=true)
     success = testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-PhotoExcitation-approved.sum"),
                                 joinpath(@__DIR__, "..", "test", "test-PhotoExcitation-new.sum"),
                             "Photoexcitation integrated cross sections", 200)
+    # The comparison above does not reach the statistical tensors. They are tested here with arbitrary amplitudes of two multipoles: for
+    # unpolarized light, the alignment A_20 and A_40 of the excited level equal the anisotropy functions f_2 and f_4 of the decay to
+    # the same lower level, and the multipoles do not interfere in the total population 2/(2J_i+1) SUM_L |A_L|^2.
+    aLevel(J, parity) = Level(AngularJ64(J), AngularM64(J), parity, 1, 0., 0., false, ManyElectron.Basis(), Float64[])
+    for  (Ji, Jf, mpa, mpb, parity) in [(1//2, 3//2, E1, M2, Basics.minus), (1//2, 3//2, M1, E2, Basics.plus),
+                                        (1//1, 2//1, E1, M2, Basics.minus), (3//2, 5//2, M1, E2, Basics.plus)]
+        values     = Dict(mpa => 0.8, mpb => 0.3)
+        amplitudes = [PhotoEmission.MultipoleAmplitude(mp, EmPropertyC(ComplexF64(values[mp])))  for mp in [mpa, mpb]]
+        f2, f4     = PhotoEmission.computeAnisotropyFunctions( PhotoEmission.Line(aLevel(Jf, parity), aLevel(Ji, Basics.plus), 1.,
+                                                                                  EmProperty(0., 0.), EmProperty(0., 0.), amplitudes) )
+        key        = Basics.LevelKey(LevelSymmetry(AngularJ64(Jf), parity), 1, 0., 1.)
+        tensors    = PhotoExcitation.computeExcitedLevelTensors(4, AngularJ64(Ji), key, amplitudes, Basics.ExpStokes(0., 0., 0.),
+                                                                Basics.Coulomb)
+        rho(k)     = real( Statistical.tensorValue(k, 0, tensors; withZeros=true) )
+        population = sqrt(Basics.twice(AngularJ64(Jf)) + 1) * rho(0)
+        for  (sa, value, reference) in [("A_20", rho(2)/rho(0), real(f2.Coulomb)), ("A_40", rho(4)/rho(0), real(f4.Coulomb)),
+                                        ("population", population, 2 / (2Ji + 1) * (0.8^2 + 0.3^2))]
+            if  abs(value - reference) > 1.0e-10
+                success = false;   println("** PhotoExcitation, $sa for J = $Ji -> $Jf with $mpa and $mpb:  $value  instead of  $reference")
+            end
+        end
+    end
     testPrint("testModule_PhotoExcitation()::", success)
     return(success)
 end
