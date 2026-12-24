@@ -4490,10 +4490,10 @@ function testModule_Rmatrix(; short::Bool=true)
                                       "$(length(eigen8.values)), all finite and not all ~zero")   end
     end
 
-    # (9) Stage R-8: computeSingleChannelKmatrix's own exterior-matching bracket, checked two ways. First, on
+    # (9) Stage R-8: computeKmatrix's own exterior-matching bracket, checked two ways. First, on
     #     every retained PRIMITIVE continuum orbital itself: Stage R-3/R-4's own boundary condition already
     #     holds Q(a)/P(a) = (blochConstant+kappa)/(2ac) to 1.0e-7 or better (Bsplines.setupBlochSurfaceMatrix's
-    #     own check (3)), so the SAME bracket formula computeSingleChannelKmatrix builds on must give exactly
+    #     own check (3)), so the SAME bracket formula computeKmatrix builds on must give exactly
     #     zero there -- a defect in the bracket's sign or factors would show up here, independent of anything
     #     about Continuum.coulombMatchingPair. Second, end-to-end: K is finite at several open-channel trial
     #     energies strictly between poles, and the two guard clauses (within 1.0e-6 of a pole; below threshold)
@@ -4517,28 +4517,28 @@ function testModule_Rmatrix(; short::Bool=true)
     for  j = 1:min(5, length(openPoles9)-1)
         Emid = 0.5 * (openPoles9[j] + openPoles9[j+1])
         try
-            push!( Ks9, Rmatrix.computeSingleChannelKmatrix(Emid, 1, channels2, eigen8.values, amplitudes8,
-                                                              primitives2, settings5, Zbar9, 0.) )
+            push!( Ks9, Rmatrix.computeKmatrix(Emid, [1], channels2, eigen8.values, amplitudes8,
+                                                              primitives2, settings5, Zbar9, [0.])[1,1] )
         catch
             push!( Ks9, NaN )
         end
     end
     if  length(Ks9) != min(5, length(openPoles9)-1)   ||   any(!isfinite, Ks9)
         success = false
-        if printTest   info(iostream, "computeSingleChannelKmatrix gave $Ks9 at open-channel midpoints " *
+        if printTest   info(iostream, "computeKmatrix gave $Ks9 at open-channel midpoints " *
                                       "between poles, expected finite values throughout")   end
     end
 
-    guardRaised9 = try   Rmatrix.computeSingleChannelKmatrix(openPoles9[1], 1, channels2, eigen8.values,
-                                                              amplitudes8, primitives2, settings5, Zbar9, 0.);   false
+    guardRaised9 = try   Rmatrix.computeKmatrix(openPoles9[1], [1], channels2, eigen8.values,
+                                                              amplitudes8, primitives2, settings5, Zbar9, [0.]);   false
                    catch;                                                                                     true   end
-    guardRaised9b = try   Rmatrix.computeSingleChannelKmatrix(channels2[1].thresholdEnergy - 1.0, 1, channels2,
+    guardRaised9b = try   Rmatrix.computeKmatrix(channels2[1].thresholdEnergy - 1.0, [1], channels2,
                                                                eigen8.values, amplitudes8, primitives2, settings5,
-                                                               Zbar9, 0.);                                   false
+                                                               Zbar9, [0.]);                                   false
                     catch;                                                                               true   end
     if  !guardRaised9   ||   !guardRaised9b
         success = false
-        if printTest   info(iostream, "computeSingleChannelKmatrix failed to raise at a pole itself " *
+        if printTest   info(iostream, "computeKmatrix failed to raise at a pole itself " *
                                       "(raised=$guardRaised9) or below threshold (raised=$guardRaised9b)")   end
     end
 
@@ -4551,10 +4551,10 @@ function testModule_Rmatrix(; short::Bool=true)
     k10        = findfirst( ==(openPoles9[min(10,length(openPoles9))]), eigen8.values )
     Ek10       = eigen8.values[k10]
     spreadAt   = delta -> begin
-        Ap = Rmatrix.computeEnergyNormalizedMixing(Ek10+delta, 1, channels2, eigen8.values, amplitudes8,
-                                                     primitives2, settings5, Zbar9, 0.)[k10]
-        Am = Rmatrix.computeEnergyNormalizedMixing(Ek10-delta, 1, channels2, eigen8.values, amplitudes8,
-                                                     primitives2, settings5, Zbar9, 0.)[k10]
+        Ap = Rmatrix.computeEnergyNormalizedMixing(Ek10+delta, [1], channels2, eigen8.values, amplitudes8,
+                                                     primitives2, settings5, Zbar9, [0.])[k10,1]
+        Am = Rmatrix.computeEnergyNormalizedMixing(Ek10-delta, [1], channels2, eigen8.values, amplitudes8,
+                                                     primitives2, settings5, Zbar9, [0.])[k10,1]
         abs(Ap - Am)
     end
     spreadCoarse10 = spreadAt(1.0e-3)
@@ -4570,8 +4570,8 @@ function testModule_Rmatrix(; short::Bool=true)
     As10 = Float64[]
     for  j = 1:min(5, length(openPoles9)-1)
         Emid = 0.5 * (openPoles9[j] + openPoles9[j+1])
-        append!( As10, Rmatrix.computeEnergyNormalizedMixing(Emid, 1, channels2, eigen8.values, amplitudes8,
-                                                                primitives2, settings5, Zbar9, 0.) )
+        append!( As10, Rmatrix.computeEnergyNormalizedMixing(Emid, [1], channels2, eigen8.values, amplitudes8,
+                                                                primitives2, settings5, Zbar9, [0.])[:,1] )
     end
     if  length(As10) == 0   ||   any(!isfinite, As10)
         success = false
@@ -4591,12 +4591,71 @@ function testModule_Rmatrix(; short::Bool=true)
     for  j = 1:length(poles11)-1
         en     = (poles11[j] + poles11[j+1]) / 2 + 0.1 * (poles11[j+1] - poles11[j])
         buttle = Rmatrix.computeButtleCorrection(en, 1, basis11, primitives2, settings5, nm2.Z)
-        push!( Ks11, Rmatrix.computeSingleChannelKmatrix(en, 1, channels11, basis11.values, w11, primitives2, settings5, nm2.Z, buttle) )
+        push!( Ks11, Rmatrix.computeKmatrix(en, [1], channels11, basis11.values, w11, primitives2, settings5, nm2.Z, [buttle])[1,1] )
     end
     if  length(Ks11) < 3   ||   maximum(abs.(Ks11)) > 1.0e-3
         success = false
-        if printTest   info(iostream, "computeSingleChannelKmatrix gives $Ks11 between the poles of a pure Coulomb problem, " *
+        if printTest   info(iostream, "computeKmatrix gives $Ks11 between the poles of a pure Coulomb problem, " *
                                       "expected zero")   end
+    end
+
+    # (12) TWO OPEN AND TWO CLOSED CHANNELS, He 1s, 2s + p1/2, p3/2 with J=1 "-". The K-matrix must be symmetric; and since
+    #     spin-orbit coupling is negligible for He, its eigenchannels are the singlet and the triplet, whose jj components are
+    #     known exactly: (1/3, 2/3) and (2/3, 1/3), at every energy. This fixes the relative size and sign of the off-diagonal
+    #     elements, which no single-channel test can see.
+    nm12      = Nuclear.Model(2.)
+    levels12  = [ redirect_stdout(devnull) do
+                      perform(Atomic.Computation(Atomic.Computation(), name="He+ $sa", grid=grid2, nuclearModel=nm12,
+                                                 configs=[Configuration(sa)]); output=true)[ResultKeys.Multiplet].levels
+                  end   for  sa in ["1s", "2s", "2p"] ]
+    symmetry12 = LevelSymmetry(AngularJ64(1), Basics.minus)
+    settings12 = Rmatrix.Settings( Rmatrix.Settings(), kappaList=[1, -2], continuumEnergyCutoff=2.0 )
+    channels12 = Rmatrix.determineChannels([levels12[1][1], levels12[2][1]], symmetry12, settings12)
+    basis12    = Rmatrix.generateContinuumBasis(channels12, settings12, nm12, primitives2)
+    subshells12, orbitals12, csfs12, ranges12, chSubshells12, vectors12 =
+        Rmatrix.generateContinuumLadder(channels12, basis12, symmetry12, primitives2)
+    matrix12   = Rmatrix.setupHamiltonianMatrix(symmetry12, channels12, subshells12, orbitals12, vectors12, csfs12, settings12,
+                                                nm12, primitives2)
+    eigen12    = Basics.diagonalize(MatrixWithLinearAlgebra(), matrix12)
+    w12        = Rmatrix.extractSurfaceAmplitudes(eigen12, channels12, subshells12, csfs12, ranges12, chSubshells12, vectors12, primitives2)
+    open12     = findall(ch -> ch.thresholdEnergy < -1., channels12)
+    for  energy12  in  [-1.0321, -0.8123]
+        buttle12 = [ Rmatrix.computeButtleCorrection(energy12 - channels12[i].thresholdEnergy, channels12[i].kappa,
+                                                     basis12[channels12[i].kappa], primitives2, settings12, 2.)   for  i in open12 ]
+        K12      = Rmatrix.computeKmatrix(energy12, open12, channels12, eigen12.values, w12, primitives2, settings12, 1., buttle12)
+        theta12  = atan(2*K12[1,2], K12[1,1] - K12[2,2]) / 2                       # angle of the first eigenvector
+        weights  = sort( [cos(theta12)^2, sin(theta12)^2] )
+        if  size(K12) != (2,2)   ||   abs(K12[1,2] - K12[2,1]) > 1.0e-6   ||   maximum(abs.(weights .- [1/3, 2/3])) > 1.0e-3
+            success = false
+            if printTest   info(iostream, "two-channel K-matrix of He at $energy12 Ha is $K12 with weights $weights, expected a " *
+                                          "symmetric matrix with weights 1/3 and 2/3")   end
+        end
+    end
+
+    # (13) generateContinuumLadder must REFUSE targets that share a configuration and a ladder state identical to an occupied
+    #     orbital of its own target; and it must enter 1s + (2p) = 2p + (1s) and 2s + (2p) = 2p + (2s) only once.
+    raises13(targets, symmetry, kappas) = begin
+        settings = Rmatrix.Settings( settings12, kappaList=kappas, continuumEnergyCutoff=0.5 )
+        channels = Rmatrix.determineChannels(targets, symmetry, settings)
+        basis    = Rmatrix.generateContinuumBasis(channels, settings, nm12, primitives2)
+        try    Rmatrix.generateContinuumLadder(channels, basis, symmetry, primitives2);   false
+        catch  err;   err isa ErrorException ? true : rethrow()    end
+    end
+    pLevels13 = [ Basics.generateLevelWithSymmetryReducedBasis(level, level.basis.subshells)   for  level in levels12[3] ]
+    if  !raises13(levels12[3], symmetry12, [-1])   ||   raises13(pLevels13, symmetry12, [-1])   ||
+        !raises13([levels12[1][1]], LevelSymmetry(AngularJ64(0), Basics.plus), [-1])
+        success = false
+        if printTest   info(iostream, "generateContinuumLadder does not refuse exactly the inputs with duplicate or equivalent " *
+                                      "configurations")   end
+    end
+    settings13 = Rmatrix.Settings( settings12, kappaList=[1, -2, -1], continuumEnergyCutoff=0.5 )
+    channels13 = Rmatrix.determineChannels([levels12[1][1], levels12[2][1], pLevels13...], symmetry12, settings13)
+    basis13    = Rmatrix.generateContinuumBasis(channels13, settings13, nm12, primitives2)
+    csfs13     = Rmatrix.generateContinuumLadder(channels13, basis13, symmetry12, primitives2)[3]
+    expected13 = 2 * length(basis13[1].values) + 2 * length(basis13[-2].values) + 2 * (length(basis13[-1].values) - 2)
+    if  length(csfs13) != expected13
+        success = false
+        if printTest   info(iostream, "generateContinuumLadder gives $(length(csfs13)) CSF for He 1s,2s,2p, expected $expected13")   end
     end
 
     println(iostream, "Rmatrix: Stage R-2a's determineChannels, pinned against the angular-momentum " *
@@ -4616,13 +4675,14 @@ function testModule_Rmatrix(; short::Bool=true)
                       "identity and end-to-end against the volume-only matrix Hamiltonian.setupMatrix alone " *
                       "would give; Stage R-7's extractSurfaceAmplitudes, checked against an exact " *
                       "one-hot-eigenvector identity and end-to-end on the real diagonalized matrix; " *
-                      "Stage R-8's computeSingleChannelKmatrix, checked against the exterior bracket vanishing " *
+                      "computeKmatrix, checked against the exterior bracket vanishing " *
                       "on Stage R-4's own primitive orbitals, against finite K at several open-channel " *
                       "midpoints between poles, and against both guard clauses raising where they should; " *
                       "and Stage R-9's computeEnergyNormalizedMixing, checked against A_Ek's own regularity " *
                       "across a pole (a shrinking spread between two step sizes, not a one-off coincidence) " *
                       "and against finiteness at the same open-channel midpoints; and K = 0 between the poles " *
-                      "of a pure Coulomb problem, including the Buttle correction.")
+                      "of a pure Coulomb problem, including the Buttle correction; the K-matrix of two open " *
+                      "channels of He against the exact singlet-triplet recoupling; and the refusals of the ladder.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_Rmatrix()::", success)
     return( success )

@@ -239,19 +239,12 @@ end
         `targetLevels[1]`'s own electron count, after checking every given target level shares that same
         count (one ion, possibly several of its levels -- not several different ions in one call).
 
-        SEVERAL CHANNELS MAY REACH `finalSymmetry` -- `Rmatrix.computeEnergyNormalizedMixing` itself stays
-        single-channel (Stage R-9), but a channel that is CLOSED at the requested energy (its own target
-        threshold above it) needs no outer-region treatment at all: its basis functions already decay to
-        ~0 well inside a box matched to their own extent (Rule 12), so the many-electron diagonalization
-        already captures everything about how a closed channel's admixture affects the open one -- this is
-        what lets a genuine autoionizing resonance appear from the SAME single-channel formula, unmodified
-        (Stage R-11, see `b26.11`). What is refused, at EACH requested energy independently (since which
-        channels are open can change as `photonEnergies` sweeps past a second threshold), is more than one
-        channel being OPEN there: that needs the full multichannel K-matrix this module does not build.
+        ANY NUMBER OF CHANNELS may reach `finalSymmetry`, and which of them are open is decided at each requested energy. The
+        open channels are matched to Coulomb functions by their K-matrix (`Rmatrix.computeKmatrix`), and the total cross section
+        is summed over them. A closed channel enters through the poles only and gives rise to autoionizing resonances; its
+        functions must vanish at the box edge, and a warning is issued if they do not, which happens close to its threshold.
 
-        A photon energy too close to a pole, or below every channel's own threshold, is NOT silently
-        skipped: `Rmatrix.computeEnergyNormalizedMixing`'s own guard clauses raise, naming which energy and
-        why, exactly as for `Rmatrix.computeSingleChannelKmatrix`.
+        A photon energy too close to a pole, or below every threshold, raises an error rather than being skipped.
 
         Returns `results::Array{PhotoIonizationRmatrix.ResolvedCrossSection,1}`, one entry per energy in
         `photonEnergies`, in that array's own order.
@@ -305,22 +298,26 @@ function computeCrossSectionsResolved(initialLevel::Level, targetLevels::Array{L
     for  omega  in  photonEnergies
         energy  = omega + initialLevel.energy
         openIdx = findall( ch -> ch.thresholdEnergy < energy, channels )
-        length(openIdx) == 1   ||
-            error("PhotoIonizationRmatrix.computeCrossSectionsResolved(): $(length(openIdx)) of the " *
-                  "$(length(channels)) channels reaching $finalSymmetry are open at omega = $omega (energy = " *
-                  "$energy) -- exactly one must be, since Rmatrix.computeEnergyNormalizedMixing builds only " *
-                  "the single-channel K-matrix (Stage R-9); a SECOND simultaneously open channel needs the " *
-                  "full multichannel K-matrix this module does not build.")
-        open    = channels[openIdx[1]]
-        buttle  = Rmatrix.computeButtleCorrection(energy - open.thresholdEnergy, open.kappa, basisDict[open.kappa], primitives,
-                                                  rSettings, nm.Z)
-        A = Rmatrix.computeEnergyNormalizedMixing(energy, openIdx[1], channels, eigen.values, poleAmplitudes, primitives,
+        length(openIdx) == 0   &&
+            error("PhotoIonizationRmatrix.computeCrossSectionsResolved(): none of the $(length(channels)) channels reaching " *
+                  "$finalSymmetry is open at omega = $omega (energy = $energy).")
+        buttle  = [ Rmatrix.computeButtleCorrection(energy - channels[i].thresholdEnergy, channels[i].kappa,
+                                                    basisDict[channels[i].kappa], primitives, rSettings, nm.Z)   for  i in openIdx ]
+        A = Rmatrix.computeEnergyNormalizedMixing(energy, openIdx, channels, eigen.values, poleAmplitudes, primitives,
                                                     rSettings, Zbar, buttle)
-        dCoulomb   = sum( A .* ampCoulomb )
-        dBabushkin = sum( A .* ampBabushkin )
+
+        # The closed channels must have died out at the box edge, or their effect on the open ones is wrong.
+        edge(idx) = maximum( [ maximum(abs.(A' * poleAmplitudes[i]))   for  i in idx ]; init=0. )
+        leak      = edge( setdiff(1:length(channels), openIdx) ) / edge(openIdx)
+        leak > 0.05   &&   @warn("PhotoIonizationRmatrix.computeCrossSectionsResolved(): at omega = $omega, a closed channel still " *
+                                 "has $(round(100*leak, digits=1)) % of the open-channel amplitude at the box edge; the energy is " *
+                                 "too close to its threshold for this box.")
+
+        dCoulomb   = transpose(A) * ampCoulomb
+        dBabushkin = transpose(A) * ampBabushkin
 
         csFactor = 8 * pi^3 / Defaults.getDefaults("alpha") / omega / gi
-        cs       = Basics.EmProperty( csFactor * abs2(dCoulomb), csFactor * abs2(dBabushkin) )
+        cs       = Basics.EmProperty( csFactor * sum(abs2, dCoulomb), csFactor * sum(abs2, dBabushkin) )
 
         push!(results, ResolvedCrossSection(omega, cs))
     end
