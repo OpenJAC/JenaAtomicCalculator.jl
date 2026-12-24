@@ -52,7 +52,7 @@ SRC, SKIP = _ns["SRC"], _ns["SKIP"]
 #  so there is no file to exclude;  and
 #  `module-MultipoleMoment.jl` is no longer parked -- its `transitionAmplitude` was retired the same day and its
 #  STATUS block now records a parking LIFTED, which puts the module back in scope for a hygiene pass.
-PARKED = {"module-RayleighCompton.jl", "module-SpinAngularGaigalas.jl"}
+PARKED = {"module-SpinAngularGaigalas.jl"}
 
 OPENKW = {"function", "if", "for", "while", "begin", "let", "do", "quote", "try", "macro", "module", "struct"}
 

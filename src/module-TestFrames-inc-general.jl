@@ -2883,14 +2883,12 @@ function testMethod_ZeroArgConstructors(; short::Bool=true)
         val = getfield(M, nm)
         if  val isa Type  &&  !(val in seen)    push!(seen, val);   push!(internal, (string(nm), val))    end
     end
-    # THE THREE NAMES ALLOWED TO REFUSE, each with its reason, and KEYED BY THE MODULE THAT DEFINES IT. The qualification is
+    # THE NAMES ALLOWED TO REFUSE, each with its reason, and KEYED BY THE MODULE THAT DEFINES IT. The qualification is
     # not decoration: a dozen process modules define a `Channel` and a `Pathway`, so an allowance on the bare name would
     # excuse every one of them and open exactly the hole this test exists to close. A raise is NOT accepted wholesale --
     # the second defect of 07-Nov-2026 was a zero-argument constructor that could never construct at all, and a test
     # treating every error as acceptable would pass on precisely that.
-    mayRefuse = Dict( "Nuclear.DeformedFermiNucleus"   => "asks for either beta2 or axisRatio; a deformation has no sensible default",
-                      "RayleighCompton.Channel"        => "module PARKED PROVISIONALLY 22-Aug-2026, do not repair without asking; it " *
-                                                          "calls LevelSymmetry(), which has no () form at all" )
+    mayRefuse = Dict( "Nuclear.DeformedFermiNucleus"   => "asks for either beta2 or axisRatio; a deformation has no sensible default" )
     nExported = 0;   nInternal = 0;   refused = String[]
     for  (isExported, list) in ( (true, exported), (false, internal) )
         for  (name, T) in sort(list, by=first)
@@ -7037,7 +7035,6 @@ function testStructConstructors(; short::Bool=true)
         ("AutoIonization.Settings()",               () -> AutoIonization.Settings()                    ),
         ("ElectronCapture.Settings()",              () -> ElectronCapture.Settings()                   ),
         ("DielectronicRecombination.Settings()",    () -> DielectronicRecombination.Settings()         ),
-        ("RayleighCompton.Settings()",              () -> RayleighCompton.Settings()                   ),
         ("ParticleScattering.Settings()",           () -> ParticleScattering.Settings()                ),
         ("BeamPhotoExcitation.Settings()",          () -> BeamPhotoExcitation.Settings()               ),
         ("HyperfineInduced.Settings()",             () -> HyperfineInduced.Settings()                  ),

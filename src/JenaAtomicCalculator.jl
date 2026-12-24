@@ -142,7 +142,7 @@ export AbstractComputeTheme, AbstractConfigurationRestriction, AbstractConfigura
        RadialOrbitalsSmall,
        RadialPotentials, Radiative, RadiativeAuger, RandomPhase, RasAutoSettings, RasCompleteShellPolicy, RasExpansion,
        RasLayer, RasLimitedAngularMomentumPolicy, RasSettings, RasSpectrumOrderedShellPolicy, RasStep,
-       RAuger, RayleighCompton, Rec, recast, ReducedDensityMatrix, Rmatrix,
+       RAuger, Rec, recast, ReducedDensityMatrix, Rmatrix,
        ResonantImpactIonization,
        RelativisticConfigurations, RemoveElectrons, Representation, RequestMaximumOccupation,
        RequestMinimumOccupation, ResonantInelastic, RestrictExcitations, RestrictMaximumDisplacements,
@@ -253,7 +253,6 @@ include("module-AutoIonization.jl")
 include("module-ElectronCapture.jl")
 include("module-DielectronicRecombination.jl")
 include("module-KramersHeisenberg.jl")
-include("module-RayleighCompton.jl")
 include("module-ParticleScattering.jl")
 include("module-PhotonScattering.jl")
 include("module-BeamPhotoExcitation.jl") 

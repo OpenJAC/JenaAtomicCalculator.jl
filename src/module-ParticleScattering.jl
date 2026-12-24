@@ -16,7 +16,7 @@
 
     Photon scattering is NOT part of this module: it is a second-order matrix element over intermediate atomic states
     (Kramers-Heisenberg) and shares no computational core with the potential scattering treated here. It is computed by
-    JAC.RayleighCompton. What the two do share -- the preparation of a twisted beam -- lives in JAC.Beam.
+    JAC.PhotonScattering. What the two do share -- the preparation of a twisted beam -- lives in JAC.Beam.
 """
 module ParticleScattering
 

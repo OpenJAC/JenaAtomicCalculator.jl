@@ -36,7 +36,7 @@ function  allResultKeyTypes()
             IsotopeShift.Settings, AlphaVariation.Settings, FormFactor.Settings, DecayYield.Settings,
             MultipolePolarizibility.Settings, DispersionCoefficient.Settings, ReducedDensityMatrix.Settings,
             WeakInteractionEnhancement.Settings, CrystalField.Settings, NuclearShielding.Settings,
-            AutoIonization.Settings, RayleighCompton.Settings, ElectronCapture.Settings,
+            AutoIonization.Settings, ElectronCapture.Settings,
             DoubleAutoIonization.Settings, DielectronicRecombination.Settings, ThreeBodyRecombination.Settings,
             MultiPhotonTransition.Settings,
             PhotoIonization.Settings, PhotoDoubleIonization.Settings, PhotoExcitation.Settings,
@@ -456,9 +456,6 @@ function Basics.perform(computation::Atomic.Computation; output::Bool=false)
             outcome = AutoIonization.computeLines(finalMultiplet, initialMultiplet, nModel, computation.grid,
                            AutoIonization.Settings(computation.processSettings; continuumExchange=exchangex))
             if output    results = Base.merge( results, Dict("AutoIonization lines:" => outcome) )                  end
-        elseif  typeof(computation.processSettings) == RayleighCompton.Settings 
-            outcome = RayleighCompton.computeLines(finalMultiplet, initialMultiplet, computation.grid, computation.processSettings) 
-            if output    results = Base.merge( results, Dict("Rayleigh-Compton lines:" => outcome) )                end
         elseif  typeof(computation.processSettings) == ElectronCapture.Settings
             # The capture is the time reverse of an Auger transition, so `initialConfigs` are the ion BEFORE the
             # capture and `finalConfigs` the doubly excited resonance it forms. The free electron approaches that
@@ -675,7 +672,6 @@ function  resultKeyStrings(T::Type)
     T === NuclearShielding.Settings         &&  return( ["Nuclear-shielding outcomes:"] )
     # --- the one process of the computation
     T === AutoIonization.Settings           &&  return( ["AutoIonization lines:", "autoionization lines:"] )
-    T === RayleighCompton.Settings          &&  return( ["Rayleigh-Compton lines:"] )
     T === ElectronCapture.Settings          &&  return( ["electron-capture lines:"] )
     T === ThreeBodyRecombination.Settings   &&  return( ["three-body recombination lines:"] )
     T === DoubleAutoIonization.Settings     &&  return( ["Double-Auger lines:"] )

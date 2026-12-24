@@ -70,9 +70,9 @@ Order   = [:type, :function]
 ```
 
 
-##  Rayleigh-Compton scattering
+##  Photon scattering (Rayleigh, Raman, RIXS, Compton)
 ```@autodocs
-Modules = [RayleighCompton]
+Modules = [PhotonScattering, KramersHeisenberg]
 Order   = [:type, :function]
 ```
 

@@ -1825,34 +1825,6 @@ end
 
 
 """
-`TestFrames.testModule_RayleighCompton(; short::Bool=true)`  ... tests on module RayleighCompton.
-"""
-function testModule_RayleighCompton(; short::Bool=true)
-    Defaults.setDefaults("print summary: open", "test-RayleighCompton-new.sum")
-    printstyled("\n\nTest the module  RayleighCompton  ... \n", color=:cyan)
-    ### Make the tests
-    # REWRITTEN 08-Aug-2026; it previously asserted nothing at all. See the note in testModule_CoulombExcitation
-    # for what these scaffold checks do and do not cover.
-
-    # NOT COVERED: any Rayleigh or Compton scattering amplitude, cross section or Stokes parameter.
-    success = true
-    settings = RayleighCompton.Settings()
-    if  length(sprint(show, settings)) == 0     success = false;   println("** empty show for RayleighCompton.Settings")   end
-    newSettings = RayleighCompton.Settings(settings; multipoles=[E1, M1], calcStokes=true)
-    if  newSettings.multipoles != [E1, M1]      success = false;   println("** multipoles not carried by the copy-constructor")   end
-    if  !newSettings.calcStokes                 success = false;   println("** calcStokes not carried by the copy-constructor")   end
-    if  newSettings.calcAngular != settings.calcAngular
-                                                success = false;   println("** calcAngular altered by an unrelated keyword")      end
-    ###
-    Defaults.setDefaults("print summary: close", "")
-    printTest, iostream = Defaults.getDefaults("test flag/stream")
-    println(iostream, "Scaffold checks only for RayleighCompton; NO physics is compared against approved data.")
-    testPrint("testModule_RayleighCompton()::", success)
-    return(success)
-end
-
-
-"""
 `TestFrames.testModule_ResonantImpactIonization(; short::Bool=true)`  ... tests on module ResonantImpactIonization;
     a success::Bool is returned.
 """

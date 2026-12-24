@@ -8,7 +8,7 @@
 `abstract type ParticleScattering.AbstractProjectile`
     ... defines an abstract type to distinguish the (massive) projectiles that are scattered at an atom or ion. Photons are
         NOT among them: photon scattering is a second-order matrix element over intermediate atomic states and is computed
-        by the RayleighCompton module, which shares no computational core with the potential scattering treated here.
+        by the PhotonScattering module, which shares no computational core with the potential scattering treated here.
 
     + struct Electron    ... an electron as projectile.
     + struct Positron    ... a positron as projectile; the static field changes sign and no exchange term applies.

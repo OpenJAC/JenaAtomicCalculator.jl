@@ -108,7 +108,7 @@ elseif  char == 'D'
     println("--- Multi-photon, photon scattering and two-electron processes -----------------------------------------")
     println("Dh) Apply & test the MultiPhotonTransition module: TWO-photon emission, absorption and bichromatic absorption.")
     println("Du) Apply & test the MultiPhotonTransition module: THREE-photon processes (emission sharings; elementary absorption).")
-    println("Dg) Apply & test the RayleighCompton module with ASF from an internally generated initial- and final-state multiplets.")
+    println("Dg) RETIRED -- the RayleighCompton module was removed; Rayleigh, Raman and RIXS live in example-Pb.jl and example-Pc.jl.")
     println("Dj) Apply & test the PhotoDoubleIonization module with ASF from an internally generated initial- and final-state multiplet.")
     println("Dk) Apply & test the RadiativeAuger module with ASF from an internally generated initial- and final-state multiplet.")
     println("Dn) Apply & test the TwoElectronOnePhoton (TEOP) module: both computational strategies compared for the same transition.")
