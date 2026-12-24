@@ -81,7 +81,7 @@ function computeResonantLines(finalMultiplet::Multiplet, initialMultiplet::Multi
     end
     lines = PhotonScattering.determineResonantLines(finalMultiplet, initialMultiplet, settings)
     if  settings.printBefore    PhotonScattering.displayResonantLines(stdout, lines)    end
-    PhotonScattering.checkIntermediateBasis(lines, settings)
+    PhotonScattering.checkIntermediateBasis(lines, nm, grid, settings)
     newLines = PhotonScattering.Line[]
     for  line in lines
         push!( newLines, PhotonScattering.computeResonantAmplitudesProperties(line, nm, grid, settings; printout=false) )

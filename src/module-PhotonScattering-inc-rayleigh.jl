@@ -1,17 +1,20 @@
 
 """
-`PhotonScattering.checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, settings::PhotonScattering.Settings)`
+`PhotonScattering.checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, nm::Nuclear.Model, grid::Radial.Grid,
+                                         settings::PhotonScattering.Settings)`
     ... to check, BEFORE any amplitude is evaluated, that settings.gMultiplet spans every intermediate symmetry the channels of the
         given lines will ask for, and to warn if it does not. A second warning is given if an intermediate level is nearly degenerate with
         the initial or final level, since the Coulomb-gauge results are then unreliable.
 
         If the intermediate levels include negative-energy states, as provided by KramersHeisenberg.oneElectronSpectrum(), an error is
-        raised for all ions with more than one electron. Warnings are given if the initial level does not belong to this spectrum, and if
-        the photon energy exceeds the ionization energy, for which the pole in the continuum is not treated. Nothing is returned.
+        raised for all ions with more than one electron and for photon energies that suffice for pair creation. Warnings are given if the
+        initial level does not belong to this spectrum, if E = E_i + omega_in lies so close to the ionization threshold that the box cannot
+        hold the Rydberg states nearby, and if box or mesh do not represent the continuum at the energy E. Nothing is returned.
 
         A missing symmetry is a property of the INPUT and is known before a single radial integral is computed.
 """
-function checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, settings::PhotonScattering.Settings)
+function checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, nm::Nuclear.Model, grid::Radial.Grid,
+                                settings::PhotonScattering.Settings)
     channels = KramersHeisenberg.Channel[]
     for  line in lines
         append!( channels, KramersHeisenberg.determineChannels(line.finalLevel, line.initialLevel, settings.multipoles, settings.gauges) )
@@ -37,9 +40,28 @@ function checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, settings:
                       "the gauges disagree otherwise."
             end
         end
-        if  any( line.initialLevel.energy + line.inPhotonEnergy > 0.  for line in lines )
-            @warn "PhotonScattering: some photon energy exceeds the ionization energy of the initial level. The pole in the continuum is " *
-                  "not treated, so that the imaginary part of the amplitude is missing and the result depends on the box."
+        for  line in lines
+            energy = line.initialLevel.energy + line.inPhotonEnergy;    eV = Defaults.convertUnits("energy: from atomic to eV", energy)
+            if  max(line.inPhotonEnergy, line.outPhotonEnergy) > 2 * Defaults.getDefaults("speed of light: c")^2 + line.initialLevel.energy
+                error("PhotonScattering: the photon energy suffices to create an electron-positron pair, which is not supported.")
+            end
+            if      energy <= 0.
+                # The outer turning point of a Rydberg state is Z / |E|; the box should be at least twice as large.
+                if  2 * nm.Z > abs(energy) * grid.r[end]
+                    @warn "PhotonScattering: the energy E_i + omega = $eV eV lies just below the ionization threshold, where the box " *
+                          "cannot hold the Rydberg states. Enlarge rbox, or stay away from the threshold."
+                end
+            else
+                damping, phase = KramersHeisenberg.continuumResolution(energy, grid)
+                if  damping > 2.5
+                    @warn "PhotonScattering: the box is too small for the continuum at E_i + omega = $eV eV (damping = " *
+                          "$(round(damping, digits=2)) > 2.5). Enlarge rbox, or stay away from the threshold."
+                end
+                if  phase > 3.
+                    @warn "PhotonScattering: the mesh is too wide for the continuum at E_i + omega = $eV eV (phase per knot interval = " *
+                          "$(round(phase, digits=2)) > 3). Reduce hp of the grid; the agreement of the gauges does not reveal this error."
+                end
+            end
         end
         return( nothing )
     end
@@ -128,7 +150,7 @@ function computeRayleighLines(finalMultiplet::Multiplet, initialMultiplet::Multi
 
     lines = PhotonScattering.determineRayleighLines(finalMultiplet, initialMultiplet, settings)
     if  settings.printBefore    PhotonScattering.displayRayleighLines(stdout, lines)    end
-    PhotonScattering.checkIntermediateBasis(lines, settings)
+    PhotonScattering.checkIntermediateBasis(lines, nm, grid, settings)
     newLines = PhotonScattering.Line[]
     for  line in lines
         push!( newLines, PhotonScattering.computeRayleighAmplitudesProperties(line, nm, grid, settings; printout=false) )

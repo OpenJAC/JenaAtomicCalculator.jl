@@ -30,6 +30,10 @@
         (b) For ions with ONE electron, the complete spectrum in a box with bound, continuum and negative-energy states, as provided by
             KramersHeisenberg.oneElectronSpectrum(). The two gauges are then equivalent for the bare vertices, for all multipoles and
             photon energies, and the diamagnetic part of the magnetic multipoles is included.
+
+    ABOVE THE IONIZATION THRESHOLD, the energy E = E_i + omega_in of the AbsorbThenEmit ordering lies in the continuum. For case (b), the
+    amplitude is then continued to the real axis from complex energies, for which the sum over the box states equals the exact one; see
+    KramersHeisenberg.continuedSum(). It becomes complex, and its imaginary part describes the photoionization (optical theorem).
 """
 module KramersHeisenberg
 
@@ -140,6 +144,9 @@ end
 
             SUM_nu   <f || O(second vertex) || nu> <nu || O(first vertex) || i>  /  denominator(nu) .
 
+        If the intermediate levels form the complete spectrum of an ion with one electron, and if E_i + omega_in lies in the continuum, the
+        sum of the AbsorbThenEmit ordering is evaluated with outgoing waves by KramersHeisenberg.continuedSum(), and no level is skipped.
+
         For width = 0., an intermediate level with |denominator| < selfTolerance is skipped since the perturbative expression is not defined
         there. For width > 0., the denominator of the AbsorbThenEmit ordering becomes E_i + omega_in - E_nu + i*width/2 and no level is
         skipped; the EmitThenAbsorb ordering moves away from the intermediate levels and carries no width in either case.
@@ -158,10 +165,15 @@ function amplitude(channel::KramersHeisenberg.Channel, finalLevel::Level, initia
     inGauge  = channel.inMultipole.electric   ?  channel.gauge  :  Basics.Magnetic
     outGauge = channel.outMultipole.electric  ?  channel.gauge  :  Basics.Magnetic
     U = ComplexF64(0.)
+    # The energies of a one-electron spectrum are orbital energies, so that the continuum starts at zero.
+    continuum = channel.timeOrdering == AbsorbThenEmit()  &&  initialLevel.energy + inOmega > 0.  &&
+                KramersHeisenberg.hasNegativeEnergyStates(intermediates, initialLevel)
+    energies  = Float64[];    products = ComplexF64[]
     for  nuLevel in KramersHeisenberg.intermediateLevels(intermediates, channel.symmetry)
         if      channel.timeOrdering == AbsorbThenEmit()
             denominator = initialLevel.energy + inOmega - nuLevel.energy
-            if      width > 0.                              denominator = ComplexF64(denominator, 0.5 * width)
+            if      continuum
+            elseif  width > 0.                              denominator = ComplexF64(denominator, 0.5 * width)
             elseif  abs(denominator) < selfTolerance        continue
             end
             wa = emissionVertex(  channel.outMultipole, outGauge, outOmega, finalLevel, nuLevel,      grid, velocityAsLength, printout)
@@ -172,8 +184,11 @@ function amplitude(channel::KramersHeisenberg.Channel, finalLevel::Level, initia
             wa = absorptionVertex(channel.inMultipole,  inGauge,  inOmega,  finalLevel, nuLevel,      grid, velocityAsLength, printout)
             wb = emissionVertex(  channel.outMultipole, outGauge, outOmega, nuLevel,    initialLevel, grid, velocityAsLength, printout)
         end
-        U = U + wa * wb / denominator
+        if  continuum    push!(energies, nuLevel.energy);    push!(products, wa * wb)
+        else             U = U + wa * wb / denominator
+        end
     end
+    if  continuum    U = KramersHeisenberg.continuedSum(initialLevel.energy + inOmega, energies, products, grid; width=width)    end
 
     return( U )
 end
@@ -191,6 +206,70 @@ function absorptionVertex(mp::EmMultipole, gauge::EmGauge, omega::Float64, upper
     if  velocityAsLength    wa = wa * KramersHeisenberg.offShellFactor(gauge, omega, upperLevel.energy - lowerLevel.energy)    end
 
     return( wa )
+end
+
+
+"""
+`KramersHeisenberg.continuedSum(energy::Float64, energies::Array{Float64,1}, products::Array{ComplexF64,1}, grid::Radial.Grid;
+                                width::Float64=0.)`
+    ... to compute the sum  SUM_nu  products[nu] / (energy + i*width/2 - energies[nu])  over the states of a box for an energy > 0 in the
+        continuum, as if the box were infinitely large and with outgoing waves, energy --> energy + i*0.
+
+        At complex energies z = energy + i*eta, the waves are damped, and the walls of the box have no effect if  exp(-2 Im p R) << 1. The
+        sum is evaluated at eight such energies with 2 Im p R = 22 and more, and it is continued to the real axis by a rational function
+        (Thiele's continued fraction) of the momentum p(z). The box should be large enough that the smallest eta is not much larger than the
+        energy; see KramersHeisenberg.continuumResolution(). A value::ComplexF64 is returned.
+"""
+function continuedSum(energy::Float64, energies::Array{Float64,1}, products::Array{ComplexF64,1}, grid::Radial.Grid; width::Float64=0.)
+    if  energy <= 0.    error("KramersHeisenberg.continuedSum(): the energy = $energy does not lie in the continuum.")    end
+    eta    = KramersHeisenberg.dampingEnergy(energy, grid);    nodes = 8
+    points = [ComplexF64(energy, eta * (2 - cos(pi * (j - 0.5) / nodes)))  for j = 1:nodes]
+    p      = KramersHeisenberg.momentum.(points)
+    # The coefficients of the continued fraction; a vanishing difference terminates the fraction.
+    a      = [sum(products ./ (z .- energies))  for z in points]
+    for  j = 2:nodes,  i = nodes:-1:j
+        difference = a[i] - a[j-1]
+        a[i]       = difference == 0.  ?  ComplexF64(1.0e200)  :  (p[i] - p[j-1]) / difference
+    end
+    target = KramersHeisenberg.momentum( ComplexF64(energy, 0.5 * width) );    value = a[nodes]
+    for  j = nodes-1:-1:1    value = a[j] + (target - p[j]) / value    end
+
+    return( value )
+end
+
+
+"""
+`KramersHeisenberg.continuumResolution(energy::Float64, grid::Radial.Grid)`
+    ... to determine how well the states of a box represent the continuum at the given energy > 0. Two numbers are returned as tuple
+        (damping::Float64, phase::Float64): the ratio of the smallest damping energy to the energy, which is limited by the size of the box,
+        and the phase of the electron wave within the widest knot interval of the B-splines, which is limited by the mesh.
+
+        For hydrogen, the Rayleigh cross section is accurate to 1 % or better for damping < 2.5 and phase < 3., and to 1.0e-4 for
+        damping < 1. The agreement of the two gauges does NOT reveal a mesh that is too wide.
+"""
+function continuumResolution(energy::Float64, grid::Radial.Grid)
+    damping = KramersHeisenberg.dampingEnergy(energy, grid) / energy
+    phase   = real( KramersHeisenberg.momentum(ComplexF64(energy)) ) * maximum( diff(grid.tL) )
+
+    return( (damping, phase) )
+end
+
+
+"""
+`KramersHeisenberg.dampingEnergy(energy::Float64, grid::Radial.Grid)`
+    ... to determine the imaginary part eta of the energy for which an outgoing wave of energy + i*eta is damped by exp(-11) between the
+        nucleus and the wall of the box. An eta::Float64 is returned.
+"""
+function dampingEnergy(energy::Float64, grid::Radial.Grid)
+    lower = 0.;    upper = 1.
+    damped(eta) = imag( KramersHeisenberg.momentum(ComplexF64(energy, eta)) ) * grid.r[end] > 11.
+    while  !damped(upper)    upper = 2 * upper    end
+    for  i = 1:60
+        middle = (lower + upper) / 2
+        if  damped(middle)    upper = middle    else    lower = middle    end
+    end
+
+    return( upper )
 end
 
 
@@ -312,6 +391,16 @@ function offShellFactor(gauge::EmGauge, omega::Float64, transitionEnergy::Float6
     if  gauge != Basics.Coulomb  ||  abs(transitionEnergy) < 1.0e-12    return( 1.0 )    end
 
     return( omega / transitionEnergy )
+end
+
+
+"""
+`KramersHeisenberg.momentum(energy::ComplexF64)`
+    ... to compute the relativistic momentum  p = sqrt( 2 E (1 + E / 2c^2) )  of an electron with the (complex) kinetic energy E. A
+        p::ComplexF64 is returned.
+"""
+function momentum(energy::ComplexF64)
+    return( sqrt( 2 * energy * (1 + energy / (2 * Defaults.getDefaults("speed of light: c")^2)) ) )
 end
 
 

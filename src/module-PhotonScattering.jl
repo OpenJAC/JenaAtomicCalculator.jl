@@ -52,8 +52,10 @@
       COMPLETE SPECTRUM           for ions with one electron, with gMultiplet = KramersHeisenberg.oneElectronSpectrum(): both gauges agree
                                   to six digits from hydrogen to U^91+ for all multipoles; the exact polarizability and Raman
                                   amplitudes of hydrogen, the Thomson amplitude of the negative-energy states and the diamagnetic
-                                  susceptibility are reproduced. Below the ionization threshold only. For all other ions, the continuum
-                                  and the diamagnetic part of the M1 amplitude are missing.
+                                  susceptibility are reproduced. Above the ionization threshold, the amplitude is complex: it agrees for
+                                  hydrogen with the exact one to 1.0e-4, and its imaginary part with the photoionization cross section
+                                  (optical theorem). Not for photon energies that suffice for pair creation. For all other ions, the
+                                  continuum and the diamagnetic part of the M1 amplitude are missing.
       BOUND-FREE PAIR CREATION    energy conservation and the lowered threshold verified; detailed balance against the
                                   annihilation crossing partner FAILS, with prefactor and amplitude both implicated.
                                   Undated. example-Pa.jl.

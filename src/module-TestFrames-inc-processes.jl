@@ -873,6 +873,7 @@ function testModule_PhotonScattering(; short::Bool=true)
     spectrum = KramersHeisenberg.oneElectronSpectrum(nm, AngularJ64(5//2), grid)
     s1, s2   = filter(lev -> lev.J == AngularJ64(1//2)  &&  lev.parity == Basics.plus  &&  -1. < lev.energy, spectrum.levels)[1:2]
     function scatter(final, omega, multipoles)
+        local settings, line
         settings = PhotonScattering.Settings(PhotonScattering.Settings(); multipoles=multipoles, gauges=[UseCoulomb, UseBabushkin],
                                              gMultiplet=spectrum)
         line     = PhotonScattering.Line(s1, final, omega, omega - final.energy + s1.energy, 0., EmProperty(0., 0.),
@@ -892,6 +893,22 @@ function testModule_PhotonScattering(; short::Bool=true)
     scalar(mp, gauge) = first( red.amplitude  for red in reduced
                                if  red.K == AngularJ64(0)  &&  red.inMultipole == red.outMultipole == mp  &&  red.gauge == gauge )
     check("diamagnetic susceptibility", real(scalar(M1, Basics.Magnetic) / scalar(E1, Basics.Babushkin)), -alpha^2/2 / 4.5, 2.0e-3)
+
+    # Test 9: hydrogen above the ionization threshold. References: the exact non-relativistic Rayleigh and Raman cross sections at
+    # omega = 0.75 in units of the Thomson cross section (Sturmian basis with outgoing waves), and the photoionization cross section of
+    # Stobbe, which follows from the imaginary part of the scalar amplitude by the optical theorem.
+    omega    = 0.75;    line = scatter(s1, omega, [E1])
+    check("Rayleigh scattering above threshold", line.crossSection.Babushkin / thomson, 1.8765274, 1.0e-3)
+    check("gauge agreement above threshold", line.crossSection.Coulomb, line.crossSection.Babushkin, 1.0e-3)
+    check("Raman scattering above threshold", scatter(s2, omega, [E1]).crossSection.Babushkin / thomson, 6.118667e-2, 2.0e-3)
+    channels = [KramersHeisenberg.Channel(ch.inMultipole, ch.outMultipole, ch.gauge, ch.timeOrdering, ch.totalSymmetry, ch.amplitude)
+                for ch in line.channels]
+    reduced  = KramersHeisenberg.reducedAmplitudes(channels, s1, s1);    n = 1 / sqrt(2*omega - 1)
+    stobbe   = 2^9 * pi^2 / 3 * alpha * (2*omega)^(-4) * exp(-4n * atan(1/n)) / (1 - exp(-2pi * n))
+    for  gauge in [Basics.Coulomb, Basics.Babushkin]
+        amplitude = first( red.amplitude  for red in reduced  if  red.K == AngularJ64(0)  &&  red.gauge == gauge )
+        check("optical theorem in $gauge gauge", 8pi^2 * sqrt(3/2) / (alpha * omega) * abs(imag(amplitude)), stobbe, 1.0e-3)
+    end
 
     testPrint("testModule_PhotonScattering()::", success)
 

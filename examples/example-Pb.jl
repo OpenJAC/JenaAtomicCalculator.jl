@@ -474,6 +474,77 @@ elseif  false
         perform(atom; output=true)
     end
     #
+elseif  false
+    # Last visit:       24-Dec-2026
+    # Last successful:  24-Dec-2026 ... hydrogen at 0.75 a.u.: sigma = 4.4576e-08 (1s -> 1s) and 1.4535e-09 a.u. (1s -> 2s); uranium at
+    #                   200 keV: sigma = 1.8026e-08 a.u.
+    #                   The date rests on the physics: agreement with exact values for hydrogen, and with the photoionization cross sections
+    #                   of uranium by the optical theorem for each multipole. It does not cover the forward direction of uranium at 300 and
+    #                   500 keV, for which more multipoles are needed.
+    #
+    # Branch h (ABOVE THE IONIZATION THRESHOLD): Rayleigh and Raman scattering on hydrogen, and Rayleigh scattering on hydrogen-like uranium
+    #   for photon energies above the 1s threshold at 13.6 eV and 132.1 keV. The amplitude has a pole in the continuum and becomes complex.
+    #
+    #   WHAT TO EXPECT. (1) For hydrogen, the cross sections agree with exact non-relativistic values, which were computed independently
+    #   in a Sturmian basis with outgoing waves, up to relativistic and retardation corrections that grow with omega. (2) The imaginary
+    #   part of the forward amplitude gives the photoionization cross section (optical theorem). (3) Both gauges agree. (4) Far above
+    #   threshold, the Rayleigh cross section of hydrogen approaches the Thomson value 2.3755e-08 a.u., while that of uranium falls off and
+    #   is peaked in forward direction, since the photon wavelength becomes shorter than the 1s orbital.
+    #
+    #   REPORT, 24-Dec-2026 (sigma in a.u., Babushkin gauge; the gauges agree to 6.0e-4 or better for hydrogen and to 5.0e-6 for uranium):
+    #
+    #       Hydrogen           1s -> 1s     sigma/sigma_Thomson          1s -> 2s     sigma/sigma_Thomson
+    #       omega [a.u.]       sigma         JAC       exact             sigma          JAC          exact
+    #          0.55          5.7224e-08     2.40877    2.40897         3.8776e-09     1.6323e-01    1.6315e-01
+    #          0.60          5.2801e-08     2.22260    2.22274         2.9320e-09     1.2342e-01    1.2336e-01
+    #          0.75          4.4576e-08     1.87636    1.87653         1.4535e-09     6.1185e-02    6.1187e-02
+    #          1.00          3.7671e-08     1.58571    1.58594         5.8788e-10     2.4746e-02    2.4745e-02
+    #          2.00          2.8954e-08     1.21877    1.21934         6.2440e-11     2.6283e-03    2.6180e-03
+    #
+    #       Uranium, 1s, with E1, M1, E2, M2       4 pi/sigma d sigma/d Omega  at
+    #       omega [keV]        sigma               0          90         180 degrees
+    #         140            2.9772e-08          1.7025     0.7480     1.3176
+    #         200            1.8026e-08          2.0736     0.7265     1.0688
+    #         300            1.0040e-08          2.7542     0.6691     0.7299
+    #         500            4.1982e-09          4.0527     0.5212     0.3337
+    #
+    #   For uranium, the optical theorem returns the cross sections of the PhotoIonization module to all six digits printed, separately for
+    #   each multipole; for E1, M1, E2, M2 at 200 keV: 134.1752, 1.3640, 35.2195 and 2.0672 b.
+    #
+    #   WHAT IS MISSING. (1) Multipoles beyond L = 2 for uranium. With all multipoles up to L = 4, the total cross section increases by
+    #   0.05 % at 200 keV, 0.4 % at 300 keV and 3.3 % at 500 keV, but d sigma/d Omega in forward direction by 3 %, 14 % and 51 %; the
+    #   forward direction needs more multipoles than L = 4 at 500 keV. (2) The scattering at the nucleus.
+    #
+    grid       = Radial.Grid(Radial.Grid(true), rnt = 4.0e-6, h = 5.0e-2, hp = 6.0e-2, rbox = 60.0)
+    nm         = Nuclear.Model(1., Nuclear.PointNucleus())
+    gMultiplet = KramersHeisenberg.oneElectronSpectrum(nm, AngularJ64(3//2), grid)
+    energies   = [Defaults.convertUnits("energy: from atomic to eV", omega)  for omega in [0.55, 0.6, 0.75, 1.0, 2.0]]
+    for  (process, final) in [ (PhotonScattering.RayleighScattering(), "1s"), (PhotonScattering.RamanScattering(), "2s") ]
+        scattering = PhotonScattering.Settings(PhotonScattering.Settings();
+                        process        = process,    approximation = PhotonScattering.SecondOrderGreen(),
+                        photonEnergies = energies,   multipoles    = [E1],   gMultiplet = gMultiplet )
+
+        atom = Atomic.Computation(Atomic.Computation(), name="Photon scattering on hydrogen", grid=grid, nuclearModel=nm,
+                                  initialConfigs = [Configuration("1s")], finalConfigs = [Configuration(final)],
+                                  processSettings = scattering )
+        perform(atom; output=true)
+    end
+
+    # The mesh must resolve the wave of the fast electron up to the wall of the box, and hence a linear part hp is needed.
+    grid       = Radial.Grid(Radial.Grid(true), rnt = 1.0e-7, h = 3.0e-2, hp = 2.0e-3, rbox = 1.5)
+    nm         = Nuclear.Model(92.)
+    gMultiplet = KramersHeisenberg.oneElectronSpectrum(nm, AngularJ64(5//2), grid)
+    scattering = PhotonScattering.Settings(PhotonScattering.Settings();
+                    process        = PhotonScattering.RayleighScattering(),
+                    approximation  = PhotonScattering.SecondOrderGreen(),
+                    photonEnergies = [1.4e5, 2.0e5, 3.0e5, 5.0e5], multipoles = [E1, M1, E2, M2], gMultiplet = gMultiplet,
+                    polarThetas    = [0., pi/4, pi/2, 3pi/4, pi] )
+
+    ion = Atomic.Computation(Atomic.Computation(), name="Rayleigh scattering on hydrogen-like uranium", grid=grid,
+                             nuclearModel=nm, initialConfigs = [Configuration("1s")], finalConfigs = [Configuration("1s")],
+                             processSettings = scattering )
+    perform(ion; output=true)
+    #
 end
 #
 setDefaults("print summary: close", "")
