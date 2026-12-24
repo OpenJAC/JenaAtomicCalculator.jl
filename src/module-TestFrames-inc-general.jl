@@ -4656,6 +4656,73 @@ function testModule_Rmatrix(; short::Bool=true)
         if printTest   info(iostream, "generateContinuumLadder gives $(length(csfs13)) CSF for He 1s,2s,2p, expected $expected13")   end
     end
 
+    # (14) THE LADDER ORTHOGONAL TO A MANY-ELECTRON TARGET: an s wave on Li^+ 1s^2 with Hartree-Fock orbitals. The lowest pole is 1s^2 2s in
+    #     the frozen core, whose binding energy is known from relativistic Hartree-Fock theory: -0.196320 Ha (interpolated from
+    #     arXiv:physics/0310141, Table I). By Seaton's theorem, the phase shift at threshold is pi times the quantum defect of the
+    #     bound states. Finally, the phase must not depend on the number of retained states; since its Coulomb part K0 does not
+    #     vanish for an orthogonal basis, this tests the Buttle correction.
+    nm14       = Nuclear.Model(3.)
+    target14   = redirect_stdout(devnull) do
+        perform(Atomic.Computation(Atomic.Computation(), name="Li+ 1s^2", grid=grid2, nuclearModel=nm14, configs=[Configuration("1s^2")],
+                                   asfSettings=AsfSettings(AsfSettings(), scField=Basics.ALField()));
+                output=true)[ResultKeys.Multiplet].levels[1]
+    end
+    symmetry14 = LevelSymmetry(AngularJ64(1//2), Basics.plus);    phases14 = Array{Float64,1}[];    binding14 = 0.;    overlap14 = 0.
+    for  cutoff in [3.0, 12.0]
+        settings = Rmatrix.Settings( Rmatrix.Settings(), kappaList=[-1], continuumEnergyCutoff=cutoff )
+        channels = Rmatrix.determineChannels([target14], symmetry14, settings)
+        basis    = Rmatrix.generateContinuumBasis(channels, settings, nm14, primitives2;
+                                                  orthogonalTo=Rmatrix.occupiedTargetOrbitals(channels))
+        subshells, orbitals, csfs, ranges, chSubshells, vectors = Rmatrix.generateContinuumLadder(channels, basis, symmetry14, primitives2)
+        matrix   = Rmatrix.setupHamiltonianMatrix(symmetry14, channels, subshells, orbitals, vectors, csfs, settings, nm14, primitives2)
+        eigen    = Basics.diagonalize(MatrixWithLinearAlgebra(), matrix)
+        w        = Rmatrix.extractSurfaceAmplitudes(eigen, channels, subshells, csfs, ranges, chSubshells, vectors, primitives2)
+        phases   = Float64[]
+        for  epsilon in [0.03, 0.3, 0.45, 0.6]
+            buttle = Rmatrix.computeButtleCorrection(epsilon, -1, basis[-1], primitives2, settings, nm14.Z)
+            K      = Rmatrix.computeKmatrix(target14.energy + epsilon, [1], channels, eigen.values, w, primitives2, settings, 1., [buttle])
+            push!( phases, atan(K[1,1]) / pi )
+        end
+        push!( phases14, phases );    binding14 = eigen.values[1] - target14.energy
+        core      = target14.basis.orbitals[Subshell(1,-1)]
+        overlap14 = maximum( [ abs(RadialIntegrals.overlap(core, orb, grid2))   for  orb in values(orbitals) ] )
+    end
+    defect14 = 2. - 1. / sqrt(-2*binding14)
+    if  overlap14 > 1.0e-8   ||   abs(binding14 + 0.196320) > 1.0e-4   ||   abs(phases14[2][1] - defect14) > 0.03   ||
+        maximum( abs.(phases14[1] .- phases14[2]) ) > 5.0e-3   ||   any( diff(phases14[2]) .>= 0. )
+        success = false
+        if printTest   info(iostream, "s wave on Li^+: overlap $overlap14, 2s energy $binding14 Ha (expected -0.19632), quantum defect " *
+                                      "$defect14, phase shifts over pi for two cutoffs $phases14")   end
+    end
+
+    # (15) BOUND-TYPE CSF: for an open-shell target, the orthogonal ladder needs the free electron in the target orbitals as well. For
+    #     He^+ 1s and 2s with J=0 "+", these are 1s^2, 1s2s and 2s^2, at the end of the list and in no channel.
+    symmetry15 = LevelSymmetry(AngularJ64(0), Basics.plus)
+    settings15 = Rmatrix.Settings( settings12, kappaList=[-1], continuumEnergyCutoff=0.5 )
+    channels15 = Rmatrix.determineChannels([levels12[1][1], levels12[2][1]], symmetry15, settings15)
+    basis15    = Rmatrix.generateContinuumBasis(channels15, settings15, nm12, primitives2;
+                                                orthogonalTo=Rmatrix.occupiedTargetOrbitals(channels15))
+    subshells15, orbitals15, csfs15, ranges15, chSubshells15, vectors15 =
+        Rmatrix.generateContinuumLadder(channels15, basis15, symmetry15, primitives2)
+    if  length(csfs15) != 2 * length(basis15[-1].values) + 3   ||   maximum(ranges15[2]) != length(csfs15) - 3
+        success = false
+        if printTest   info(iostream, "the orthogonal ladder of He 1s,2s + s gives $(length(csfs15)) CSF with ranges $ranges15, expected " *
+                                      "$(2 * length(basis15[-1].values)) + 3 bound-type ones")   end
+    end
+    #     The same space is spanned by the common orbitals that PhotoIonizationRmatrix uses for two-electron systems; the energies of
+    #     all poles must agree.
+    matrix15   = Rmatrix.setupHamiltonianMatrix(symmetry15, channels15, subshells15, orbitals15, vectors15, csfs15, settings15,
+                                                nm12, primitives2)
+    poles15    = Basics.diagonalize(MatrixWithLinearAlgebra(), matrix15).values
+    common15   = PhotoIonizationRmatrix.generateInnerRegion([levels12[1][1], levels12[2][1]], symmetry15, nm12, grid2,
+                     PhotoIonizationRmatrix.Settings(PhotoIonizationRmatrix.Settings(), kappaList=[-1],
+                                                     continuumEnergyCutoff=0.5)).eigen.values
+    if  length(poles15) != length(common15)   ||   maximum(abs.(poles15 .- common15)) > 1.0e-6
+        success = false
+        if printTest   info(iostream, "the poles of He from the orthogonal ladder, $poles15, differ from those with common orbitals, " *
+                                      "$common15")   end
+    end
+
     println(iostream, "Rmatrix: Stage R-2a's determineChannels, pinned against the angular-momentum " *
                       "triangle/parity rule worked by hand for two target symmetries, including ordering, " *
                       "threshold energies and the distinctness of the placeholder continuum subshells; " *

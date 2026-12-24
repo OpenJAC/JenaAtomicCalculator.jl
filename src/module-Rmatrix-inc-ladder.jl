@@ -31,11 +31,11 @@
         `canonicalize=false` keeps every orbital's sign identical to its own `primitiveVectors` entry, so the
         two terms stay consistent for every pair, not only the diagonal one.
 
-        BOUND-TYPE (N+1)-electron correlation CSFs -- configurations with no continuum-channel structure at
-        all -- are NOT generated here, exactly as `Rmatrix.generateChannelCsfs` already states; see `b26.11`
-        for where such a correlation layer would enter if it is ever added. Building the (N+1)-electron
-        Hamiltonian matrix itself over the returned ladder, its diagonalization, and surface-amplitude
-        extraction are Stage R-6, NOT part of this function.
+        BOUND-TYPE CSF.  If the basis is orthogonal to the target orbitals (`orthogonalTo` in `Rmatrix.generateContinuumBasis`), the
+        ladder cannot describe a free electron that penetrates into an open target shell. Every target configuration is therefore
+        also extended by the target orbitals of the channel's kappa as far as these can take another electron, such as 1s^2 2s + 2s
+        = 1s^2 2s^2. These CSF stand at the end of the list, belong to no channel and have no surface amplitude. Further
+        correlation CSF are not generated here.
 
         Returns `(subshells::Array{Subshell,1}, orbitals::Dict{Subshell,Orbital}, csfs::Array{CsfR,1},
         csfRanges::Dict{Int64,UnitRange{Int64}}, channelSubshells::Dict{Int64,Array{Subshell,1}},
@@ -44,10 +44,10 @@
         retained states, canonically sorted; `orbitals` holds the generated continuum orbital for every new
         placeholder subshell (not the target orbitals, which already live in each channel's own
         `targetLevel.basis.orbitals`); `csfs` is the combined CSF list; `csfRanges[i]` is the range of `csfs`
-        channel `channels[i]` contributed, across ALL of its retained states; `channelSubshells[i]` lists
-        the ladder subshells that occur in the CSF of channel `channels[i]`, in `continuumBasis`'s own (ascending-
-        energy) state order -- the bookkeeping a later Hamiltonian build needs to find, for a given CSF,
-        which one-electron energy and boundary amplitude its own continuum subshell carries. `primitiveVectors`
+        channel `channels[i]` contributed, across ALL of its retained states, while bound-type CSF follow after the
+        last range; `channelSubshells[i]` lists the ladder subshells that occur in the CSF of channel `channels[i]`, in `continuumBasis`'s
+        own (ascending-energy) state order -- the bookkeeping a later Hamiltonian build needs to find, for a given CSF, which one-electron
+        energy and boundary amplitude its own continuum subshell carries. `primitiveVectors`
         is, for every new placeholder subshell, the SAME B-spline-primitive eigenvector `continuumBasis` itself
         carried for that state (`eig.vectors[j]`, before `Bsplines.generateOrbitalFromVector` turned it into a
         tabulated `Radial.Orbital`) -- kept so that Stage R-6's Hamiltonian build can form the many-electron
@@ -140,6 +140,20 @@ function generateContinuumLadder(channels::Array{Rmatrix.Channel,1}, continuumBa
         channelSubshells[idx] = used
     end
 
+    # (3) The free electron in the target orbitals themselves, unless they are part of the ladder already.
+    boundConfs = Set{Dict{Subshell,Int64}}()
+    occupied   = [ orb.subshell   for  orb in occupiedTargetOrbitals(channels) ]
+    for  ch in channels,  relconf in Rmatrix.uniqueTargetConfigurations(ch.targetLevel),  shT in occupied
+        (shT.kappa == ch.kappa   &&   !(shT in values(twins)))                                 ||   continue
+        get(relconf.subshells, shT, 0) < Basics.subshell_2j(shT) + 1                           ||   continue
+        occupation = merge( +, relconf.subshells, Dict(shT => 1) )
+        occupation in boundConfs   &&   continue
+        push!( boundConfs, occupation )
+        for  csf  in  Basics.generateCsfRs( ConfigurationR(occupation, relconf.NoElectrons + 1), subshells )
+            LevelSymmetry(csf.J, csf.parity) == symmetry   &&   push!(csfs, csf)
+        end
+    end
+
     return( subshells, orbitals, csfs, csfRanges, channelSubshells, primitiveVectors )
 end
 
@@ -150,8 +164,8 @@ end
     ... compares every occupied target orbital with the ladder states of the same kappa. The Hamiltonian assumes them to be
         orthogonal, which is true automatically only for different kappa. A ladder state that IS a target orbital can be treated
         for one-electron targets and is reported as its twin; every other overlap raises an error, since the matrix elements
-        would be wrong without any sign of it. In practice, a many-electron target whose occupied orbitals share kappa with the
-        free electron is refused: its self-consistent orbitals are not orthogonal to the bare-nucleus ladder. A
+        would be wrong without any sign of it. It is avoided by a basis that is orthogonal to the target orbitals (`orthogonalTo` in
+        `Rmatrix.generateContinuumBasis`), which has no twins. A
         twins::Dict{Subshell,Subshell} is returned that gives the target subshell for each such ladder subshell.
 """
 function findTargetTwins(channels::Array{Rmatrix.Channel,1}, targetOrbitals::Dict{Subshell,Orbital},
@@ -168,9 +182,8 @@ function findTargetTwins(channels::Array{Rmatrix.Channel,1}, targetOrbitals::Dic
         if      ov < 1.0e-4                            continue
         elseif  oneElectron   &&   ov > 1.0 - 1.0e-4   twins[shL] = shT
         else    error("Rmatrix.findTargetTwins(): the target orbital $shT has an overlap of $ov with a ladder state of the " *
-                      "same kappa, but the Hamiltonian assumes them to be orthogonal. This is supported only for one-electron " *
-                      "targets with orbitals of the bare nucleus; a ladder orthogonalized to the target orbitals does not " *
-                      "exist yet.")
+                      "same kappa, but the Hamiltonian assumes them to be orthogonal. Generate the basis with orthogonalTo = " *
+                      "Rmatrix.occupiedTargetOrbitals(channels).")
         end
     end
 

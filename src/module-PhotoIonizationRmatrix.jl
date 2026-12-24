@@ -33,7 +33,8 @@
         (`generateInnerRegion`). This makes a correlated initial level possible (`generateCorrelatedLevel`) and further CSF of two
         correlated electrons in the final states (`settings.correlationCutoff`). Both are needed for a resonance profile: for
         2s2p ^1P^o of helium, `examples/example-Sb.jl` reproduces the published energy, width and q within 0.03 eV, 2 % and 4 %, whereas a
-        bare 1s^2 initial level gives q = -0.15 instead of -2.8. Many-electron targets have neither yet.
+        bare 1s^2 initial level gives q = -0.15 instead of -2.8. For many-electron targets, there is neither yet; their
+        ladder is orthogonal to the target orbitals, so that s waves on 1s^2 and the like are possible.
 
         THIS MODULE REUSES `PhotoEmission.amplitudeAndCancellation`'s EXISTING, BASIS-AGNOSTIC dipole engine
         UNCHANGED: a pole is simply a `ManyElectron.Level` built directly from `Rmatrix.setupHamiltonianMatrix`'s
@@ -470,7 +471,7 @@ end
     ... runs the inner-region calculation of `Rmatrix` for `finalSymmetry`: channels, one-electron basis, CSF, Hamiltonian matrix,
         diagonalization and surface amplitudes. For one-electron targets, the CSF are built from the common set of orbitals
         (`generateCommonOrbitals`), and correlation CSF are added if requested. For all other targets, the ladder of
-        `Rmatrix.generateContinuumLadder` is used, and correlation CSF are refused.
+        `Rmatrix.generateContinuumLadder` is used with a basis that is orthogonal to the target orbitals, and correlation CSF are refused.
 
         SEVERAL OPEN CHANNELS AND CORRELATION: the correlation CSF contain pairs with target states that are not in `targetLevels`,
         such as 2s + kp if only 1s is given. Above the threshold of such a state, these pairs give false resonances; all targets with
@@ -514,7 +515,8 @@ function generateInnerRegion(targetLevels::Array{Level,1}, finalSymmetry::Basics
     else
         settings.correlationCutoff == 0.   ||
             error("PhotoIonizationRmatrix.generateInnerRegion(): settings.correlationCutoff is supported only for one-electron targets.")
-        basisDict = Rmatrix.generateContinuumBasis(channels, rSettings, nm, primitives)
+        basisDict = Rmatrix.generateContinuumBasis(channels, rSettings, nm, primitives;
+                                                   orthogonalTo=Rmatrix.occupiedTargetOrbitals(channels))
         subshells, orbitals, csfs, csfRanges, channelSubshells, vectors =
             Rmatrix.generateContinuumLadder(channels, basisDict, finalSymmetry, primitives)
         matrix  = Rmatrix.setupHamiltonianMatrix(finalSymmetry, channels, subshells, orbitals, vectors, csfs, rSettings, nm, primitives)

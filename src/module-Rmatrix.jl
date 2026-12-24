@@ -47,12 +47,14 @@
         (plain `Basics.diagonalize`, no R-matrix-specific wrapper needed for pure linear algebra) and sums,
         per channel and per pole, each CSF's CI coefficient against its own continuum subshell's EXACT
         boundary value `P(a) = primitiveVectors[sh][nsL]` -- the clamped-B-spline identity that the last
-        large-component spline equals exactly 1 at `r = a`, every other spline exactly 0 there. BOUND-TYPE
-        (N+1)-electron correlation CSFs are NOT part of the ladder -- see `b26.11`. Stage
+        large-component spline equals exactly 1 at `r = a`, every other spline exactly 0 there. For
+        many-electron targets, the basis is made orthogonal to the occupied target orbitals (`orthogonalTo` in
+        `Rmatrix.generateContinuumBasis`, 24-Dec-2026), and the ladder adds the bound-type CSF that this condition removes;
+        for an s wave on Li^+ 1s^2 it reproduces the relativistic Hartree-Fock energy of 2s to 1e-5 Ha. Stage
         R-8/R-9 add the outer-region matching for any number of open channels: `Rmatrix.computeKmatrix`,
         `Rmatrix.computeEnergyNormalizedMixing` and the Buttle correction `Rmatrix.computeButtleCorrection`
-        both need. WHAT DOES NOT EXIST YET: a ladder orthogonal to the orbitals of a many-electron target,
-        which is needed if these share kappa with the free electron, and closed channels close to threshold.
+        both need. WHAT DOES NOT EXIST YET: further correlation CSF for many-electron targets, targets
+        with individually optimized orbitals (all targets must share one set), and closed channels close to threshold.
 
         SCOPE, STATED SO IT IS NOT MISREAD LATER: this module and its planned companion
         `PhotoIonizationRmatrix` are bounded to PHOTOIONIZATION rate coefficients. Electron-impact excitation,

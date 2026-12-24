@@ -82,8 +82,10 @@ end
         sum follows from the exact regular solution at `r = a`, and the retained states are subtracted from it. `epsilon` is
         the kinetic energy of the free electron and `Znuc` the bare nuclear charge.
 
-        That regular solution is `F + K0 G` in Coulomb functions of charge `Znuc`. `K0` (zero for a point nucleus) is not
-        assumed but read from the retained eigenstates, which satisfy the boundary condition exactly at their own energies.
+        That regular solution is `F + K0 G` in Coulomb functions of charge `Znuc`. `K0` is zero for a point nucleus, but not for a
+        basis that is orthogonal to the target orbitals. It is therefore read from the retained eigenstates, which satisfy the
+        boundary condition exactly at their own energies; its phase is defined up to a multiple of pi only, and neighbouring
+        phases are taken as close to each other as possible.
         The complete sum and the retained sum both diverge at each of these energies while their difference is smooth; the
         difference is therefore evaluated midway between them and interpolated linearly in `epsilon`.
 
@@ -118,7 +120,8 @@ function computeButtleCorrection(epsilon::Float64, kappa::Int64, basis::Basics.E
     tails = Float64[]
     for  j in (i, i+1)
         p     = pairAt(mids[j])
-        K0    = tan( (phaseAt(poles[j]) + phaseAt(poles[j+1])) / 2 )
+        d1    = phaseAt(poles[j]);    d2 = phaseAt(poles[j+1]);    d2 = d2 - pi * round((d2 - d1) / pi)
+        K0    = tan( (d1 + d2) / 2 )
         exact = 2a * (p.fu + K0*p.gu) / exteriorBracket(p.fu + K0*p.gu, p.fl + K0*p.gl, a, kappa, b)
         push!( tails, exact - sum( w.^2 ./ (basis.values .- mids[j]) ) )
     end
