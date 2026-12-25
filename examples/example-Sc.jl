@@ -1,0 +1,148 @@
+println("Sc) PhotoIonizationRmatrix: the photoionization of beryllium with its 2pns and 2pnd ^1P^o autoionizing resonances below the")
+println("    2p threshold of Be^+, compared with experiment and with a published R-matrix calculation.")
+
+setDefaults("print summary: open", "zzz-PhotoIonizationRmatrix.sum")
+
+using LinearAlgebra: norm
+
+# REFERENCES used below:
+#   [1] Wehlitz, Lukic, Bluett, Phys. Rev. A 68, 052708 (2003), experiment.  q = -0.93(5) for 2p3s and about -0.54 for the higher 2pns.
+#       2p4s as quoted in arXiv:1205.5476: 2.789 eV above the 2s threshold, Gamma = 0.174 eV, q = -0.52.
+#   [2] arXiv:1205.5590, Fig. 3, Breit-Pauli R-matrix, read from the figure: 0.85 Mb at threshold, a maximum of 3.55 Mb at 10.68 eV and a
+#       zero near 11.1 eV, i.e. 1.36 eV and 1.8 eV above the threshold at 9.32 eV. The experiment [1] is shown there as well.
+#   Measured thresholds: 9.3227 eV for Be^+ 2s, and 2p at 3.960 eV above it.
+
+# Resonance parameters: sigma = c [ rho2 (q+e)^2/(1+e^2) + 1-rho2 ] with a linear background c, where e = 2 (E-Er)/Gamma. The model is
+# linear in all parameters but Er and Gamma, for which a grid is refined around the best point; `widths` lists the first values of Gamma.
+# rho2 may exceed 1 slightly, since the background below these broad resonances is not really linear.
+function fitFanoProfile(energies, sigma, widths)
+    function solve(Er, Gamma)
+        e = 2 .* (energies .- Er) ./ Gamma
+        M = hcat( ones(length(e)), energies .- Er, e ./ (1 .+ e.^2), 1 ./ (1 .+ e.^2) )
+        c = M \ sigma
+        return( norm(M*c - sigma) / norm(sigma), c )
+    end
+    best(candidates) = candidates[ argmin( [solve(x...)[1]   for  x in candidates] ) ]
+    Er, Gamma = best( [ (e, g)   for  e in energies, g in widths ] )
+    dE = energies[2] - energies[1];    ratio = 1.3
+    for  it = 1:60
+        Er, Gamma = best( [ (Er + i*dE/2, Gamma * ratio^(j/2))   for  i = -3:3, j = -3:3 ] )
+        dE = 0.75 * dE;    ratio = 1 + 0.8 * (ratio - 1)
+    end
+    residual, c = solve(Er, Gamma);    A = c[3]/c[1];    B = c[4]/c[1]
+    q = (B + sqrt(A^2 + B^2)) / A
+    return( (Er=Er, Gamma=Gamma, q=q, rho2=A/(2q), residual=residual) )
+end
+
+# The levels 1s^2 nl of Be^+ with one common set of orbitals and ONE configuration each, as the R-matrix needs them. The orbitals come
+# from a mean-field computation for all `shells` together; ALField makes 1s and 2s Hartree-Fock-like, while the default is not.
+function berylliumTargets(shells, nm, grid)
+    multiplet = redirect_stdout(devnull) do
+        perform(Atomic.Computation(Atomic.Computation(), name="Be+", grid=grid, nuclearModel=nm,
+                                   configs=[Configuration("1s^2 " * shell)   for  shell in shells],
+                                   asfSettings=AsfSettings(AsfSettings(), scField=Basics.ALField())); output=true)[ResultKeys.Multiplet]
+    end
+    orbitals = multiplet.levels[1].basis.orbitals;    core = Subshell(1,-1);    targets = Level[]
+    for  sh in keys(orbitals)
+        sh == core   &&   continue
+        symmetry = LevelSymmetry( AngularJ64(Basics.subshell_2j(sh)//2), iseven(Basics.subshell_l(sh)) ? Basics.plus : Basics.minus )
+        csfs     = filter( csf -> LevelSymmetry(csf.J, csf.parity) == symmetry,
+                           Basics.generateCsfRs(ConfigurationR(Dict(core => 2, sh => 1), 3), [core, sh]) )
+        basis    = Basis(true, 3, [core, sh], csfs, Subshell[], Dict(core => orbitals[core], sh => orbitals[sh]))
+        energy   = Hamiltonian.setupMatrix(symmetry, basis, nm, grid, AsfSettings(), InteractionStrength.XLCache())[1,1]
+        push!( targets, Level(symmetry.J, AngularM64(symmetry.J), symmetry.parity, 1, energy, 0., true, basis, [1.0]) )
+    end
+    return( sort(targets, by = level -> level.energy) )
+end
+
+# The ground state 2s^2 + 2p^2 + ... as the lowest J=0 state of the same inner region: it vanishes at the edge of the box, and its
+# orbitals are those of the final state.
+function berylliumGroundLevel(targets, nm, grid, settings)
+    region = PhotoIonizationRmatrix.generateInnerRegion(targets, LevelSymmetry(AngularJ64(0), Basics.plus), nm, grid, settings)
+    return( Level(AngularJ64(0), AngularM64(0), Basics.plus, 1, region.eigen.values[1], 0., true, region.basis, region.eigen.vectors[1]) )
+end
+
+hartree_eV = 27.211386;    aToMb = 28.00285;    nm = Nuclear.Model(4.)
+settings   = PhotoIonizationRmatrix.Settings( PhotoIonizationRmatrix.Settings(), kappaList=[-1, 1, -2, 2, -3], continuumEnergyCutoff=2.0 )
+
+
+if  true
+    # Last visit:  24-Dec-2026
+    # Last successful:  unknown ... see the report below.
+    #
+    # Branch a (THE CROSS SECTION FROM THRESHOLD ACROSS 2p3s):  Be 1s^2 2s^2 ^1S_0 + photon -> Be^+ (1s^2 2s) + e^-(p1/2, p3/2), J = 1.
+    #
+    #   The 1s^2 core is frozen. The targets 1s^2 nl with n <= 3 describe the two outer electrons in both states:
+    #     (1) 2s + p             the open channels;
+    #     (2) 2p + s, d          the closed channels, which carry the resonances;
+    #     (3) 3s, 3p, 3d + ...   closed channels far above, for the correlation of the two electrons.
+    #   The box contains 2p3s, but not the higher resonances; for these see branch b.
+    grid        = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 25.0)
+    targets     = berylliumTargets(["2s", "2p", "3s", "3p", "3d"], nm, grid)
+    groundLevel = berylliumGroundLevel(targets, nm, grid, settings)
+    println("\n  Ionization energy:  $(round((targets[1].energy - groundLevel.energy) * hartree_eV, digits=3)) eV  (measured: 9.323)")
+    println("  2p threshold:       $(round((targets[2].energy - targets[1].energy) * hartree_eV, digits=3)) eV above 2s  (measured: 3.960)")
+
+    # Energies of the free electron in eV, i.e. above the 2s threshold.
+    epsilons = collect(range(0.05, 2.35, length=70))
+    results  = PhotoIonizationRmatrix.computeCrossSectionsResolved(groundLevel, targets, LevelSymmetry(AngularJ64(1), Basics.minus),
+                   nm, grid, targets[1].energy - groundLevel.energy .+ epsilons ./ hartree_eV, settings)
+    println("\n                 sigma(0.05 eV)    maximum [Mb]  at [eV]    zero at [eV]    2p3s:  E_r [eV]   Gamma [eV]     q")
+    for  (gauge, sigma) in [("Coulomb  ", [aToMb * r.crossSection.Coulomb for r in results]),
+                            ("Babushkin", [aToMb * r.crossSection.Babushkin for r in results])]
+        window = findall(epsilons .> 0.9);    f = fitFanoProfile(epsilons[window], sigma[window], 0.1 .* 1.3 .^ (0:8))
+        println("  $gauge         $(round(sigma[1], digits=2))             $(round(maximum(sigma), digits=2))        " *
+                "$(round(epsilons[argmax(sigma)], digits=2))         $(round(epsilons[argmin(sigma)], digits=2))                    " *
+                "$(round(f.Er, digits=3))      $(round(f.Gamma, digits=3))     $(round(f.q, digits=2))")
+    end
+    println("  published         0.85 [2]         3.55 [2]    1.36 [2]     1.8 [2]                                         -0.93(5) [1]")
+    #
+    #   REPORT.  Run on 24-Dec-2026, 2.6 min:  the cross section agrees with [2] within 2 % at the maximum in both gauges, and at
+    #   threshold in Babushkin gauge (0.86 Mb), while Coulomb gauge gives 0.71 Mb. 2p3s has q = -0.93 (Coulomb) and -0.86 (Babushkin)
+    #   against the measured -0.93(5). The maximum and the zero lie about 0.07 eV too high; 0.03 eV of this is the 2p
+    #   threshold of the frozen core. Nothing was adjusted.
+    #
+    #   CONVERGENCE, one change at a time (Coulomb / Babushkin):
+    #                                                    E_r(2p3s) [eV]   Gamma [eV]       q               maximum [Mb]
+    #     targets n = 2                                   1.726 / 1.722    0.498 / 0.501   -1.02 / -0.87     3.90 / 3.30
+    #     targets 2s, 2p, 3s, 3p                          1.676 / 1.675    0.521 / 0.522   -0.94 / -0.88     3.56 / 3.61
+    #     targets n <= 3 (this branch)                    1.676 / 1.675    0.521 / 0.522   -0.93 / -0.86     3.49 / 3.51
+    #       with free f waves                             1.675 / 1.674    0.521 / 0.522   -0.93 / -0.86     3.51 / 3.54
+    #       cutoff 4 Ha instead of 2 Ha                   1.667 / 1.665    0.521 / 0.522   -0.93 / -0.87     3.49 / 3.54
+    #       box 40 instead of 25                          1.676 / 1.675    0.528 / 0.528   -0.96 / -0.88     3.47 / 3.51
+    #   The fit depends on its window at the level of 0.03 in q. The warnings about closed channels at the box edge above 2 eV are
+    #   justified: up to 2 eV, the two boxes agree within 2 % (apart from the zero), at 2.3 eV within 6 %.
+
+elseif  false
+    # Last visit:  24-Dec-2026
+    # Last successful:  unknown ... see the report below.
+    #
+    # Branch b (2p4s):  the same calculation in a larger box, as 2p4s reaches further out and is disturbed by the box of branch a.
+    grid        = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 40.0)
+    settings    = PhotoIonizationRmatrix.Settings(settings, continuumEnergyCutoff=1.5)
+    targets     = berylliumTargets(["2s", "2p", "3s", "3p", "3d"], nm, grid)
+    groundLevel = berylliumGroundLevel(targets, nm, grid, settings)
+
+    epsilons = collect(range(2.64, 3.08, length=36))
+    results  = PhotoIonizationRmatrix.computeCrossSectionsResolved(groundLevel, targets, LevelSymmetry(AngularJ64(1), Basics.minus),
+                   nm, grid, targets[1].energy - groundLevel.energy .+ epsilons ./ hartree_eV, settings)
+    println("\n  2p4s ^1P^o           E_r [eV]    Gamma [meV]      q")
+    for  (gauge, sigma) in [("Coulomb  ", [r.crossSection.Coulomb for r in results]),
+                            ("Babushkin", [r.crossSection.Babushkin for r in results])]
+        f = fitFanoProfile(epsilons, sigma, 0.03 .* 1.3 .^ (0:8))
+        println("  $gauge            $(round(f.Er, digits=3))        $(round(1000*f.Gamma, digits=1))        $(round(f.q, digits=2))")
+    end
+    println("  measured [1]         2.789        174          -0.52")
+    #
+    #   REPORT.  Run on 24-Dec-2026, 9 min:  Gamma = 175 meV (Coulomb) and 174 meV (Babushkin) against the measured 174 meV. The
+    #   resonance lies 0.04 eV too high, almost as much as the 2p threshold (0.03 eV). q = -0.83 and -0.76 is more negative than the
+    #   measured -0.52; this is not explained. With n = 2 targets and box 45:  2.851 eV, 175 / 174 meV, q = -0.89 / -0.72.
+    #
+    #   2p3d IS NOT FITTED HERE, as it is far narrower than any sensible mesh. In a box of 30 with a mesh of 0.05 meV, it lies at
+    #   2.603 eV with Gamma = 0.012 / 0.013 meV and q = -16 / -23. Folded with the resolution of 12 meV used in [2], its
+    #   peak reaches 3.3 / 4.7 Mb, against 4.6 Mb there. Its strength thus depends on the gauge by a factor of two, and with n = 2 targets
+    #   even the sign of q changes. Energies closer than 1.0e-6 Ha to a pole are refused, which for such a narrow resonance can hit the
+    #   maximum itself.
+end
+
+setDefaults("print summary: close", "")

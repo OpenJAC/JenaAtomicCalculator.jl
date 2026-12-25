@@ -287,6 +287,8 @@ elseif  char == 'S'
     println("    inner-region engine (Stages R-1 through R-7), Be^+ (1s^2 2s) -> Be^2+ (1s^2) + e-.")
     println("Sb) Apply & test PhotoIonizationRmatrix: the 2s2p ^1P^o resonance of helium with two open channels, and the")
     println("    absolute photoionization cross section of helium, compared with published calculations.")
+    println("Sc) Apply & test PhotoIonizationRmatrix: the photoionization of beryllium with its 2pns ^1P^o resonances, compared")
+    println("    with experiment and with a published R-matrix calculation.")
     #
 elseif  char == 'V'
     println("V)  Examples, tests & development of Mie scattering (module MieScattering)")
