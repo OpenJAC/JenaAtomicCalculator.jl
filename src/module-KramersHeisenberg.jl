@@ -34,11 +34,16 @@
     ABOVE THE IONIZATION THRESHOLD, the energy E = E_i + omega_in of the AbsorbThenEmit ordering lies in the continuum. For case (b), the
     amplitude is then continued to the real axis from complex energies, for which the sum over the box states equals the exact one; see
     KramersHeisenberg.continuedSum(). It becomes complex, and its imaginary part describes the photoionization (optical theorem).
+
+    FOR A FINAL LEVEL WITH A FREE ELECTRON (Compton scattering), the second vertex connects two continuum waves. The amplitude is needed
+    for many final energies and partial waves, whereas the first vertex remains the same. The sum over the intermediate levels is therefore
+    performed only once, and it is kept as a KramersHeisenberg.ResponseOrbital at a few complex energies; each amplitude then requires only
+    a few one-electron matrix elements. The final level is provided by KramersHeisenberg.continuumLevel().
 """
 module KramersHeisenberg
 
 
-using  ..AngularMomentum, ..AtomicState, ..Basics, ..Bsplines, ..Defaults, ..ManyElectron, ..Nuclear, ..PhotoEmission, ..Radial
+using  ..AngularMomentum, ..AtomicState, ..Basics, ..Bsplines, ..Continuum, ..Defaults, ..ManyElectron, ..Nuclear, ..PhotoEmission, ..Radial
 
 
 """
@@ -132,6 +137,47 @@ function Base.show(io::IO, reduced::KramersHeisenberg.ReducedAmplitude)
 end
 
 
+"""
+`struct  KramersHeisenberg.ResponseOrbital`
+    ... defines a type for the response of a one-electron ion to its first photon, i.e. for the sum over all intermediate levels of one
+        symmetry,   |response(z)>  =  SUM_nu  |nu>  <nu || O(first vertex) || i>  /  (z - E_nu) ,   at one or several energies z.
+
+    + multipole       ::EmMultipole            ... multipole of the first photon.
+    + gauge           ::EmGauge                ... gauge of the first photon; Basics.Magnetic for a magnetic multipole.
+    + timeOrdering    ::AbstractTimeOrdering   ... AbsorbThenEmit() if the first photon is the incoming one, and EmitThenAbsorb() otherwise.
+    + symmetry        ::LevelSymmetry          ... total symmetry J^P of the intermediate levels.
+    + omega           ::Float64                ... energy of the first photon.
+    + energy          ::Float64                ... (real) energy at which the response is needed, E_i + omega_in or E_i - omega_out.
+    + energies        ::Array{ComplexF64,1}    ... energies z at which the response is given; it is the single value energy, unless the
+                                                   energy lies in the continuum.
+    + levels          ::Array{Tuple{Level,Level},1}   ... (not normalized) levels with the real and imaginary part of the response as
+                                                   orbital, for each of the energies.
+"""
+struct  ResponseOrbital
+    multipole         ::EmMultipole
+    gauge             ::EmGauge
+    timeOrdering      ::KramersHeisenberg.AbstractTimeOrdering
+    symmetry          ::LevelSymmetry
+    omega             ::Float64
+    energy            ::Float64
+    energies          ::Array{ComplexF64,1}
+    levels            ::Array{Tuple{Level,Level},1}
+end
+
+
+# `Base.show(io::IO, response::KramersHeisenberg.ResponseOrbital)`  ... prepares a proper printout of the variable response.
+function Base.show(io::IO, response::KramersHeisenberg.ResponseOrbital)
+    println(io, "multipole:          $(response.multipole)  ")
+    println(io, "gauge:              $(response.gauge)  ")
+    println(io, "timeOrdering:       $(response.timeOrdering)  ")
+    println(io, "symmetry:           $(response.symmetry)  ")
+    println(io, "omega:              $(response.omega)  ")
+    println(io, "energy:             $(response.energy)  ")
+    println(io, "energies:           $(response.energies)  ")
+    println(io, "levels:             $(length(response.levels)) pairs of levels  ")
+end
+
+
 #################################################################################################################################
 #################################################################################################################################
 
@@ -195,6 +241,35 @@ end
 
 
 """
+`KramersHeisenberg.amplitude(channel::KramersHeisenberg.Channel, finalLevel::Level, response::KramersHeisenberg.ResponseOrbital,
+                             omega::Float64, grid::Radial.Grid; printout::Bool=false)`
+    ... to compute the second-order amplitude of the given channel from the response to the first photon, where omega is the energy of the
+        second photon, i.e. omega_out for AbsorbThenEmit and omega_in for EmitThenAbsorb. The final level may be a bound level or a
+        level with a free electron from KramersHeisenberg.continuumLevel(). For the same intermediate levels, this amplitude agrees with the
+        one from the explicit sum over the intermediate levels. An amplitude::ComplexF64 is returned.
+"""
+function amplitude(channel::KramersHeisenberg.Channel, finalLevel::Level, response::KramersHeisenberg.ResponseOrbital, omega::Float64,
+                   grid::Radial.Grid; printout::Bool=false)
+    absorbFirst   = channel.timeOrdering == AbsorbThenEmit()
+    first, second = absorbFirst  ?  (channel.inMultipole, channel.outMultipole)  :  (channel.outMultipole, channel.inMultipole)
+    gauge(mp)     = mp.electric  ?  channel.gauge  :  Basics.Magnetic
+    if  (response.multipole, response.gauge, response.timeOrdering, response.symmetry) !=
+        (first, gauge(first), channel.timeOrdering, channel.symmetry)
+        error("KramersHeisenberg.amplitude(): the response orbital does not belong to the given channel.")
+    end
+    vertex(level) = absorbFirst  ?  emissionVertex(  second, gauge(second), omega, finalLevel, level, grid, false, printout)  :
+                                    absorptionVertex(second, gauge(second), omega, finalLevel, level, grid, false, printout)
+    values = [vertex(realPart) + 1.0im * vertex(imagPart)  for (realPart, imagPart) in response.levels]
+    if  response.energy <= 0.  ||  !absorbFirst    return( values[1] )    end
+
+    # The matrix element of two continuum waves has a pole of second order (in length form) where their momenta agree, i.e. for omega = 0.
+    pole = finalLevel.energy > 0.  ?  KramersHeisenberg.momentum( ComplexF64(finalLevel.energy) )  :  nothing
+
+    return( KramersHeisenberg.continueToRealAxis(response.energy, response.energies, values; pole=pole) )
+end
+
+
+"""
 `KramersHeisenberg.absorptionVertex(mp::EmMultipole, gauge::EmGauge, omega::Float64, upperLevel::Level, lowerLevel::Level,
                                     grid::Radial.Grid, velocityAsLength::Bool, printout::Bool)`
     ... to compute the reduced matrix element <upperLevel || O(mp, absorption) || lowerLevel> for a photon of energy omega, which need not
@@ -222,11 +297,26 @@ end
 """
 function continuedSum(energy::Float64, energies::Array{Float64,1}, products::Array{ComplexF64,1}, grid::Radial.Grid; width::Float64=0.)
     if  energy <= 0.    error("KramersHeisenberg.continuedSum(): the energy = $energy does not lie in the continuum.")    end
-    eta    = KramersHeisenberg.dampingEnergy(energy, grid);    nodes = 8
-    points = [ComplexF64(energy, eta * (2 - cos(pi * (j - 0.5) / nodes)))  for j = 1:nodes]
-    p      = KramersHeisenberg.momentum.(points)
+    points = KramersHeisenberg.continuationEnergies(energy, grid; nodes=8, damping=11.)
+    values = [sum(products ./ (z .- energies))  for z in points]
+
+    return( KramersHeisenberg.continueToRealAxis(energy, points, values; width=width) )
+end
+
+
+"""
+`KramersHeisenberg.continueToRealAxis(energy::Float64, energies::Array{ComplexF64,1}, values::Array{ComplexF64,1}; width::Float64=0.,
+                                      pole::Union{Nothing,ComplexF64}=nothing)`
+    ... to continue a function of the energy, whose values are known at the given complex energies, to energy + i*width/2 on or near
+        the real axis. A rational function (Thiele's continued fraction) of the momentum p(z) is used. If a momentum pole is given, the
+        function is multiplied by (p - pole)^2 before and divided by this factor after the continuation. A value::ComplexF64 is returned.
+"""
+function continueToRealAxis(energy::Float64, energies::Array{ComplexF64,1}, values::Array{ComplexF64,1}; width::Float64=0.,
+                            pole::Union{Nothing,ComplexF64}=nothing)
+    p         = KramersHeisenberg.momentum.(energies);    nodes = length(energies)
+    factor(q) = isnothing(pole)  ?  ComplexF64(1.)  :  (q - pole)^2
     # The coefficients of the continued fraction; a vanishing difference terminates the fraction.
-    a      = [sum(products ./ (z .- energies))  for z in points]
+    a         = values .* factor.(p)
     for  j = 2:nodes,  i = nodes:-1:j
         difference = a[i] - a[j-1]
         a[i]       = difference == 0.  ?  ComplexF64(1.0e200)  :  (p[i] - p[j-1]) / difference
@@ -234,7 +324,44 @@ function continuedSum(energy::Float64, energies::Array{Float64,1}, products::Arr
     target = KramersHeisenberg.momentum( ComplexF64(energy, 0.5 * width) );    value = a[nodes]
     for  j = nodes-1:-1:1    value = a[j] + (target - p[j]) / value    end
 
-    return( value )
+    return( value / factor(target) )
+end
+
+
+"""
+`KramersHeisenberg.continuationEnergies(energy::Float64, grid::Radial.Grid; nodes::Int64=12, damping::Float64=23.)`
+    ... to determine the complex energies  energy + i*eta  from which an amplitude is continued to the real axis. At the smallest eta, an
+        outgoing wave is damped by exp(-damping) between the nucleus and the wall of the box; the largest eta is three times larger.
+
+        The default values are those for a final level with a free electron. The final wave is then cut off at the wall, and a stronger
+        damping is needed than for a bound final level, for which nodes = 8 and damping = 11. are appropriate. An
+        energies::Array{ComplexF64,1} is returned.
+"""
+function continuationEnergies(energy::Float64, grid::Radial.Grid; nodes::Int64=12, damping::Float64=23.)
+    eta = KramersHeisenberg.dampingEnergy(energy, grid; damping=damping)
+
+    return( [ComplexF64(energy, eta * (2 - cos(pi * (j - 0.5) / nodes)))  for j = 1:nodes] )
+end
+
+
+"""
+`KramersHeisenberg.continuumLevel(energy::Float64, kappa::Int64, nm::Nuclear.Model, grid::Radial.Grid;
+                                  primitives::Bsplines.Primitives=Bsplines.generatePrimitives(grid),
+                                  storage::Dict{String,Array{Float64,2}}=Dict{String,Array{Float64,2}}())`
+    ... to generate the level of a one-electron ion whose electron is free with the given kinetic energy > 0 and symmetry kappa, in the
+        potential of the nucleus alone. The orbital is normalized per unit energy. The primitives and the storage depend only on the grid
+        and should be handed over if several such levels are needed. A level::Level is returned.
+"""
+function continuumLevel(energy::Float64, kappa::Int64, nm::Nuclear.Model, grid::Radial.Grid;
+                        primitives::Bsplines.Primitives=Bsplines.generatePrimitives(grid),
+                        storage::Dict{String,Array{Float64,2}}=Dict{String,Array{Float64,2}}())
+    if  energy <= 0.    error("KramersHeisenberg.continuumLevel(): the energy = $energy does not lie in the continuum.")    end
+    subshell   = Subshell(101, kappa);    potential = Nuclear.nuclearPotential(nm, grid)
+    settings   = Continuum.Settings(false, grid.NoPoints)
+    orbital    = Continuum.generateOrbitalGalerkin(energy, subshell, potential, settings; primitives=primitives, storage=storage)
+    orbital, _ = Continuum.normalizeOrbitalCoulombFunctions(orbital, potential, settings)
+
+    return( KramersHeisenberg.oneElectronLevel(orbital) )
 end
 
 
@@ -256,13 +383,13 @@ end
 
 
 """
-`KramersHeisenberg.dampingEnergy(energy::Float64, grid::Radial.Grid)`
-    ... to determine the imaginary part eta of the energy for which an outgoing wave of energy + i*eta is damped by exp(-11) between the
-        nucleus and the wall of the box. An eta::Float64 is returned.
+`KramersHeisenberg.dampingEnergy(energy::Float64, grid::Radial.Grid; damping::Float64=11.)`
+    ... to determine the imaginary part eta of the energy for which an outgoing wave of energy + i*eta is damped by exp(-damping) between
+        the nucleus and the wall of the box. An eta::Float64 is returned.
 """
-function dampingEnergy(energy::Float64, grid::Radial.Grid)
+function dampingEnergy(energy::Float64, grid::Radial.Grid; damping::Float64=11.)
     lower = 0.;    upper = 1.
-    damped(eta) = imag( KramersHeisenberg.momentum(ComplexF64(energy, eta)) ) * grid.r[end] > 11.
+    damped(eta) = imag( KramersHeisenberg.momentum(ComplexF64(energy, eta)) ) * grid.r[end] > damping
     while  !damped(upper)    upper = 2 * upper    end
     for  i = 1:60
         middle = (lower + upper) / 2
@@ -405,6 +532,20 @@ end
 
 
 """
+`KramersHeisenberg.oneElectronLevel(orbital::Orbital; index::Int64=1)`
+    ... to form the level of a one-electron ion with the electron in the given orbital; the energy of the level is the orbital energy. A
+        level::Level is returned.
+"""
+function oneElectronLevel(orbital::Orbital; index::Int64=1)
+    subshell = orbital.subshell;    symmetry = LevelSymmetry(subshell);    J = symmetry.J
+    csf      = CsfR(true, J, symmetry.parity, [1], [1], [J], [J], Subshell[])
+    basis    = Basis(true, 1, [subshell], [csf], Subshell[], Dict(subshell => orbital))
+
+    return( Level(J, AngularM64(J), symmetry.parity, index, orbital.energy, 0., true, basis, [1.0]) )
+end
+
+
+"""
 `KramersHeisenberg.oneElectronSpectrum(nm::Nuclear.Model, maxJ::AngularJ64, grid::Radial.Grid)`
     ... to compute the complete spectrum of an ion with ONE electron in the box of the given grid, for all symmetries J^P with J <= maxJ and
         both parities. It comprises the bound states, the discretized (positive) continuum as well as the states of the negative-energy
@@ -430,12 +571,9 @@ function oneElectronSpectrum(nm::Nuclear.Model, maxJ::AngularJ64, grid::Radial.G
         eigen       = Bsplines.diagonalizeLocalMatrix(kappa, hamiltonian, overlap, primitives)
         nPositive   = Bsplines.findPositiveBranchStart(eigen.values)
         for  (i, energy) in enumerate(eigen.values)
-            n        = i >= nPositive  ?  AngularMomentum.kappa_l(kappa).num + 1 + i - nPositive  :  5000 + nPositive - i
-            subshell = Subshell(n, kappa);    symmetry = LevelSymmetry(subshell);    J = symmetry.J
-            orbital  = Bsplines.generateOrbitalFromVector(subshell, energy, eigen.vectors[i], primitives)
-            csf      = CsfR(true, J, symmetry.parity, [1], [1], [J], [J], Subshell[])
-            basis    = Basis(true, 1, [subshell], [csf], Subshell[], Dict(subshell => orbital))
-            push!( levels, Level(J, AngularM64(J), symmetry.parity, length(levels) + 1, energy, 0., true, basis, [1.0]) )
+            n       = i >= nPositive  ?  AngularMomentum.kappa_l(kappa).num + 1 + i - nPositive  :  5000 + nPositive - i
+            orbital = Bsplines.generateOrbitalFromVector(Subshell(n, kappa), energy, eigen.vectors[i], primitives)
+            push!( levels, KramersHeisenberg.oneElectronLevel(orbital; index=length(levels) + 1) )
         end
     end
 
@@ -474,6 +612,71 @@ function reducedAmplitudes(channels::Array{KramersHeisenberg.Channel,1}, finalLe
     end
 
     return( reduced )
+end
+
+
+"""
+`KramersHeisenberg.responseOrbital(channel::KramersHeisenberg.Channel, initialLevel::Level, omega::Float64, spectrum::Multiplet,
+                                   grid::Radial.Grid; selfTolerance::Float64=1.0e-6)`
+    ... to compute the response of a one-electron ion to the first photon of the given channel, where omega is the energy of this photon,
+        i.e. omega_in for AbsorbThenEmit and omega_out for EmitThenAbsorb. The same response applies to all channels with the same first
+        photon, intermediate symmetry and time ordering, and to all final levels.
+
+        The spectrum must be the complete one from KramersHeisenberg.oneElectronSpectrum(), since bare vertices are used in both gauges. If
+        E_i + omega_in lies in the continuum, the response is given at the complex energies of KramersHeisenberg.continuationEnergies(). For
+        all other energies, an intermediate level closer than selfTolerance is skipped. A response::KramersHeisenberg.ResponseOrbital is
+        returned.
+"""
+function responseOrbital(channel::KramersHeisenberg.Channel, initialLevel::Level, omega::Float64, spectrum::Multiplet, grid::Radial.Grid;
+                         selfTolerance::Float64=1.0e-6)
+    if  initialLevel.basis.NoElectrons != 1  ||  !KramersHeisenberg.hasNegativeEnergyStates(spectrum, initialLevel)
+        error("KramersHeisenberg.responseOrbital(): one electron and its complete spectrum are required; use oneElectronSpectrum().")
+    end
+    nuLevels    = KramersHeisenberg.intermediateLevels(spectrum, channel.symmetry)
+    if  isempty(nuLevels)
+        error("KramersHeisenberg.responseOrbital(): the spectrum has no levels of symmetry $(channel.symmetry); enlarge maxJ.")
+    end
+    absorbFirst = channel.timeOrdering == AbsorbThenEmit()
+    mp          = absorbFirst  ?  channel.inMultipole  :  channel.outMultipole
+    gauge       = mp.electric  ?  channel.gauge  :  Basics.Magnetic
+    energy      = absorbFirst  ?  initialLevel.energy + omega  :  initialLevel.energy - omega
+    if  absorbFirst
+        vertices = [absorptionVertex(mp, gauge, omega, level, initialLevel, grid, false, false)  for level in nuLevels]
+    else
+        vertices = [emissionVertex(  mp, gauge, omega, level, initialLevel, grid, false, false)  for level in nuLevels]
+    end
+    continued   = absorbFirst  &&  energy > 0.
+    energies    = continued  ?  KramersHeisenberg.continuationEnergies(energy, grid)  :  [ComplexF64(energy)]
+    kappa       = nuLevels[1].basis.subshells[1].kappa
+
+    levels = Tuple{Level,Level}[]
+    for  z in energies
+        weights = [!continued  &&  abs(z - level.energy) < selfTolerance  ?  ComplexF64(0.)  :  vertex / (z - level.energy)
+                   for (vertex, level) in zip(vertices, nuLevels)]
+        push!( levels, (KramersHeisenberg.superposition(kappa, energy, real.(weights), nuLevels, grid),
+                        KramersHeisenberg.superposition(kappa, energy, imag.(weights), nuLevels, grid)) )
+    end
+
+    return( ResponseOrbital(mp, gauge, channel.timeOrdering, channel.symmetry, omega, energy, energies, levels) )
+end
+
+
+"""
+`KramersHeisenberg.superposition(kappa::Int64, energy::Float64, weights::Array{Float64,1}, levels::Array{Level,1}, grid::Radial.Grid)`
+    ... to form the (not normalized) superposition  SUM_n  weights[n] * orbital[n]  of the orbitals of the given one-electron levels, all
+        with the same symmetry kappa. A level::Level with this orbital and the given energy is returned.
+"""
+function superposition(kappa::Int64, energy::Float64, weights::Array{Float64,1}, levels::Array{Level,1}, grid::Radial.Grid)
+    P  = zeros(grid.NoPoints);    Q  = zeros(grid.NoPoints);    Pprime = zeros(grid.NoPoints);    Qprime = zeros(grid.NoPoints)
+    for  (weight, level) in zip(weights, levels)
+        orbital = level.basis.orbitals[level.basis.subshells[1]];    factor = weight * level.mc[1]
+        for  (total, part) in ((P, orbital.P), (Q, orbital.Q), (Pprime, orbital.Pprime), (Qprime, orbital.Qprime))
+            n = length(part);    @views total[1:n] .+= factor .* part
+        end
+    end
+    orbital = Orbital(Subshell(102, kappa), false, true, energy, P, Q, Pprime, Qprime, Radial.Grid())
+
+    return( KramersHeisenberg.oneElectronLevel(orbital) )
 end
 
 end # module
