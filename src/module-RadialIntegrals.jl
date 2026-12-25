@@ -21,6 +21,53 @@ const  rciQ_Ael0 = [  7.72308e-1   -2.40991e-4    3.48842e-5   -2.83516e-7    3.
                       8.15199e-1    2.19164e-3    4.33051e-5   -2.04857e-7   -2.39770e-9       8.84127e-1    3.18795e-2   -1.49649e-2    1.71050e-3   -5.74349e-5  ]   # n>=5
 
 """
+`struct  RadialIntegrals.BesselTable`
+    ... defines a type for the values of a spherical Bessel function j_L (q r) on the points of a radial grid; it is used internally by
+        RadialIntegrals.besselOnGrid().
+
+    + L        ::Int64                ... order of the Bessel function.
+    + q        ::Float64              ... wave number.
+    + r        ::Array{Float64,1}     ... radial points of the grid, which also identify the grid.
+    + values   ::Array{Float64,1}     ... values j_L (q r[i]) for the first points; values[1] is not used and set to zero.
+"""
+struct  BesselTable
+    L          ::Int64
+    q          ::Float64
+    r          ::Array{Float64,1}
+    values     ::Array{Float64,1}
+end
+
+
+# Number of Bessel tables that are kept for each task. A scattering amplitude with two photons and multipoles up to L = 10 needs about 24.
+const  NO_BESSEL_TABLES = 32
+
+
+"""
+`RadialIntegrals.besselOnGrid(L::Int64, q::Float64, grid::Radial.Grid, mtp::Int64)`
+    ... to provide the spherical Bessel function j_L (q r) for (at least) the points 2, ..., mtp of the grid. The same function is needed
+        for all matrix elements of a multipole at a given photon energy, whereas its evaluation takes about 100 times longer than the radial
+        integration itself. The last NO_BESSEL_TABLES functions are therefore kept, separately for each task, so that no locks are needed.
+        A values::Array{Float64,1} is returned, which must not be modified.
+"""
+function besselOnGrid(L::Int64, q::Float64, grid::Radial.Grid, mtp::Int64)
+    tables   = get!(() -> BesselTable[], task_local_storage(), :JacRadialIntegralsBesselTables)::Array{BesselTable,1}
+    position = findfirst(tb -> tb.L == L  &&  tb.q == q  &&  tb.r === grid.r, tables)
+    if  isnothing(position)
+        # The oldest table is dropped if there are too many.
+        if  length(tables) >= NO_BESSEL_TABLES    popfirst!(tables)    end
+        push!(tables, BesselTable(L, q, grid.r, [0.]));    position = length(tables)
+    end
+    values = tables[position].values
+    if  length(values) < mtp
+        sizehint!(values, mtp)
+        for  i = length(values)+1:mtp    push!(values, GSL.sf_bessel_jl(L, q * grid.r[i]))    end
+    end
+
+    return( values )
+end
+
+
+"""
 `RadialIntegrals.GrantIab(a::Radial.Orbital, b::Radial.Orbital, grid::Radial.Grid, potential::Radial.Potential)`  
     ... computes the (radial) single-electron energy integral:
 
@@ -79,10 +126,10 @@ end
         A value::Float64 is returned.
 """
 function GrantILminus(L::Int64, q::Float64, a::Radial.Orbital, b::Radial.Orbital, grid::Radial.Grid)
-    mtp = min(size(a.P, 1), size(b.P, 1))
+    mtp = min(size(a.P, 1), size(b.P, 1));    jL = RadialIntegrals.besselOnGrid(L, q, grid, mtp)
     
     wa = 0.
-    for  i = 2:mtp   wa = wa + (a.P[i] * b.Q[i] - a.Q[i] * b.P[i]) * GSL.sf_bessel_jl(L, q * grid.r[i]) * grid.wr[i]   end
+    for  i = 2:mtp   wa = wa + (a.P[i] * b.Q[i] - a.Q[i] * b.P[i]) * jL[i] * grid.wr[i]   end
     return( wa )
 end
 
@@ -94,10 +141,10 @@ end
         A value::Float64 is returned.
 """
 function GrantILplus(L::Int64, q::Float64, a::Radial.Orbital, b::Radial.Orbital, grid::Radial.Grid)
-    mtp = min(size(a.P, 1), size(b.P, 1))
+    mtp = min(size(a.P, 1), size(b.P, 1));    jL = RadialIntegrals.besselOnGrid(L, q, grid, mtp)
     
     wa = 0.
-    for  i = 2:mtp   wa = wa + (a.P[i] * b.Q[i] + a.Q[i] * b.P[i]) * GSL.sf_bessel_jl(L, q * grid.r[i]) * grid.wr[i]   end
+    for  i = 2:mtp   wa = wa + (a.P[i] * b.Q[i] + a.Q[i] * b.P[i]) * jL[i] * grid.wr[i]   end
     return( wa )
 end
 
@@ -109,10 +156,10 @@ end
         A value::Float64 is returned.
 """
 function GrantIL0(L::Int64, q::Float64, a::Radial.Orbital, b::Radial.Orbital, grid::Radial.Grid)
-    mtp = min(size(a.P, 1), size(b.P, 1))
+    mtp = min(size(a.P, 1), size(b.P, 1));    jL = RadialIntegrals.besselOnGrid(L, q, grid, mtp)
     
     wa = 0.
-    for  i = 2:mtp   wa = wa + (a.P[i] * b.Q[i]) * GSL.sf_bessel_jl(L, q * grid.r[i]) * grid.wr[i]   end
+    for  i = 2:mtp   wa = wa + (a.P[i] * b.Q[i]) * jL[i] * grid.wr[i]   end
     return( wa )
 end
 
@@ -124,10 +171,10 @@ end
         A value::Float64 is returned.
 """
 function GrantJL(L::Int64, q::Float64, a::Radial.Orbital, b::Radial.Orbital, grid::Radial.Grid)
-    mtp = min(size(a.P, 1), size(b.P, 1))
+    mtp = min(size(a.P, 1), size(b.P, 1));    jL = RadialIntegrals.besselOnGrid(L, q, grid, mtp)
     
     wa = 0.
-    for  i = 2:mtp   wa = wa + (a.P[i] * b.P[i] + a.Q[i] * b.Q[i]) * GSL.sf_bessel_jl(L, q * grid.r[i]) * grid.wr[i]   end
+    for  i = 2:mtp   wa = wa + (a.P[i] * b.P[i] + a.Q[i] * b.Q[i]) * jL[i] * grid.wr[i]   end
     return( wa )
 end
 
