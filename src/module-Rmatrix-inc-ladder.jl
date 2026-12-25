@@ -11,7 +11,9 @@
         unique configuration of a channel's target (`Rmatrix.uniqueTargetConfigurations`, not only its dominant CSF) is extended
         by each of these subshells and expanded with `Basics.generateCsfRs`, keeping the CSFs that reach `symmetry`.
 
-        All channels of the same kappa share the subshells of the ladder, so that equal functions are recognized as equal.
+        All channels of the same kappa share the subshells of the ladder, so that equal functions are recognized as equal. The index k
+        counts the retained states of this kappa only. For the same targets, two symmetries therefore label the same function in the same
+        way, and a level of one inner region can serve as the initial level of a transition into another.
 
         WHAT IS REFUSED, because the CSF list would be linearly dependent or its orbitals not orthogonal: a target configuration
         that occurs in two channels of one kappa, and a ladder state that overlaps with an occupied target orbital
@@ -77,12 +79,11 @@ function generateContinuumLadder(channels::Array{Rmatrix.Channel,1}, continuumBa
     orbitals         = Dict{Subshell,Orbital}()
     primitiveVectors = Dict{Subshell,Vector{Float64}}()
     ladderOf         = Dict{Int64,Array{Subshell,1}}()
-    nextIndex        = 1
     for  kappa  in  unique( [ch.kappa for ch in channels] )
         eig    = continuumBasis[kappa]
         shList = Subshell[]
         for  j = 1:length(eig.values)
-            sh                   = Subshell(2000 + nextIndex, kappa);   nextIndex = nextIndex + 1
+            sh                   = Subshell(2000 + j, kappa)
             orbitals[sh]         = Bsplines.generateOrbitalFromVector(sh, eig.values[j], eig.vectors[j], primitives;
                                                                        canonicalize=false)
             primitiveVectors[sh] = eig.vectors[j]

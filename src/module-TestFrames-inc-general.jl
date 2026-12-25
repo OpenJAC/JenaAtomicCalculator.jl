@@ -4723,6 +4723,22 @@ function testModule_Rmatrix(; short::Bool=true)
                                       "$common15")   end
     end
 
+    # (16) LABELS OF THE LADDER: two symmetries must give the same label to the same function, although their channels list the kappa in
+    #     a different order; otherwise a dipole amplitude between them would be wrong.
+    orbitals16 = map( [symmetry15, LevelSymmetry(AngularJ64(1), Basics.minus)] ) do symmetry
+        settings = Rmatrix.Settings( settings12, kappaList=[-1, 1], continuumEnergyCutoff=0.5 )
+        channels = Rmatrix.determineChannels([levels12[1][1], levels12[3][1]], symmetry, settings)
+        basis    = Rmatrix.generateContinuumBasis(channels, settings, nm12, primitives2;
+                                                  orthogonalTo=Rmatrix.occupiedTargetOrbitals(channels))
+        Rmatrix.generateContinuumLadder(channels, basis, symmetry, primitives2)[2]
+    end
+    if  Set(keys(orbitals16[1])) != Set(keys(orbitals16[2]))   ||
+        any( [ RadialIntegrals.overlap(orbitals16[1][sh], orbitals16[2][sh], grid2) < 0.999999   for  sh in keys(orbitals16[1]) ] )
+        success = false
+        if printTest   info(iostream, "the ladders of J=0+ and J=1- label their orbitals differently: $(keys(orbitals16[1])) and " *
+                                      "$(keys(orbitals16[2]))")   end
+    end
+
     println(iostream, "Rmatrix: Stage R-2a's determineChannels, pinned against the angular-momentum " *
                       "triangle/parity rule worked by hand for two target symmetries, including ordering, " *
                       "threshold energies and the distinctness of the placeholder continuum subshells; " *
