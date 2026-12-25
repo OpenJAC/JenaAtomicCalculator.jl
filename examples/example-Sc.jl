@@ -6,8 +6,8 @@ setDefaults("print summary: open", "zzz-PhotoIonizationRmatrix.sum")
 using LinearAlgebra: norm
 
 # REFERENCES used below:
-#   [1] Wehlitz, Lukic, Bluett, Phys. Rev. A 68, 052708 (2003), experiment.  q = -0.93(5) for 2p3s and about -0.54 for the higher 2pns.
-#       2p4s as quoted in arXiv:1205.5476: 2.789 eV above the 2s threshold, Gamma = 0.174 eV, q = -0.52.
+#   [1] Wehlitz, Lukic, Bluett, Phys. Rev. A 68, 052708 (2003), experiment, Table I:  2p3s at 10.889 eV, Gamma = 0.531(10) eV,
+#       q = -0.93(10);  2p4s at 12.112 eV, i.e. 2.789 eV above the 2s threshold, Gamma = 0.174(10) eV, q = -0.52(10).
 #   [2] arXiv:1205.5590, Fig. 3, Breit-Pauli R-matrix, read from the figure: 0.85 Mb at threshold, a maximum of 3.55 Mb at 10.68 eV and a
 #       zero near 11.1 eV, i.e. 1.36 eV and 1.8 eV above the threshold at 9.32 eV. The experiment [1] is shown there as well.
 #   Measured thresholds: 9.3227 eV for Be^+ 2s, and 2p at 3.960 eV above it.
@@ -95,11 +95,11 @@ if  true
                 "$(round(epsilons[argmax(sigma)], digits=2))         $(round(epsilons[argmin(sigma)], digits=2))                    " *
                 "$(round(f.Er, digits=3))      $(round(f.Gamma, digits=3))     $(round(f.q, digits=2))")
     end
-    println("  published         0.85 [2]         3.55 [2]    1.36 [2]     1.8 [2]                                         -0.93(5) [1]")
+    println("  published         0.85 [2]         3.55 [2]    1.36 [2]     1.8 [2]                                         -0.93(10) [1]")
     #
     #   REPORT.  Run on 24-Dec-2026, 2.6 min:  the cross section agrees with [2] within 2 % at the maximum in both gauges, and at
     #   threshold in Babushkin gauge (0.86 Mb), while Coulomb gauge gives 0.71 Mb. 2p3s has q = -0.93 (Coulomb) and -0.86 (Babushkin)
-    #   against the measured -0.93(5). The maximum and the zero lie about 0.07 eV too high; 0.03 eV of this is the 2p
+    #   against the measured -0.93(10). The maximum and the zero lie about 0.07 eV too high; 0.03 eV of this is the 2p
     #   threshold of the frozen core. Nothing was adjusted.
     #
     #   CONVERGENCE, one change at a time (Coulomb / Babushkin):
@@ -135,8 +135,14 @@ elseif  false
     println("  measured [1]         2.789        174          -0.52")
     #
     #   REPORT.  Run on 24-Dec-2026, 9 min:  Gamma = 175 meV (Coulomb) and 174 meV (Babushkin) against the measured 174 meV. The
-    #   resonance lies 0.04 eV too high, almost as much as the 2p threshold (0.03 eV). q = -0.83 and -0.76 is more negative than the
-    #   measured -0.52; this is not explained. With n = 2 targets and box 45:  2.851 eV, 175 / 174 meV, q = -0.89 / -0.72.
+    #   resonance lies 1.164 eV below the 2p threshold, as measured (1.165 eV). With n = 2 targets and box 45:  2.851 eV,
+    #   175 / 174 meV, q = -0.89 / -0.72.
+    #
+    #   q = -0.83 and -0.76 is more negative than the published -0.52(10), but q depends on the fit. The points of Fig. 2 in [1], fitted
+    #   as here, give q = -0.71(7) and Gamma = 163(9) meV, and between -0.40 and -0.71 with other windows and backgrounds. Fitted as here,
+    #   the earlier R-matrix calculations shown in that figure give -0.58 (Kim et al., Phys. Rev. A 61, 062701 (2000)) and -0.83 (Tully
+    #   et al., J. Phys. B 23, 3811 (1990)). A smaller difference in shape remains: laid on the points of 2p4s with a free shift and
+    #   scale, the rms deviation is 0.22 / 0.18 Mb here, 0.09 Mb for Kim et al. and 0.20 Mb for Tully et al.
     #
     #   2p3d IS NOT FITTED HERE, as it is far narrower than any sensible mesh. In a box of 30 with a mesh of 0.05 meV, it lies at
     #   2.603 eV with Gamma = 0.012 / 0.013 meV and q = -16 / -23. Folded with the resolution of 12 meV used in [2], its
