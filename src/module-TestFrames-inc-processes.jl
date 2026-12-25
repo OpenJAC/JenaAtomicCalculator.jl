@@ -734,10 +734,11 @@ end
 """
 `TestFrames.testModule_PhotonScattering(; short::Bool=true)`
     ... tests on the second-order amplitudes of module KramersHeisenberg and the Rayleigh, Raman and resonant cross sections of module
-        PhotonScattering. All references are closed forms: the explicit sum over the magnetic quantum numbers, Rayleigh's law with the
-        static polarizability, the Breit-Wigner formula with the rates of PhotoEmission, detailed balance, the agreement of the two
-        gauges for a hydrogen-like target, the integral and the resonant anisotropy of the angular distribution, the magnetic
-        scattering at the spin of a 1s electron, and exact values for the Compton scattering at hydrogen. A success::Bool is returned.
+        PhotonScattering. All references but one are closed forms: the explicit sum over the magnetic quantum numbers, Rayleigh's law with
+        the static polarizability, the Breit-Wigner formula with the rates of PhotoEmission, detailed balance, the agreement of the two
+        gauges for a hydrogen-like target, the integral and the resonant anisotropy of the angular distribution, the magnetic scattering
+        at the spin of a 1s electron, exact values for the Compton scattering at hydrogen, and two independent electrons in a Coulomb
+        field. The forward scattering on neon is compared with tabulated X-ray data. A success::Bool is returned.
 """
 function testModule_PhotonScattering(; short::Bool=true)
     printstyled("\n\nTest the module  PhotonScattering  ... \n", color=:cyan)
@@ -940,6 +941,46 @@ function testModule_PhotonScattering(; short::Bool=true)
     check("integral over the Compton angular distribution", integral, sharing.differentialCs.Babushkin, 1.0e-10)
     refused  = try   compton(multipoles=[E1]);   false   catch err   err isa ErrorException   end
     if  !refused   success = false;   println("** PhotonScattering, Compton scattering without a lower photon energy is not refused.")   end
+
+    # Test 11: Rayleigh scattering on closed shells. (a) Two independent electrons 1s^2 in the Coulomb field of Z = 1 scatter with exactly
+    # twice the amplitude of hydrogen; the references are those of the tests 8 and 9. (b) For neon in its Dirac-Fock-Slater potential, the
+    # forward scattering factor |f1 + i f2| at 2025.2 eV is compared with the tabulated X-ray data f1 = 10.3926 and f2 = 1.1641 of Henke
+    # et al. (1993); all four occupied subshells contribute, and both gauges must agree. (c) An open shell must be refused.
+    function closedShellLevel(config, nm, grid)
+        return( redirect_stdout(() -> SelfConsistent.performSCF([Configuration(config)], nm, grid, AsfSettings()), devnull).levels[1] )
+    end
+    function rayleigh(level, omega, multipoles, spectrum, nm, grid)
+        local settings, multiplet
+        settings  = PhotonScattering.Settings(PhotonScattering.Settings(); process=PhotonScattering.RayleighScattering(),
+                                              approximation=PhotonScattering.SecondOrderGreen(), photonEnergies=[inUnit(omega)],
+                                              multipoles=multipoles, gauges=[UseCoulomb, UseBabushkin], gMultiplet=spectrum,
+                                              polarThetas=[0.])
+        multiplet = Multiplet("closed shell", [level])
+        return( redirect_stdout(() -> PhotonScattering.computeLines(multiplet, multiplet, nm, grid, settings), devnull)[1] )
+    end
+    helium   = closedShellLevel("1s^2", Nuclear.Model(2.), grid)
+    settings = PhotonScattering.Settings(PhotonScattering.Settings(); multipoles=[E1], gauges=[UseCoulomb, UseBabushkin],
+                                         gMultiplet=spectrum)
+    for  (omega, reference, accuracy) in [(0.3, (2 * 10.563889 * 0.3^2)^2, 6.0e-4), (0.75, 4 * 1.8765274, 1.0e-3)]
+        line = PhotonScattering.Line(helium, helium, omega, omega, 0., EmProperty(0., 0.), PhotonScattering.Channel[],
+                                     PhotonScattering.Observables[])
+        line = PhotonScattering.computeRayleighAmplitudesProperties(line, nm, grid, settings; printout=false)
+        check("two independent electrons, omega = $omega, Coulomb",   line.crossSection.Coulomb   / thomson, reference, accuracy)
+        check("two independent electrons, omega = $omega, Babushkin", line.crossSection.Babushkin / thomson, reference, accuracy)
+    end
+    nm       = Nuclear.Model(10.);    grid = Radial.Grid(Radial.Grid(true), rnt = 4.0e-7, h = 5.0e-2, hp = 2.0e-2, rbox = 8.0)
+    neon     = closedShellLevel("1s^2 2s^2 2p^6", nm, grid)
+    field    = Basics.add(Nuclear.nuclearPotential(nm, grid), Basics.computePotential(Basics.DFSField(1.0), grid, neon))
+    complete = KramersHeisenberg.oneElectronSpectrum(field, AngularJ64(7//2), grid)
+    omega    = Defaults.convertUnits("energy: from eV to atomic", 2025.2)
+    line     = rayleigh(neon, omega, [E1, M1, E2, M2], complete, nm, grid)
+    dcs      = line.observables[1].dcs
+    check("forward scattering factor of neon", sqrt(dcs.Babushkin) / alpha^2, sqrt(10.3926^2 + 1.1641^2), 1.0e-2)
+    check("gauge agreement for neon, forward", dcs.Coulomb, dcs.Babushkin, 1.0e-5)
+    check("gauge agreement for neon, total", line.crossSection.Coulomb, line.crossSection.Babushkin, 1.0e-5)
+    openShell = closedShellLevel("1s^2 2s^2 2p^5", nm, grid)
+    refused  = try   rayleigh(openShell, omega, [E1], complete, nm, grid);   false   catch err   err isa ErrorException   end
+    if  !refused   success = false;   println("** PhotonScattering, Rayleigh scattering on an open shell is not refused.")   end
 
     testPrint("testModule_PhotonScattering()::", success)
 
