@@ -31,6 +31,14 @@
             KramersHeisenberg.oneElectronSpectrum(). The two gauges are then equivalent for the bare vertices, for all multipoles and
             photon energies, and the diamagnetic part of the magnetic multipoles is included.
 
+    ATOMS AND IONS WITH CLOSED SHELLS are treated for the elastic (Rayleigh) scattering with independent electrons in ONE common local
+    potential, whose complete one-electron spectrum is provided as in case (b). The terms in which two different electrons absorb and emit
+    cancel then between the two time orderings, and so do the transitions into occupied orbitals. The amplitude is therefore the sum over
+    the one-electron amplitudes of all occupied subshells, and the two gauges agree again for all multipoles and photon energies. This
+    agreement does not tell how good the potential is: the model applies to photon energies in and above the region of the inner shells, but
+    the response of the electrons to each other is missing, which is large for light atoms and outer shells below and near their first
+    resonances. See KramersHeisenberg.closedShellAmplitude().
+
     ABOVE THE IONIZATION THRESHOLD, the energy E = E_i + omega_in of the AbsorbThenEmit ordering lies in the continuum. For case (b), the
     amplitude is then continued to the real axis from complex energies, for which the sum over the box states equals the exact one; see
     KramersHeisenberg.continuedSum(). It becomes complex, and its imaginary part describes the photoionization (optical theorem).
@@ -200,13 +208,22 @@ end
         velocityAsLength has deliberately NO default: with velocityAsLength = true each vertex in Coulomb gauge is multiplied with
         KramersHeisenberg.offShellFactor() and thus brought to the length form, whose cross section needs no contribution from the
         negative-energy states. It must be false if the intermediate levels include the negative-energy states;
-        see KramersHeisenberg.hasNegativeEnergyStates(). All energies are in [a.u.]. An amplitude::ComplexF64 is returned, which is zero if
-        no intermediate level has the requested symmetry; see KramersHeisenberg.missingSymmetries().
+        see KramersHeisenberg.hasNegativeEnergyStates(). For an initial level with several electrons and the complete one-electron spectrum
+        of a local potential, KramersHeisenberg.closedShellAmplitude() is applied. All energies are in [a.u.]. An
+        amplitude::ComplexF64 is returned, which is zero if no intermediate level has the requested symmetry; see
+        KramersHeisenberg.missingSymmetries().
 """
 function amplitude(channel::KramersHeisenberg.Channel, finalLevel::Level, initialLevel::Level, inOmega::Float64, outOmega::Float64,
                    intermediates::Union{Multiplet, Array{AtomicState.GreenChannel,1}}, grid::Radial.Grid;
                    velocityAsLength::Bool, width::Float64=0., selfTolerance::Float64=1.0e-6, printout::Bool=false)
     if  width < 0.    error("KramersHeisenberg.amplitude(): a negative width = $width is not allowed.")    end
+    if  initialLevel.basis.NoElectrons > 1  &&  KramersHeisenberg.isOneElectronSpectrum(intermediates)
+        if  velocityAsLength
+            error("KramersHeisenberg.amplitude(): velocityAsLength must be false for the complete spectrum of a local potential.")
+        end
+        return( KramersHeisenberg.closedShellAmplitude(channel, finalLevel, initialLevel, inOmega, outOmega, intermediates, grid;
+                                                       width=width, selfTolerance=selfTolerance, printout=printout) )
+    end
 
     inGauge  = channel.inMultipole.electric   ?  channel.gauge  :  Basics.Magnetic
     outGauge = channel.outMultipole.electric  ?  channel.gauge  :  Basics.Magnetic
@@ -281,6 +298,76 @@ function absorptionVertex(mp::EmMultipole, gauge::EmGauge, omega::Float64, upper
     if  velocityAsLength    wa = wa * KramersHeisenberg.offShellFactor(gauge, omega, upperLevel.energy - lowerLevel.energy)    end
 
     return( wa )
+end
+
+
+"""
+`KramersHeisenberg.closedShellAmplitude(channel::KramersHeisenberg.Channel, finalLevel::Level, initialLevel::Level, inOmega::Float64,
+                                        outOmega::Float64, spectrum::Multiplet, grid::Radial.Grid; width::Float64=0.,
+                                        selfTolerance::Float64=1.0e-6, printout::Bool=false)`
+    ... to compute the second-order amplitude of the given channel for the elastic scattering on a closed-shell level J = 0, whose electrons
+        move independently in the local potential of the given spectrum,
+
+            A(channel, J_nu = L)  =  SUM_a  SUM_j  A_a(j) ,
+
+        where a runs over all occupied subshells, j over the symmetries of the excited electron, and where A_a(j) is the amplitude of a
+        single electron in subshell a with all occupied orbitals omitted from the intermediate levels. This is identical to the explicit
+        sum over all (many-electron) levels with one excited electron and J_nu = L.
+
+        The initial level merely tells which subshells are occupied; the orbitals are taken from the spectrum, so that they belong to the
+        same potential as all intermediate levels. Above the ionization threshold of a subshell, its amplitude becomes complex. An
+        amplitude::ComplexF64 is returned.
+"""
+function closedShellAmplitude(channel::KramersHeisenberg.Channel, finalLevel::Level, initialLevel::Level, inOmega::Float64,
+                              outOmega::Float64, spectrum::Multiplet, grid::Radial.Grid; width::Float64=0.,
+                              selfTolerance::Float64=1.0e-6, printout::Bool=false)
+    occupied = KramersHeisenberg.closedSubshells(initialLevel)
+    if  KramersHeisenberg.closedSubshells(finalLevel) != occupied  ||  abs(inOmega - outOmega) > 1.0e-8 * inOmega
+        error("KramersHeisenberg.closedShellAmplitude(): only elastic scattering, with the same initial and final level, is supported.")
+    end
+    open     = Multiplet("open orbitals", filter(level -> !(level.basis.subshells[1] in occupied), spectrum.levels))
+    U        = ComplexF64(0.)
+    for  subshell in occupied
+        position = findfirst(level -> level.basis.subshells[1] == subshell, spectrum.levels)
+        if  isnothing(position)  ||  spectrum.levels[position].energy >= 0.
+            error("KramersHeisenberg.closedShellAmplitude(): the occupied subshell $subshell is not bound in the given spectrum.")
+        end
+        level  = spectrum.levels[position]
+        parity = channel.symmetry.parity == Basics.plus  ?  level.parity  :  Basics.invertParity(level.parity)
+        for  j in Basics.oplus(level.J, channel.symmetry.J)
+            symmetry   = LevelSymmetry(j, parity)
+            if  isempty( KramersHeisenberg.intermediateLevels(spectrum, symmetry) )
+                error("KramersHeisenberg.closedShellAmplitude(): the spectrum has no orbitals of symmetry $symmetry, which are needed " *
+                      "for subshell $subshell and $(channel.inMultipole) photons; enlarge maxJ.")
+            end
+            oneChannel = Channel(channel.inMultipole, channel.outMultipole, channel.gauge, channel.timeOrdering, symmetry, ComplexF64(0.))
+            U = U + KramersHeisenberg.amplitude(oneChannel, level, level, inOmega, outOmega, open, grid; velocityAsLength=false,
+                                                width=width, selfTolerance=selfTolerance, printout=printout)
+        end
+    end
+
+    return( U )
+end
+
+
+"""
+`KramersHeisenberg.closedSubshells(level::Level)`
+    ... to determine the occupied subshells of a level with only closed subshells; an error is raised for all other levels. A
+        subshells::Array{Subshell,1} is returned.
+"""
+function closedSubshells(level::Level)
+    subshells = Subshell[]
+    for  (is, subshell) in enumerate(level.basis.subshells)
+        occupations = unique( [csf.occupation[is]  for csf in level.basis.csfs] )
+        if      occupations == [0]
+        elseif  occupations == [Basics.subshell_2j(subshell) + 1]    push!(subshells, subshell)
+        else
+            error("KramersHeisenberg.closedSubshells(): subshell $subshell of level $(level.index) is not closed. For more than one " *
+                  "electron, the complete spectrum of a local potential can be used only for levels with closed subshells.")
+        end
+    end
+
+    return( subshells )
 end
 
 
@@ -449,10 +536,12 @@ end
 """
 `KramersHeisenberg.hasNegativeEnergyStates(intermediates::Union{Multiplet, Array{AtomicState.GreenChannel,1}}, level::Level)`
     ... to determine whether the intermediate levels include states of the negative-energy continuum, i.e. states that lie more than m c^2
-        below the given (initial) level. A value::Bool is returned.
+        below the given (initial) level. For a one-electron spectrum, the energies refer to a single electron, and the total energy of the
+        level does not matter. A value::Bool is returned.
 """
 function hasNegativeEnergyStates(intermediates::Union{Multiplet, Array{AtomicState.GreenChannel,1}}, level::Level)
-    limit      = level.energy - Defaults.getDefaults("speed of light: c")^2
+    energy     = KramersHeisenberg.isOneElectronSpectrum(intermediates)  ?  0.  :  level.energy
+    limit      = energy - Defaults.getDefaults("speed of light: c")^2
     multiplets = intermediates isa Multiplet  ?  [intermediates]  :  [gChannel.gMultiplet  for gChannel in intermediates]
 
     return( any( nuLevel.energy < limit  for multiplet in multiplets  for nuLevel in multiplet.levels ) )
@@ -480,6 +569,17 @@ function intermediateLevels(gChannels::Array{AtomicState.GreenChannel,1}, symmet
     end
 
     return( levels )
+end
+
+
+"""
+`KramersHeisenberg.isOneElectronSpectrum(intermediates::Union{Multiplet, Array{AtomicState.GreenChannel,1}})`
+    ... to determine whether the intermediate levels are those of a single electron, as from KramersHeisenberg.oneElectronSpectrum(). A
+        value::Bool is returned.
+"""
+function isOneElectronSpectrum(intermediates::Union{Multiplet, Array{AtomicState.GreenChannel,1}})
+    return( intermediates isa Multiplet  &&  !isempty(intermediates.levels)  &&
+            all(level.basis.NoElectrons == 1  for level in intermediates.levels) )
 end
 
 
@@ -558,8 +658,27 @@ end
         negative-energy states. A multiplet::Multiplet is returned, whose energies are orbital energies, i.e. without the rest energy.
 """
 function oneElectronSpectrum(nm::Nuclear.Model, maxJ::AngularJ64, grid::Radial.Grid)
+    return( KramersHeisenberg.oneElectronSpectrum(Nuclear.nuclearPotential(nm, grid), maxJ, grid) )
+end
+
+
+"""
+`KramersHeisenberg.oneElectronSpectrum(potential::Radial.Potential, maxJ::AngularJ64, grid::Radial.Grid)`
+    ... to compute the complete spectrum as above but for an electron in the given local potential, which is the potential of the nucleus
+        and of the electrons together, for instance
+
+            Basics.add( Nuclear.nuclearPotential(nm, grid), Basics.computePotential(Basics.DFSField(1.0), grid, level) ) .
+
+        It is needed for atoms and ions with closed shells; see KramersHeisenberg.closedShellAmplitude(). For multipoles up to rank L, all
+        symmetries are covered by maxJ = j + L with j the largest angular momentum of the occupied subshells. A multiplet::Multiplet is
+        returned.
+"""
+function oneElectronSpectrum(potential::Radial.Potential, maxJ::AngularJ64, grid::Radial.Grid)
     if  iseven( Basics.twice(maxJ) )    error("KramersHeisenberg.oneElectronSpectrum(): maxJ = $maxJ must be half-integer.")    end
-    primitives = Bsplines.generatePrimitives(grid);    potential = Nuclear.nuclearPotential(nm, grid)
+    if  length(potential.Zr) != grid.NoPoints
+        error("KramersHeisenberg.oneElectronSpectrum(): the potential is not given on all points of the grid.")
+    end
+    primitives = Bsplines.generatePrimitives(grid)
     storage    = Dict{String,Array{Float64,2}}();      nsL = grid.nsL;    nsS = grid.nsS
     overlap    = zeros(nsL+nsS, nsL+nsS)
     overlap[1:nsL,1:nsL]                 = Bsplines.generateTTpMatrix!("LL-overlap", 0, primitives, storage)
