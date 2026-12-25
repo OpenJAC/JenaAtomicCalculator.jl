@@ -267,6 +267,7 @@ elseif  char == 'P'
     println("Pc) RESONANT INELASTIC scattering (RIXS): the same second order, tuned ONTO an intermediate level with a width.")
     println("Pd) FORM-FACTOR approximation for Rayleigh and Compton: the cheap limit, and the Thomson absolute check.")
     println("Pe) TWISTED (Bessel) beams: the vortex node on axis, and the plane-wave limit, at finite impact parameter.")
+    println("Pf) COMPTON scattering with an ejected electron, second order, for hydrogen-like ions: energy sharings and the Compton peak.")
     #
 elseif  char == 'Q'
     # Q is the QUIT key and no longer a branch letter.  Muonic atoms were example-Qa.jl, which this menu
