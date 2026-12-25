@@ -100,7 +100,7 @@ end
 
 # ENERGY CONSERVATION fixes the outgoing photon, so nothing is free:  omega_out = omega_in - (E_f - E_i).  For RAYLEIGH the final
 # level is the initial one and omega_out = omega_in exactly; for RAMAN the final level is another discrete level of the same ion.
-# The CONTINUUM Compton profile is a different calculation and is not implemented; see the module docstring.
+# For Compton scattering with an ejected electron, see module-PhotonScattering-inc-compton.jl.
 
 
 """

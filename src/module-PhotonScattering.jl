@@ -9,18 +9,18 @@
     ParticleScattering uses for massive projectiles; see module-PhotonScattering-inc-structs.jl for what each axis carries and why
     the third one is worth having.
 
-    IMPLEMENTED TODAY: bound-free pair creation, gamma + |i(N)> --> |f(N+1)> + e^+, in
-    module-PhotonScattering-inc-pair-creation.jl; Rayleigh/Raman scattering in
-    module-PhotonScattering-inc-rayleigh.jl; and resonant inelastic scattering (RIXS) in
-    module-PhotonScattering-inc-resonant.jl. The last two take their channels and second-order amplitudes from KramersHeisenberg
-    and differ in one physical respect: Rayleigh SKIPS a resonant intermediate level, RIXS keeps it and regularises the denominator
-    with settings.width. This module holds the settings, lines, cross sections and tables; KramersHeisenberg only computes.
+    IMPLEMENTED TODAY: bound-free pair creation, gamma + |i(N)> --> |f(N+1)> + e^+, in module-PhotonScattering-inc-pair-creation.jl;
+    Rayleigh/Raman scattering in module-PhotonScattering-inc-rayleigh.jl; Compton scattering with an ejected electron, for ions with one
+    electron, in module-PhotonScattering-inc-compton.jl; and resonant inelastic scattering (RIXS) in
+    module-PhotonScattering-inc-resonant.jl. The last three take their channels and second-order amplitudes from KramersHeisenberg.
+    Rayleigh SKIPS a resonant intermediate level, whereas RIXS keeps it and regularises the denominator with settings.width.
+    This module holds the settings, lines, cross sections and tables; KramersHeisenberg only computes.
 
-    ON COMPTON: `ComptonScattering()` presently means Raman-type inelastic scattering into DISCRETE final levels, which is what
-    a final-state Multiplet can express. The CONTINUUM Compton profile -- an ejected electron and the doubly differential
-    d^2 sigma / dOmega dOmega_out -- is NOT implemented in JAC under any name, and no current `Line` can express it, since a
-    line carries one outgoing energy fixed by energy conservation. The token is kept so that the eventual implementation has
-    its place named; what is not kept is the silent over-promise.
+    ON COMPTON: `ComptonScattering()` with the SecondOrderGreen() approximation means inelastic scattering with an EJECTED electron, and
+    `RamanScattering()` that into bound final levels. The energy of the outgoing photon is then a free variable: the results are the
+    cross sections differential in this energy, or in energy and angle, for settings.NoEnergySharings energies, as well as their integrals
+    above settings.minPhotonEnergy. This limit is needed since the cross section behaves like 1/omega_out for soft photons. The results
+    are returned as ComptonLine rather than Line. For several electrons, only the FormFactorApproximation() is available.
 
     ON RIXS: it is likewise a FRESH implementation and is LINE-shaped, not pathway-shaped. The older module ResonantInelastic
     carries a Pathway type and takes its intermediate levels from the intermediateMultiplet that Basics.perform builds from
@@ -56,6 +56,11 @@
                                   hydrogen with the exact one to 1.0e-4, and its imaginary part with the photoionization cross section
                                   (optical theorem). Not for photon energies that suffice for pair creation. For all other ions, the
                                   continuum and the diamagnetic part of the M1 amplitude are missing.
+      COMPTON, EJECTED ELECTRON   for ions with one electron, 25-Dec-2026: d sigma/d omega_out of hydrogen in dipole approximation agrees
+                                  with exact non-relativistic values to 1.0e-3 or better, and to 5.0e-3 for the softest photons in a
+                                  box of 100 a.u. For Z = 10 at 27.2 keV with L <= 4, the integrated cross section exceeds that of the
+                                  A^2 term alone by 2 %, and both gauges agree to 1.0e-6 in the Compton peak. Not yet compared with
+                                  relativistic data for heavy ions.
       BOUND-FREE PAIR CREATION    energy conservation and the lowered threshold verified; detailed balance against the
                                   annihilation crossing partner FAILS, with prefactor and amplitude both implicated.
                                   Undated. example-Pa.jl.
@@ -69,7 +74,7 @@
 module PhotonScattering
 
 using  Printf,
-        ..AngularMomentum, ..AtomicState, ..Basics, ..Beam, ..Continuum, ..Defaults, ..ManyElectron, ..Nuclear,
+        ..AngularMomentum, ..AtomicState, ..Basics, ..Beam, ..Bsplines, ..Continuum, ..Defaults, ..ManyElectron, ..Nuclear,
         ..FormFactor, ..KramersHeisenberg, ..ParticleScattering, ..PhotoEmission, ..Radial, ..TableStrings
 
 using  ..KramersHeisenberg: AbstractTimeOrdering, AbsorbThenEmit, EmitThenAbsorb
@@ -85,19 +90,29 @@ include("module-PhotonScattering-inc-structs.jl")
     + process             ::PhotonScattering.AbstractPhotonProcess          ... what happens to the target.
     + approximation       ::PhotonScattering.AbstractScatteringApproximation ... how the amplitude is evaluated.
     + beamType            ::Beam.AbstractBeamType                           ... how the incoming photon is prepared.
-    + photonEnergies      ::Array{Float64,1}    ... energies of the incoming photon [a.u.].
+    + photonEnergies      ::Array{Float64,1}    ... energies of the incoming photon [in the user-specified energy unit].
     + multipoles          ::Array{EmMultipole,1}
         ... multipoles of the radiation field to be included. For pair creation the incoming photon carries omega > 2 m c^2, i.e.
             q a_0 > 274, so the series is short only where the captured electron sits close to the nucleus; cf. the note on q <r> in
             module-ParticleScattering-inc-annihilation.jl, which applies here unchanged.
     + gauges              ::Array{UseGauge,1}   ... gauges in which the amplitudes are evaluated; two that disagree are the standard
                                                     internal check on a photon amplitude, so both are the default.
+    + minPhotonEnergy     ::Float64
+        ... lower limit for the energy of the outgoing photon [in the user-specified energy unit], used only for Compton scattering with
+            an ejected electron and required there since the cross section behaves like 1/omega_out for soft photons.
+    + NoEnergySharings    ::Int64
+        ... number of energies of the outgoing photon between minPhotonEnergy and the largest possible one; used only for Compton
+            scattering with an ejected electron. These are Gauss-Legendre points: 6 to 8 of them give the integral to 1 % if
+            minPhotonEnergy is about 10 % of the largest energy, and 12 if it is only 2 %.
     + polarThetas         ::Array{Float64,1}    ... polar angles at which the differential observables are wanted [rad].
     + polarPhis           ::Array{Float64,1}    ... azimuthal angles [rad].
-    + maxKappa            ::Int64               ... largest |kappa| of the continuum particle to be included.
+    + maxKappa            ::Int64
+        ... largest |kappa| of the continuum particle to be included. For Compton scattering, J_i + 1/2 + 2L is needed for multipoles
+            up to order L.
     + gMultiplet          ::Union{Multiplet, Array{AtomicState.GreenChannel,1}}
         ... the intermediate levels over which a SECOND-order amplitude is summed, needed by every SecondOrderGreen process and
-            ignored by a first-order one. Either a plain Multiplet -- typically a short, explicitly chosen list of 2-4 levels,
+            ignored by a first-order one. Compton scattering with an ejected electron requires the complete spectrum of
+            KramersHeisenberg.oneElectronSpectrum(). Either a plain Multiplet -- typically a short, explicitly chosen list of 2-4 levels,
             which is what makes the sum inspectable -- or a Green expansion, exactly as MultiPhotonTransition accepts both.
     + width               ::Float64
         ... resonance width Gamma of the intermediate levels [a.u.], read ONLY by ResonantScattering(). It regularises the
@@ -123,6 +138,8 @@ struct Settings  <:  AbstractProcessSettings
     photonEnergies        ::Array{Float64,1}
     multipoles            ::Array{EmMultipole,1}
     gauges                ::Array{UseGauge,1}
+    minPhotonEnergy       ::Float64
+    NoEnergySharings      ::Int64
     polarThetas           ::Array{Float64,1}
     polarPhis             ::Array{Float64,1}
     maxKappa              ::Int64
@@ -141,7 +158,7 @@ end
 """
 function Settings()
     Settings( PhotonScattering.BoundFreePairCreation(), PhotonScattering.FirstOrderVertex(), Beam.PlaneWave(),
-              Float64[], EmMultipole[E1], UseGauge[Basics.UseCoulomb, Basics.UseBabushkin], Float64[], Float64[],
+              Float64[], EmMultipole[E1], UseGauge[Basics.UseCoulomb, Basics.UseBabushkin], 0., 0, Float64[], Float64[],
               4, Multiplet(), [(0., 0.)], 0., 1.0e-8, false, LineSelection() )
 end
 
@@ -152,6 +169,7 @@ end
     approximation::Union{Nothing,PhotonScattering.AbstractScatteringApproximation}=nothing,
     beamType::Union{Nothing,Beam.AbstractBeamType}=nothing,      photonEnergies::Union{Nothing,Array{Float64,1}}=nothing,
     multipoles::Union{Nothing,Array{EmMultipole,1}}=nothing,     gauges::Union{Nothing,Array{UseGauge,1}}=nothing,
+    minPhotonEnergy::Union{Nothing,Float64}=nothing,             NoEnergySharings::Union{Nothing,Int64}=nothing,
     polarThetas::Union{Nothing,Array{Float64,1}}=nothing,        polarPhis::Union{Nothing,Array{Float64,1}}=nothing,
     incidentStokes::Union{Nothing,ExpStokes}=nothing,            maxKappa::Union{Nothing,Int64}=nothing,
     gMultiplet::Union{Nothing,Multiplet,Array{AtomicState.GreenChannel,1}}=nothing,
@@ -167,6 +185,7 @@ function Settings(set::PhotonScattering.Settings;
     approximation::Union{Nothing,PhotonScattering.AbstractScatteringApproximation}=nothing,
     beamType::Union{Nothing,Beam.AbstractBeamType}=nothing,      photonEnergies::Union{Nothing,Array{Float64,1}}=nothing,
     multipoles::Union{Nothing,Array{EmMultipole,1}}=nothing,     gauges::Union{Nothing,Array{UseGauge,1}}=nothing,
+    minPhotonEnergy::Union{Nothing,Float64}=nothing,             NoEnergySharings::Union{Nothing,Int64}=nothing,
     polarThetas::Union{Nothing,Array{Float64,1}}=nothing,        polarPhis::Union{Nothing,Array{Float64,1}}=nothing,
     incidentStokes::Union{Nothing,ExpStokes}=nothing,            maxKappa::Union{Nothing,Int64}=nothing,
     gMultiplet::Union{Nothing,Multiplet,Array{AtomicState.GreenChannel,1}}=nothing,
@@ -180,6 +199,8 @@ function Settings(set::PhotonScattering.Settings;
     if  isnothing(photonEnergies)   photonEnergiesx = set.photonEnergies  else  photonEnergiesx = photonEnergies  end
     if  isnothing(multipoles)       multipolesx     = set.multipoles      else  multipolesx     = multipoles      end
     if  isnothing(gauges)           gaugesx         = set.gauges          else  gaugesx         = gauges          end
+    if  isnothing(minPhotonEnergy)  minPhotonEnergyx  = set.minPhotonEnergy  else minPhotonEnergyx  = minPhotonEnergy  end
+    if  isnothing(NoEnergySharings) NoEnergySharingsx = set.NoEnergySharings else NoEnergySharingsx = NoEnergySharings end
     if  isnothing(polarThetas)      polarThetasx    = set.polarThetas     else  polarThetasx    = polarThetas     end
     if  isnothing(polarPhis)        polarPhisx      = set.polarPhis       else  polarPhisx      = polarPhis       end
     # incidentStokes was REMOVED as a field:  NOTHING in src/ read it.  This module declares P1, P2 and P3 on its
@@ -201,9 +222,9 @@ function Settings(set::PhotonScattering.Settings;
     if  isnothing(printBefore)      printBeforex    = set.printBefore     else  printBeforex    = printBefore     end
     if  isnothing(lineSelection)    lineSelectionx  = set.lineSelection   else  lineSelectionx  = lineSelection   end
 
-    Settings( processx, approximationx, beamTypex, photonEnergiesx, multipolesx, gaugesx, polarThetasx, polarPhisx,
-              maxKappax, gMultipletx, impactVectorsx, widthx, selfTolerancex, printBeforex,
-              lineSelectionx )
+    Settings( processx, approximationx, beamTypex, photonEnergiesx, multipolesx, gaugesx, minPhotonEnergyx,
+              NoEnergySharingsx, polarThetasx, polarPhisx, maxKappax, gMultipletx, impactVectorsx, widthx,
+              selfTolerancex, printBeforex, lineSelectionx )
 end
 
 
@@ -214,6 +235,8 @@ function Base.show(io::IO, settings::PhotonScattering.Settings)
     println(io, "photonEnergies:        $(settings.photonEnergies)  ")
     println(io, "multipoles:            $(settings.multipoles)  ")
     println(io, "gauges:                $(settings.gauges)  ")
+    println(io, "minPhotonEnergy:       $(settings.minPhotonEnergy)  ")
+    println(io, "NoEnergySharings:      $(settings.NoEnergySharings)  ")
     println(io, "polarThetas:           $(settings.polarThetas)  ")
     println(io, "polarPhis:             $(settings.polarPhis)  ")
     println(io, "maxKappa:              $(settings.maxKappa)  ")
@@ -283,6 +306,19 @@ function checkCombination(settings::PhotonScattering.Settings)
               "nor a RESONANT amplitude, both of which live entirely in the sum over intermediates. Use SecondOrderGreen().")
     end
 
+    # (c) the energy sharings belong to Compton scattering with an ejected electron, and to no other process
+    if  settings.process == PhotonScattering.ComptonScattering()  &&  settings.approximation == PhotonScattering.SecondOrderGreen()
+        if  settings.minPhotonEnergy <= 0.  ||  settings.NoEnergySharings < 1
+            error("PhotonScattering: Compton scattering with an ejected electron needs minPhotonEnergy > 0 and NoEnergySharings > 0, " *
+                  "since the cross section behaves like 1/omega_out for soft photons; the given values are " *
+                  "$(settings.minPhotonEnergy) and $(settings.NoEnergySharings). For inelastic scattering into BOUND levels, which was " *
+                  "previously also available as ComptonScattering(), use RamanScattering().")
+        end
+    elseif  settings.minPhotonEnergy != 0.  ||  settings.NoEnergySharings != 0
+        error("PhotonScattering: minPhotonEnergy and NoEnergySharings apply only to ComptonScattering() with SecondOrderGreen(); for " *
+              "all other processes, they have no effect and must not be set.")
+    end
+
     return( nothing )
 end
 
@@ -292,7 +328,8 @@ end
                                settings::PhotonScattering.Settings; output=true)`
     ... the single entry point of the module, reached from Basics.perform(::Atomic.Computation). It dispatches on settings.process,
         every process having its own pipeline in its own -inc- file, and a process that is named but not yet implemented saying so
-        rather than failing obscurely. An Array{PhotonScattering.Line,1} is returned if output=true, and nothing otherwise.
+        rather than failing obscurely. An Array{PhotonScattering.Line,1}, or an Array{PhotonScattering.ComptonLine,1} for Compton
+        scattering with an ejected electron, is returned if output=true, and nothing otherwise.
 """
 function computeLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, nm::Nuclear.Model, grid::Radial.Grid,
                       settings::PhotonScattering.Settings; output=true)
@@ -305,8 +342,9 @@ function computeLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, nm
         return( PhotonScattering.computeFormFactorLines(finalMultiplet, initialMultiplet, nm, grid, settings; output=output) )
     elseif  settings.process == PhotonScattering.BoundFreePairCreation()
         return( PhotonScattering.computePairCreationLines(finalMultiplet, initialMultiplet, nm, grid, settings; output=output) )
-    elseif  settings.process in [PhotonScattering.RayleighScattering(), PhotonScattering.ComptonScattering(),
-                                 PhotonScattering.RamanScattering()]
+    elseif  settings.process == PhotonScattering.ComptonScattering()
+        return( PhotonScattering.computeComptonLines(initialMultiplet, nm, grid, settings; output=output) )
+    elseif  settings.process in [PhotonScattering.RayleighScattering(), PhotonScattering.RamanScattering()]
         return( PhotonScattering.computeRayleighLines(finalMultiplet, initialMultiplet, nm, grid, settings; output=output) )
     elseif  settings.process == PhotonScattering.ResonantScattering()
         return( PhotonScattering.computeResonantLines(finalMultiplet, initialMultiplet, nm, grid, settings; output=output) )
@@ -337,7 +375,7 @@ function displaySupportedCombinations(stream::IO)
     println(stream, "    PlaneWave       RayleighScattering       SecondOrderGreen          YES")
     println(stream, "    PlaneWave       RamanScattering          SecondOrderGreen          YES")
     println(stream, "    PlaneWave       ResonantScattering       SecondOrderGreen          YES  (needs settings.width > 0)")
-    println(stream, "    PlaneWave       ComptonScattering        SecondOrderGreen          PARTLY -- see the note below")
+    println(stream, "    PlaneWave       ComptonScattering        SecondOrderGreen          YES  (ejected electron; one-electron ions)")
     println(stream, "    PlaneWave       RayleighScattering       FormFactorApproximation   YES  (elastic only; carries the")
     println(stream, "    PlaneWave       ComptonScattering        FormFactorApproximation   YES   Thomson absolute check)")
     println(stream, "  ", TableStrings.hLine(nx))
@@ -349,10 +387,8 @@ function displaySupportedCombinations(stream::IO)
     println(stream, "    any             Raman / Resonant         FormFactorApproximation   MEANINGLESS -- no intermediates")
     println(stream, "  ", TableStrings.hLine(nx))
     println(stream, " ")
-    println(stream, "  ComptonScattering presently means RAMAN-type inelastic scattering into DISCRETE final levels, which is what")
-    println(stream, "  a final-state Multiplet can express. The CONTINUUM Compton profile -- an ejected electron and the doubly")
-    println(stream, "  differential d^2 sigma / dOmega dOmega_out -- is not implemented in JAC under any name, and no Line can carry")
-    println(stream, "  it, a line holding one outgoing energy fixed by energy conservation.")
+    println(stream, "  ComptonScattering with SecondOrderGreen means scattering with an EJECTED electron, for ions with one electron, and")
+    println(stream, "  needs settings.minPhotonEnergy and settings.NoEnergySharings. Use RamanScattering for BOUND final levels.")
     println(stream, " ")
 
     return( nothing )
@@ -362,6 +398,7 @@ end
 
 include("module-PhotonScattering-inc-pair-creation.jl")
 include("module-PhotonScattering-inc-rayleigh.jl")
+include("module-PhotonScattering-inc-compton.jl")
 include("module-PhotonScattering-inc-resonant.jl")
 include("module-PhotonScattering-inc-formfactor.jl")
 include("module-PhotonScattering-inc-twisted.jl")

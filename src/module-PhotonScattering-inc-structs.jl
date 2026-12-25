@@ -18,7 +18,8 @@
         reached and, with them, which amplitudes have to be built.
 
     + struct RayleighScattering    ... elastic scattering, the target returning to its initial level.
-    + struct ComptonScattering     ... inelastic scattering, the target being left excited or ionized.
+    + struct ComptonScattering     ... inelastic scattering with an ejected electron; with the FormFactorApproximation, all inelastic
+                                       scattering, the target being left excited or ionized.
     + struct RamanScattering       ... inelastic scattering into a discrete final level of the same ion.
     + struct ResonantScattering    ... scattering through a resonant intermediate state (RIXS).
     + struct BoundFreePairCreation ... the photon creates an electron-positron pair, the ELECTRON being captured into a bound orbital
@@ -32,7 +33,7 @@ struct     ResonantScattering     <:  AbstractPhotonProcess         end
 struct     BoundFreePairCreation  <:  AbstractPhotonProcess         end
 
 @doc "... elastic (Rayleigh) scattering; the target returns to its initial level."                            RayleighScattering
-@doc "... inelastic (Compton) scattering; the target is left excited or ionized."                             ComptonScattering
+@doc "... inelastic (Compton) scattering with an ejected electron; the FormFactorApproximation includes excited levels."  ComptonScattering
 @doc "... Raman scattering, i.e. inelastic scattering into a discrete final level of the same ion."            RamanScattering
 @doc "... resonant inelastic scattering (RIXS) through a resonant intermediate state."                        ResonantScattering
 @doc "... bound-free pair creation, gamma + |i(N)> --> |f(N+1)> + e^+: the photon creates a pair, the ELECTRON " *
