@@ -736,8 +736,8 @@ end
     ... tests on the second-order amplitudes of module KramersHeisenberg and the Rayleigh, Raman and resonant cross sections of module
         PhotonScattering. All references are closed forms: the explicit sum over the magnetic quantum numbers, Rayleigh's law with the
         static polarizability, the Breit-Wigner formula with the rates of PhotoEmission, detailed balance, the agreement of the two
-        gauges for a hydrogen-like target, the integral and the resonant anisotropy of the angular distribution, and the magnetic
-        scattering at the spin of a 1s electron. A success::Bool is returned.
+        gauges for a hydrogen-like target, the integral and the resonant anisotropy of the angular distribution, the magnetic
+        scattering at the spin of a 1s electron, and exact values for the Compton scattering at hydrogen. A success::Bool is returned.
 """
 function testModule_PhotonScattering(; short::Bool=true)
     printstyled("\n\nTest the module  PhotonScattering  ... \n", color=:cyan)
@@ -909,6 +909,37 @@ function testModule_PhotonScattering(; short::Bool=true)
         amplitude = first( red.amplitude  for red in reduced  if  red.K == AngularJ64(0)  &&  red.gauge == gauge )
         check("optical theorem in $gauge gauge", 8pi^2 * sqrt(3/2) / (alpha * omega) * abs(imag(amplitude)), stobbe, 1.0e-3)
     end
+
+    # Test 10: Compton scattering of 1 a.u. photons at hydrogen with an ejected electron. References in dipole approximation: the exact
+    # non-relativistic d sigma/d omega_out at omega_out = 0.4 and its integral from 0.3 to 0.5, in units of the Thomson cross section, as
+    # well as the angular distributions 1 + cos^2 theta for ejected s and 13 + cos^2 theta for ejected d electrons with the exact share
+    # of the s electrons. With E1, M1 and E2, the integral over all angles must reproduce the angle-integrated cross section.
+    inUnit(energy) = Defaults.convertUnits("energy: from atomic", energy)
+    function compton(; kw...)
+        local settings
+        settings = PhotonScattering.Settings(PhotonScattering.Settings(); process=PhotonScattering.ComptonScattering(),
+                                             approximation=PhotonScattering.SecondOrderGreen(), photonEnergies=[inUnit(1.0)],
+                                             gauges=[UseCoulomb, UseBabushkin], gMultiplet=spectrum, kw...)
+        return( redirect_stdout(() -> PhotonScattering.computeLines(Multiplet(), Multiplet("1s", [s1]), nm, grid, settings), devnull)[1] )
+    end
+    sharing  = compton(multipoles=[E1], minPhotonEnergy=inUnit(0.3), NoEnergySharings=1, polarThetas=[0., pi/2]).sharings[1]
+    sigma    = compton(multipoles=[E1], minPhotonEnergy=inUnit(0.3), NoEnergySharings=4).crossSection
+    share    = 0.8141536
+    for  gauge in [:Coulomb, :Babushkin]
+        value = getfield(sharing.differentialCs, gauge)
+        check("Compton scattering, energy-differential, $gauge", value / thomson, 0.2881597, 2.0e-3)
+        check("Compton scattering, integrated, $gauge", getfield(sigma, gauge) / thomson, 0.05891050, 2.0e-3)
+        check("Compton scattering, theta =  0, $gauge", getfield(sharing.observables[1].dcs, gauge) / value,
+              share * 3/(8pi)  + (1 - share) * 42/(160pi), 1.0e-3)
+        check("Compton scattering, theta = 90, $gauge", getfield(sharing.observables[2].dcs, gauge) / value,
+              share * 3/(16pi) + (1 - share) * 39/(160pi), 1.0e-3)
+    end
+    sharing  = compton(multipoles=[E1, M1, E2], minPhotonEnergy=inUnit(0.3), NoEnergySharings=1, maxKappa=5,
+                       polarThetas=acos.([-sqrt(0.6), 0., sqrt(0.6)])).sharings[1]
+    integral = 2pi * sum( wt * obs.dcs.Babushkin  for (wt, obs) in zip([5/9, 8/9, 5/9], sharing.observables) )
+    check("integral over the Compton angular distribution", integral, sharing.differentialCs.Babushkin, 1.0e-10)
+    refused  = try   compton(multipoles=[E1]);   false   catch err   err isa ErrorException   end
+    if  !refused   success = false;   println("** PhotonScattering, Compton scattering without a lower photon energy is not refused.")   end
 
     testPrint("testModule_PhotonScattering()::", success)
 
