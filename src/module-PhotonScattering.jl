@@ -54,8 +54,13 @@
                                   amplitudes of hydrogen, the Thomson amplitude of the negative-energy states and the diamagnetic
                                   susceptibility are reproduced. Above the ionization threshold, the amplitude is complex: it agrees for
                                   hydrogen with the exact one to 1.0e-4, and its imaginary part with the photoionization cross section
-                                  (optical theorem). Not for photon energies that suffice for pair creation. For all other ions, the
-                                  continuum and the diamagnetic part of the M1 amplitude are missing.
+                                  (optical theorem). Not for photon energies that suffice for pair creation.
+      CLOSED SHELLS               Rayleigh scattering with independent electrons in a local potential, with gMultiplet as above but for
+                                  this potential, 25-Dec-2026: both gauges agree; for neon and xenon in the Dirac-Fock-Slater potential,
+                                  the forward scattering factors f1 agree with tabulated X-ray data to 2 % and f2 to 15 % between 0.3
+                                  (Xe: 2) and 8 keV. Not for light atoms and outer shells at low energies, where the electrons respond
+                                  to each other: the static polarizability of neon is 40 % too large. For open shells and inelastic
+                                  scattering of several electrons, the continuum and the diamagnetic part of M1 are missing.
       COMPTON, EJECTED ELECTRON   for ions with one electron, 25-Dec-2026: d sigma/d omega_out of hydrogen in dipole approximation agrees
                                   with exact non-relativistic values to 1.0e-3 or better, and to 5.0e-3 for the softest photons in a
                                   box of 100 a.u. For Z = 10 at 27.2 keV with L <= 4, the integrated cross section exceeds that of the
@@ -112,7 +117,8 @@ include("module-PhotonScattering-inc-structs.jl")
     + gMultiplet          ::Union{Multiplet, Array{AtomicState.GreenChannel,1}}
         ... the intermediate levels over which a SECOND-order amplitude is summed, needed by every SecondOrderGreen process and
             ignored by a first-order one. Compton scattering with an ejected electron requires the complete spectrum of
-            KramersHeisenberg.oneElectronSpectrum(). Either a plain Multiplet -- typically a short, explicitly chosen list of 2-4 levels,
+            KramersHeisenberg.oneElectronSpectrum(). The same spectrum, but for the potential of the nucleus and the electrons together,
+            can be used for the Rayleigh scattering on closed-shell atoms and ions. Either a plain Multiplet -- typically a short, explicitly chosen list of 2-4 levels,
             which is what makes the sum inspectable -- or a Green expansion, exactly as MultiPhotonTransition accepts both.
     + width               ::Float64
         ... resonance width Gamma of the intermediate levels [a.u.], read ONLY by ResonantScattering(). It regularises the
@@ -389,6 +395,8 @@ function displaySupportedCombinations(stream::IO)
     println(stream, " ")
     println(stream, "  ComptonScattering with SecondOrderGreen means scattering with an EJECTED electron, for ions with one electron, and")
     println(stream, "  needs settings.minPhotonEnergy and settings.NoEnergySharings. Use RamanScattering for BOUND final levels.")
+    println(stream, "  RayleighScattering with SecondOrderGreen includes the continuum for one-electron ions and for closed shells, if")
+    println(stream, "  settings.gMultiplet = KramersHeisenberg.oneElectronSpectrum(...).")
     println(stream, " ")
 
     return( nothing )

@@ -1,3 +1,77 @@
+"""
+`PhotonScattering.checkCompleteSpectrum(lines::Array{PhotonScattering.Line,1}, nm::Nuclear.Model, grid::Radial.Grid,
+                                        settings::PhotonScattering.Settings)`
+    ... to check, BEFORE any amplitude is evaluated, the complete one-electron spectrum in settings.gMultiplet for the given lines. It is
+        supported for ions with one electron as well as for the elastic (Rayleigh) scattering on closed-shell atoms and ions. For the
+        latter, all checks apply to each occupied orbital of the spectrum, whose energies determine the ionization thresholds.
+
+        An error is raised for open shells and inelastic scattering of several electrons, if the spectrum has no negative-energy states, if
+        a symmetry is missing, and for photon energies that suffice for pair creation. Warnings are given if the orbitals of the initial
+        level do not belong to this spectrum, if E = E_orbital + omega_in lies so close to the ionization threshold that the box cannot hold
+        the Rydberg states nearby, and if box or mesh do not represent the continuum at the energy E. Nothing is returned.
+"""
+function checkCompleteSpectrum(lines::Array{PhotonScattering.Line,1}, nm::Nuclear.Model, grid::Radial.Grid,
+                               settings::PhotonScattering.Settings)
+    inEV(energy) = round(Defaults.convertUnits("energy: from atomic to eV", energy), sigdigits=6)
+    for  line in lines
+        level     = line.initialLevel
+        electrons = PhotonScattering.occupiedOrbitalLevels(line, settings)
+        if  !KramersHeisenberg.hasNegativeEnergyStates(settings.gMultiplet, level)
+            error("PhotonScattering: the one-electron levels in settings.gMultiplet do not form a complete spectrum, since the " *
+                  "negative-energy states are missing; use KramersHeisenberg.oneElectronSpectrum().")
+        end
+        finals    = level.basis.NoElectrons == 1  ?  [line.finalLevel]  :  electrons
+        channels  = vcat( [KramersHeisenberg.determineChannels(final, electron, settings.multipoles, settings.gauges)
+                           for (final, electron) in zip(finals, electrons)]... )
+        missingSyms = KramersHeisenberg.missingSymmetries(channels, settings.gMultiplet)
+        if  length(missingSyms) > 0
+            error("PhotonScattering: settings.gMultiplet has no levels of the symmetries $missingSyms; use maxJ = j + L in " *
+                  "KramersHeisenberg.oneElectronSpectrum(), with j the largest angular momentum of the occupied orbitals and L the " *
+                  "highest multipole.")
+        end
+        if  max(line.inPhotonEnergy, line.outPhotonEnergy) >
+            2 * Defaults.getDefaults("speed of light: c")^2 + minimum(electron.energy  for electron in electrons)
+            error("PhotonScattering: the photon energy suffices to create an electron-positron pair, which is not supported.")
+        end
+
+        for  electron in electrons
+            subshell = electron.basis.subshells[1];    energy = electron.energy + line.inPhotonEnergy
+            if  level.basis.NoElectrons == 1    reference = level.energy
+            else                                reference = level.basis.orbitals[subshell].energy
+            end
+            deviation = abs(electron.energy - reference) / abs(electron.energy)
+            if  deviation > (level.basis.NoElectrons == 1  ?  1.0e-6  :  1.0e-2)
+                @warn "PhotonScattering: the orbital $subshell of the initial level $(level.index) has an energy of " *
+                      "$(inEV(reference)) eV but $(inEV(electron.energy)) eV in the one-electron spectrum in settings.gMultiplet, which " *
+                      "is used. Use the same nuclear model, grid and potential for both."    maxlog=5
+            end
+            if      energy <= 0.
+                # The outer turning point of a Rydberg state is Z_eff / |E|; the box should be at least twice as large.
+                if  2 * (nm.Z - level.basis.NoElectrons + 1) > abs(energy) * grid.r[end]
+                    @warn "PhotonScattering: for $subshell electrons, the energy E + omega = $(inEV(energy)) eV lies just below the " *
+                          "ionization threshold, where the box cannot hold the Rydberg states. Enlarge rbox, or stay away from the " *
+                          "threshold."
+                end
+            else
+                damping, phase = KramersHeisenberg.continuumResolution(energy, grid)
+                if  damping > 2.5
+                    @warn "PhotonScattering: for $subshell electrons, the box is too small for the continuum at E + omega = " *
+                          "$(inEV(energy)) eV (damping = $(round(damping, digits=2)) > 2.5). Enlarge rbox, or stay away from the threshold."
+                end
+                if  phase > 3.
+                    @warn "PhotonScattering: for $subshell electrons, the mesh is too wide for the continuum at E + omega = " *
+                          "$(inEV(energy)) eV (phase per knot interval = $(round(phase, digits=2)) > 3). Reduce hp of the grid; the " *
+                          "agreement of the gauges does not reveal this error."
+                end
+            end
+        end
+    end
+    println(">> PhotonScattering: the complete one-electron spectrum spans all required symmetries.")
+
+    return( nothing )
+end
+
+
 
 """
 `PhotonScattering.checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, nm::Nuclear.Model, grid::Radial.Grid,
@@ -6,15 +80,18 @@
         given lines will ask for, and to warn if it does not. A second warning is given if an intermediate level is nearly degenerate with
         the initial or final level, since the Coulomb-gauge results are then unreliable.
 
-        If the intermediate levels include negative-energy states, as provided by KramersHeisenberg.oneElectronSpectrum(), an error is
-        raised for all ions with more than one electron and for photon energies that suffice for pair creation. Warnings are given if the
-        initial level does not belong to this spectrum, if E = E_i + omega_in lies so close to the ionization threshold that the box cannot
-        hold the Rydberg states nearby, and if box or mesh do not represent the continuum at the energy E. Nothing is returned.
+        If the intermediate levels are the complete spectrum of KramersHeisenberg.oneElectronSpectrum(), they are checked by
+        PhotonScattering.checkCompleteSpectrum() instead. Nothing is returned.
 
         A missing symmetry is a property of the INPUT and is known before a single radial integral is computed.
 """
 function checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, nm::Nuclear.Model, grid::Radial.Grid,
                                 settings::PhotonScattering.Settings)
+    if  any( KramersHeisenberg.isOneElectronSpectrum(settings.gMultiplet)  &&
+             ( line.initialLevel.basis.NoElectrons > 1  ||
+               KramersHeisenberg.hasNegativeEnergyStates(settings.gMultiplet, line.initialLevel) )  for line in lines )
+        return( PhotonScattering.checkCompleteSpectrum(lines, nm, grid, settings) )
+    end
     channels = KramersHeisenberg.Channel[]
     for  line in lines
         append!( channels, KramersHeisenberg.determineChannels(line.finalLevel, line.initialLevel, settings.multipoles, settings.gauges) )
@@ -27,43 +104,6 @@ function checkIntermediateBasis(lines::Array{PhotonScattering.Line,1}, nm::Nucle
               "intermediate basis and NOT a selection rule. Extend gMultiplet, or read the result as a partial sum."
     else
         println(">> PhotonScattering: the intermediate basis spans all $(length(wanted)) required symmetries.")
-    end
-    if  any( KramersHeisenberg.hasNegativeEnergyStates(settings.gMultiplet, line.initialLevel)  for line in lines )
-        if  any( line.initialLevel.basis.NoElectrons != 1  for line in lines )
-            error("PhotonScattering: intermediate levels with negative-energy states are supported for ions with one electron only.")
-        end
-        for  level in unique(lev -> lev.index, [line.initialLevel  for line in lines])
-            sameSymmetry = KramersHeisenberg.intermediateLevels(settings.gMultiplet, LevelSymmetry(level.J, level.parity))
-            if  !any( abs(nuLevel.energy - level.energy) < 1.0e-6 * abs(level.energy)  for nuLevel in sameSymmetry )
-                @warn "PhotonScattering: the initial level $(level.index) is not part of the one-electron spectrum in " *
-                      "settings.gMultiplet. Use the same nuclear model and grid, and no larger J than covered by the spectrum; " *
-                      "the gauges disagree otherwise."
-            end
-        end
-        for  line in lines
-            energy = line.initialLevel.energy + line.inPhotonEnergy;    eV = Defaults.convertUnits("energy: from atomic to eV", energy)
-            if  max(line.inPhotonEnergy, line.outPhotonEnergy) > 2 * Defaults.getDefaults("speed of light: c")^2 + line.initialLevel.energy
-                error("PhotonScattering: the photon energy suffices to create an electron-positron pair, which is not supported.")
-            end
-            if      energy <= 0.
-                # The outer turning point of a Rydberg state is Z / |E|; the box should be at least twice as large.
-                if  2 * nm.Z > abs(energy) * grid.r[end]
-                    @warn "PhotonScattering: the energy E_i + omega = $eV eV lies just below the ionization threshold, where the box " *
-                          "cannot hold the Rydberg states. Enlarge rbox, or stay away from the threshold."
-                end
-            else
-                damping, phase = KramersHeisenberg.continuumResolution(energy, grid)
-                if  damping > 2.5
-                    @warn "PhotonScattering: the box is too small for the continuum at E_i + omega = $eV eV (damping = " *
-                          "$(round(damping, digits=2)) > 2.5). Enlarge rbox, or stay away from the threshold."
-                end
-                if  phase > 3.
-                    @warn "PhotonScattering: the mesh is too wide for the continuum at E_i + omega = $eV eV (phase per knot interval = " *
-                          "$(round(phase, digits=2)) > 3). Reduce hp of the grid; the agreement of the gauges does not reveal this error."
-                end
-            end
-        end
-        return( nothing )
     end
     # The velocity form is brought to the length form by a factor omega / (transition energy), which amplifies every error of the
     # amplitude if an intermediate level is nearly degenerate with the initial or final level.
@@ -357,6 +397,39 @@ function displayRayleighResults(stream::IO, lines::Array{PhotonScattering.Line,1
     println(stream, "  ", TableStrings.hLine(nx))
 
     return( nothing )
+end
+
+
+"""
+`PhotonScattering.occupiedOrbitalLevels(line::PhotonScattering.Line, settings::PhotonScattering.Settings)`
+    ... to determine the occupied orbitals of the initial level, each as the level of a single electron in the complete one-electron
+        spectrum settings.gMultiplet. An error is raised if a line of several electrons is not elastic or its level not a closed-shell one,
+        and for resonant scattering, whose widths and detunings refer to levels of the whole ion. A levels::Array{Level,1} is returned.
+"""
+function occupiedOrbitalLevels(line::PhotonScattering.Line, settings::PhotonScattering.Settings)
+    level  = line.initialLevel
+    if  level.basis.NoElectrons == 1
+        nuLevels = KramersHeisenberg.intermediateLevels(settings.gMultiplet, LevelSymmetry(level.J, level.parity))
+        if  isempty(nuLevels)
+            error("PhotonScattering: the initial level $(level.index) is not part of the one-electron spectrum in settings.gMultiplet.")
+        end
+        return( [nuLevels[ argmin([abs(nuLevel.energy - level.energy)  for nuLevel in nuLevels]) ]] )
+    end
+    subshells = KramersHeisenberg.closedSubshells(level)
+    if  settings.process == PhotonScattering.ResonantScattering()  ||  KramersHeisenberg.closedSubshells(line.finalLevel) != subshells
+        error("PhotonScattering: for several electrons, the complete one-electron spectrum in settings.gMultiplet supports only the " *
+              "elastic scattering on closed shells, RayleighScattering(). Provide many-electron levels for all other processes.")
+    end
+    levels = Level[]
+    for  subshell in subshells
+        position = findfirst(nuLevel -> nuLevel.basis.subshells[1] == subshell, settings.gMultiplet.levels)
+        if  isnothing(position)  ||  settings.gMultiplet.levels[position].energy >= 0.
+            error("PhotonScattering: the occupied subshell $subshell is not bound in the one-electron spectrum in settings.gMultiplet.")
+        end
+        push!( levels, settings.gMultiplet.levels[position] )
+    end
+
+    return( levels )
 end
 
 
