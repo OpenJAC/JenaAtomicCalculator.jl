@@ -25,8 +25,16 @@
         contribution of the states above `continuumEnergyCutoff`, so that the cross section oscillated with the pole spacing.
         Both errors vanish at the poles: A COMPARISON OF THE TWO PATHS MUST BE MADE MIDWAY BETWEEN TWO POLES. For Be^+
         (1s^2 2s) and a cutoff of 40 Ha, the resolved cross section there now agrees to better than 1 % with the logarithmic
-        interpolation of `computeCrossSections`, and the two gauges agree to about 1 %. It lies 14-18 % above ordinary
-        `PhotoIonization` with exchange; this difference is not yet explained.
+        interpolation of `computeCrossSections`.
+
+        COMPARISON WITH OTHER MODULES, 26-Dec-2026.  For Be^+ (1s^2 2s), the resolved cross sections agree within 0.3 % with ordinary
+        `PhotoIonization` and with `PhotoIonizationPseudostates` at electron energies of 0.5-5 Ha, if both include the exact exchange
+        (`continuumExchange = true`). With their local exchange instead, they differ by up to about 30 %.
+
+        THE TWO GAUGES NEED NOT AGREE FOR A FROZEN CORE.  The exchange with the core is nonlocal, so that the Coulomb and Babushkin
+        cross sections of Be^+ differ by 6-14 % between 0.3 and 10 Ha if the 2s orbital is generated with exact exchange as well
+        (`ALField`); in one common local potential, they agree within 0.04 %. The agreement of about 1 % near 2.4 Ha with the 2s orbital
+        of the default `DFSField` is therefore accidental and no measure of the accuracy.
 
         TWO-ELECTRON SYSTEMS, 24-Dec-2026.  If all targets have one electron, the target orbitals, the free electron and the initial
         level use ONE set of orbitals, the eigenfunctions of the bare nucleus in the box, with one label `nl_j` per function
