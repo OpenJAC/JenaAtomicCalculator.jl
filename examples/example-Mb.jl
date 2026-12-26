@@ -40,7 +40,6 @@ elseif  false
     # computeTransitionRates(ForAutoIonization): KLL Auger rates for the 1s-hole of neutral neon.
     # Initial: 1s vacancy (9 electrons);  final: Ne^2+ with two L-shell vacancies (8 electrons).
     setDefaults("method: continuum, Galerkin")
-    setDefaults("method: normalization, pure sine")
     setDefaults("nuclear: charge", 10.0)
     initialConfigs = [Configuration("1s 2s^2 2p^6")]
     finalConfigs   = [Configuration("[He] 2p^6"), Configuration("[He] 2s 2p^5"), Configuration("[He] 2s^2 2p^4")]

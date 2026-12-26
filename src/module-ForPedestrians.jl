@@ -505,7 +505,7 @@ function computeLifetimes(theme::Basics.ForAutoIonization, configs::Array{Config
     sa =    "\n* Compute the non-radiative (Auger) lifetimes for all levels of the configurations above; " *
             "the following assumptions/simplifications are made: " *
             "\n    + All Auger lifetimes are based on the instantaneous Coulomb interaction. " *
-            "\n    + Continuum orbitals are generated with the B-spline Galerkin method and pure-sine normalization. " *
+            "\n    + Continuum orbitals are generated with the B-spline Galerkin method and normalized to Coulomb functions. " *
             "\n    + Use the optional argument  printout = true  to generate intermediate printout." *
             "\n    + Use the optional argument  grid = Radial.Grid(...)  to refine the radial grid, if needed." *
             "\n    + For more elaborate computations, make use of perform(comp::Atomic.Computation) " *
@@ -522,7 +522,7 @@ function computeLifetimes(theme::Basics.ForAutoIonization, configs::Array{Config
     function atomic_code()
         Defaults.setDefaults("standard grid",         currentGrid)
         Defaults.setDefaults("method: continuum, Galerkin")
-        Defaults.setDefaults("method: normalization, pure sine")
+        Defaults.setDefaults("method: normalization, Coulomb functions")
         Z             = Defaults.getDefaults("nuclear: charge")
         finalConfigs  = Basics.generateConfigurations(Basics.ForAutoIonization(), configs)
         augerSettings = AutoIonization.Settings()
@@ -842,7 +842,7 @@ function computeTransitionRates(theme::Basics.ForAutoIonization, initialConfigs:
     sa =    "\n* Compute the autoionization (Auger) rates between all levels from the given initial and final configurations above; " *
             "the following assumptions/simplifications are made: " *
             "\n    + All autoionization (Auger) rates are based on the instantaneous Coulomb interaction only. " *
-            "\n    + Continuum orbitals are generated with the B-spline Galerkin method and pure-sine normalization. " *
+            "\n    + Continuum orbitals are generated with the B-spline Galerkin method and normalized to Coulomb functions. " *
             "\n    + Use the optional argument  printout = true  to generate intermediate printout." *
             "\n    + Use the optional argument  grid = Radial.Grid(...)  to refine the radial grid, if needed." *
             "\n    + For more elaborate computations, make use of perform(comp::Atomic.Computation) " *
@@ -861,7 +861,7 @@ function computeTransitionRates(theme::Basics.ForAutoIonization, initialConfigs:
     function atomic_code()
         Defaults.setDefaults("standard grid",         currentGrid)
         Defaults.setDefaults("method: continuum, Galerkin")
-        Defaults.setDefaults("method: normalization, pure sine")
+        Defaults.setDefaults("method: normalization, Coulomb functions")
         Z = Defaults.getDefaults("nuclear: charge")
 
         comp = Atomic.Computation(Atomic.Computation(), name="Autoionization (Auger) rates",
@@ -1063,7 +1063,7 @@ function computeBranchingFractions(theme::Basics.ForAutoIonization, initialConfi
     sa =    "\n* Compute Auger branching fractions between all levels from the given configurations; " *
             "the following assumptions/simplifications are made: " *
             "\n    + BF(i->f) = Gamma_A(i->f) / sum_f Gamma_A(i->f);  instantaneous Coulomb interaction." *
-            "\n    + Continuum orbitals are generated with the B-spline Galerkin method and pure-sine normalization." *
+            "\n    + Continuum orbitals are generated with the B-spline Galerkin method and normalized to Coulomb functions." *
             "\n    + Use the optional argument  printout = true  to generate intermediate printout." *
             "\n    + For more elaborate computations, make use of perform(comp::Atomic.Computation) \n"
     println(sa)
@@ -1076,7 +1076,7 @@ function computeBranchingFractions(theme::Basics.ForAutoIonization, initialConfi
     function atomic_code()
         Defaults.setDefaults("standard grid",         currentGrid)
         Defaults.setDefaults("method: continuum, Galerkin")
-        Defaults.setDefaults("method: normalization, pure sine")
+        Defaults.setDefaults("method: normalization, Coulomb functions")
         Z = Defaults.getDefaults("nuclear: charge")
         comp = Atomic.Computation(Atomic.Computation(), name="Auger branching fractions",
                                   grid=currentGrid, nuclearModel=Nuclear.Model(Z);
@@ -1256,7 +1256,7 @@ function displaySpectrum(theme::Basics.ForAutoIonization, initialConfigs::Array{
     sa =    "\n* Display the Auger electron emission spectrum (bar chart, relative intensities); " *
             "the following assumptions/simplifications are made: " *
             "\n    + All Auger rates are based on the instantaneous Coulomb interaction only." *
-            "\n    + Continuum orbitals: B-spline Galerkin method, pure-sine normalization." *
+            "\n    + Continuum orbitals: B-spline Galerkin method, normalized to Coulomb functions." *
             "\n    + Bar height = Gamma_A(line) / max_line(Gamma_A) x 100  (relative intensity)." *
             "\n    + Use the optional argument  plotfile = \"filename.pdf\"  to save a figure. " *
             "\n    + For more elaborate computations, make use of perform(comp::Atomic.Computation) \n"
@@ -1270,7 +1270,7 @@ function displaySpectrum(theme::Basics.ForAutoIonization, initialConfigs::Array{
     function atomic_code()
         Defaults.setDefaults("standard grid",         currentGrid)
         Defaults.setDefaults("method: continuum, Galerkin")
-        Defaults.setDefaults("method: normalization, pure sine")
+        Defaults.setDefaults("method: normalization, Coulomb functions")
         Z = Defaults.getDefaults("nuclear: charge")
         comp = Atomic.Computation(Atomic.Computation(), name="Auger electron spectrum",
                                   grid=currentGrid, nuclearModel=Nuclear.Model(Z);
@@ -1496,7 +1496,7 @@ function computeChargeStateDistribution(theme::Basics.ForStepwiseDecay,
             "\n    + Both radiative (E1) and Auger channels are included at each decay step." *
             "\n    + Cascade is followed for at most $(theme.maximallyReleased) electron-loss steps." *
             "\n    + Mean-field (AverageSCA) orbitals are used for all configurations." *
-            "\n    + Continuum orbitals are generated with the Galerkin method, pure-sine normalization." *
+            "\n    + Continuum orbitals are generated with the Galerkin method, normalized to Coulomb functions." *
             "\n    + The lowest cascade level carries the full initial population (weight 1.0)." *
             "\n    + Use the optional argument  printout = true  to generate intermediate printout." *
             "\n    + For more elaborate computations, make use of perform(comp::Cascade.Computation) " *
@@ -1514,7 +1514,7 @@ function computeChargeStateDistribution(theme::Basics.ForStepwiseDecay,
 
     function cascade_code()
         Defaults.setDefaults("method: continuum, Galerkin")
-        Defaults.setDefaults("method: normalization, pure sine")
+        Defaults.setDefaults("method: normalization, Coulomb functions")
         comp = Cascade.Computation(Cascade.Computation(), name="Charge state distribution",
                                    nuclearModel=Nuclear.Model(Z), grid=currentGrid,
                                    scheme=scheme, approach=Cascade.AverageSCA(),
