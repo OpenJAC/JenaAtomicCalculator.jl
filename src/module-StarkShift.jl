@@ -751,8 +751,9 @@ function  computeTheta1(level::Level, grid::Radial.Grid)
     Theta1 = MultipoleMoment.emmStaticAmplitude(1, level, level, grid; display=false)
              # AngularMomentum.ClebschGordan(level.J, M, AngularJ64(1), AngularM64(0), level.J, M) / sqrt(Basics.twice(level.J) + 1)
     J      = level.J.num/level.J.den
-    w3j    = AngularMomentum.Wigner_3j(J, 2, J, J, 0, -J)
-    Theta1 = Theta1 * (-1)^(2*J - 1 + 1) * w3j * sqrt(2*J+1)
+    w3j    = AngularMomentum.Wigner_3j(J, 1, J, J, 0, -J)
+    # The factor sqrt(2J+1) is part of the reduced amplitude and must not be applied here again.
+    Theta1 = Theta1 * (-1)^(2*J - 1 + 1) * w3j
          
     Theta1JG = MultipoleMoment.amplitude(1, level, grid, display=false)
     println("   Theta^(1) (level=$(level.index) [J=$(level.J)$(string(level.parity))]) = $(Theta1)  $(Theta1JG)  e a_o")
@@ -764,7 +765,7 @@ end
 """
 `StarkShift.computeTheta2(level::Level, grid::Radial.Grid)`  
     ... to compute the electric-quadrupole-moment [Theta^(2)] for the given level; an eqm::Float64 is returned.
-        Until July 2024, it remains unclear why the Clebsch-Gordan coefficient does not give a proper result
+        For a single electron nl_j outside of closed shells, it is (2j-1)/(4j+4) <r^2>, i.e. - <jj| r^2 C^(2)_0 |jj> for the charge -1.
 """
 function  computeTheta2(level::Level, grid::Radial.Grid)
     print(">>> Calculate the Theta^(2) (shift) coefficient for level (index=$(level.index), J=$(level.J)) ...")
@@ -774,7 +775,8 @@ function  computeTheta2(level::Level, grid::Radial.Grid)
     # Use the conversion factor by Jan Gilles (2024)
     J      = level.J.num/level.J.den
     w3j    = AngularMomentum.Wigner_3j(J, 2, J, J, 0, -J)
-    Theta2 = Theta2 * (-1)^(2*J - 2 + 1) * w3j * sqrt(2*J+1)
+    # The factor sqrt(2J+1) is part of the reduced amplitude and must not be applied here again.
+    Theta2 = Theta2 * (-1)^(2*J - 2 + 1) * w3j
 
     Theta2JG = MultipoleMoment.amplitude(2, level, grid, display=false)
     println("   Theta^(2) (level=$(level.index) [J=$(level.J)$(string(level.parity))]) = $(Theta2)  $(Theta2JG)  e a_o^2")

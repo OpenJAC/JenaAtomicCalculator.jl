@@ -29,7 +29,7 @@
 module MultipoleMoment
 
 
-using Printf, ..Basics, ..Defaults, ..ManyElectron, ..Radial, ..InteractionStrength, ..SpinAngular
+using Printf, ..AngularMomentum, ..Basics, ..Defaults, ..InteractionStrength, ..ManyElectron, ..Radial, ..RadialIntegrals, ..SpinAngular
 
 
 """
