@@ -6,8 +6,8 @@
 module DoubleAutoIonization
 
 
-using Printf, ..AngularMomentum, ..AtomicState, ..AutoIonization, ..Basics, ..Bsplines, ..ManyElectron, ..Nuclear, ..Radial,
-      ..TableStrings
+using Printf, ..AngularMomentum, ..AtomicState, ..AutoIonization, ..Basics, ..Bsplines, ..Continuum, ..Defaults, ..ManyElectron, ..Nuclear,
+      ..Radial, ..TableStrings
 
 
 """
@@ -135,9 +135,6 @@ function Base.show(io::IO, channel::DoubleAutoIonization.ReducedChannel)
     #      "kappa1=$(channel.kappa1), energy1=$(channel.energy1), phase1=$(channel.phase1), " *
     #      "kappa2=$(channel.kappa2), energy2=$(channel.energy2), phase2=$(channel.phase2), amp=$(channel.amplitude) "
     # println(io, sa)
-    println(io, "multipole:                    $(channel.multipole)  ")
-    println(io, "gauge:                        $(channel.gauge)  ")
-    println(io, "omega:                        $(channel.omega)  ")
     println(io, "energy1:                      $(channel.energy1)  ")
     println(io, "kappa1:                       $(channel.kappa1)  ")
     println(io, "phase1:                       $(channel.phase1)  ")
@@ -171,7 +168,8 @@ end
 function Base.show(io::IO, sharing::DoubleAutoIonization.Sharing) 
     println(io, "epsilon1:               $(sharing.epsilon1)  ")
     println(io, "epsilon2:               $(sharing.epsilon2)  ")
-    println(io, "differentialCs:         $(sharing.differentialCs)  ")
+    println(io, "weight:                 $(sharing.weight)  ")
+    println(io, "differentialRate:       $(sharing.differentialRate)  ")
     println(io, "channels:               $(sharing.channels)  ")
 end
 
