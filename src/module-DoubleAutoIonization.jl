@@ -2,12 +2,18 @@
 """
 `module  JAC.DoubleAutoIonization`  
 ... a submodel of JAC that contains all methods for computing double Auger and autoionization amplitudes and rates.
+
+    STATUS, 26-Dec-2026: UNDER DEVELOPMENT -- the absolute rates of this module are not yet reliable. The two free electrons are expanded in
+    the bound orbitals of the Green function, and these orbitals usually represent only a small part of a free electron. The rates
+    therefore depend on the size of the Green function. This function must also contain the levels with one electron already emitted, for
+    instance 1s^2 2s^2 2p^4 nl for the decay of 1s-ionized neon, and <n|V|i> still lacks the one-electron part of the Hamiltonian. The
+    symmetry of the rates with regard to an exchange of the two electrons is fulfilled exactly.
 """
 module DoubleAutoIonization
 
 
 using Printf, ..AngularMomentum, ..AtomicState, ..AutoIonization, ..Basics, ..Bsplines, ..Continuum, ..Defaults, ..ManyElectron, ..Nuclear,
-      ..Radial, ..TableStrings
+      ..Radial, ..RadialIntegrals, ..TableStrings
 
 
 """
@@ -199,43 +205,27 @@ end
 
 
 """
-`DoubleAutoIonization.amplitude(kind::String, channel::DoubleAutoIonization.ReducedChannel, 
-                                continuumLevel::Level, green::Array{GreenChannel,1}, initialLevel::Level, grid::Radial.Grid)`  
-    ... to compute the kind = (autoionization) amplitude  
-        <((alpha_f J_f, epsilon1 kappa1) J_x, epsilon2 kappa2) J_i || A || alpha_i J_i>  with second-order operator
-    
-            A  =  V^(e-e)  V^(e-e)  =  Sum_n  (V^(e-e)  |n >< n|  V^(e-e)) / (E_i - E_n)
-                
-        due to the electron-electron interaction V^(e-e) for the given final and initial level. Of course, this amplitude 
-        depends on the partial wave of the outgoing electrons. A value::ComplexF64 is returned.
-        A present, the CoulombInteraction() is hard-coded for the electron-electron interaction.
+`DoubleAutoIonization.amplitude(channel::DoubleAutoIonization.ReducedChannel, expansion1::Array{Tuple{Orbital,Float64},1},
+                                expansion2::Array{Tuple{Orbital,Float64},1}, finalLevel::Level, perturbedLevels::Array{Level,1},
+                                operator::AbstractEeInteraction, memo::Dict{Any,Float64}, grid::Radial.Grid)`
+    ... to compute the double-Auger amplitude  <((alpha_f J_f, epsilon1 kappa1) J_x, epsilon2 kappa2) J_i || V || psi^(1)>  for the given
+        channel, where psi^(1) is the first-order wave function as given by perturbedLevels. The two free electrons are expanded in the
+        orbitals of the Green function; expansion1 and expansion2 contain these orbitals together with their expansion coefficients.
+        All pairs of orbitals contribute to the amplitude, independent of their order. Each coefficient is multiplied to the matrix element
+        and not to the orbital, since it also applies if this electron is a spectator of the interaction. The memo keeps the matrix elements
+        of all pairs, which depend neither on the energy sharing nor on the phases. An amplitude::ComplexF64 is returned.
 """
-function amplitude(kind::String, channel::DoubleAutoIonization.ReducedChannel, 
-                    continuumLevel::Level, green::Array{GreenChannel,1}, initialLevel::Level, grid::Radial.Grid)
-    if      kind in [ "double-Auger"]
-    #--------------------------------
-        symi = LevelSymmetry(initialLevel.J, initialLevel.parity);      symc = LevelSymmetry(continuumLevel.J, continuumLevel.parity)
-        eni  = initialLevel.energy
-        amplitude = ComplexF64(0.);
-        # Compute the terms for <((alpha_f J_f, epsilon1 kappa1) J_x, epsilon2 kappa2) J_i || A || alpha_i J_i>
-        for greenChannel in green
-            if  greenChannel.symmetry == symi == symc
-                println(">>> Apply Green function channel with symmetry $(greenChannel.symmetry)")
-                for  (nlev, level)  in  enumerate(greenChannel. gMultiplet.levels)
-                    # if  nlev > 2  println(">>> Skip nlev > 2 ... need to be corrected !!!!");    break     end
-                    am_ni     = AutoIonization.amplitude(CoulombInteraction(), channel.kappa1, channel.phase1, level, initialLevel, grid; printout=false)
-                    am_fn     = AutoIonization.amplitude(CoulombInteraction(), channel.kappa2, channel.phase2, continuumLevel, level, grid; printout=false)
-                    amplitude = amplitude  +  am_fn * am_ni / (eni - level.energy)
-                    println(">> DAI for level $nlev  with  am_fn(A) = $am_fn  and  am_ni(A) = $am_ni")
-                end 
-            else    # println(">>> Skip Green function channel with symmetry $(greenChannel.symmetry)")
-            end
-        end
-
-    else    error("stop b")
+function amplitude(channel::DoubleAutoIonization.ReducedChannel, expansion1::Array{Tuple{Orbital,Float64},1},
+                   expansion2::Array{Tuple{Orbital,Float64},1}, finalLevel::Level, perturbedLevels::Array{Level,1},
+                   operator::AbstractEeInteraction, memo::Dict{Any,Float64}, grid::Radial.Grid)
+    wa = 0.
+    for  (orb1, c1) in expansion1,  (orb2, c2) in expansion2
+        wa = wa + c1 * c2 *
+                  DoubleAutoIonization.pairAmplitude(orb1, channel.xSymmetry, orb2, finalLevel, perturbedLevels, operator, memo, grid)
     end
-    
-    return( amplitude )
+    l1 = Basics.subshell_l(Subshell(101, channel.kappa1));    l2 = Basics.subshell_l(Subshell(102, channel.kappa2))
+
+    return( ComplexF64( im^(l1+l2) * exp( -im * (channel.phase1 + channel.phase2) ) * wa ) )
 end
 
 
@@ -249,69 +239,56 @@ function  computeAmplitudesProperties(line::DoubleAutoIonization.Line, nm::Nucle
                                         settings::DoubleAutoIonization.Settings)
     newSharings  = DoubleAutoIonization.Sharing[]
     contSettings = Continuum.Settings(isnothing(settings.continuumExchange) ? false : settings.continuumExchange, grid.NoPoints-50);    trate = 0.
-    # The nuclear potential and the B-spline primitives depend only on (nm, grid) and are constant here, while the loop
-    # below generates TWO continuum orbitals per channel and per sharing; building them once keeps that work out of it.
+    # The nuclear potential and the B-spline primitives depend only on (nm, grid) and are kept for all continuum orbitals
     nucPot       = Nuclear.nuclearPotential(nm, grid)
     primitives   = Bsplines.generatePrimitives(grid)
-    symi         = LevelSymmetry(line.initialLevel.J, line.initialLevel.parity)
+    newiLevel    = Basics.generateLevelWithSymmetryReducedBasis(line.initialLevel, line.initialLevel.basis.subshells)
+    newfLevel    = Basics.generateLevelWithSymmetryReducedBasis(line.finalLevel, newiLevel.basis.subshells)
+    perturbed    = DoubleAutoIonization.computePerturbedLevels(settings.green, newiLevel, settings.operator, grid)
+    greenOrbs    = [orb  for (sh, orb) in perturbed[1].basis.orbitals  if !(sh in newfLevel.basis.subshells)]
+    memo         = Dict{Any,Float64}();    minPart = 1.0
 
     for sharing in line.sharings
         newChannels = DoubleAutoIonization.ReducedChannel[];    drate = 0.
-        for (ich, ch)  in  enumerate(sharing.channels)
-            newiLevel = Basics.generateLevelWithSymmetryReducedBasis(line.initialLevel, line.initialLevel.basis.subshells)
-            newfLevel = Basics.generateLevelWithSymmetryReducedBasis(line.finalLevel, newiLevel.basis.subshells)
-            # Generate two continuum orbitals as associated with this sharing; these orbitals move each in the potential of the final level
-            cOrbital1, phase1 = Continuum.generateOrbitalForLevel(ch.energy1, Subshell(101, ch.kappa1), newfLevel, nm, grid, contSettings;
-                                                                   nuclearPot=nucPot, primitives=primitives)
-            cOrbital2, phase2 = Continuum.generateOrbitalForLevel(ch.energy2, Subshell(102, ch.kappa2), newfLevel, nm, grid, contSettings;
-                                                                   nuclearPot=nucPot, primitives=primitives)
-            # Expand these continuum orbitals in the orbital set as given by the Green function
-            greenOrbs  = settings.green[1].gMultiplet.levels[1].basis.orbitals
-            bOrbitals1 = Basics.expandOrbital(cOrbital1, greenOrbs, 3.0e-5, grid, printout=true)
-            bOrbitals2 = Basics.expandOrbital(cOrbital2, greenOrbs, 3.0e-5, grid, printout=true)
-            # Loop through all sub-orbital contribution in the expansion of the continuum orbitals
-            newChannel = DoubleAutoIonization.ReducedChannel(ch.energy1, ch.kappa1, phase1, ch.xSymmetry, 
-                                                                ch.energy2, ch.kappa2, phase2, ComplexF64(0.) )
-            amplitude  = ComplexF64(0.)
-            for  bOrb1  in  bOrbitals1
-                if   bOrb1.subshell  in  newfLevel.basis.subshells        continue    end
-                for  bOrb2  in  bOrbitals2
-                    if   bOrb2.subshell  in  newfLevel.basis.subshells    continue    end
-                    if   bOrb1.subshell < bOrb2.subshell
-                        # Only  subshell_1 < subshell_2  need to be considered since the 'reversed' case is part of another channel 
-                        # Perhaps, one needs to multiply with 2 here (??)
-                        symf = LevelSymmetry(newfLevel.J, newfLevel.parity) 
-                        newcLevel  = Basics.generateLevelWithExtraTwoElectrons(bOrb1, ch.xSymmetry, bOrb2, symi, newfLevel)
-                        amplitude  = amplitude + 
-                                        DoubleAutoIonization.amplitude("double-Auger", newChannel, newcLevel, settings.green, newiLevel, grid)
-                    elseif   bOrb1.subshell  ==  bOrb2.subshell     error("stop a")
-                    end
-                end
+        # Each free electron moves in the potential of the final level; it is generated and expanded once for every partial wave
+        waves = Dict{Tuple{Int64,Int64}, Tuple{Float64, Array{Tuple{Orbital,Float64},1}}}()
+        for  ch  in  sharing.channels,  (ne, energy, kappa)  in  ((1, ch.energy1, ch.kappa1), (2, ch.energy2, ch.kappa2))
+            if  haskey(waves, (ne, kappa))    continue    end
+            cOrbital, phase = Continuum.generateOrbitalForLevel(energy, Subshell(100+ne, kappa), newfLevel, nm, grid, contSettings;
+                                                                nuclearPot=nucPot, primitives=primitives)
+            expansion = Tuple{Orbital,Float64}[];    part = 0.
+            for  orb in greenOrbs
+                if  orb.subshell.kappa != kappa    continue    end
+                ovl = RadialIntegrals.overlap(orb, cOrbital, grid);    part = part + ovl^2
+                if  ovl^2 >= 3.0e-5    push!(expansion, (orb, ovl))    end
             end
-            push!( newChannels, ReducedChannel(ch.energy1, ch.kappa1, phase1, ch.xSymmetry,
-                                                ch.energy2, ch.kappa2, phase2, amplitude) )
+            minPart = min(minPart, part / RadialIntegrals.overlap(cOrbital, cOrbital, grid))
+            waves[(ne, kappa)] = (phase, expansion)
+        end
+        for  ch  in  sharing.channels
+            phase1, expansion1 = waves[(1, ch.kappa1)];    phase2, expansion2 = waves[(2, ch.kappa2)]
+            newChannel = ReducedChannel(ch.energy1, ch.kappa1, phase1, ch.xSymmetry, ch.energy2, ch.kappa2, phase2, ComplexF64(0.))
+            amplitude  = DoubleAutoIonization.amplitude(newChannel, expansion1, expansion2, newfLevel, perturbed, settings.operator,
+                                                        memo, grid)
+            push!( newChannels, ReducedChannel(ch.energy1, ch.kappa1, phase1, ch.xSymmetry, ch.energy2, ch.kappa2, phase2, amplitude) )
             drate = drate  +  2pi * abs(amplitude)^2
         end
         # Calculate the differential decay rates
         push!( newSharings, DoubleAutoIonization.Sharing( sharing.epsilon1, sharing.epsilon2, sharing.weight, drate, newChannels) )
         trate = trate + sharing.weight * drate
     end
+    println(">>> Double Auger line $(line.initialLevel.index) -- $(line.finalLevel.index):  the Green function represents only " *
+            @sprintf("%.1e", minPart) * " of the norm of (at least) one free electron within the box.")
 
-    # THE TWO EMITTED ELECTRONS ARE IDENTICAL, so the total carries a further factor 1/2.  The differential rate is
-    # defined over the whole range [0, energy], so the sharing integral above counts every physical final state twice,
-    # once as (eps1, eps2) and once as (eps2, eps1).  `Basics.determineEnergySharings` deliberately supplies NO
-    # statistics factor -- the /2 in its weights is the Jacobian of the map [-1,1] -> [0, energy] and would be there
-    # for distinguishable shares just the same -- and its own 08-Aug-2026 audit of consumers named this very line:
-    # "DoubleAutoIonization -- `trate += sharing.weight * drate`; two ELECTRONS, hence identical, so the 1/2 applies
-    # and is NOT yet applied there."  Supplied 04-Nov-2026, the same defect and the same day's reasoning as the one
-    # removed from PhotoDoubleIonization on 03-Nov-2026.  EVERY total rate from this module before that
-    # date is twice what it should be; the DIFFERENTIAL rates per sharing are unaffected.
+    # The two emitted electrons are identical and the energy sharings run over the whole interval [0, energy]. Therefore, every final
+    # state is counted twice, as (epsilon1, epsilon2) and as (epsilon2, epsilon1), and the total rate carries a factor 1/2. This factor
+    # is not part of the weights from Basics.determineEnergySharings(). The differential rates are not affected.
     trate = 0.5 * trate
 
     # Add the total decay rate
     newLine = DoubleAutoIonization.Line( line.initialLevel, line.finalLevel, trate, newSharings)
-    return( newLine )
 
+    return( newLine )
 end
 
 
@@ -347,6 +324,52 @@ function  computeLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, n
     if    output    return( newLines )
     else            return( nothing )
     end
+end
+
+
+"""
+`DoubleAutoIonization.computePerturbedLevels(green::Array{GreenChannel,1}, initialLevel::Level, operator::AbstractEeInteraction,
+                                             grid::Radial.Grid)`
+    ... to compute the first-order wave function  Sum_n |n> <n| V |i> / (E_i - E_n)  of the initial level from all levels n of the Green
+        function with the same symmetry. All levels with a common CSF basis are contracted into a single level, so that the second step
+        needs to be calculated only once. The Green function often contains the initial level itself, calculated in a larger basis;
+        this level is not part of the first-order wave function and is left out. A levels::Array{Level,1} is returned.
+
+        For single excitations, <n| V |i> does not yet include the one-electron part of the Hamiltonian.
+"""
+function  computePerturbedLevels(green::Array{GreenChannel,1}, initialLevel::Level, operator::AbstractEeInteraction, grid::Radial.Grid)
+    symi = LevelSymmetry(initialLevel.J, initialLevel.parity);    perturbed = Level[]
+    for  greenChannel in green
+        if  greenChannel.symmetry != symi    continue    end
+        for  (nlev, level)  in  enumerate(greenChannel.gMultiplet.levels)
+            overlap = DoubleAutoIonization.levelOverlap(level, initialLevel, grid)
+            if  overlap^2 > 0.5
+                println(">>> Level $nlev of the Green function is the initial level itself (overlap^2 = " * @sprintf("%.3f", overlap^2) *
+                        ", E_i - E_n = " * @sprintf("%.3e", initialLevel.energy - level.energy) * " Hartree) and is left out.")
+                continue
+            end
+            # For kappa = -1 and a zero phase, the Auger amplitude is just the matrix element of the operator
+            me     = real( AutoIonization.amplitude(operator, -1, 0., level, initialLevel, grid; printout=false) )
+            weight = me / (initialLevel.energy - level.energy)
+            if  abs(weight) > 1.0
+                @warn("DoubleAutoIonization: level $nlev of the Green function enters with the weight $(weight); " *
+                      "perturbation theory is not justified for this level.")
+            end
+            ip = findfirst(p -> p.basis === level.basis  ||
+                                (p.basis.subshells == level.basis.subshells  &&  p.basis.csfs == level.basis.csfs), perturbed)
+            if  isnothing(ip)
+                push!(perturbed, Level(level.J, level.M, level.parity, 0, initialLevel.energy, 0., true, level.basis, weight * level.mc) )
+            else
+                perturbed[ip].mc .+= weight * level.mc
+            end
+        end
+    end
+    if  length(perturbed) == 0
+        error("DoubleAutoIonization: the Green function has no level with the symmetry $symi of the initial level, " *
+              "except for this level itself.")
+    end
+
+    return( perturbed )
 end
 
 
@@ -550,8 +573,106 @@ function  displayTotalRates(stream::IO, lines::Array{DoubleAutoIonization.Line,1
         println(stream,  sb )
     end
     println(stream, "  ", TableStrings.hLine(nx))
+    println(stream, "  The absolute rates depend on how well the Green function represents the free electrons and are not yet reliable.")
 
     return( nothing )
 end
+
+
+"""
+`DoubleAutoIonization.levelWithEquivalentPair(orb::Orbital, J12::Int64, symt::LevelSymmetry, level::Level)`
+    ... to generate the level  [level x (orb^2) J12] symt  with two additional equivalent electrons in the subshell of orb, which must not
+        be part of the basis of level. All CSF of this basis must have the symmetry of the level. A newLevel::Level is returned.
+"""
+function  levelWithEquivalentPair(orb::Orbital, J12::Int64, symt::LevelSymmetry, level::Level)
+    basis = level.basis;    newCsfs = CsfR[];    subshells = [basis.subshells; orb.subshell]
+    Defaults.setDefaults("relativistic subshell list", subshells; printout=false)
+    states = [state  for state in ManyElectron.provideSubshellStates(orb.subshell, 2)  if state.Jsub2 == 2*J12]
+    if  length(states) != 1    error("Improper number of subshell states for two electrons in $(orb.subshell) with J = $J12.")    end
+    for  csf in basis.csfs
+        push!( newCsfs, CsfR(true, symt.J, symt.parity, [csf.occupation; 2], [csf.seniorityNr; states[1].nu],
+                             [csf.subshellJ; AngularJ64(J12)], [csf.subshellX; symt.J], Subshell[] ) )
+    end
+    newBasis = Basis(true, basis.NoElectrons+2, subshells, newCsfs, copy(basis.coreSubshells),
+                     Base.merge(basis.orbitals, Dict(orb.subshell => orb)))
+    newLevel = Level(symt.J, AngularM64(symt.J), symt.parity, level.index, level.energy + 2*orb.energy, 0., true, newBasis, level.mc)
+
+    return( newLevel )
+end
+
+
+"""
+`DoubleAutoIonization.levelOverlap(level::Level, initialLevel::Level, grid::Radial.Grid)`
+    ... to compute the (approximate) overlap  <level | initialLevel>  of two levels from the mixing coefficients of all CSF that occur in
+        both bases and from the overlap of the occupied orbitals of the same subshell. A value::Float64 is returned.
+"""
+function  levelOverlap(level::Level, initialLevel::Level, grid::Radial.Grid)
+    if  level.J != initialLevel.J  ||  level.parity != initialLevel.parity    return( 0. )    end
+    subshells = Basics.merge(initialLevel.basis.subshells, level.basis.subshells)
+    lLevel    = level.basis.subshells        == subshells  ?  level         :  Level(level, subshells)
+    iLevel    = initialLevel.basis.subshells == subshells  ?  initialLevel  :  Level(initialLevel, subshells)
+    wa        = 0.
+    for  (s, csfs)  in  enumerate(iLevel.basis.csfs),  (r, csfr)  in  enumerate(lLevel.basis.csfs)
+        if  csfr.occupation == csfs.occupation  &&  csfr.seniorityNr == csfs.seniorityNr  &&
+            csfr.subshellJ  == csfs.subshellJ   &&  csfr.subshellX   == csfs.subshellX
+            wb = lLevel.mc[r] * iLevel.mc[s]
+            for  (i, sh)  in  enumerate(subshells)
+                if  csfs.occupation[i] > 0
+                    wb = wb * RadialIntegrals.overlap(lLevel.basis.orbitals[sh], iLevel.basis.orbitals[sh], grid)^csfs.occupation[i]
+                end
+            end
+            wa = wa + wb
+        end
+    end
+
+    return( wa )
+end
+
+
+"""
+`DoubleAutoIonization.pairAmplitude(orb1::Orbital, symx::LevelSymmetry, orb2::Orbital, finalLevel::Level, perturbedLevels::Array{Level,1},
+                                    operator::AbstractEeInteraction, memo::Dict{Any,Float64}, grid::Radial.Grid)`
+    ... to compute the matrix element  <((alpha_f J_f, orb1) J_x, orb2) J_i || V || psi^(1)>  for two electrons in bound orbitals of the
+        Green function. The CSF are defined for a fixed sequence of the subshells only: If orb1.subshell > orb2.subshell, the two electrons
+        are recoupled, and if both electrons are in the same subshell, the CSF with two equivalent electrons are used. All matrix elements
+        are kept in memo. A value::Float64 is returned.
+"""
+function  pairAmplitude(orb1::Orbital, symx::LevelSymmetry, orb2::Orbital, finalLevel::Level, perturbedLevels::Array{Level,1},
+                        operator::AbstractEeInteraction, memo::Dict{Any,Float64}, grid::Radial.Grid)
+    symi = LevelSymmetry(perturbedLevels[1].J, perturbedLevels[1].parity);    symf = LevelSymmetry(finalLevel.J, finalLevel.parity)
+    key  = (orb1.subshell, symx, orb2.subshell)
+    if  haskey(memo, key)    return( memo[key] )    end
+    # For kappa = -1 and a zero phase, the Auger amplitude is just the matrix element of the operator
+    matrixElement(cLevel) = sum( real( AutoIonization.amplitude(operator, -1, 0., cLevel, level, grid; printout=false) )
+                                 for level in perturbedLevels )
+    #
+    J2x = Basics.twice(symx.J);    J2f = Basics.twice(symf.J);    J2i = Basics.twice(symi.J)
+    j1  = Basics.subshell_j(orb1.subshell);    j2 = Basics.subshell_j(orb2.subshell);    wa = 0.
+    if      orb1.subshell < orb2.subshell
+        wa = matrixElement( Basics.generateLevelWithExtraTwoElectrons(orb1, symx, orb2, symi, finalLevel) )
+    elseif  orb1.subshell == orb2.subshell
+        # |((J_f, j) J_x, j) J_i> = Sum_J12  sqrt(2) <recoupling>  |(J_f, (j^2) J12) J_i>   with even J12 only
+        j2j = Basics.twice(j1)
+        for  J12 = 0:2:j2j-1
+            if  !(abs(J2f - 2*J12) <= J2i <= J2f + 2*J12)    continue    end
+            phase = iseven( div(J2f + J2i + 2*j2j, 2) )  ?  1.0  :  -1.0
+            wa    = wa + phase * sqrt( 2.0 * (J2x+1) * (2*J12+1) ) *
+                         AngularMomentum.Wigner_6j(symf.J, j1, symx.J, j1, symi.J, AngularJ64(J12)) *
+                         matrixElement( DoubleAutoIonization.levelWithEquivalentPair(orb1, J12, symi, finalLevel) )
+        end
+    else
+        # |((J_f, j_1) J_x, j_2) J_i> = - Sum_Jx'  <recoupling>  |((J_f, j_2) J_x', j_1) J_i>   for two different subshells
+        for  symy  in  AngularMomentum.allowedDoubleKappaSymmetries(symf, orb2.subshell.kappa, orb1.subshell.kappa, symi)
+            J2y   = Basics.twice(symy.J)
+            phase = iseven( div(Basics.twice(j1) + Basics.twice(j2) + J2x + J2y, 2) )  ?  -1.0  :  1.0
+            wa    = wa + phase * sqrt( (J2x+1.0) * (J2y+1) ) * AngularMomentum.Wigner_6j(j1, symf.J, symx.J, j2, symi.J, symy.J) *
+                         DoubleAutoIonization.pairAmplitude(orb2, symy, orb1, finalLevel, perturbedLevels, operator, memo, grid)
+        end
+    end
+    memo[key] = wa
+
+    return( wa )
+end
+
 
 end # module
