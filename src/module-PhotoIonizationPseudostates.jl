@@ -36,7 +36,7 @@
     `Basics.generateBasis` itself uses, so no new CSF machinery is written, only composed differently.
 
     ONE CONSISTENT ONE-ELECTRON BASIS, SO NO `BiOrthogonal` IS NEEDED. The pseudostate ladder is generated in
-    the FROZEN local potential of `finalIonLevel` (nuclear + `Basics.DFSField(1.0)` mean field, the same
+    the FROZEN potential of `finalIonLevel` (nuclear + the mean field of `Continuum.meanFieldOf`, the same
     combination `Continuum.generateOrbitalForLevel` already uses), via the SAME generalized eigenproblem
     (`Bsplines.diagonalizeLocalMatrix`) that an ordinary hydrogenic SCF start already solves -- the pseudostate
     orbitals are mutually orthogonal to each other by construction. They are explicitly Gram-Schmidt
@@ -250,7 +250,8 @@ using  Printf, SparseArrays, ..Basics, ..Bsplines, ..Continuum, ..Defaults, ..Ha
                                                             box ever needed to be.
     + continuumExchange        ::Union{Nothing,Bool}    ... True/false to add the frozen nonlocal Dirac-Fock exchange
                                                             operator (`Bsplines.setupExchangeMatrix`, item 99's mechanism)
-                                                            to the pseudostate ladder's own generating potential;
+                                                            to the pseudostate ladder's own generating potential, which
+                                                            then has no local exchange (`Continuum.meanFieldOf`);
                                                             `nothing` -- the default -- resolves to `false`. Unlike other
                                                             process modules this does NOT resolve automatically from a
                                                             `finalAsfSettings.scField`, since this entry point is handed a
@@ -899,8 +900,9 @@ end
                                                       grid::Radial.Grid, boundGrid::Radial.Grid,
                                                       settings::PhotoIonizationPseudostates.Settings)`
     ... builds the box-discretized continuum pseudostate ladder of the given kappa, in the frozen local
-        potential of finalIonLevel (nuclear + `Basics.DFSField(1.0)` mean field, the same combination
-        `Continuum.generateOrbitalForLevel` already uses), keeping every eigenstate inside
+        potential of finalIonLevel (nuclear + the mean field of `Continuum.meanFieldOf`, the same combination
+        `Continuum.generateOrbitalForLevel` already uses: the Dirac-Fock-Slater field, or the pure Hartree field if
+        the exact exchange is added by `settings.continuumExchange`), keeping every eigenstate inside
         settings.pseudostateWindow. Each retained state is labelled `Subshell(1000+k, kappa)` (k = 1, 2, ...,
         purely a bookkeeping label, chosen far above any physical principal quantum number so it can never
         collide with an ordinary bound subshell) and Gram-Schmidt orthogonalized against finalIonLevel's own
@@ -948,7 +950,7 @@ end
 function buildPseudostateLadder(kappa::Int64, finalIonLevel::Level, nm::Nuclear.Model, grid::Radial.Grid,
                                 boundGrid::Radial.Grid, settings::PhotoIonizationPseudostates.Settings)
     nuclearPot    = Nuclear.nuclearPotential(nm, grid)
-    meanPotSmall  = Basics.computePotential(Basics.DFSField(1.0), boundGrid, finalIonLevel)
+    meanPotSmall  = Basics.computePotential(Continuum.meanFieldOf(settings.continuumExchange == true), boundGrid, finalIonLevel)
     meanPot       = Radial.Potential(meanPotSmall.name, meanPotSmall.Zr, grid)
     pot           = Basics.add(nuclearPot, meanPot)
     windowLo, windowHi = settings.pseudostateWindow

@@ -2907,6 +2907,31 @@ function testModule_PhotoIonizationRmatrix(; short::Bool=true)
                                       "(Coulomb, Babushkin), expected 1 within 1 %")   end
     end
 
+    # (6b) PSEUDOSTATES WITH EXACT EXCHANGE. In the field of the frozen core, the free-electron functions diagonalize the Hamiltonian of
+    #      this single channel already, so that the energies of the configuration interaction are those of the functions, and the cross
+    #      sections are those of the R-matrix. An additional local exchange potential shifts the energies by up to 0.05 Ha.
+    settings10b = PhotoIonizationPseudostates.Settings(PhotoIonizationPseudostates.Settings(); multipoles=[E1], lValues=[1],
+                                                       pseudostateWindow=(0.2, 6.0), continuumExchange=true, printBefore=false)
+    spectrum10, ladder10 = redirect_stdout(devnull) do
+        PhotoIonizationPseudostates.computeSpectrum(initialLevel9, targetLevel9, [1], finalSymmetry9, nm9, grid9, settings10b),
+        PhotoIonizationPseudostates.buildPseudostateLadder(1, targetLevel9, nm9, grid9, grid9, settings10b)
+    end
+    shift10    = maximum( abs.( [ st.energy - targetEnergy9   for  st in spectrum10.states ] .-
+                                Base.sort([ st[1]   for  st in values(ladder10.states) ]) ) )
+    states10   = spectrum10.states[[4, 9, 13]]
+    # The energies are taken slightly away from those of the states, which can be close to the poles of the R-matrix.
+    compare10  = PhotoIonizationRmatrix.computeCrossSectionsResolved(initialLevel9, [targetLevel9], finalSymmetry9, nm9, grid9,
+                                             [ st.energy - initialLevel9.energy + 1.0e-4   for  st in states10 ], settings10)
+    ratios10b  = vcat( [ [ st.dipoleStrength.Coulomb   / st.localSpacing / r.crossSection.Coulomb,
+                           st.dipoleStrength.Babushkin / st.localSpacing / r.crossSection.Babushkin ]
+                         for  (st, r) in zip(states10, compare10) ]... )
+    if  shift10 > 1.0e-4   ||   any( abs.(ratios10b .- 1.) .> 0.01 )
+        success = false
+        if printTest   info(iostream, "pseudostates with exact exchange: the configuration interaction shifts the energies by up to " *
+                                      "$shift10 Ha, expected 0; ratios to the R-matrix cross sections are $ratios10b, expected 1 " *
+                                      "within 1 %")   end
+    end
+
     # (7) A CORRELATED GROUND STATE OF HELIUM. generateCorrelatedLevel is variational, and the absolute cross section must agree in both
     #     gauges with published values (arXiv:1008.4165, Table 1) at 40 and 50 eV above the exact ground state, -2.903724 Ha. A
     #     fault in the shared labels or signs of the orbitals destroys the gauge agreement. No resonance lies in this range.
@@ -2956,7 +2981,7 @@ function testModule_PhotoIonizationRmatrix(; short::Bool=true)
                       "gauge agreement), against its own documented csFactor formula, and against a " *
                       "too-few-poles refusal; and computeCrossSectionsResolved across two pole gaps, " *
                       "which must fall monotonically, agree midway with the interpolated density-of-states " *
-                      "result, and be gauge-independent. Ordinary PhotoIonization with exact exchange must agree " *
+                      "result, and be gauge-independent. PhotoIonization and PhotoIonizationPseudostates with exact exchange must agree " *
                       "within 1 %. Helium with a correlated ground state is compared with published " *
                       "cross sections at two energies. No approved data is used -- see the module's own docstring " *
                       "for the density-of-states approximation computeCrossSections is deliberately built on.")
