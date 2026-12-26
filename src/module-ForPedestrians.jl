@@ -120,7 +120,7 @@ function computeCrossSections(theme::Basics.ForPhotoRecombination, initialConfig
             "and the auto-generated final configurations above; " *
             "the following assumptions/simplifications are made: " *
             "\n    + All photorecombination cross sections are based on the electric-dipole (E1) approximation only. " *
-            "\n    + Continuum orbitals are generated with the B-spline Galerkin method and pure-sine normalization. " *
+            "\n    + Continuum orbitals are generated with the B-spline Galerkin method and normalized to Coulomb functions. " *
             "\n    + The electron is captured into shells: $(theme.intoShells). " *
             "\n    + Use the optional argument  printout = true  to generate intermediate printout." *
             "\n    + Use the optional argument  grid = Radial.Grid(...)  to refine the radial grid, if needed." *
@@ -134,16 +134,18 @@ function computeCrossSections(theme::Basics.ForPhotoRecombination, initialConfig
     else                          currentGrid = grid
     end
 
+    # An electron that is captured into a nl shell by E1 radiation comes from partial waves with |kappa| <= l+2
+    maxKappa   = maximum([shell.l  for  shell in theme.intoShells]) + 2
     phSettings = PhotoRecombination.Settings(PhotoRecombination.Settings(), multipoles = [E1],
                                              gauges = [UseCoulomb, UseBabushkin],
                                              electronEnergies = [1., 5., 10., 50., 100., 500.],
-                                             calcTotalCs = true, printBefore = true, maxKappa = 2)
+                                             calcTotalCs = true, printBefore = true, maxKappa = maxKappa)
 
     # Specify the atomic computations
     function atomic_code()
         Defaults.setDefaults("standard grid",         currentGrid)
         Defaults.setDefaults("method: continuum, Galerkin")
-        Defaults.setDefaults("method: normalization, pure sine")
+        Defaults.setDefaults("method: normalization, Coulomb functions")
         Z            = Defaults.getDefaults("nuclear: charge")
         finalConfigs = Basics.generateConfigurations(theme, initialConfigs)
 

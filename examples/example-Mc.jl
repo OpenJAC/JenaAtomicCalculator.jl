@@ -36,7 +36,7 @@ elseif  false
     computeCrossSections(Basics.ForPhotoIonization(), initialConfigs, finalConfigs)
     #
 elseif  false
-    # Last visit:  25-Dec-2026 (RAISED -- the pure-sine normalization cannot be used for the 1 eV electron in the default box of 10 a.u.)
+    # Last visit:  26-Dec-2026
     # Last successful:  26Jun2026
     # Photorecombination cross sections: electron capture into He-like neon (Z=10).
     # Initial: H-like Ne^9+ (1s^1);  capture into 1s --> He-like Ne^8+ (1s^2).
@@ -47,6 +47,7 @@ elseif  false
     computeCrossSections(Basics.ForPhotoRecombination(intoShells), initialConfigs)
     #
 elseif  true
+    # Last visit:  26-Dec-2026
     # Last successful:  26Jun2026
     # Photorecombination cross sections: electron capture into Li-like neon (Z=10).
     # Initial: He-like Ne^8+ (1s^2);  capture into 2s or 2p --> Li-like Ne^7+.
