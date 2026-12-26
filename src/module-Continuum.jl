@@ -67,7 +67,8 @@ using  ..Basics, ..Bsplines, ..Defaults, ..ManyElectron, ..Radial, ..Nuclear
     1.1e-16 against the whole-atom exchange energy -- against every occupied subshell of `level.basis`, with occupations from
     `Basics.extractMeanOccupation(level.basis)`. **No iteration is needed**: with the core frozen, the exchange operator is
     LINEAR in the unknown continuum orbital, so it simply adds to the Galerkin matrix that is already being solved once; this
-    is the same one-shot assembly a frozen-core bound Fock matrix uses, not a new convergence loop. Under any OTHER solution
+    is the same one-shot assembly a frozen-core bound Fock matrix uses, not a new convergence loop. The local potential is then
+    the Hartree potential without its local exchange (`Continuum.meanFieldOf`). Under any OTHER solution
     method (`ContBessel`, `ContSine`, `AsymptoticCoulomb`, `NonrelativisticCoulomb`) `generateOrbitalForLevel` RAISES rather
     than silently ignoring the flag -- those integrate directly against a local potential function and have no place to put a
     nonlocal term without a genuine fixed-point iteration, which does not exist here (see the module docstring). And
@@ -233,6 +234,19 @@ const  CONT_BOX_WAVES_WARN             = 4.0
 
 
 """
+`Continuum.meanFieldOf(includeExchange::Bool)`
+    ... selects the mean field of the bound electrons in which a continuum orbital is generated: the Dirac-Fock-Slater field, which
+        contains a local approximation to the exchange, or the pure Hartree field if the exact exchange is added separately.
+        BOTH TOGETHER WOULD COUNT THE EXCHANGE TWICE, as was the case until 26-Dec-2026: for Be^+ (1s^2 2s), the photoionization cross
+        sections were then wrong by up to 37 %, while Hartree plus exact exchange agrees within 0.3 % with the independent
+        `PhotoIonizationRmatrix`. A field::Basics.DFSField is returned.
+"""
+function meanFieldOf(includeExchange::Bool)
+    return( includeExchange  ?  Basics.DFSField(0.0)  :  Basics.DFSField(1.0) )
+end
+
+
+"""
 `Continuum.occupiedCoreOf(level::Level, includeExchange::Bool)`  
     ... selects the orbitals that the frozen nonlocal exchange operator is taken with, together with their mean occupations.
         THE CORE IS THE OCCUPIED PART OF THE BASIS AND NOT ALL OF ITS ORBITALS. `level.basis.orbitals` carries every orbital
@@ -269,12 +283,10 @@ end
         every line and every partial wave; omitting them reproduces the previous behaviour exactly. A tupel of a (continuum)
         (orbital::Orbital, phase::Float64) is returned.
 
-        NOTE ON THE POTENTIAL: every continuum orbital is generated in a LOCAL (DFS) potential, whatever field the bound
-        orbitals of `level` actually came from -- that remains true of every run and is stated here rather than emitted as
-        a per-orbital warning as it was until 12-Aug-2026 (which produced one identical entry in jac-warn.report for every
-        partial wave, and said nothing about the run). **AS OF 29-Oct-2026 (item 99) exchange with the bound electrons CAN
-        be added on top of that local potential**, under `settings.includeExchange = true` and the Galerkin solution method
-        only -- see `Continuum.Settings`'s own docstring for what that does and why every other combination raises.
+        NOTE ON THE POTENTIAL: with `settings.includeExchange = false`, every continuum orbital is generated in the LOCAL
+        Dirac-Fock-Slater potential of `level`, whatever field its bound orbitals actually came from. With `true`, which needs
+        the Galerkin solution method, the potential is the Hartree potential WITHOUT local exchange, and the exact exchange with
+        the bound electrons is added to it; see `Continuum.meanFieldOf` and `Continuum.Settings`.
 """
 function generateOrbitalForLevel(energy::Float64, sh::Subshell, level::Level, nm::Nuclear.Model, grid::Radial.Grid,
                                  settings::Continuum.Settings; nuclearPot::Union{Nothing,Radial.Potential}=nothing, 
@@ -294,7 +306,7 @@ function generateOrbitalForLevel(energy::Float64, sh::Subshell, level::Level, nm
     # wp3 = compute("radial potential: Kohn-Sham", grid, wLevel)
     # wp4 = compute("radial potential: Dirac-Fock-Slater", grid, wLevel)
     # wp  = Basics.computePotential(Basics.DFSField(0.42), grid, level)   
-    wp  = Basics.computePotential(Basics.DFSField(1.0), grid, level);
+    wp  = Basics.computePotential(Continuum.meanFieldOf(settings.includeExchange), grid, level);
     pot = Basics.add(nuclearPotential, wp)
 
     # `includeExchange` is honoured in exactly one place -- the Galerkin solution method, where it costs no new
@@ -377,7 +389,7 @@ function generateOrbitalForLevel(energy::Float64, sh::Subshell, level::Level, nm
     # Generate the (local) potential for the given level exactly as in the field-free case, then Debye-Hueckel
     # screen the combined (nuclear + mean-field) potential as a whole -- see the docstring note above.
     nuclearPotential = isnothing(nuclearPot) ? Nuclear.nuclearPotential(nm, grid) : nuclearPot
-    wp  = Basics.computePotential(Basics.DFSField(1.0), grid, level)
+    wp  = Basics.computePotential(Continuum.meanFieldOf(settings.includeExchange), grid, level)
     pot = Basics.add(nuclearPotential, wp)
     lambda = 1/plasmaModel.debyeLength
     screenedZr = deepcopy(pot.Zr)

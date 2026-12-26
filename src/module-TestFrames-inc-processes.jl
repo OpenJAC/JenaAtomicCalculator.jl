@@ -2888,6 +2888,25 @@ function testModule_PhotoIonizationRmatrix(; short::Bool=true)
         if printTest   info(iostream, "Coulomb over Babushkin cross section is $(csC10 ./ csB10), expected 1 within 3 %")   end
     end
 
+    # (6a) ORDINARY PHOTOIONIZATION WITH EXACT EXCHANGE must give the same cross section, as the free electron then moves in the field of
+    #      the same frozen core. The two share neither the continuum orbital nor its normalization. A local exchange potential in
+    #      addition to the exact exchange (Continuum.meanFieldOf) would lower the cross section by 13 % (Coulomb) and 21 % (Babushkin).
+    energy10   = omegas10[3] - (targetEnergy9 - initialLevel9.energy)
+    amplitude0 = PhotoIonization.MultipoleAmplitude(E1, EmPropertyC(0.0im, 0.0im))
+    wave10     = PhotoIonization.PartialWave(1, energy10, 0., [PhotoIonization.Channel(finalSymmetry9, [amplitude0])])
+    line10     = PhotoIonization.Line(initialLevel9, targetLevel9, energy10, omegas10[3], EmProperty(0.), EmProperty(0.), EmProperty(0.),
+                                      EmProperty(0.), [wave10])
+    line10     = redirect_stdout(devnull) do
+        PhotoIonization.computeAmplitudesProperties(line10, nm9, grid9, Continuum.gridConsistency(energy10, grid9),
+                                                    PhotoIonization.Settings(PhotoIonization.Settings(), continuumExchange=true))
+    end
+    ratios10a  = [ line10.crossSection.Coulomb / csC10[3],  line10.crossSection.Babushkin / csB10[3] ]
+    if  any( abs.(ratios10a .- 1.) .> 0.01 )
+        success = false
+        if printTest   info(iostream, "PhotoIonization with exact exchange over the R-matrix cross section is $ratios10a " *
+                                      "(Coulomb, Babushkin), expected 1 within 1 %")   end
+    end
+
     # (7) A CORRELATED GROUND STATE OF HELIUM. generateCorrelatedLevel is variational, and the absolute cross section must agree in both
     #     gauges with published values (arXiv:1008.4165, Table 1) at 40 and 50 eV above the exact ground state, -2.903724 Ha. A
     #     fault in the shared labels or signs of the orbitals destroys the gauge agreement. No resonance lies in this range.
@@ -2937,7 +2956,8 @@ function testModule_PhotoIonizationRmatrix(; short::Bool=true)
                       "gauge agreement), against its own documented csFactor formula, and against a " *
                       "too-few-poles refusal; and computeCrossSectionsResolved across two pole gaps, " *
                       "which must fall monotonically, agree midway with the interpolated density-of-states " *
-                      "result, and be gauge-independent. Helium with a correlated ground state is compared with published " *
+                      "result, and be gauge-independent. Ordinary PhotoIonization with exact exchange must agree " *
+                      "within 1 %. Helium with a correlated ground state is compared with published " *
                       "cross sections at two energies. No approved data is used -- see the module's own docstring " *
                       "for the density-of-states approximation computeCrossSections is deliberately built on.")
     Defaults.setDefaults("print summary: close", "")
