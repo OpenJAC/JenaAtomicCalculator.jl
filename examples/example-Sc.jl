@@ -36,13 +36,25 @@ end
 
 # The levels 1s^2 nl of Be^+ with one common set of orbitals and ONE configuration each, as the R-matrix needs them. The orbitals come
 # from a mean-field computation for all `shells` together; ALField makes 1s and 2s Hartree-Fock-like, while the default is not.
-function berylliumTargets(shells, nm, grid)
+# With `compact`, one further orbital 4s, 4p, ... is added for each kappa of the settings: the lowest state of the bare nucleus that is
+# orthogonal to all others. These are no levels of Be^+, but describe how the two outer electrons avoid each other.
+function berylliumTargets(shells, nm, grid, settings; compact=false)
     multiplet = redirect_stdout(devnull) do
         perform(Atomic.Computation(Atomic.Computation(), name="Be+", grid=grid, nuclearModel=nm,
                                    configs=[Configuration("1s^2 " * shell)   for  shell in shells],
                                    asfSettings=AsfSettings(AsfSettings(), scField=Basics.ALField())); output=true)[ResultKeys.Multiplet]
     end
-    orbitals = multiplet.levels[1].basis.orbitals;    core = Subshell(1,-1);    targets = Level[]
+    orbitals = copy(multiplet.levels[1].basis.orbitals);    core = Subshell(1,-1);    targets = Level[]
+    if  compact
+        primitives = Bsplines.generatePrimitives(grid);    occupied = collect(values(orbitals))
+        channels   = [ Rmatrix.Channel(multiplet.levels[1], kappa, Subshell(1001,kappa), 0.)   for  kappa in settings.kappaList ]
+        states     = Rmatrix.generateContinuumBasis(channels, PhotoIonizationRmatrix.innerRegionSettings(settings), nm, primitives;
+                                                    orthogonalTo=occupied)
+        for  kappa in settings.kappaList
+            sh = Subshell(4, kappa);    energy = states[kappa].values[1]
+            orbitals[sh] = Bsplines.generateOrbitalFromVector(sh, energy, states[kappa].vectors[1], primitives; canonicalize=false)
+        end
+    end
     for  sh in keys(orbitals)
         sh == core   &&   continue
         symmetry = LevelSymmetry( AngularJ64(Basics.subshell_2j(sh)//2), iseven(Basics.subshell_l(sh)) ? Basics.plus : Basics.minus )
@@ -63,11 +75,11 @@ function berylliumGroundLevel(targets, nm, grid, settings)
 end
 
 hartree_eV = 27.211386;    aToMb = 28.00285;    nm = Nuclear.Model(4.)
-settings   = PhotoIonizationRmatrix.Settings( PhotoIonizationRmatrix.Settings(), kappaList=[-1, 1, -2, 2, -3], continuumEnergyCutoff=2.0 )
+settings   = PhotoIonizationRmatrix.Settings( PhotoIonizationRmatrix.Settings(), kappaList=[-1, 1, -2, 2, -3], continuumEnergyCutoff=4.0 )
 
 
 if  true
-    # Last visit:  24-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... see the report below.
     #
     # Branch a (THE CROSS SECTION FROM THRESHOLD ACROSS 2p3s):  Be 1s^2 2s^2 ^1S_0 + photon -> Be^+ (1s^2 2s) + e^-(p1/2, p3/2), J = 1.
@@ -78,7 +90,7 @@ if  true
     #     (3) 3s, 3p, 3d + ...   closed channels far above, for the correlation of the two electrons.
     #   The box contains 2p3s, but not the higher resonances; for these see branch b.
     grid        = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 25.0)
-    targets     = berylliumTargets(["2s", "2p", "3s", "3p", "3d"], nm, grid)
+    targets     = berylliumTargets(["2s", "2p", "3s", "3p", "3d"], nm, grid, settings)
     groundLevel = berylliumGroundLevel(targets, nm, grid, settings)
     println("\n  Ionization energy:  $(round((targets[1].energy - groundLevel.energy) * hartree_eV, digits=3)) eV  (measured: 9.323)")
     println("  2p threshold:       $(round((targets[2].energy - targets[1].energy) * hartree_eV, digits=3)) eV above 2s  (measured: 3.960)")
@@ -97,30 +109,31 @@ if  true
     end
     println("  published         0.85 [2]         3.55 [2]    1.36 [2]     1.8 [2]                                         -0.93(10) [1]")
     #
-    #   REPORT.  Run on 24-Dec-2026, 2.6 min:  the cross section agrees with [2] within 2 % at the maximum in both gauges, and at
-    #   threshold in Babushkin gauge (0.86 Mb), while Coulomb gauge gives 0.71 Mb. 2p3s has q = -0.93 (Coulomb) and -0.86 (Babushkin)
-    #   against the measured -0.93(10). The maximum and the zero lie about 0.07 eV too high; 0.03 eV of this is the 2p
+    #   REPORT.  Run on 25-Dec-2026, 4 min:  the cross section agrees with [2] within 2 % at the maximum in both gauges, and at
+    #   threshold in Babushkin gauge (0.86 Mb), while Coulomb gauge gives 0.71 Mb. 2p3s has q = -0.93 (Coulomb) and -0.87 (Babushkin)
+    #   against the measured -0.93(10). The maximum and the zero lie about 0.06 eV too high; 0.03 eV of this is the 2p
     #   threshold of the frozen core. Nothing was adjusted.
     #
-    #   CONVERGENCE, one change at a time (Coulomb / Babushkin):
+    #   CONVERGENCE, with a cutoff of 2 Ha, a box of 25 and one change at a time (Coulomb / Babushkin):
     #                                                    E_r(2p3s) [eV]   Gamma [eV]       q               maximum [Mb]
     #     targets n = 2                                   1.726 / 1.722    0.498 / 0.501   -1.02 / -0.87     3.90 / 3.30
     #     targets 2s, 2p, 3s, 3p                          1.676 / 1.675    0.521 / 0.522   -0.94 / -0.88     3.56 / 3.61
-    #     targets n <= 3 (this branch)                    1.676 / 1.675    0.521 / 0.522   -0.93 / -0.86     3.49 / 3.51
+    #     targets n <= 3                                  1.676 / 1.675    0.521 / 0.522   -0.93 / -0.86     3.49 / 3.51
     #       with free f waves                             1.675 / 1.674    0.521 / 0.522   -0.93 / -0.86     3.51 / 3.54
-    #       cutoff 4 Ha instead of 2 Ha                   1.667 / 1.665    0.521 / 0.522   -0.93 / -0.87     3.49 / 3.54
-    #       box 40 instead of 25                          1.676 / 1.675    0.528 / 0.528   -0.96 / -0.88     3.47 / 3.51
+    #       cutoff 4 Ha (this branch)                     1.667 / 1.666    0.523 / 0.524   -0.93 / -0.87     3.49 / 3.54
+    #       cutoff 12 Ha                                  1.662 / 1.661    0.522 / 0.523   -0.93 / -0.87     3.47 / 3.55
+    #       box 40                                        1.676 / 1.675    0.528 / 0.528   -0.96 / -0.88     3.47 / 3.51
+    #     targets n <= 4                                  1.664 / 1.663    0.519 / 0.521   -0.92 / -0.83     3.45 / 3.45
     #   The fit depends on its window at the level of 0.03 in q. The warnings about closed channels at the box edge above 2 eV are
     #   justified: up to 2 eV, the two boxes agree within 2 % (apart from the zero), at 2.3 eV within 6 %.
 
 elseif  false
-    # Last visit:  24-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... see the report below.
     #
     # Branch b (2p4s):  the same calculation in a larger box, as 2p4s reaches further out and is disturbed by the box of branch a.
     grid        = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 40.0)
-    settings    = PhotoIonizationRmatrix.Settings(settings, continuumEnergyCutoff=1.5)
-    targets     = berylliumTargets(["2s", "2p", "3s", "3p", "3d"], nm, grid)
+    targets     = berylliumTargets(["2s", "2p", "3s", "3p", "3d"], nm, grid, settings)
     groundLevel = berylliumGroundLevel(targets, nm, grid, settings)
 
     epsilons = collect(range(2.64, 3.08, length=36))
@@ -134,21 +147,66 @@ elseif  false
     end
     println("  measured [1]         2.789        174          -0.52")
     #
-    #   REPORT.  Run on 24-Dec-2026, 9 min:  Gamma = 175 meV (Coulomb) and 174 meV (Babushkin) against the measured 174 meV. The
-    #   resonance lies 1.164 eV below the 2p threshold, as measured (1.165 eV). With n = 2 targets and box 45:  2.851 eV,
-    #   175 / 174 meV, q = -0.89 / -0.72.
+    #   REPORT.  Run on 25-Dec-2026, 20 min:  Gamma = 174 meV (Coulomb) and 173 meV (Babushkin) against the measured 174 meV. The
+    #   resonance lies 1.165 eV below the 2p threshold, as measured. A cutoff of 1.5 Ha gives 2.827 eV, 175 / 174 meV, q = -0.83 / -0.76.
+    #   With n = 2 targets, a box of 45 and a cutoff of 2 Ha:  2.851 eV, 175 / 174 meV, q = -0.89 / -0.72.
     #
-    #   q = -0.83 and -0.76 is more negative than the published -0.52(10), but q depends on the fit. The points of Fig. 2 in [1], fitted
+    #   q = -0.81 and -0.75 is more negative than the published -0.52(10), but q depends on the fit. The points of Fig. 2 in [1], fitted
     #   as here, give q = -0.71(7) and Gamma = 163(9) meV, and between -0.40 and -0.71 with other windows and backgrounds. Fitted as here,
     #   the earlier R-matrix calculations shown in that figure give -0.58 (Kim et al., Phys. Rev. A 61, 062701 (2000)) and -0.83 (Tully
     #   et al., J. Phys. B 23, 3811 (1990)). A smaller difference in shape remains: laid on the points of 2p4s with a free shift and
-    #   scale, the rms deviation is 0.22 / 0.18 Mb here, 0.09 Mb for Kim et al. and 0.20 Mb for Tully et al.
+    #   scale, the rms deviation is 0.20 / 0.17 Mb here, 0.09 Mb for Kim et al. and 0.20 Mb for Tully et al.
     #
-    #   2p3d IS NOT FITTED HERE, as it is far narrower than any sensible mesh. In a box of 30 with a mesh of 0.05 meV, it lies at
-    #   2.603 eV with Gamma = 0.012 / 0.013 meV and q = -16 / -23. Folded with the resolution of 12 meV used in [2], its
-    #   peak reaches 3.3 / 4.7 Mb, against 4.6 Mb there. Its strength thus depends on the gauge by a factor of two, and with n = 2 targets
-    #   even the sign of q changes. Energies closer than 1.0e-6 Ha to a pole are refused, which for such a narrow resonance can hit the
-    #   maximum itself.
+    #   2p3d IS NOT FITTED HERE, as it is far narrower than any sensible mesh. In a box of 30 with a cutoff of 2 Ha and a mesh of
+    #   0.05 meV, it lies at 2.603 eV with Gamma = 0.012 / 0.013 meV and q = -16 / -23. Folded with the resolution of 12 meV used in [2],
+    #   its peak reaches 3.3 / 4.7 Mb, against 4.6 Mb there. Its strength thus depends on the gauge by a factor of two, and with n = 2
+    #   targets even the sign of q changes. Energies closer than 1.0e-6 Ha to a pole are refused, which for such a narrow resonance can hit
+    #   the maximum itself.
+
+elseif  false
+    # Last visit:  25-Dec-2026
+    # Last successful:  unknown ... see the report below.
+    #
+    # Branch c (COMPACT 4l ORBITALS):  2p3s and 2p4s as in the branches a and b, but with one more compact orbital 4s, 4p, 4d and 4f for
+    #   each kappa and with free f waves, for the correlation of the two outer electrons.
+    #
+    #   ADDING TARGETS IS NOT VARIATIONAL AT A FIXED CUTOFF: the functions of the free electron are orthogonal to all target orbitals, and
+    #   the cutoff then removes a part of what they described before. Compare with a higher cutoff before trusting such orbitals.
+    grid        = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 40.0)
+    settings    = PhotoIonizationRmatrix.Settings(settings, kappaList=[-1, 1, -2, 2, -3, 3, -4])
+    targets     = berylliumTargets(["2s", "2p", "3s", "3p", "3d"], nm, grid, settings; compact=true)
+    groundLevel = berylliumGroundLevel(targets, nm, grid, settings)
+    limit       = (targets[2].energy - targets[1].energy) * hartree_eV
+    println("\n  Ionization energy:  $(round((targets[1].energy - groundLevel.energy) * hartree_eV, digits=3)) eV  (measured: 9.323)")
+    println("  2p threshold:       $(round(limit, digits=3)) eV above 2s  (measured: 3.960)")
+
+    epsilons = vcat( collect(range(0.90, 2.35, length=36)), collect(range(2.64, 3.08, length=36)) )
+    results  = PhotoIonizationRmatrix.computeCrossSectionsResolved(groundLevel, targets, LevelSymmetry(AngularJ64(1), Basics.minus),
+                   nm, grid, targets[1].energy - groundLevel.energy .+ epsilons ./ hartree_eV, settings)
+    println("\n                       E_r [eV]    below the 2p limit [eV]    Gamma [meV]      q")
+    for  (name, window, widths) in [("2p3s", 1:36, 0.1 .* 1.3 .^ (0:8)), ("2p4s", 37:72, 0.03 .* 1.3 .^ (0:8))],
+         (gauge, sigma) in [("Coulomb  ", [r.crossSection.Coulomb for r in results]),
+                            ("Babushkin", [r.crossSection.Babushkin for r in results])]
+        f = fitFanoProfile(epsilons[window], sigma[window], widths)
+        println("  $name  $gauge      $(round(f.Er, digits=3))             $(round(limit - f.Er, digits=3))                " *
+                "$(round(1000*f.Gamma, digits=1))        $(round(f.q, digits=2))")
+    end
+    println("  measured [1], 2p3s                       2.388                531          -0.93")
+    println("  measured [1], 2p4s   2.789               1.165                174          -0.52")
+    #
+    #   REPORT.  Run on 25-Dec-2026, 53 min:  the energies below the 2p limit increase to 2.342 / 2.343 eV for 2p3s and to 1.172 eV for
+    #   2p4s. The parameters depend on the fit, see branch b; the points of [1], fitted as here, give the last line of the table and
+    #   q = -0.82 for 2p3s, -0.68 for 2p4s. In comparison with these, the compact orbitals improve on the targets n <= 3
+    #   (Coulomb / Babushkin, box 40, cutoff 4 Ha):
+    #                                  ionization     2p3s:  below limit    Gamma [meV]      2p4s:  below limit    Gamma [meV]
+    #     targets n <= 3               9.280 eV       2.328 / 2.329 eV      519 / 520        1.165 / 1.166 eV      173 / 173
+    #     with compact 4l orbitals     9.294 eV       2.342 / 2.343 eV      506 / 507        1.172 / 1.172 eV      168 / 167
+    #     measured, fitted as here     9.323 eV       2.365 eV              474              1.176 eV              165
+    #   The rms deviation from the points of 2p4s, as defined in branch b, decreases to 0.18 / 0.14 Mb.
+    #
+    #   STILL MISSING: the polarization of the 1s^2 core, which is frozen here. With the targets n <= 3, a cutoff of 10 Ha instead of 4 Ha
+    #   shifts 2p3s by 0.004 eV only; this was not tested with the compact orbitals. The true levels 1s^2 4l of Be^+ instead of the compact
+    #   orbitals (cutoff 1.5 Ha) improve 2p3s as well, but shift 2p4s in the wrong direction.
 end
 
 setDefaults("print summary: close", "")
