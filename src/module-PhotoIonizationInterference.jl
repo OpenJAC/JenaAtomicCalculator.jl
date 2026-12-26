@@ -21,9 +21,8 @@
     attached on the same side as the OTHER term's non-continuum state -- the excitation step is bound-bound throughout (i and d are
     both ordinary bound levels, exactly as in a standalone `PhotoExcitation` computation) and the decay step ends in the SAME
     (f, kappa) continuum channel the direct term reaches. This structural symmetry is why NO extra degeneracy-ratio normalization
-    constant is needed here, unlike the sqrt((2Jf+1)/(2Ji+1)) factor `PhotoRecombinationInterference.dielectronicNormalization`
-    derives -- see `PhotoIonizationInterference.photoionizationNormalization`'s own docstring for the argument and for how it is
-    checked rather than merely asserted.
+    constant is needed here -- see `PhotoIonizationInterference.photoionizationNormalization`'s own docstring for the argument and
+    for how it is checked rather than merely asserted.
 
     THE CONTINUUM-PHASE-CONVENTION MISMATCH, FOUND BY READING THE CODE, NOT BY ASSUMING THE TWO MODULES AGREE.
     `PhotoIonization.amplitude` multiplies its real reduced matrix element by i^(-l) exp(-i phase); `AutoIonization.amplitude`
@@ -291,8 +290,7 @@ end
             A_excite(i-->d) * A_decay(d-->f,kappa) / (E_i + omega - E_d + i Gamma_d/2) ,
 
         with NO extra normalization constant -- see `PhotoIonizationInterference.photoionizationNormalization`'s own docstring for
-        why none is needed here, unlike the sqrt((2Jf+1)/(2Ji+1)) factor `PhotoRecombinationInterference.dielectronicNormalization`
-        derives for the structurally different RR/DR case. A value::EmPropertyC is returned.
+        why none is needed here. A value::EmPropertyC is returned.
 
         The excitation amplitude is a plain bound-bound `PhotoEmission.amplitude(Absorption(),...)` call -- exactly the amplitude
         `PhotoExcitation` itself uses -- carrying no continuum-phase ambiguity at all, since both i and d are ordinary bound
@@ -339,22 +337,17 @@ end
 
 """
 `PhotoIonizationInterference.photoionizationNormalization(initialLevel::Level, dLevel::Level)`
-    ... supplies the constant N that would put the resonant amplitude on the same footing as the direct one, analogous to
-        `PhotoRecombinationInterference.dielectronicNormalization`. STRUCTURAL ARGUMENT FOR N = 1, not assumed: the direct
-        amplitude's bra is the BOUND initial level i and its ket is the (f, kappa) J_t CONTINUUM state; the resonant amplitude's
-        two halves share exactly those same two ends -- `PhotoEmission.amplitude(Absorption(),...)` has bra i and ket d (both
-        bound, d carrying the SAME J_t the channel itself carries), and `AutoIonization.amplitudeForPhotoionizationConvention` has
-        bra d and ket (f, kappa) J_t -- so NEITHER half introduces a continuum electron on the side the direct term does not
-        already carry one. This is the opposite of the RR/DR case, where the capture amplitude's bra (i, kappa) J_t already
-        carries a continuum electron that the direct term's OWN bra does too, while the stabilization amplitude's bra/ket (d, f)
-        are both bound -- an asymmetric structure that is exactly what forces `dielectronicNormalization`'s derived factor.
+    ... supplies the constant N that would put the resonant amplitude on the same footing as the direct one. STRUCTURAL ARGUMENT FOR N = 1,
+        not assumed: the direct amplitude's bra is the BOUND initial level i and its ket is the (f, kappa) J_t CONTINUUM state; the resonant
+        amplitude's two halves share exactly those same two ends -- `PhotoEmission.amplitude(Absorption(),...)` has bra i and ket d (both
+        bound, d carrying the SAME J_t the channel itself carries), and `AutoIonization.amplitudeForPhotoionizationConvention` has bra d and
+        ket (f, kappa) J_t -- so NEITHER half introduces a continuum electron on the side the direct term does not already carry one.
 
         THIS VALUE IS NOT TRUSTED ON THE STRENGTH OF THE ARGUMENT ALONE: example-Dy.jl's own branch measures the ratio of the
         integrated resonant-alone cross section (interference and the direct term both switched off) to the independently
         computed sum rule `2 pi^2 alpha f_exc BR_auger` -- `f_exc` from `PhotoExcitation.computeAmplitudesProperties` and
         `BR_auger` from `AutoIonization.computeLines`/`displayLifetimes`, both already-validated existing functions -- and reports
-        the measured ratio, exactly the discipline `dielectronicNormalization`'s own docstring describes for its case. A
-        value::Float64 is returned.
+        the measured ratio. A value::Float64 is returned.
 """
 function photoionizationNormalization(initialLevel::Level, dLevel::Level)
 

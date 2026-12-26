@@ -302,7 +302,6 @@ function computeAmplitudesProperties(pathway::PhotoRecombinationInterference.Pat
     contSettings = Continuum.Settings(isnothing(settings.continuumExchange) ? false : settings.continuumExchange, nrContinuum)
     redFLevel    = Basics.generateLevelWithSymmetryReducedBasis(pathway.finalLevel, pathway.finalLevel.basis.subshells)
     newiLevel    = Basics.generateLevelWithSymmetryReducedBasis(pathway.initialLevel, redFLevel.basis.subshells)
-    nFactor      = PhotoRecombinationInterference.dielectronicNormalization(pathway.initialLevel, pathway.finalLevel)
     totalEnergy  = pathway.initialLevel.energy + pathway.electronEnergy
     newPartialWaves = PhotoRecombinationInterference.PartialWave[]
 
@@ -338,7 +337,7 @@ function computeAmplitudesProperties(pathway::PhotoRecombinationInterference.Pat
                 if  settings.includeDR
                     for  dLevel  in  pathway.intermediateLevels
                         if  LevelSymmetry(dLevel.J, dLevel.parity) != ch.symmetry    continue    end
-                        ampDR = ampDR + nFactor * PhotoRecombinationInterference.amplitudeDR(mp, pw.kappa, phase, dLevel, newfLevel,
+                        ampDR = ampDR + PhotoRecombinationInterference.amplitudeDR(mp, pw.kappa, phase, dLevel, newfLevel,
                                             newcLevel, redFLevel, totalEnergy, pathway.photonEnergy,
                                             get(widths, dLevel.index, 0.), grid, settings)
                     end
@@ -384,7 +383,9 @@ end
 
             A_capture(d) * A_radiative(f <-- d) / (E_total - E_d + i Gamma_d / 2) ,
 
-        without the overall normalization, which `dielectronicNormalization` supplies once per pathway.  The stabilizing amplitude is
+        This amplitude can be added to the direct one without any further factor: With sigma_RR = 8 pi^3 alpha^3 omega / (beta^2 gamma^2)
+        / (2J_i+1) Sum |A|^2, the resonant term alone, integrated over an isolated resonance, gives the dielectronic resonance strength
+        S = (pi^2/E_res) (2J_d+1)/(2(2J_i+1)) Gamma_a A_r / Gamma_d;  see branch b of example-Dx.jl.  The stabilizing amplitude is
         evaluated at the photon energy of the overall process rather than at E_d - E_f.  A value::EmPropertyC is returned.
 
         The capture amplitude comes from `AutoIonization.captureAmplitude`, which is the incoming-wave variant of the Auger amplitude and
@@ -589,28 +590,6 @@ function determinePathways(finalMultiplet::Multiplet, intermediateMultiplet::Mul
     end
 
     return( pathways )
-end
-
-
-"""
-`PhotoRecombinationInterference.dielectronicNormalization(initialLevel::Level, finalLevel::Level)`
-    ... to supply the constant N that puts the resonant amplitude on the same footing as the direct one, so that the two may be added.
-
-        N is fixed by requiring that the resonant term ALONE, integrated over one isolated resonance, reproduce the standard dielectronic
-        resonance strength S = (pi^2/E_res) (2J_d+1)/(2(2J_i+1)) Gamma_a A_r / Gamma_d.  Carrying JAC's own three normalizations through
-        that condition -- Gamma_a = 2 pi Sum |A_Auger|^2, A_r = 8 pi alpha omega/(2J_d+1) Sum |A_rad|^2, and
-        sigma_RR = (1/beta gamma^2) 8 pi^3 alpha^3 omega/(2J_f+1) Sum |A_RR|^2 -- everything cancels except
-
-            N = sqrt( (2J_f+1) / (2J_i+1) ) .
-
-        This value is DERIVED, and the derivation is not trusted on its own: branch b of example-Dx.jl measures the ratio of the
-        integrated resonant cross section to the resonance strength of the DielectronicRecombination module and reports it.  A
-        value::Float64 is returned.
-"""
-function dielectronicNormalization(initialLevel::Level, finalLevel::Level)
-    wa = sqrt( (Basics.twice(finalLevel.J) + 1.0) / (Basics.twice(initialLevel.J) + 1.0) )
-
-    return( wa )
 end
 
 

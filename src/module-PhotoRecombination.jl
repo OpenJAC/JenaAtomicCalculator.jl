@@ -387,6 +387,9 @@ end
     ... computes the photo-recombination cross section from the amplitudes of the given line, restricted to the given multipoles; a
         cs::EmProperty is returned.
 
+        The cross section is averaged over the magnetic substates of the initial ion, i.e. divided by (2J_i+1). With this factor, it
+        fulfills the detailed balance  sigma_RR / sigma_PI = (2J_f+1)/(2J_i+1) (alpha omega)^2 / p^2  with the photoionization of the final level.
+
         No gauge branching is needed: abs2 of an EmPropertyC is an EmProperty, so the sum stays gauge-paired by construction, and a magnetic
         amplitude -- equal components -- enters both gauge sums by itself.
 
@@ -399,7 +402,7 @@ function computeCrossSectionForMultipoles(multipoles::Array{EmMultipole,1}, line
         if  !(ma.multipole  in  multipoles)     continue    end
         cs = cs + abs2(ma.amplitude)
     end
-    csFactor = 8 * pi^3 * Defaults.getDefaults("alpha")^3 * line.photonEnergy / (Basics.twice(line.finalLevel.J)+1)
+    csFactor = 8 * pi^3 * Defaults.getDefaults("alpha")^3 * line.photonEnergy / (Basics.twice(line.initialLevel.J)+1)
     return( 1.0 / line.betaGamma2 * (csFactor * cs) )
 end
 
@@ -507,7 +510,7 @@ function computeLinesWithContinuumOrbital(finalMultiplet::Multiplet, initialMult
             end
             push!(newPartialWaves, PhotoRecombination.PartialWave(pw.kappa, en, phase, newChannels))
         end
-        csFactor     = 8 * pi^3 * Defaults.getDefaults("alpha")^3 * line.photonEnergy / (Basics.twice(line.finalLevel.J)+1)
+        csFactor     = 8 * pi^3 * Defaults.getDefaults("alpha")^3 * line.photonEnergy / (Basics.twice(line.initialLevel.J)+1)
         crossSection = 1.0 / line.betaGamma2 * (csFactor * cs)
         push!( newLines, PhotoRecombination.Line(line.initialLevel, line.finalLevel, line.electronEnergy,
                                                        line.photonEnergy, line.betaGamma2, energyGrid.wt[ie],
