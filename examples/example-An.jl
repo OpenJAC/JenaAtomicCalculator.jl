@@ -45,7 +45,7 @@ if  true
     println(">> trivial-identity check (same basis on both sides): worst |P_new - P_old| = $worst2")
     #
 elseif  true
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  30-Jul-2026
     # Branch b: Stage 3 -- CI-vector counter-rotation, validated in isolation from Stage 1's specific
     #   biorthogonalizing choice. A minimal complete active space (1 electron among {3s,4s}, so the full CI
@@ -246,7 +246,7 @@ elseif  false
     perform(compShared; output=true)
     #
 elseif  false
-    # Last visit:  13-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  13-Dec-2026   ## 2p overlap defect 4.77e-4/4.90e-4 (vs branch c's uncorrelated
     #   5.55e-4/5.60e-4, ~14% smaller, mechanism confirmed composable with correlation); the line's own
     #   rate change (x23-x1326 raw) is NOT a trustworthy number -- CF critical (<0.05) on 5 of 6 computed

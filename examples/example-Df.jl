@@ -218,7 +218,7 @@ elseif  false
     perform(wc)
     #
 elseif  false
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # --- Branch d: branch b)'s Xe53+ literature case through the RE-STRUCTURED route.
     #
     # The regression that matters most: the six resonances matched against Harman in branch b) must stay within
@@ -337,6 +337,7 @@ elseif  false
     perform(we)
     #
 elseif  false
+    # Last visit:  25-Dec-2026 (RAISED -- the pure-sine normalization has not reached its asymptotic form in this box)
     # Last visit:  07-Nov-2026   (RAISED -- see priority item 9)
     # Last visit:  16-Oct-2026 (TIMED OUT at 500 s)
     # --- Branch f: Delta-n = 0 DR of Be-like Au75+ (Z=79) with a high-n Rydberg spectator -- the first branch
@@ -502,6 +503,7 @@ elseif  false
     perform(wf)
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last visit:  08-Nov-2026 (TIMED OUT at 500 s)
     # Last visit:  20-Oct-2026 (TIMED OUT at 500 s)
     # --- Branch g: DR of H-like C5+ (Z=6) into He-like C4+ with the core excited to 2p and the electron captured
@@ -735,7 +737,7 @@ elseif  false
     perform(wh)
     #
 elseif  true
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # --- Branch h: K-LL DR of Li-like C3+ (Z=6) with the initial ion HYPERFINE-RESOLVED -- the first branch that
     #     exercises module-DielectronicRecombination-inc-HF-resolved.jl on the dimension where the physics lives.
     #

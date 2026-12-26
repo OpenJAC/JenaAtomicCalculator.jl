@@ -149,8 +149,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:      26-Aug-2026
+    # Last visit:  25-Dec-2026
     # Last successful: 26-Aug-2026
     #
     # Branch c: THE MACHINERY ITSELF -- what rho_kq is, and what it is not allowed to do.

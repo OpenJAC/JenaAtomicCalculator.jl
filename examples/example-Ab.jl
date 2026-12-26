@@ -3,6 +3,7 @@ println("Ab) Apply & test the  a SCF field: B-spline primitives and one-particle
 #
 
 if  true
+    # Last visit:  25-Dec-2026
     # Last successful:  29-Jul-2026 (re-verified bit-identical after the ALField promotion/rename, see below)
     # Branch 0 (19-Jul-2026, migrated to ALFieldClaude2 28-Jul-2026, PROMOTED to plain ALField 29-Jul-2026):
     # the simplest possible non-trivial case for the full (non-local-exchange) average-level (AL) Dirac-Fock
@@ -64,7 +65,7 @@ if  true
     wb = perform(wa)
 
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown -- HISTORICAL RECORD, no longer reproducible as written (see note below)
     # Branch 0-reference: originally the same He 1s^2 case as Branch 0 above, but with the ORIGINAL, un-fixed
     # Basics.ALField() -- kept here for direct comparison. Result on the 62-spline baseline grid (19-Jul-2026):
@@ -113,7 +114,7 @@ elseif  false
     wb = perform(wa)
 
 elseif  true
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown
     # Compute different direct potentials for the charge density of a given level 
     # (a Radial.Grid(...; NoPoints = 900) call stood here until 29-Aug-2026: the keyword became `rbox`, and the

@@ -58,8 +58,8 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  20-Oct-2026
-    # Last reproduced:  20-Oct-2026 (1 of 1 numbers on the claim line)
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (1 of 1 numbers on the claim line)
     #
     # Last successful:  15-Jul-2026
     # Branch 3: Empirical.photoexcitationPlasmaRatePerIon and photodeexcitationPlasmaRatePerIon --

@@ -65,9 +65,8 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     #
-    # Last visit:  16-Oct-2026
     # Last successful:  unknown -- deliberately left undated, see below.
     # Branch 2: Empirical.inelasticHCollisionRateMatrix -- the full K_if(T) rate-coefficient matrix (neutralization,
     #   ion-pair formation, excitation, de-excitation) for the same Ba2+/Ba+ + H(H^-) system, at several temperatures,

@@ -161,6 +161,7 @@ if true
     wb = perform(computation, output=true)
     #
 elseif false
+    # Last visit:  25-Dec-2026 (RAISED -- the mesh has only 18 points per oscillation for the 322 Ha electron, as on 08-Nov-2026)
     #
     # Last visit:      08-Nov-2026 (RAISED -- Continuum.normalizeOrbitalCoulombFunctions() CANNOT BE TRUSTED
     #                    at 322 Ha, 18 points/oscillation; same settled mesh-too-coarse mechanism as

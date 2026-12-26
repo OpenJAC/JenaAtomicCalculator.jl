@@ -180,7 +180,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  21-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch d: THE NUCLEAR MODEL IS NOT A DETAIL HERE.  These amplitudes are nuclear-overlap quantities: the operator
@@ -460,7 +460,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  22-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch h: THE NEUTRON SKIN -- a sensitivity study, and a limitation of this module made quantitative.
@@ -583,8 +583,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  22-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch i: NUCLEAR DEFORMATION -- a gap made visible, and it is not the gap that was expected.

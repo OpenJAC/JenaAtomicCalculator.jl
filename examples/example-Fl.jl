@@ -77,6 +77,8 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  25-Dec-2026 (run after the earlier branch it needs)
+    # Last reproduced:  25-Dec-2026 (2 of 2 numbers on the claim line)
     # Last visit:  07-Nov-2026   (NEEDS AN EARLIER BRANCH OF THIS FILE)
     # Last visit:  20-Oct-2026 (NEEDS AN EARLIER BRANCH OF THIS FILE)
     # Last reproduced:  07-Nov-2026 (2 of 2 totals on the claim line, plus 79 of 79 branching sums at 1.00000000)
@@ -124,6 +126,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  25-Dec-2026 (RAISED -- the file of example-Fi.jl branch a had been overwritten by branch a of this file within the same hour)
     # Last visit:  24-Aug-2026
     # Last successful:  24-Aug-2026 ... seconds, once both computations exist.  THE COMPARISON IS NOW A REAL ONE:
     #   Cascade.EiiRateCoefficients turns both channels into the same quantity, so they can simply be divided.

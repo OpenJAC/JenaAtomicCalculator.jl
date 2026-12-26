@@ -144,7 +144,7 @@ grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.0e-2, rb
 ##  DIAGNOSTICS -- run this first on any new system
 ## =====================================================================================================
 if  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  07-Aug-2026
     #
     # DATED for what a diagnostic can verify: that it reports the right thing, in the right order, with the
@@ -385,8 +385,7 @@ elseif  false
     perform(wa)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # 07-Aug-2026: NOT successful -- n_max = 12 is far from converged
     #
     # RE-RUN 07-Aug-2026 AFTER THE EXCHANGE-PHASE FIX. Babushkin, and the deviation from the non-relativistic
@@ -451,8 +450,7 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # OWN GRID: the file-level grid (80 a.u.) is refused for this branch, which wants about 255 a.u.
     # A local grid leaves the branches that are already matched undisturbed; hp = rbox/300.
     grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 0.8500, rbox = 255.0)
@@ -518,6 +516,7 @@ elseif  false
     perform(wc)
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last visit:  16-Oct-2026        ## NOT successful: correlation-limited, plus the open prefactor
     #
     # RE-RUN 07-Aug-2026 AFTER THE EXCHANGE-PHASE FIX: He Bab = 2.670 /s, Ar16+ Bab = 1.543e7 /s.
@@ -716,7 +715,7 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # 07-Aug-2026: NOT successful -- the Green route remains worse than the multiplet one
     #
     # RE-RUN 07-Aug-2026 AFTER THE EXCHANGE-PHASE FIX: Bab = 1.144 /s, Cou/Bab = 0.349, against the multiplet
@@ -842,6 +841,7 @@ elseif  false
 ##  rather than spontaneous; the observables are cross sections, not rates)
 ## =====================================================================================================
 elseif  true
+    # Last visit:  25-Dec-2026
     # OWN GRID for this branch: Bsplines.checkGridRepresentation refused the one used here and named
     # about 209.0 a.u. as the box this branch's subshells want. A local grid is used rather than
     # changing a shared one, so the branches that are already matched are not disturbed -- a box too
@@ -922,7 +922,7 @@ elseif  true
     perform(wd)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  07-Aug-2026        ## for the ANGULAR structure; the absolute scale is NOT verified
     #
     # DATED on the same basis as branch g, and BIT-IDENTICAL across blocker A2 -- which is itself the check:
@@ -1015,7 +1015,7 @@ elseif  false
     perform(wi)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # OWN GRID: the file-level grid (80 a.u.) is refused for this branch, which wants about 209 a.u.
     # A local grid leaves the branches that are already matched undisturbed; hp = rbox/300.
     grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 0.6967, rbox = 209.0)

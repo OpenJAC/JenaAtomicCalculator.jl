@@ -41,8 +41,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  18-Aug-2026
     # Branch d: FOUR open shells -- exercises LSjj.GeneralOpenShells(4); no prior hand-derived code
     #   exists for this shell count, so this is the first-ever 4-open-shell jj-LS transformation in JAC.
@@ -99,8 +98,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  true
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  18-Aug-2026
     # Branch g: GROUND-LEVEL CLASSIFICATION of an open f-shell, Dy^3+ (Dy IV) 4f^9, against NIST ASD.
     #   THIS BRANCH EXERCISES THE WORK OF 10-Aug-2026 and could not have been run before it. Two things had

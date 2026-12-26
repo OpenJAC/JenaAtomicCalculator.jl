@@ -18,9 +18,7 @@ Xp1 = Basic(:Xp1);   Xm2 = Basic(:Xm2);   Xp2 = Basic(:Xp2);   Xm3 = Basic(:Xm3)
 J   = Basic(:J)
 
 if  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  16-Oct-2026
-    # Last visit:  21-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  21-Dec-2026   -- a tree recoupled with ITSELF returns delta(j1, j2, j3) alone -- weight 1, phase 0, no Wigner symbol
     #                                    and no summation left: unity on the triangle, zero off it
     # Compute 
@@ -28,7 +26,7 @@ if  false
     wa       = RacahAlgebra.evaluate(leftCsq, leftCsq)   
     #
 elseif false
-    # Last visit:  21-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  21-Dec-2026   -- the textbook (j1 j2) j3 <-> j1 (j2 j3): agrees with a Clebsch-Gordan brute force on 3 of 3
     #                                    couplings
     # Compute 
@@ -46,7 +44,7 @@ elseif false
     @time  wa       = RacahAlgebra.evaluate(leftCsq, rightCsq)    
     #
 elseif false
-    # Last visit:  21-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  21-Dec-2026   -- jjJ for two open shells, two different trees: agrees with a Clebsch-Gordan brute force on 2 of 2
     #                                    couplings
     # jjJ-recoupling, two open shells
@@ -68,8 +66,7 @@ elseif false
     wa       = RacahAlgebra.evaluate(leftCsq, rightCsq)    
     #
 elseif true
-    # Last visit:  16-Oct-2026
-    # Last visit:  21-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  21-Dec-2026   -- jjJ for THREE open shells: agrees with a Clebsch-Gordan brute force on 1 of 1 coupling here and on
     #                                    120 of 120 assignments in a dedicated sweep, worst 8.9e-16;  repaired this day, it had been too
     #                                    large by 6.00, 6.55 and 8.37 at three different momenta
@@ -81,8 +78,7 @@ elseif true
     wa       = RacahAlgebra.evaluate(leftCsq, rightCsq)   
     #
 elseif true
-    # Last visit:  20-Oct-2026
-    # Last visit:  21-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  21-Dec-2026   -- four momenta, two different trees: agrees with a Clebsch-Gordan brute force on 2 of 2 couplings
     # Compute 
     leftCsq  = RacahAlgebra.Csq( RacahAlgebra.Csq(j1,j2,j5), RacahAlgebra.Csq(j3,j4,j6), j7 )

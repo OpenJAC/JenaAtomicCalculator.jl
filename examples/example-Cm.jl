@@ -3,6 +3,7 @@ println("Cm) Apply & test the StarkZeeman module (exact ASF-basis diagonalizatio
 println("    static E and/or B fields of arbitrary relative direction).")
 
 if  false
+    # Last visit:  25-Dec-2026
     # Last successful:  01-Aug-2026
     # Branch a: hydrogen n=2 manifold (2s_1/2, 2p_1/2, 2p_3/2), E field along the quantization axis
     #   (eDirection default (0,0,1), i.e. q=0 only). This is the SAME system used to empirically

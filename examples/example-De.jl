@@ -59,7 +59,7 @@ if  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last reproduced:  18-Oct-2026 (4 of 4 to 1e-5)
     # Last successful:  28-Aug-2026 -- REPRODUCES ALL FOUR WIDTHS EXACTLY: 7.987094e-02, 7.970066e-02,
     # 7.938559e-02 and 4.612132e-02 eV, against the recorded 0.0799, 0.0797, 0.0794, 0.0461 eV.
@@ -124,8 +124,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last reproduced:  20-Oct-2026 (2 of 2 numbers on the claim line)
     # Last successful:  17-Oct-2026  ## widths 0.102017 and 0.101619 eV, box 33.1 a.u., 4s_1/2 at 0.797
     # Resonant L_23 - M_23 M_23 Auger spectrum of argon (2p-hole with a 4s Rydberg spectator, decaying via a
@@ -196,7 +195,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  true
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # Last visit:  26-Oct-2026   ## three runs: 3P_2 both branches 598.3221e-7, 3P_2 continuum-only 187.6895e-7,
     #   1D_2 both branches 765.3257e-7, all at the converged nInt 24 / factor 8 / maxKappa 4
     # Last successful:  unknown ...
@@ -468,7 +467,7 @@ elseif  true
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # Last visit:  26-Oct-2026   ## 3P_2 (level 1) 132528.6320e-7 a.u. = 360.63 meV, REPRODUCING the 25-Oct
     #   value to the digit, and 1D_2 (level 4) 130617.3264e-7 = 355.43 meV;  41 channels each.  The width is
     #   nearly LEVEL-INDEPENDENT -- 1.4 % apart -- which matters because the measured 323(15) meV belongs to the

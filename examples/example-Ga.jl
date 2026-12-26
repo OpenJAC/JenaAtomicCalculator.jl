@@ -4,6 +4,7 @@ println("Ga) Symbolic evaluation by means of special values & recursion relation
 using SymEngine
 
 if      false   
+    # Last visit:  25-Dec-2026
     # Last successful:  13May2024
     # Use recursion relations for Wigner 3j symbols
     ja  = Basic(:ja);    jb = Basic(:jb);    jc = Basic(:jc);    ma = Basic(:ma);    mb = Basic(:mb);    mc = Basic(:mc)
@@ -14,9 +15,7 @@ if      false
     ## wa  = RacahAlgebra.recursionW3j(w3j, RacahAlgebra.RecursionW3jLouck())
     #
 elseif  false 
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
-    # Last visit:  21-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  21-Dec-2026   -- the special value of selectW3j(8) reproduces the symbol on 12 informative assignments, worst
     #                                    1.388e-17
     # Last successful:  13May2024
@@ -41,8 +40,7 @@ elseif  false
     RacahAlgebra.evaluate(rex, special=true)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  20-Nov-2026   ## reduces to one W6j both ways (direct evaluate and equivalentForm+special);
     # substituting a=1,b=2,c=1,d=2,ee=2,f=2 gives -0.0305505 against the exact Wigner_9j -0.0305505 (e4f1605c)
     # Look for special value for Wigner 9j symbol
@@ -70,8 +68,7 @@ elseif  false
     rex  = RacahAlgebra.evaluate(rex)
     #
 elseif  true
-    # Last visit:  07-Nov-2026
-    # Last visit:  21-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last reproduced:  21-Dec-2026   -- the claim line below came back character for character
     # Last successful:  20-Nov-2026   ## closes cleanly to the textbook Racah form: (-1)^(3*Jab-L-jb-jc) *
     # delta(Jab,Jcd) * delta(-Mab,-Mcd) * W6j{jc,jd,Jab;jb,ja,L}, no leftover 3j/CG/summation; byte-identical on rerun
@@ -105,7 +102,7 @@ elseif  false
     rex  = RacahAlgebra.evaluate(rex)
     #
 elseif  false
-    # Last visit:  21-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  21-Dec-2026   -- the special value of selectW3j(16), W3j(j, j, 2; m, -m, 0), reproduces the symbol on 22 informative
     #                                    assignments, worst 5.551e-17
     # Test for special values of Wigner 3j symbols; selectW3j(1..16)
@@ -114,9 +111,7 @@ elseif  false
     rex = RacahAlgebra.evaluate(rex, special=true);     println("rex-special value   = $rex")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
-    # Last visit:  21-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  21-Dec-2026   -- the special value of selectW6j(22), W6j{a, b, c; 2, c, b}, reproduces the symbol on 168 informative
     #                                    assignments, worst 4.163e-17
     # Test for special values of the Wigner 6j symbols; selectW6j(1..22)

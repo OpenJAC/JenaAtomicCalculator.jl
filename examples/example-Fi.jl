@@ -66,8 +66,8 @@ grid = Radial.Grid(Radial.Grid(true); rnt = 4.0e-6, h = 5.0e-2, hp = 0.8e-2, rbo
 
 
 if  true
+    # Last visit:  25-Dec-2026
     # Last visit:  07-Nov-2026   (TIMED OUT at 500 s)
-    # Last visit:      24-Aug-2026
     # Last successful: 24-Aug-2026 ... see the REPORT below; the record that follows is the 08-Aug run, whose
     #                  numbers all still stand.
     #
@@ -125,9 +125,9 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last visit:  08-Nov-2026 (TIMED OUT at 500 s)
     # Last visit:  07-Nov-2026   (TIMED OUT at 500 s)
-    # Last visit:      08-Aug-2026
     # Last successful: 08-Aug-2026 ... ~51 min for the three caps.  Summed Omega over the 1s 2s 2p levels, one
     #                  excited block, two impact energies:
     #                      maxKappa   Omega(1000 eV)   Omega(4000 eV)   trend      cost
@@ -240,6 +240,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  25-Dec-2026 (run after the earlier branch it needs)
     # Last visit:  18-Oct-2026 (NEEDS AN EARLIER BRANCH OF THIS FILE)
     # 08-Aug-2026 ... the empirical side alone, seconds.  alpha^EA for Li-like C [cm^3/s]:
     #                      1.0e+06 K   (kT =   86 eV)   2.2406e-11

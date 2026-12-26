@@ -8,7 +8,7 @@ println("    complementary (non-CSF, ab-initio point-charge + Dirac-DFT determin
 using Printf
 
 if  true
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  28-Aug-2026 -- RE-RUN, AND BOTH GROUP-THEORY PREDICTIONS HOLD EXACTLY. J = 3/2 (Gamma8) does
     # NOT split: all four sublevels sit at 0.000000 cm^-1 and the CXS is 0.000000 exactly. J = 5/2 splits into
     # exactly two groups of 2 and 4: sublevels 1-2 at 0.000000 cm^-1 and sublevels 3-6 at 0.065832 cm^-1, giving
@@ -70,8 +70,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  28-Jul-2026 (illustrative only, see caveats below -- not a literature match)
     # Branch b: real published crystal geometry, illustrative magnitude check (NOT a reproduction of
     #   Table 1). The 6-nearest-neighbor Er2O3 lattice below is transcribed verbatim (charge, distance
@@ -149,8 +148,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  29-Jul-2026
     # Branch c: test the two new features suggested by a re-read of Uldry, Vernay & Delley, Phys.
     #   Rev. B 85, 125133 (2012) -- CrystalField.characteristicSplitting (their CXS, Sec. II F) and
@@ -201,6 +199,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last successful:  22-Aug-2026
     #   [PROVENANCE: produced on Julia 1.10.9, with a Manifest re-resolved for 1.10 because the checkout's Manifest had
     #    been resolved under 1.12.6 on the maintainer machine.  Re-run there to confirm.]
@@ -295,7 +294,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  22-Aug-2026
     #   [PROVENANCE: as branch d.]
     # Branch e: CHARGE COMPENSATION, which is where the inhomogeneous broadening actually comes from.

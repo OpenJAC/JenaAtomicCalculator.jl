@@ -33,7 +33,7 @@ elseif  false
     computeLevelEnergies(Basics.ForGivenConfigs(), configs)
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  27Jun2026
     # He-like isoelectronic sequence Z=4..10: configuration-averaged energies of 1s^2 (ground)
     # and 1s 2p (first excited).  Shows Z^2 scaling and the 1s->2p gap across Be^2+ ... Ne^8+.
@@ -44,7 +44,7 @@ elseif  false
                          plotfile="isoelectronic-he-like.pdf")
     #
 elseif  true
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  27Jun2026
     # Li-like isoelectronic sequence Z=6..14: configuration-averaged energies of 1s^2 2s and 1s 2p^2.
     # Shows the 2s-2p energy splitting and its Z-dependence across C^3+ ... Si^11+.

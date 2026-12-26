@@ -8,8 +8,7 @@ setDefaults("unit: energy", "eV")
 setDefaults("unit: rate", "1/s")
 
 if  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown -- the fit TARGET below is deliberately SYNTHETIC (see this branch's own
     #   comment), so there is nothing measured to verify the result against yet; this demonstrates the
     #   MECHANISM honestly, and earns a date only once a real measured splitting is substituted.
@@ -75,6 +74,7 @@ if  false
     println(">>> source: ", fm.source)
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last successful:  15-Oct-2026
     #
     # Branch b: O VII (Z=8), He-like, 1s2p (J=1 odd: singlet ^1P1 + triplet ^3P1) -- the SIMPLE end of the
@@ -165,7 +165,7 @@ elseif  false
     println("\n>>> source: ", fm.source)
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  15-Oct-2026 -- VERIFIED AS A MECHANISM DEMONSTRATION, not as a close numerical match;
     #   see the branch's own text for exactly what is and is not being claimed.
     #
@@ -223,6 +223,8 @@ elseif  false
     println(">>> J=4: ", fmOrtho4.source, " -- consistent, smaller-in-absolute-terms residual, same relative size")
     #
 elseif  false
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (1 of 1 numbers on the claim line)
     # Last successful:  21-Oct-2026   ## 10 classes (F^0/F^2/F^4/F^6/G^2/G^4/G^6/R^2/R^4/R^6, all (4f,4f)),
     #                                    2 targets, degreesOfFreedom = -8; orthogonal rms = 79.0 cm^-1 against
     #                                    the single-factor route's 1953.7 cm^-1 (24.7x) -- see the branch's own

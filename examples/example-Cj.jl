@@ -196,6 +196,7 @@ elseif true
     println(">> ratio computed/exact [Babushkin] = $(outcome.alpha0.Babushkin/litValue)")
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     #
     # Last successful:  13-Oct-2026
     # Branch D: THE BOUND SUM AGAINST EXACT HYDROGEN -- the trust-building case, and the one that says what a
@@ -275,8 +276,8 @@ elseif  false
     end
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     #
-    # Last visit:  20-Oct-2026
     # Last successful:  unknown
     # Branch F: A REAL ATOM, AND THE UNIT THAT HAS ALREADY COST EIGHT DAYS.
     #

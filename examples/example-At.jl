@@ -50,7 +50,7 @@ if  true
     end
     #
 elseif  true
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  11-Oct-2026
     # Branch (b): THE COUPLED PATH. Part 1 is RIGOROUS: a single active electron has no coupling partner, so
     # couplingEnabled=true must reproduce couplingEnabled=false to the last bit. Part 2 runs the SAME toy
@@ -95,6 +95,7 @@ elseif  true
     println(">> TWO active electrons (toy case): converged = $(respC.converged) after $(respC.nIterations) iterations " *
             "-- see this branch's own comment for why that is not yet expected to be true.")
 elseif  false
+    # Last visit:  25-Dec-2026
     #
     # Last successful:  16-Oct-2026
     #   **WHAT THIS DATE COVERS, because it is narrower than the branch's output.**  VERIFIED: the coupled

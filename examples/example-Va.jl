@@ -12,6 +12,7 @@ if  true
     println(eff)
     #
 elseif false
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ...
     # A real-index, non-absorbing sphere: Qabs must come out exactly zero (energy conservation), and the
     # forward scattering amplitudes S1(0), S2(0) must be exactly equal (a geometric identity, independent
@@ -61,6 +62,7 @@ elseif false
     println("|Etheta diff|=", abs(Et_ext-Et_int), "  |Ephi diff|=", abs(Ep_ext-Ep_int), "  (both must be ~0)")
     #
 elseif false
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ...
     # An INDEX-MATCHED sphere (relativeIndex = 1, physically no particle at all): a_n, b_n must vanish (no
     # scattering) and c_n, d_n must equal 1 (the internal field is simply the unobstructed incident wave) --

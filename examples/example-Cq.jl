@@ -13,7 +13,7 @@ println("Cq) Multipole polarizabilities alpha^(Mp,K) at real and imaginary frequ
 ## statement that nobody has judged the physics yet, not that the branch failed.
 
 if  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last reproduced:  20-Oct-2026 (2 of 2 numbers on the claim line, after the branch was converted to the
     #   standard perform route -- which is what says the conversion changed no physics)
     # Last successful:  unknown ... (the numbers below reproduce; the date is the maintainer's to set -- Rule 7)
@@ -76,7 +76,7 @@ if  false
             "set is nd only)")
     #
 elseif false
-    # Last visit:  19-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... (the numbers below reproduce; the date is the maintainer's to set -- Rule 7)
     # Branch b: THE DYNAMIC POLARIZABILITY ON THE REAL AXIS, through the user-facing `Settings.omegas`.  This is
     #   the ac Stark / trap-depth / magic-wavelength quantity, and it costs nothing beyond the static one.
@@ -117,7 +117,8 @@ elseif false
     println(">> part of a complex quantity;  the warning printed above is the point of including it.")
     #
 elseif false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (3 of 3 numbers on the claim line)
     # Last reproduced:  20-Oct-2026 (3 of 3 numbers on the claim line, after the branch was converted to the
     #   standard perform route:  4.499751433446605 a.u., and the ratios 0.9999995158 and 0.9999545283 -- every
     #   quoted digit unchanged, which is the evidence that the conversion was faithful)
@@ -194,7 +195,7 @@ elseif false
     println(">> C_3 / the exact 1/4                   =  $(oc.atomWallC3/0.25)")
     #
 elseif false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last reproduced:  20-Oct-2026 (3 of 3 numbers on the claim line, after the branch was converted to the
     #   standard perform route with ONE combined perturber computation in place of three:  0.9999995158,
     #   1.0000009257, 1.0000234525 -- every quoted digit unchanged, and C_6 bit-identical to branch c's)
@@ -292,7 +293,7 @@ elseif false
     println(">> IF THIS LINE IS REACHED THE GUARD IS BROKEN -- the call above must have raised.")
     #
 elseif false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... (Rule 7: the conductor limit is checked against an EXACT 1/4 that needs no
     #   literature, and the three limits and the per-pole factor are algebra, but the silica-like number itself
     #   has no published counterpart -- so the judgement, and the date, are the maintainer's)

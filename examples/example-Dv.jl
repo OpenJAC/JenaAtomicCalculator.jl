@@ -16,7 +16,7 @@ println("Dv) Apply & test the ElectronCapture module: capture rates and the ALIG
 # The module implements Eq. (4) of the latter for A_k0, and Eq. (3) for the capture rate itself.
 
 if  false
-    # Last visit:  16-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ...
     #
     # a) K-LL DIELECTRONIC CAPTURE into helium-like carbon: e- + C(5+) 1s -> C(4+) 2l2l'.
@@ -94,8 +94,9 @@ elseif  false
     #
     #
 elseif  true
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (2 of 2 numbers on the claim line)
     # Last visit:  07-Nov-2026   (TIMED OUT at 500 s)
-    # Last visit:  21-Oct-2026
     # Last successful:  21-Oct-2026   ## A_20 = -0.79999 (J = 2) and -0.93832 (J = 1) for 2s_1/2 2p_3/2, with the
     #                                 ## six-resonance table below;  CoulombBreit(1.), maxKappa = 6, rbox = 5 a.u.
     #

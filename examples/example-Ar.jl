@@ -134,8 +134,7 @@ if  false
     # were taken without an intruder check.  Before they are trusted, read the step's warning block.
 
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:      13-Sep-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown -- withdrawn for the reason given in branch (a): the 12-Sep value was earned on
     #                   defective angular coefficients.  Re-run 13-Sep on the repaired code the CI still uses all
     #                   908 CSF and gives -459.76920238 Ha, where it gave -459.93426153.  THE GUARD ITSELF STILL
@@ -274,7 +273,7 @@ elseif  true
     runRas("1-layer",    [RasStep(), layer4])
     runRas("1-layer+PT", [RasStep(), layer4, ptStep])
 elseif  false
-    # Last visit:      16-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown -- AL and 0-layer are VERIFIED against NIST (numbers below); the 1-layer and
     #                   2-layer rows were still running on the compute machine when this was written and are
     #                   NOT yet filled in, so the branch is not yet dated.
@@ -377,8 +376,7 @@ elseif  false
     runRas("0-layer", [RasStep()])
     runRas("1-layer", [RasStep(), RasStep(RasStep(); seFrom=v3, seTo=n4, deFrom=v3, deTo=n4, frozen=frz)])
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  02-Nov-2026
+    # Last visit:  25-Dec-2026
     #
     # e) THE TWO Q-SPACE PERTURBATION ROUTES, ON BRANCH (a)'s OWN Cl III CASE (competition item 11).
     #    Basics.AbstractQSpacePerturbation gives secondOrderBlock a second way to fold a Q-space
@@ -424,7 +422,7 @@ elseif  false
               "route touches -- something is leaking between them.")
     #
 elseif  false
-    # Last visit:  02-Nov-2026
+    # Last visit:  25-Dec-2026
     #
     # f) THE DUAL-ROLE SHELL GUARD (competition item 11), built small rather than reproducing the nine
     #    hours branch (a)'s own header records. A core-valence step (seFrom/deFrom naming a shell this
@@ -631,10 +629,10 @@ elseif  false
     #
 
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last visit:  08-Nov-2026 (TIMED OUT at 500 s -- an overnight sweep's own cap; this branch's own
     #                            comment below already measures it at 980 s by hand, so this is expected,
     #                            not a regression)
-    # Last visit:  04-Nov-2026
     #
     # i) Ti III 1s^2 2s^2 2p^6 3s^2 3p^6 3d^2 -- THE FULL GROUND TERM on a d^2 CONFIGURATION, same
     #    shape-crossing core-valence architecture as branch (g), tried on a DIFFERENT angular case.

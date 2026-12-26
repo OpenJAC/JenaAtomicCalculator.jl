@@ -80,7 +80,7 @@ elseif false
     end
     #
 elseif false
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... -- RUNS (exit 0) and is the CLEAREST demonstration of why this file
     #   cannot be dated. Ba 6s8s: alpha_0 = 13098 and 15075 a.u. against the branch's own quoted literature
     #   (van Leeuwen & Hogervorst 1984, Table 1) of 4.68 and 5.68 a.u. -- too large by a factor of about
@@ -360,7 +360,7 @@ elseif false
             "level's own excitation energies and the resonance warning above says so.")
     #
 elseif true
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... (Rule 7: the root is reproduced from an independent dense scan and from
     #   tools/probe-magicWavelength.jl, but a magic wavelength of H 1s -- 2p is not a measured quantity, so the
     #   date is the maintainer's)

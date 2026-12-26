@@ -83,6 +83,7 @@ elseif  false
     println("\n  Reference (Bearden & Burr 1967, via XrayDataBooklet): neutral B 1s binding energy = $b1sRef eV")
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     #
     # Last successful:  08-Oct-2026
     # Branch 3: aluminium at SOLID density, where the Ne-like core (1s^2 2s^2 2p^6) is known to stay bound while
@@ -122,6 +123,7 @@ elseif  false
     end
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     #
     # Last successful:  08-Oct-2026
     # Branch 4: THE PUBLISHED BENCHMARK -- a line-by-line reproduction of Table 1 of W. R. Johnson, C. Guet &
@@ -172,7 +174,7 @@ elseif  false
     wb          = perform(wa, output=true)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     #
     # Last successful:  11-Oct-2026
     # Branch 5: THE OPTICAL PROPERTIES -- the average-atom Kubo-Greenwood conductivity and the optical constants

@@ -67,7 +67,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     #
     # Last successful:  17-Jul-2026
     # Branch 3: CSDA range of an electron in a fully ionized plasma -- an application.
@@ -107,9 +107,9 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (1 of 1 numbers on the claim line)
     #
-    # Last visit:  18-Oct-2026
     # Last reproduced:  18-Oct-2026 (1 of 1 to 1e-5)
     # Last successful:  17-Jul-2026
     # Branch 4: protons in solid aluminum and in a partially ionized gas -- the projectile and material axes.

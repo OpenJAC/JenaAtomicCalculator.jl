@@ -35,7 +35,7 @@ grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.0e-2, rb
 raGamma = 0.1 / 27.211386
 
 if  true
-    # Last visit:  18-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ...
     # TWO Green expansions for radiative Auger decay of 1s photoionized neon;  branches (b) to (d) need BOTH.  The second
     # one arrived on 18-Dec-2026 with the electron-first time ordering, and the two cannot be merged into one:
@@ -153,6 +153,7 @@ elseif true
     # in the numbers is never a change in where they were sampled.
     #
 elseif true
+    # Last visit:  25-Dec-2026 (run after the earlier branch it needs)
     # Last visit:  19-Dec-2026
     # Last successful:  unknown ...
     # THE ONE COMPARABLE NUMBER THIS FILE OFFERS:  the radiative-Auger YIELD relative to its parent diagram line.  That

@@ -7,7 +7,7 @@ println("Aw) Apply & test whether DHF and growing correlation bind a negative io
 # the baseline is judged -- nothing beyond branch a exists yet.
 
 if  true
-    # Last visit:  18-Dec-2026
+    # Last visit:  25-Dec-2026
     # Branch a (DHF baseline): can single-configuration DHF bind the second electron of H^-?  H^- ([He]-like
     #   1s^2, ^1S_0) is the textbook correlation-dominated anion -- two electrons, no fine structure, and the
     #   comparison threshold is just H(1s), the simplest one-electron DHF there is.  The literature electron

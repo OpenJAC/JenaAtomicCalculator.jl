@@ -42,8 +42,8 @@ if  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     #
-    # Last visit:  18-Oct-2026
     # Last successful:  16-Jul-2026
     # Branch 2: the *total* TBR coefficient, summed over all capture channels with the truncation policy
     #   n_max = n_valence + nLayers (default 10).
@@ -78,7 +78,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     #
     # Last successful:  16-Jul-2026
     # Branch 3: three-body vs. radiative recombination -- the crossover density.

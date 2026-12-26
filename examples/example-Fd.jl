@@ -105,7 +105,7 @@ grid = Radial.Grid(Radial.Grid(false); rnt = 4.0e-6, h = 5.0e-2, hp = 0.6e-2, rb
 
 
 if  true
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful: 23-Aug-2026
     #
     # REPORT (23-Aug-2026, Galerkin): 5 lines, total 18.148 Mb (Coulomb) / 13.686 Mb (Babushkin), i.e. a
@@ -130,7 +130,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:      23-Aug-2026
+    # Last visit:  25-Dec-2026
     # Last successful: 23-Aug-2026
     #
     # REPORT (23-Aug-2026, Galerkin): 21.6 s warm, 25 lines. Totals in Mb (Coulomb / Babushkin):
@@ -167,7 +167,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:      23-Aug-2026
+    # Last visit:  25-Dec-2026
     # Last successful: 23-Aug-2026
     #
     # REPORT (23-Aug-2026, Galerkin): 23.1 s warm, two steps, 9 lines. At 120 eV
@@ -266,8 +266,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:      24-Aug-2026
+    # Last visit:  25-Dec-2026
     # Last successful: 24-Aug-2026
     #
     # Branch f: DOES initialLevelSelection DO ANYTHING?  Until 24-Aug-2026 the honest answer was no: the field was
@@ -311,8 +310,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:      24-Aug-2026
+    # Last visit:  25-Dec-2026
     # Last successful: 24-Aug-2026
     #
     # Branch g: FROM A CROSS SECTION TO A RATE -- Cascade.PiRateCoefficients folds the cross sections computed above

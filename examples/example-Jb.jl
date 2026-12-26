@@ -4,8 +4,9 @@ println("Jb) Apply & test the line-shift computations.")
 grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 0.6e-2, rbox = 10.0)
 
 if  true
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (5 of 5 numbers on the claim line, to the digits quoted)
     #
-    # Last visit:  20-Oct-2026
     # Last reproduced:  18-Oct-2026 (4 of 5 to 1e-5, 1 more to 1e-3)
     # Last successful:  28-Aug-2026 -- REPRODUCES ITS 18-Jul RECORD EXACTLY, which makes it the longest-baseline
     #   AutoIonization check in the test set: 3.367867e+13 (field-free), 3.388540e+13 (10 a_o) and 3.448074e+13 1/s
@@ -58,8 +59,8 @@ if  true
     end
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     #
-    # Last visit:  20-Oct-2026
     # Last successful:  18-Jul-2026
     # Branch 2: Ne 1s photoionization (PhotoIonization) cross sections within a Debye-Hueckel plasma, compared
     #   across the same four plasma cases as Branch 1 (incl. the 1000 a_o weak-screening consistency check). Here

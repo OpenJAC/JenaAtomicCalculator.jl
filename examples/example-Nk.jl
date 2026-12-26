@@ -87,7 +87,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     #
     # Last successful:  24-Jul-2026
     # Branch 3: total ionization rate alpha^(EII: total) = alpha^(DI) + alpha^(EA) -- the actual physical payoff.

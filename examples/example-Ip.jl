@@ -34,7 +34,7 @@ println("Ip) Apply & test the StrongField module's HighOrderAboveThresholdIoniza
 #     2*Up-to-10*Up plateau. Quantifying that plateau to a validated number is explicitly NOT yet done -- see
 #     challenges-list item S49, still held open for the quadrature-convergence question.
 if  false
-    # Last visit:  12-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... computed, not yet judged by a human (Rule 7). Actual run, 12-Dec-2026:
     #                                 (A) zero-potential: T0+T1 byte-identical to T0-only, max reldev 0.0.
     #                                 (B) at eps_p/Up=1.5 (below the 2*Up cutoff): T0=2.788111e-07, T0+T1

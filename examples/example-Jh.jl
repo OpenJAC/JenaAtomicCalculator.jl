@@ -50,7 +50,7 @@ println("    several of its own ionization stages, combined into one Planck mean
 
 
 if  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  17-Oct-2026
     #
     # Branch a: carbon (Z=6, 2s^2 2p^2 / 2s 2p^3 / 2p^4 -- the SAME complex example-Jf.jl validates) and

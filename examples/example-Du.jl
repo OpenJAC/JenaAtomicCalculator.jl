@@ -54,6 +54,7 @@ grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.0e-2, rb
 ##  THREE-PHOTON EMISSION -- the energy sharings only; there is no amplitude
 ## =====================================================================================================
 if  false
+    # Last visit:  25-Dec-2026
     # OWN GRID for this branch: Bsplines.checkGridRepresentation refused the one used here and named
     # about 66.0 a.u. as the box this branch's subshells want. A local grid is used rather than
     # changing a shared one, so the branches that are already matched are not disturbed -- a box too
@@ -192,8 +193,7 @@ elseif  true
     perform(wb)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     #
     # --- Branch c: THE SAME TRANSITION WITH THREE DIFFERENT COLOURS, to show that the scheme is not restricted
     #     to the monochromatic case.

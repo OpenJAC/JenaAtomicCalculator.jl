@@ -16,6 +16,8 @@ setDefaults("print summary: open", "zzz-StarkBroadening.sum")
 
 
 if  true
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (4 of 4 widths on the claim line, as the mean of the two fine-structure lines, to the digits quoted)
     # Last successful:  21-Oct-2026   ## C IV 2s-2p (1549 A) at N=1e17 cm^-3: computed W = 3.467e-3,
     #                                    2.452e-3, 1.733e-3, 1.415e-3 A at T=10000/20000/40000/60000 K,
     #                                    against Dimitrijevic & Konjevic (1980) Table 3's own W^SE column

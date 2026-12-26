@@ -190,8 +190,7 @@ elseif  false
     perform(wb)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  06-Aug-2026
     # --- Branch c: the same for Li-like 229Th87+, whose unpaired electron is 2s_1/2 rather than 1s_1/2.
     #
@@ -380,8 +379,7 @@ elseif  false
     perform(we)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  06-Aug-2026
+    # Last visit:  25-Dec-2026
     # --- Branch f: 205Pb q+ for q = 73, 74, 75, from Wang/Wang, examples/papers/2025.atoms-wu-nuclear-mixing-pb.pdf.
     #
     # The draft notes that these charge states show hyperfine-induced nuclear decay "even if the spin of the

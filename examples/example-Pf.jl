@@ -53,7 +53,8 @@ if  true
     perform(atom; output=true)
     #
 elseif  false
-    # Last visit:       25-Dec-2026
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (1 of 1 numbers on the claim line)
     # Last successful:  25-Dec-2026 ... sigma = 8.0473e-09 a.u. at 27.2 keV
     #                   The date rests on the physics: the position of the Compton peak, the agreement with the A^2 term in the peak and
     #                   that of both gauges. It does not cover angles below about 60 degrees, for which more multipoles are needed.

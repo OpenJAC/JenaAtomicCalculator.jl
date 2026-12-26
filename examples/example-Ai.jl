@@ -7,8 +7,7 @@ println("Ai) Apply & test for restricted-active-space (RAS) expansions.")
 # see example-Ar.jl.  Nothing in THIS file uses it; every branch here is variational.
 
 if  true
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last reproduced:  18-Oct-2026 (3 of 5 to 1e-5, 2 more to 1e-3)
     # Last successful:  01-Sep-2026 -- step1 -14.57132546, step2 -14.61403156 Ha, w_ref 0.90451, 2p at
     #                   2.5276 / 2.5289 a.u., 22.0 s.  See the 01-Sep survey below.
@@ -129,8 +128,8 @@ elseif  false
     wb = generate(wa, output=true)
     #
 elseif  false
-    # Last visit:  20-Oct-2026
-    # Last reproduced:  20-Oct-2026 (3 of 3 numbers on the claim line)
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (3 of 3 numbers on the claim line)
     # Last successful:  01-Sep-2026 -- -14.570964036 / -14.605737784 / -14.616949323 Ha, total 0.6 s.
     #                   FASTER THAN THE EOL ROUTE BY A FACTOR OF THIRTY, as this branch expects -- and, less
     #                   expectedly, 2.2 mHa LOWER than it on the same three layers.  A field that optimizes a
@@ -188,7 +187,7 @@ elseif  false
     println(">> [DFS] total wall time = $(round(time()-t0, digits=1)) s")
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  01-Sep-2026 -- numbers below, produced by the run this branch performs.
     #
     # d) A HIGH-Z FOUR-LAYER REFERENCE: Be-like at Z = 92, the 2s^2 (0+) -> 2s2p (1-) resonance line.
@@ -455,8 +454,8 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:  20-Oct-2026
-    # Last reproduced:  20-Oct-2026 (3 of 3 numbers on the claim line)
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (3 of 3 numbers on the claim line)
     # Last successful:  17-Oct-2026   ## increments -42.7061 / -43.3205 / -47.6452 mHa for
     #                  :previousLayersFrozen / :coreFrozen / :allFree;  ordering check PASSED
     #
@@ -668,6 +667,7 @@ elseif  false
     println("  >> l NEVER EXCEEDS 1 however high n climbs: n=6 proposes only 6s,6p, never 6d,6f,6g,6h.")
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last visit:  01-Nov-2026 (the Rule-12 risk the branch was written to surface DID occur -- see below;
     #              MAINTAINER'S JUDGEMENT STILL NEEDED, this is not a Last successful)
     #

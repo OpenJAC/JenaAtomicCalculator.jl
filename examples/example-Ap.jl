@@ -23,8 +23,7 @@ using Printf
 
 
 if  true
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  12-Aug-2026
     #
     ## (a)  The closed-form rms radius, checked against the tabulated three-parameter nuclei.
@@ -62,8 +61,7 @@ if  true
 
 
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  12-Aug-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  12-Aug-2026
     #
     ## (b)  The shape effect on the 1s level of a hydrogen-like heavy and superheavy ion.
@@ -112,7 +110,7 @@ elseif  false
 
 
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  12-Aug-2026
     #
     ## (c)  Where the three-parameter form stops being meaningful, and how it says so.

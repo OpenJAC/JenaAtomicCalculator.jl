@@ -20,8 +20,7 @@ for  relconf in relconfList
 end
 
 if  true
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  22-Aug-2026
     #
     # Branch a (AGAINST GRASP2018, the independent oracle): rank-0 one-particle coefficients for 1s^2 2s and 1s^2 2p,
@@ -114,7 +113,7 @@ elseif  true
     println("  maximum deviation over all CSFs = $maxDeviation      (must be 0)")
     #
 elseif  true
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  22-Aug-2026
     #
     # Branch c (AGAINST THE PRESENT MODULE): the same rank-0 coefficients from SpinAngular, so that the convention change
@@ -401,7 +400,7 @@ elseif  true
     end
     #
 elseif  true
-    # Last visit:      23-Aug-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  23-Aug-2026
     #
     # Branch g (THE GENERAL CASE): several open subshells, one of which holds more than one electron -- the last gap in
@@ -956,7 +955,7 @@ elseif  true
     @printf("  TOTAL matched %d   missing %d   extra %d   worst ratio %.12f\n", tMatched, tMissing, tExtra, tWorst)
     #
 elseif  true
-    # Last visit:      24-Aug-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  24-Aug-2026
     #
     # Branch m (OFF-DIAGONAL IN THE COUPLING): CSF pairs of equal occupation but different coupling, which branch l
@@ -1038,7 +1037,7 @@ elseif  true
     @printf("  TOTAL %d pairs: matched %d, missing %d, extra %d, worst ratio %.12f\n", tP, tM, tN, tX, tW)
     #
 elseif  true
-    # Last visit:      24-Aug-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  24-Aug-2026
     #
     # Branch n (MOVING ONE ELECTRON BETWEEN SUBSHELLS): the first two-particle case in which the two CSFs do NOT have the
@@ -1392,7 +1391,7 @@ elseif  true
     #
 
 elseif  true
-    # Last visit:  13-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... computed, not yet judged by a human (Rule 7). Actual run, 13-Dec-2026, five
     #                                 configuration sets (2p^2, 3d^2, 4f^2, 3d^2 4p, 3d^2 4f^2): TOTAL 2272 pairs,
     #                                 1732 coefficients matched, 0 missing, 0 extra, worst ratio 1.000000000000.

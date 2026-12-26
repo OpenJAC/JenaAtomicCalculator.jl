@@ -128,9 +128,9 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last visit:  08-Nov-2026 (TIMED OUT at 500 s)
     # Last visit:  07-Nov-2026   (TIMED OUT at 500 s)
-    # Last visit:      07-Aug-2026
     # Last successful: 07-Aug-2026 ... the Bethe slope reproduced to 0.8%; see below.
     #
     #   RESULT (maxKappa = 10, 20, 40, 80; two 2p levels listed separately; 2 energies):
@@ -233,6 +233,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  25-Dec-2026 (run after the earlier branch it needs)
     # Last visit:  07-Nov-2026   (NEEDS AN EARLIER BRANCH OF THIS FILE)
     # Last visit:      07-Aug-2026
     # Last successful: 07-Aug-2026 ... 1s -> 2p summed over both fine-structure components [cm^3/s]:

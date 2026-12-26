@@ -221,8 +221,8 @@ elseif  false
     ## measured radii (Angeli & Marinova) and checked beta2 values, and NOT a better nuclear model.
     #
 elseif  false
-    # Last visit:  20-Oct-2026
-    # Last reproduced:  20-Oct-2026 (1 of 1 numbers on the claim line)
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (1 of 1 numbers on the claim line)
     # Last successful:  14-Aug-2026:  Li-like Nd, Z = 60, A = 142, R_rms = 4.9123 fm held FIXED while only
     # the nuclear SHAPE is varied, so that every difference below is a pure shape effect.
     #
@@ -272,7 +272,7 @@ elseif  false
     end
     #
 elseif  true
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  13-Oct-2026
     #
     # Branch g: THE KING-PLOT HELPERS (competition-list item C10) -- reuses branch b/d's exact Li-like Nd

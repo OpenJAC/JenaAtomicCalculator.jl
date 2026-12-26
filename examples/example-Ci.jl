@@ -48,6 +48,7 @@ elseif true
     setDefaults("print summary: close", "")
     #
 elseif true
+    # Last visit:  25-Dec-2026
     # Last successful:  21-Jul-2026 -- q(5s-4f5/2) = 105889 cm^-1 (0.10% from literature 106000 cm^-1); excitation
     # 6.256 eV vs literature 7.302 eV (~14% low, expected for a bare single-configuration calculation without
     # core-valence correlation -- q itself is far more robust, being dominated by near-nucleus one-electron
@@ -95,6 +96,7 @@ elseif true
     setDefaults("print summary: close", "")
     #
 elseif true
+    # Last visit:  25-Dec-2026
     # Last successful:  08-Oct-2026 -- clock q = -457873 cm^-1 (1.8% from the Breit+correlation literature
     # value ~-450000 cm^-1 above, good agreement for a bare, Coulomb-only, uncorrelated reference level);
     # excitation 13494 cm^-1, matching the Coulomb-only reference-level value independently established for

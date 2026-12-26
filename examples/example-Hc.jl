@@ -73,7 +73,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     #
     # Last successful:  14-Jul-2026
     # Branch 3: Hydrogenic high-n binding energies via estimateBindingEnergies.
@@ -156,8 +156,8 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     #
-    # Last visit:  18-Oct-2026
     # Last successful:  15-Jul-2026
     # Branch 6: EstimateBindingEnergyNist2025 -- successive ionization potentials from NIST (2025).
     # New physics compared to Branches 1-5: valence and successive IPs, covering Z=1..90.
@@ -208,7 +208,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     #
     # Last successful:  14-Jul-2026
     # Branch 4: Radial expectation values -- tests Bug 5 fix (effZ instead of bare Z).
@@ -230,8 +230,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     #
     # Last successful:  15-Jul-2026
     # Branch 7: estimateBindingEnergies (l-dependent) -- M3 fix: Slater Zeff replaces broken formula.

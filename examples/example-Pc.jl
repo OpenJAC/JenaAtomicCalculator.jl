@@ -5,7 +5,7 @@ setDefaults("print summary: open", "zzz-PhotonScattering.sum")
 setDefaults("unit: energy", "eV")
 
 if  true
-    # Last visit:      16-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... the Lorentzian is reproduced to 0.6 %, but Gamma was chosen rather than computed. See the report below.
     #
     # Branch a (the resonance profile): beryllium-like neon, scanning the incoming photon energy ACROSS the
@@ -136,7 +136,8 @@ elseif  false
     wb = perform(wa; output=true)
     #
 elseif  false
-    # Last visit:       24-Dec-2026
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (4 of 4 printed numbers on the claim line; 1.276 is a derived ratio)
     # Last successful:  24-Dec-2026 ... sigma = 1.6417e-02 (E1) and 1.6651e-02 a.u. (E1, M2); distribution 1.25000 and 1.40687 at 0 degrees,
     #                   0.87500 and 0.79656 at 90 degrees, in both gauges.
     #                   The date rests on the physics: sigma agrees with 4 pi/(alpha omega)^2, both gauges agree, and the E1-M2 interference

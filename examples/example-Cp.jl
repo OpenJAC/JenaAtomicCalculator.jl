@@ -46,8 +46,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  21-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last reproduced:  21-Oct-2026 (all three ions of the claim's table)
     # Last successful: 29-Sep-2026 -- the three CLOSED-SHELL ions of Sternheimer, Phys. Rev. 159, 266 (1967),
     #   Table I.  This work against his RAW values (his published ones carry a hand-applied factor 1/1.1 for his
@@ -73,8 +72,7 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful: 29-Sep-2026 -- A NEGATIVE RESULT, AND THAT IS WHY THE BRANCH EXISTS.  The far-field
     #   coefficient assumes the external charges are infinitely distant.  In CaF2 the nearest neighbours sit
     #   2.4-3.9 A away, comparable with the ion, so the uniform-field assumption was expected to fail and to
@@ -137,7 +135,7 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # Last visit:  21-Oct-2026 (RAISED AS DESIGNED -- both guards fired)
     # Last successful: 29-Sep-2026 -- A GUARD TEST: both calls below MUST raise, and raising is the pass.
     #   (i)  an OPEN-SHELL ion.  A shielding factor is the SCALAR response of a spherical ion; for an open shell
@@ -167,8 +165,7 @@ elseif  false
     #
 
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful: 04-Oct-2026 -- THE OVERALL CONSTANT IS DERIVED, AND THIS BRANCH CHECKS EVERY LINK.
     #   `NuclearShielding.GAMMA_PREFACTOR` used to carry a factor of two and a sign that had been fixed by
     #   calibration against Sternheimer's ions, which is a poor state for the one constant that multiplies

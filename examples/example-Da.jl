@@ -117,6 +117,7 @@ elseif false
     perform(comp)
     #
 elseif false
+    # Last visit:  25-Dec-2026
     # Last successful:  1-Aug-2026
     # Branch 2: Fe X (Ne-like) [Ne]3s 3p^6 / [Ne]3s^2 3p^4 3d -> [Ne]3s^2 3p^5 / [Ne]3s^2 3p^4 3d -- the
     #   user's own long-standing test case, basis for a paper roughly 20 years ago. finalConfigs EXPANDED
@@ -186,7 +187,7 @@ elseif false
     wb = @time( perform(wa) )
     #
 elseif false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  1-Aug-2026
     # Compute transition probabilities among low-lying levels of Li-like Mg^9+ ions
     # Test: Lifetimes for lithium-like ions; cf. Figure 8.1 in section 8.1.a
@@ -211,7 +212,7 @@ elseif false
     wb = @time( perform(wa) )
     #
 elseif true
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  18-Aug-2026
     # THE QUALITY INDICATORS, on a case chosen so that the two of them disagree.
     #

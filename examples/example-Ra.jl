@@ -8,6 +8,7 @@ setDefaults("unit: energy", "eV")
 setDefaults("unit: rate", "1/s")
 
 if  true
+    # Last visit:  25-Dec-2026
     # Last successful:  14-Oct-2026
     #
     # Branch a: He-like C V (Z=6), 1s^2 1S_0 (ground) -> 1s 2p 1P_1 -- THE SAME transition example-Dl.jl's

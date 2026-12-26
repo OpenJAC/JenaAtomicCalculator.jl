@@ -13,7 +13,7 @@ xeShells = Basics.generateShellList(6, 8, [0,1,2,3,4,5,6]);    xeSubshells = Bas
 allConfs = Basics.merge([heConf], [arConf], [xeConf])
 
 if      false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Basic operations
     # ----------------
     # Merge three configuration lists
@@ -35,8 +35,7 @@ elseif  false
          Basics.displayConfigurations(stdout, wa, longForm=true, details="1 removed electron")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Add, excite or remove electrons due to given atomic processes
     # -------------------------------------------------------------
     fromShells = [Shell("3s"), Shell("3p")]
@@ -133,8 +132,7 @@ elseif  false
     we = Basics.extractConfiguration(FromBasis(), basis, basis.csfs[8]);                                @show we
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Extract information from a single (relativistic) configuration
     # --------------------------------------------------------------
     wa = Atomic.Computation(Atomic.Computation(), name="Oxygen", grid=Radial.Grid(true), nuclearModel=Nuclear.Model(18.), 
@@ -148,6 +146,7 @@ elseif  false
     wf = Basics.extractConfiguration(LeadingConfigurationR(), mp.levels[9]);                            @show wf
     #
 elseif  false 
+    # Last visit:  25-Dec-2026
     # Extract selected configurations from large configuration lists
     # --------------------------------------------------------------
          Basics.displayConfigurations(stdout, allConfs, longForm=true, details="allConfs")
@@ -170,7 +169,7 @@ elseif  false
     wd = Basics.extractConfigurations(TotalAM(false, [AngularJ64(3//2)]), allConfs);                    @show wd
     #
 elseif  false
-    # Last visit:  16-Oct-2026
+    # Last visit:  25-Dec-2026
     # Extract several (relativistic) configurations
     # --------------------------------------------- 
     name        = "Oxygen 1s^2 2s^2 2p^4 ground configuration"
@@ -188,7 +187,7 @@ elseif  false
     we = Basics.extractConfigurations(TotalAM(false, [AngularJ64(2)]), refConfigs);                     @show we
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # Extract information from a single (relativistic) configuration
     # --------------------------------------------------------------
     name        = "Oxygen 1s^2 2s^2 2p^4 ground configuration"
@@ -228,6 +227,7 @@ elseif  false
     wl = Basics.extractFromConfiguration(ValenceOccupation(), conf, coreConf);                          @show wl
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Generate relativistic configurations and extract information from them.
     # -----------------------------------------------------------------------
     conf = Configuration("[Ar] 4s 4p")
@@ -236,7 +236,7 @@ elseif  false
     wc = Basics.extractFromConfigurations(ClosedShells(), allConfs);                                    @show wc
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # Extract information from a list of configurations    
     # -------------------------------------------------
     fromShells = [Shell("3s"), Shell("3p")]
@@ -254,7 +254,7 @@ elseif  false
     wj = Basics.extractFromConfigurations(OccupationDifference(), wh[1], wh[2]);                        @show wj
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Display configurations with additional information 
     # --------------------------------------------------
     fromShells = Basics.generateShellList(5, 5, 2)

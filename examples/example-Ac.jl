@@ -36,7 +36,7 @@ if  false
     println(">> [Branch 1] CI-only (isolated re-diagonalization) took $(round(time()-t1, digits=3)) s,  lowest level energy = $(mp2.levels[1].energy)")
 
 elseif  false
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... THE 28-Jul-2026 CLAIM IS WITHDRAWN, 18-Oct-2026. Its E1 = -54.406266419642 Ha
     #   was TOO BOUND, and not by a grid or a convergence margin: `SpinAngular.twoParticleMoveOne` attached the
     #   direct and crossed quadruple labels the wrong way round whenever the spectator subshell lies BETWEEN the
@@ -161,6 +161,7 @@ elseif  true
     println(">> [Branch 4] CI-only (isolated re-diagonalization) took $(round(time()-t1, digits=3)) s,  lowest level energy = $(mp2.levels[1].energy)")
 
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last successful:  29-Jul-2026, RE-VERIFIED after the ALField promotion/rename.
     # NEW (promoted, bVector-native) implementation: DFS-Field converges fully in 18.414 s,
     # E1 = -54.412785002103 Ha (matches Branch 1 exactly, as it must -- same system). AL-Field, capped at

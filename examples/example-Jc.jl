@@ -5,7 +5,7 @@ setDefaults("print summary: open", "zzz-saha-boltzmann.sum")
 
 
 if  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  18-Jul-2026
     # Compute the Saha-Boltzmann equilibrium densities for a mixture of Carbon ions, restricted to the highest
     # charge states q = 4:6 (bare through He-like), NoExcitations = 1, upperShellNo = 4 -- a light, fast case to
@@ -77,7 +77,7 @@ elseif  false
     wb          = perform(wa, output=true)
 
 elseif  false
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last reproduced:  18-Oct-2026 (1 of 6 to 1e-5, 2 more to 1e-3;  3 are NIST ionization energies, not results)
     # Last successful:  18-Jul-2026
     # Branch 3: same carbon mixture, q = 2:6, but at T = 50 eV instead of 200 eV -- chosen (via NIST/CODATA
@@ -114,7 +114,8 @@ elseif  false
     wb          = perform(wa, output=true)
 
 elseif  true
-    # Last visit:  23-Oct-2026
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (5 of 5 numbers on the claim line)
     # Last successful:  23-Oct-2026   ## n_i=1.0e-3: NoPlasmaModel=5.8020831296 <= StewartPyatt=5.8082546583
     #   <= DebyeHueckel=5.8673909809 <= EckerKroell(cEK=1)=5.8717308904 -- the physical ordering, now REACHED;
     #   the wrong-sign mutation (cEK=-1) reproduces NoPlasmaModel exactly, as a wrong-direction depression

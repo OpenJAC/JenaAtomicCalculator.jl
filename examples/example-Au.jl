@@ -51,7 +51,7 @@ end
 
 
 if  true
-    # Last visit:  26-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  26-Oct-2026 -- E = -289.2276140694 Ha bit-identical at -t1/-t8/-t16 and against the
     #                   OLD pre-item code; NEW -t16 24.4% faster than OLD -t1 (17.65s -> 13.34s), NEW -t1
     #                   5.3% slower than OLD -t1 (bookkeeping overhead, see the table above).

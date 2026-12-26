@@ -9,7 +9,7 @@ println("    the nuclear matrix element cancels in the alpha = (IC rate)/(gamma 
 println("    nuclear transition energy (settings.gammaEnergy) is the only externally-given quantity.")
 
 if  true
-    # Last visit:  22-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last reproduced:  22-Oct-2026   ## both claims of the dated line below: ICC = 333.60223553412624
     #   identical across maxKappa=2,3,5, and 500.3079 > 333.6022 > 99.1099 > 21.6239 over 35,40,60,100 Ha
     # Last successful:  15-Aug-2026 -- verified: ICC identical (to all printed digits) across
@@ -198,6 +198,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  25-Dec-2026 (TIMED OUT at 5400 s)
     # Last visit:  08-Nov-2026 (TIMED OUT at 500 s -- an overnight sweep cap; this branch runs SIX separate
     #                            SCF+IC passes for its grid-refinement study, same heavy-Z82-SCF family as
     #                            branch b above, so this is expected)

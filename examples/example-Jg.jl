@@ -11,7 +11,7 @@ println("    three charge states, from SuperConfigurations.Group's rather than d
 
 
 if  true
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  17-Oct-2026
     #
     # Branch a: carbon (Z=6), three charge states -- C I (1s^2 2s^2 2p^2, q=0), C II (1s^2 2s^2 2p, q=1),

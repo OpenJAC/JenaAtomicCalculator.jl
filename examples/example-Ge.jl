@@ -90,11 +90,10 @@ if  true
     wm6     = SphericalTensor.expandSphericalMatrixElements([me5s, me5]);       println("\n $me5s $me5");  @show wm6
 
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last visit:  14-Dec-2026 (bug fixed in src/; the OLD "Last successful" below is WITHDRAWN -- it had
     #                  certified a wrong result. Needs a fresh human read before "Last successful" is written
     #                  again.)
-    # Last visit:  07-Nov-2026
-    # Last visit:      01-Sep-2026
     #
     # 14-Dec-2026: getWignerEckardtFactor(leftState, k, q, rightState) passed leftState.j as BOTH the 5th and 6th
     #   argument of RacahAlgebra.ClebschGordan -- i.e. as both j_a AND m_a of <j_b m_b, k q | j_a m_a> -- where the

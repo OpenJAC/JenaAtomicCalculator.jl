@@ -739,6 +739,7 @@ elseif  false
     end
 
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last successful:  07-Dec-2026   # The weak-field chain is reproduced to 1e-08: the steady state against
     #                                 # V^2/(d^2 + G^2/4 + 2V^2) at five detunings, and the photon flux equal to G rho_uu;
     #                                 # and f_implied = 2 w d_eff^2 now equals JAC's own oscillator strength to 1.1e-15
@@ -859,6 +860,8 @@ elseif  false
               [(1, 2, "2s", "2p_1/2", -1.0), (1, 3, "2s", "2p_3/2", -1.0)])
 
 elseif  false
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (3 of 3 numbers on the claim line)
     # Last successful:  07-Dec-2026   # EVERY QUANTUM ACCOUNTED FOR: photons added to the pulse equal the population
     #                                 # arriving below minus the spontaneous yield, to 7.2e-14 / 2.0e-07 / 1.6e-07 at
     #                                 # 1e-4 of a pi-area, at a pi-area, and at a pi-area against a 1e13/s Auger loss;
@@ -968,7 +971,8 @@ elseif  false
     end
 
 elseif  true
-    # Last visit:  07-Dec-2026
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (7 of 7 numbers on the claim line)
     # Last successful:  07-Dec-2026   # Weak-probe LINESHAPE is the probe's own intensity spectrum,
     #                                 # exp(-Delta^2 fwhm^2/(8 ln 2)), to 3.14e-05 over +-0.03 eV: A/A(0) =
     #                                 # 0.02360561 / 0.18918930 / 0.65951439 / 1 against the exact 0.02360635 /

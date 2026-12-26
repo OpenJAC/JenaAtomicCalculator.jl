@@ -26,6 +26,7 @@ if  false
     wb = perform(wa)
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last successful:  25-Jul-2026
     # Branch b: He 1s2p multiplet (3He, I=1/2, mu=-2.12749772 n.m.), cross-checked against the paper's own
     #   Table (Fig. 10-type numbers) for this exact system. "uniform" nuclear model used (the 2-parameter
@@ -43,8 +44,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last reproduced:  07-Nov-2026 (2 of 2 g_J values to 6 decimals: 1.14318192, 0.856804696)
     #   -- also confirms the "BOX TOO SMALL" warning this branch prints (priority list item 11, Z_eff=2 on the
     #   naive screen) is a false positive: the already carefully-matched rbox=30 box still triggers the

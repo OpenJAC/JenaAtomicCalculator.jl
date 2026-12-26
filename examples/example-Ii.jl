@@ -14,7 +14,8 @@ println("Ii) Apply & test the HighHarmonics module's HighHarmonicGenerationSchem
 # |v(t+T/2)+v(t)|/|v(t)| to leading order. A dependence on intensity here would have been the surprising
 # result, not its absence.
 if  false
-    # Last visit:  09-Dec-2026
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (6 of 6 numbers of this branch on the claim line, to the digits quoted)
     # Last successful:  10-Dec-2026   ## A0 = 0.512940 a.u., Up = 0.065777 a.u.; half-cycle residuals 0.043,
     #                                 0.028, 0.100, 0.166 at t = 185.2, 198.4, 211.6, 224.9 a.u. -- matching
     #                                 example-Ih.jl's residuals at Up = 0.021926 a.u. to within 2%, as the

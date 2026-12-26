@@ -23,7 +23,7 @@ using SymEngine
 setDefaults("method: continuum, Galerkin");   setDefaults("method: normalization, pure sine")
 
 if  true
-    # Last visit:      01-Sep-2026
+    # Last visit:  25-Dec-2026
     # Last successful: unknown ... ROUTE CHANGED 01-Sep-2026; the numbers quoted below were obtained on the
     #                  direct route in example-Dv.jl and have NOT yet been re-verified through Atomic.Computation.
     #
@@ -62,7 +62,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif false
-    # Last visit:      06-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful: unknown ... the GRID question is now closed (priority item 51); an UNRELATED discrepancy
     #   remains open, stated plainly below, which is why no date is written.
     #

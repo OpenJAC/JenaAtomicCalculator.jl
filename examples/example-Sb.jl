@@ -110,7 +110,7 @@ if  true
     #   The box and the cutoff of the ladder hardly matter; the correlation of the two electrons near the nucleus does.
 
 elseif  false
-    # Last visit:  24-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... see the report below.
     #
     # Branch b (THE SAME RESONANCE WITH A BARE 1s^2 GROUND STATE):  position and width belong to the final state

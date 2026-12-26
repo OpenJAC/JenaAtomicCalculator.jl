@@ -15,7 +15,7 @@ setDefaults("print summary: open", "zzz-KineticChargeBalanceScheme.sum")
 
 
 if  false
-    # Last visit:  22-Oct-2026
+    # Last visit:  25-Dec-2026
     #
     # Branch a: every leg left at its Plasma.KineticChargeBalanceScheme() default, i.e. Plasma.EmpiricalTreatment for
     #   all five legs (PE: ScaledHydrogenic; IE: VanRegemorter1962; EII: Lotz1967; RR: ScaledHydrogenic; TBR: Lotz1967).
@@ -36,7 +36,7 @@ if  false
     wa = perform(computation, output=true)
     #
 elseif false
-    # Last visit:  22-Oct-2026
+    # Last visit:  25-Dec-2026
     #
     # Branch b: MIXED USE -- ImpactIonization and ThreeBodyRecombination are upgraded to Plasma.StructureBasedTreatment
     #   (real computed levels, BEBmodel), while PhotoEmission, ImpactExcitation and PhotoRecombination stay at their
@@ -106,7 +106,7 @@ elseif false
     wc = perform(computation, output=true)
     #
 elseif false
-    # Last visit:  22-Oct-2026
+    # Last visit:  25-Dec-2026
     #
     # Branch d: ALL FIVE legs at Plasma.SemiEmpiricalTreatment -- the full new rung this session's Empirical.jl/
     #   Plasma.jl hook makes possible for the first time, every leg fed a real mean-field input into its own fitted
@@ -140,7 +140,7 @@ elseif false
     wd = perform(computation, output=true)
     #
 elseif true
-    # Last visit:  22-Oct-2026
+    # Last visit:  25-Dec-2026
     #
     # Branch e: the SAME all-SemiEmpirical scheme as branch d, now swept over Te = 1e4, 1e5, 3e5, 1e6 K, checked
     #   against ONE well-established, independently cited fact rather than a precise fractional-abundance table --

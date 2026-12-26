@@ -8,7 +8,7 @@ grid=Radial.Grid(true)
 
 
 if  true
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  30-Aug-2026 -- Fe (Z=26), three configurations, 16 E1 transitions, and the
     #   two gauges agree reasonably: Coulomb/Babushkin has median 1.039 over all 16, range 0.544 to 1.083.
     #   The single 0.544 sits on a weak line, where the two gauges are differences of large cancelling terms
@@ -23,7 +23,7 @@ if  true
     wb = perform(wa; output=true)
     #
 elseif  true
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     #   configurations, 13 E1 transitions. The strong lines to levels 6 and 7 (A ~ 4e8 1/s) agree to 25 %,
     #   which is ordinary; but the equally strong lines 13-->11 and 13-->12 (A ~ 1e8 and 7e7 1/s) come out
     #   with Coulomb/Babushkin = 6.28 and 6.31, and 15-->11, 15-->12 with 4.01 and 4.12. A factor of four to

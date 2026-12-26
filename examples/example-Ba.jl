@@ -2,6 +2,7 @@
 println("Ba) Apply & test the dipole, em multipole and momentum-transfer amplitudes.")
 
 if  true
+    # Last visit:  25-Dec-2026 (RAISED AS DESIGNED -- stops at FormFactor.amplitude, which refuses on purpose)
     # Last visit:  11-Dec-2026 (RAISED AS DESIGNED -- stops at FormFactor.amplitude, which refuses on purpose)
     # Last reproduced:  11-Dec-2026 (4 of 4 numbers on the claim line below)
     # Last visit:  08-Nov-2026 (RAISED AS DESIGNED -- the module is parked under Rule 13)

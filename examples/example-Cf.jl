@@ -61,6 +61,7 @@ elseif  false
     wb = perform(wa; output=true)
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last successful:  23-Jul-2026
     # Branch d: mean orbital radii <r> before/after the natural-orbital transformation -- same Be 2s/3s CI system
     #   as branch c. Direct structural analog of Table 3/9 of Ma et al. (mean radii before/after NO transform).
@@ -109,7 +110,7 @@ elseif  false
     println("\n  sum(naturalOccupation) = $(sum(outc.naturalOccupation))   [should equal N_electrons = 4]")
     #
 elseif  true
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown -- deliberately left undated, see below.
     # Branch f: literature system -- N I (Z=7), [He] 2s^2 2p^3 4S°(3/2) ground level, with a small exploratory
     #   correlation config [He] 2s^2 2p^2 3p added (single 2p->3p-type excitation, same odd parity). Reports the

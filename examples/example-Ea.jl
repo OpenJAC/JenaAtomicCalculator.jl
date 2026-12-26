@@ -5,6 +5,7 @@ setDefaults("print summary: open", "zzz-BeamPhotoExcitation.sum")
 
 
 if  true
+    # Last visit:  25-Dec-2026 (RAISED AS DESIGNED -- the amplitude of this module is not implemented)
     # Last visit:  30-Aug-2026
     # Last successful:  unknown ...
     #   THE 28-Aug-2026 DATE WAS WITHDRAWN ON 30-Aug: it recorded only that the branch "runs clean", and it was

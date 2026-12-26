@@ -47,7 +47,7 @@ elseif  false
     computeTransitionRates(Basics.ForAutoIonization(), initialConfigs, finalConfigs)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  26Jun2026
     # computeTransitionRates(ForAutoIonization): KLL Auger rates for the 1s-hole of neutral argon.
     # Initial: 1s vacancy (17 electrons);  final: Ar^2+ with two L-shell vacancies (16 electrons).
@@ -58,6 +58,7 @@ elseif  false
     computeTransitionRates(Basics.ForAutoIonization(), initialConfigs, finalConfigs)
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last successful:  27Jun2026
     # computeBranchingFractions(ForPhotoEmission): K-alpha branching fractions for the 1s-hole of neutral neon.
     # BF shows how the K-alpha_1 (2p_3/2 -> 1s) and K-alpha_2 (2p_1/2 -> 1s) channels share the radiative decay.
@@ -76,7 +77,7 @@ elseif  false
     computeBranchingFractions(Basics.ForAutoIonization(), initialConfigs, finalConfigs)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  28Jun2026
     # displaySpectrum(ForPhotoEmission): photon emission spectrum for low-lying levels of neutral lithium.
     # Three initial configs (2p, 3s, 3p) -> two final configs (2s, 2p): several E1 lines visible.

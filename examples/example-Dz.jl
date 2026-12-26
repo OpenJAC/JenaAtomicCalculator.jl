@@ -19,7 +19,8 @@ setDefaults("print summary: open", "zzz-PhotoIonizationPseudostates.sum")
 
 
 if  true
-    # Last visit:  13-Dec-2026
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (3 of 3 numbers on the claim line)
     # Last reproduced:  13-Dec-2026   # 4 of 4 numbers on the claim line again, after priority item 38 added the
     #                                   two resonance-sampling guards to this module: sigma=9.100366e-02,
     #                                   ratio=1.0068, both gauges identical, JAC PhotoIonization=9.039010e-02.
@@ -112,6 +113,7 @@ if  true
             sigmaPPTotal.Coulomb, sigmaPPTotal.Babushkin, sigmaPPTotal.Coulomb/sigmaExact, sigmaPPTotal.Babushkin/sigmaExact)
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last visit:  06-Nov-2026   ## COUPLED-KAPPA FIX (see module docstring/Spectrum): kappa=-2 (p3/2) and
     #                                kappa=+1 (p1/2) both reach symmetry 1- here, so they are now pooled into
     #                                ONE diagonalization instead of two added afterward. At this SAME resonance
@@ -178,6 +180,7 @@ elseif  false
     println(">>> a quantified box-resolution ceiling, not an open question; see the REPORT above.")
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last visit:  06-Nov-2026   ## COUPLED-KAPPA FIX CHANGES THIS BRANCH QUALITATIVELY, NOT JUST BY A FACTOR.
     #                                kappa=-2/kappa=+1 pooled into ONE diagonalization (symmetry 1-) now shows
     #                                a SHARP, asymmetric feature across the same scan that was a smooth ramp

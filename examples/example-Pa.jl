@@ -5,8 +5,7 @@ setDefaults("print summary: open", "zzz-PhotonScattering.sum")
 setDefaults("unit: energy", "eV")
 
 if  true
-    # Last visit:  07-Nov-2026
-    # Last visit:      21-Aug-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... NOT VERIFIED; the gauges disagree, see the report below.
     #
     # Branch a (first computation): hydrogen-like uranium capturing the created electron into its own 1s,

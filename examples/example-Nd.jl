@@ -7,7 +7,7 @@ setDefaults("unit: rate",          "1/s")
 setDefaults("print summary: open", "zzz-Empirical.sum")
 
 if  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     #
     # Last successful:  16-Jul-2026
     # Branch 1: Empirical.impactIonizationCrossSection(energies, iConf, fConf, Lotz1967()) --
@@ -45,7 +45,7 @@ if  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     #
     # Last successful:  17-Jul-2026
     # Branch 2: Empirical.impactExcitationCrossSection(energies, iConf, fConf, VanRegemorter1962(); aSource=..) --
@@ -81,6 +81,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     #
     # Last successful:  17-Jul-2026
     # Branch 3: Plasma rate coefficients alpha^(EIE) and alpha^(EII) for a Maxwellian electron gas --

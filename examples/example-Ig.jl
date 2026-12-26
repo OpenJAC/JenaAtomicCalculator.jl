@@ -32,7 +32,7 @@ println("Ig) Apply & test the StrongField module's AboveThresholdIonizationSchem
 # different part of the spectrum relative to threshold -- the two have NOT been distinguished. Recorded as an
 # open observation, not chased further here.
 if  false
-    # Last visit:  08-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... computed, not yet judged by a human (Rule 7). Actual run, 08-Dec-2026:
     #                                 P rises smoothly from 8.67e-04 at eps_p/omega=2.04 to a broad maximum
     #                                 2.40e-03 near 3.91, then falls smoothly back to 1.16e-03 by 5.95 -- no

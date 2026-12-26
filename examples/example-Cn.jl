@@ -149,6 +149,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last successful:  21-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch c: A LIMITATION, DEMONSTRATED RATHER THAN DESCRIBED.  For a HYDROGEN-LIKE ion the 2s_1/2 and 2p_1/2 levels
@@ -209,8 +210,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  21-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch d: WHY R IS PRINTED AS UNCONVERGED, AND WHAT THAT DOES AND DOES NOT MEAN.  Schiff's theorem says that the
@@ -280,6 +280,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last successful:  21-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch e: THE ORDINARY USER ROUTE, through Atomic.Computation and perform().  The four branches above call the
@@ -650,7 +651,8 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (2 of 2 numbers on the claim line)
     # Last successful:  05-Sep-2026
     #   [Verified against a published calculation, not merely run: the two hyperfine components of the 5d_3/2
     #    line come out 1.172 and 1.171 times the Dirac-Fock column of Mani & Angom, arXiv:1104.3473 Table I,

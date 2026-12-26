@@ -72,7 +72,7 @@ grid = Radial.Grid(Radial.Grid(false); rnt = 3.0e-6, h = 2.0e-2, hp = 3.0e-2, rb
 
 
 if  true
-    # Last visit:      06-Aug-2026
+    # Last visit:  25-Dec-2026
     # Last successful: 06-Aug-2026 ... 2 steps, 27 E1 lines; the parity filter keeps exactly the 2 of 4
     #                  generated configurations that are E1-reachable, and branch c reproduces these 27
     #                  lines identically as its E1 subset.  Warm cost ~6 s.
@@ -100,7 +100,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:      06-Aug-2026
+    # Last visit:  25-Dec-2026
     # Last successful: 06-Aug-2026 ... 4 steps, 0 lines -- verified to be the physically correct answer, and
     #                  a documented negative result rather than a useful branch.  Warm cost ~7 s.
     #
@@ -133,7 +133,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful: 06-Aug-2026 ... 4 steps, 65 lines, after the multipole bug this branch exposed was
     #                  fixed; multipole hierarchy verified internally, see below.  Warm cost ~6 s.
     #

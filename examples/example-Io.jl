@@ -27,7 +27,8 @@ println("Io) Apply & test the StrongField module's QuantumFluctuationAtiScheme: 
 #     noise disk is isotropic in the two field quadratures, while a squeezed one (r=1 here) is not, by the
 #     exact factor exp(4*r) this module's own suite check (viii) verifies at large N.
 if  false
-    # Last visit:  12-Dec-2026
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (2 of 2 numbers on the claim line)
     # Last successful:  12-Dec-2026   ## (A) max reldev to deterministic = 4.489e-16 (zero-noise regression exact);
     #                                 (B) std(noise=0.05)/std(noise=0.01) per energy = 17.42, 4.13, 8.86, 4.72,
     #                                 5.74 -- every ratio > 1 (higher noise -> larger spread) but NOT the naive

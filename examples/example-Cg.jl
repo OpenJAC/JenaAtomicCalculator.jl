@@ -44,6 +44,7 @@ if  false
     wb = perform(wa)
     #
 elseif  false
+    # Last visit:  25-Dec-2026
     # Last visit:  09-Nov-2026 (RAN CLEAN STANDALONE in ~91 s, well under the 500 s cap -- see the report
     #                            directly below. The 07/08-Nov "TIMED OUT" was sweep contention, not a defect:
     #                            item 18's own box-widening diagnosis was never needed.)
@@ -53,7 +54,6 @@ elseif  false
     #                            channels each hitting the normalization-uncertainty warning -- plausibly
     #                            related, not re-measured to confirm; the box-widening fix is NOT attempted
     #                            here, since it needs a baseline run to verify against first)
-    # Last visit:  07-Nov-2026
     # Last successful:  31-Jul-2026 (physics still close -- see the 09-Nov note on the small, expected drift)
     #
     # ITEM 18 CLOSED 09-Nov-2026, NOT A DEFECT -- NEITHER HALF OF ITS OWN DIAGNOSIS SURVIVED. Standalone on a
@@ -125,7 +125,7 @@ elseif  false
     perform(wa2)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  31-Jul-2026
     # Branch d: Zn (Z=30) K-shell hole, "1s 2s^2 2p^6 3s^2 3p^6 3d^10 4s^2" (29 electrons; neutral Zn
     #   [Ar]3d^10 4s^2 minus one 1s electron; 3d^10 is a CLOSED subshell, so this system's CSF space is much
@@ -150,9 +150,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  13-Dec-2026
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... RE-RUN 13-Dec-2026, computed, not yet judged by a human (Rule 7). The
     #   NEGATIVE result below is now SUPERSEDED (see the corrected RESULT paragraphs): decayShells' effect
     #   on StepwiseDecayScheme is NO LONGER absent -- a later, unrelated src/ change closed the gap this

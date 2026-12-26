@@ -61,8 +61,7 @@ if  true
     wb = perform(wa; output=true)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:      21-Aug-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... not yet run.
     #
     # Branch b (the guard, deliberately provoked): the same computation with an intermediate basis that does NOT
@@ -94,8 +93,7 @@ elseif  false
     wb = perform(wa; output=true)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... see the report below.
     #
     # Branch c (HERMITICITY -- a check that constrains a PHASE): the Raman amplitude for i --> f is compared with
@@ -333,7 +331,7 @@ elseif  false
     calibrate("Be-like Ne 2s2p  ", 10., Configuration("1s^2 2s^2"),  Configuration("1s^2 2s 2p"), 2)
     #
 elseif  false
-    # Last visit:       24-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... new branch, not yet judged.
     #
     # Branch e (RAMAN SCATTERING, angular distributions): inelastic scattering on Be-like neon, 1s^2 2s^2 ^1S_0 --> 1s^2 2p^2, J = 0, 1, 2,
@@ -379,7 +377,8 @@ elseif  false
     wb = perform(wa; output=true)
     #
 elseif  false
-    # Last visit:       24-Dec-2026
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (4 of 4 numbers on the claim line, to the digits quoted)
     # Last successful:  24-Dec-2026 ... sigma = 1.7621e-11, 1.4497e-09, 5.5166e-08 and 2.4913e-07 a.u. at 20, 60, 90 and 125 keV with
     #                   E1, M1, E2, M2, identical in both gauges.
     #                   The date rests on the physics: the gauges agree for all multipoles and angles, as they must for a complete spectrum,
@@ -429,7 +428,8 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:       24-Dec-2026
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (2 of 2 numbers on the claim line)
     # Last successful:  24-Dec-2026 ... sigma = 2.146939e-08 a.u. (1s -> 1s, 0.30 a.u.) and 5.240648e-09 a.u. (1s -> 2s, 0.42 a.u.)
     #                   The date rests on the physics: polarizabilities and Raman cross sections agree with exact non-relativistic values up
     #                   to relativistic corrections, and both gauges agree.
@@ -475,7 +475,8 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:       24-Dec-2026
+    # Last visit:  25-Dec-2026
+    # Last reproduced:  25-Dec-2026 (3 of 3 numbers on the claim line, to the digits quoted)
     # Last successful:  24-Dec-2026 ... hydrogen at 0.75 a.u.: sigma = 4.4576e-08 (1s -> 1s) and 1.4535e-09 a.u. (1s -> 2s); uranium at
     #                   200 keV: sigma = 1.8026e-08 a.u.
     #                   The date rests on the physics: agreement with exact values for hydrogen, and with the photoionization cross sections

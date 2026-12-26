@@ -23,7 +23,7 @@ println("Ij) Apply & test the HighHarmonics module's HighHarmonicGenerationSchem
 # the sum incoherently (as probabilities, Eq. 6.1-6.2) and each branch individually respects v(t+T/2)=-v(t),
 # so their sum does too.
 if  false
-    # Last visit:  09-Dec-2026
+    # Last visit:  25-Dec-2026
     # Last successful:  unknown ... computed, not yet judged by a human (Rule 7). Actual run, 09-Dec-2026:
     #                                 4p_3/2 (DFS) = -0.291043 a.u. = -7.9197 eV (NIST Kr I IP = 14.00 eV);
     #                                 A0 = 0.296146 a.u., Up = 0.021926 a.u.; half-cycle residuals 0.042,
