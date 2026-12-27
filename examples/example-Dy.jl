@@ -74,10 +74,8 @@ elseif  false
     #                                    resonance, 32 eV away
     #
     # Branch b: THE NORMALIZATION MEASUREMENT. PhotoIonizationInterference.photoionizationNormalization
-    #   argues STRUCTURALLY that no degeneracy-ratio constant is needed here (unlike
-    #   PhotoRecombinationInterference.dielectronicNormalization's derived sqrt((2Jf+1)/(2Ji+1)) for the
-    #   RR/DR case) -- but that argument is not trusted on its own, exactly the discipline the RR/DR case's
-    #   own docstring describes. This branch MEASURES it: the resonant term ALONE (direct term and
+    #   argues STRUCTURALLY that no degeneracy-ratio constant is needed here -- but that argument is not trusted
+    #   on its own. This branch MEASURES it: the resonant term ALONE (direct term and
     #   interference both switched off), integrated over a +-5 eV window around the d=2 resonance
     #   (J=1-, E1-allowed, at 6605.767 eV), is compared against the INDEPENDENTLY computed sum rule
     #   2 pi^2 alpha f_exc BR_auger -- f_exc from PhotoExcitation.computeLines (i->d2, 5.723108e-02), BR_auger

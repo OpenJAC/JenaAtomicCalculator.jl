@@ -11,22 +11,21 @@ println("    product through the KLL resonances; and Phys. Rev. Lett. 74 (1995) 
 println("    observation of the Fano asymmetry in uranium.")
 
 if  true
-    # Last visit:  07-Nov-2026
-    # Last successful:  20-Aug-2026
-    #   [PROVENANCE: produced on Julia 1.10.9, with a Manifest re-resolved for 1.10 because the checkout's Manifest had been
-    #    resolved under 1.12.6 on the maintainer machine.  Re-run there to confirm.]
+    # Last visit:  26-Dec-2026
+    # Last successful:  26-Dec-2026 -- beta_2 = -1 for the capture into an s shell; equal to PhotoRecombination in all digits
     # Branch a: THE RR LIMIT IS EXACT.  With includeDR = false the module must reproduce PhotoRecombination digit for
     #   digit, and not merely closely: `toPhotoRecombinationLine` packages the very same amplitudes into a
     #   PhotoRecombination.Line and hands them to the very same PhotoRecombination.computeCrossSectionForMultipoles and
     #   PhotoRecombination.computeAnisotropyParameter.  So this is a bookkeeping test, and it is the one that fails
     #   first and loudest if a partial wave or a total symmetry has been dropped or double-counted.
     #
-    #   RESULT, 20-Aug-2026, Li-like Fe23+ -> Be-like Fe22+ 1s^2 2s^2:
+    #   RESULT, 26-Dec-2026, Li-like Fe23+ -> Be-like Fe22+ 1s^2 2s^2:
     #      E [eV]     sigma PhotoRec     sigma PRI(RR)      ratio     beta_2 PhotoRec   beta_2 PRI     ratio
-    #      2000       3.044576835e-6     3.044576835e-6     1.0       -0.49986513       -0.49986513    1.0
-    #      4000       1.334206023e-6     1.334206023e-6     1.0       -0.49983597       -0.49983597    1.0
-    #   and sigma_DR = interference = 0 identically.  beta_2 = -0.4999 is itself the textbook value for E1 radiative
-    #   recombination into an s shell, so the reference is not merely self-consistent but right.
+    #      2000       1.522288417e-6     1.522288417e-6     1.0       -0.99973026       -0.99973026    1.0
+    #      4000       6.671030112e-7     6.671030112e-7     1.0       -0.99967193       -0.99967193    1.0
+    #   and sigma_DR = interference = 0 identically.  The value beta_2 = -1 is expected for the E1 recombination into an s shell, where
+    #   the photons are emitted like from a dipole along the electron beam, W(theta) ~ sin^2(theta).
+    #   The older values were too large by 2 in sigma, since 1/(2J_f+1) was used instead of 1/(2J_i+1), and too small by 2 in beta_2.
     setDefaults("print summary: open", "zzz-PhotoRecombinationInterference.sum")
     #
     grid   = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 4.0)
@@ -91,23 +90,19 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
-    # Last successful:  20-Aug-2026
-    #   [PROVENANCE: as branch a.]
-    # Branch b: THE DR LIMIT, AND WITH IT THE CALIBRATION OF N.  The resonant amplitude carries one overall constant that
-    #   the direct amplitude does not, and getting it wrong would leave every interference term wrong by that factor.
-    #   `PhotoRecombinationInterference.dielectronicNormalization` DERIVES it -- by requiring the resonant term alone,
-    #   integrated over an isolated resonance, to reproduce the standard dielectronic resonance strength, and carrying
-    #   JAC's own three normalizations (Gamma_a = 2 pi Sum|A_Auger|^2, A_r = 8 pi alpha omega/(2J_d+1) Sum|A_rad|^2,
-    #   sigma_RR = (1/beta gamma^2) 8 pi^3 alpha^3 omega/(2J_f+1) Sum|A_RR|^2) through that condition, whereupon
-    #   everything cancels except N = sqrt((2J_f+1)/(2J_i+1)).  This branch does NOT trust that derivation; it measures it.
+    # Last visit:  26-Dec-2026
+    # Last successful:  26-Dec-2026 -- the dielectronic resonance strength is reproduced to 1e-7
+    # Branch b: THE DR LIMIT.  The resonant amplitude is added to the direct one without any further constant.  A missing factor would
+    #   make every interference term wrong.  This branch therefore tests that the resonant term alone gives the standard dielectronic
+    #   resonance strength.  This follows from the normalizations used in JAC: Gamma_a = 2 pi Sum|A_Auger|^2,
+    #   A_r = 8 pi alpha omega/(2J_d+1) Sum|A_rad|^2 and sigma_RR = (1/beta gamma^2) 8 pi^3 alpha^3 omega/(2J_i+1) Sum|A_RR|^2.
     #
     #   The test is done at EXACT resonance, which is equivalent to testing the energy integral and costs one point
     #   instead of a scan: for a Lorentzian, integral = peak * pi Gamma/2, so matching the peak matches the integral.
     #   Expected peak, built from JAC's OWN rates for the level in question:
     #        sigma_peak = (4 pi / k^2) * (2J_d+1)/(2(2J_i+1)) * Gamma_a * A_r / Gamma_d^2 ,   k^2 = 2 E_res .
     #
-    #   RESULT, 20-Aug-2026.  Li-like Fe23+, intermediate 1s 2s^2 2p level 4 (J = 1-) at E_res = 172.464625 a.u.
+    #   RESULT, 26-Dec-2026.  Li-like Fe23+, intermediate 1s 2s^2 2p level 4 (J = 1-) at E_res = 172.464625 a.u.
     #   = 4693.00 eV, with Gamma_a = 1.392415e-4, A_r = 1.082293e-2, Gamma_d = 1.096217e-2 a.u.:
     #        sigma_DR (computed) = 3.4109213e-4 a.u.
     #        sigma_DR (expected) = 3.4265846e-4 a.u.
@@ -116,8 +111,8 @@ elseif  false
     #   maxKappa = 3, 4, 5 and 6.  It is the RELATIVISTIC KINEMATICS of the incoming electron: the module carries
     #   1/(beta^2 gamma^2), whereas the textbook Breit-Wigner reference above uses the non-relativistic k^2 = 2E.  The
     #   ratio between the two is k^2/(c^2 beta^2 gamma^2) = 0.9954290 at this energy, against the measured 0.9954289:
-    #   dividing one by the other leaves 0.99999989, i.e. agreement to ONE PART IN 10^7.  N is therefore confirmed
-    #   exactly, and it is the reference formula, not the module, that is the approximate one.
+    #   dividing one by the other leaves 0.99999989, i.e. agreement to ONE PART IN 10^7.  The factor 1 is therefore
+    #   confirmed, and it is the reference formula, not the module, that is the approximate one.
     setDefaults("print summary: open", "zzz-PhotoRecombinationInterference.sum")
     #
     grid   = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 4.0)
@@ -151,14 +146,14 @@ elseif  false
                 electronEnergies=[Defaults.convertUnits("energy: from atomic", E_res)], maxKappa=3,
                 includeRR=false, includeDR=true, calcAnisotropy=true, calcPolarization=false, printBefore=true,
                 pathwaySelection = PathwaySelection(true; indexTriples=[(1, dIndex, 1)]))
-    comp = Atomic.Computation(Atomic.Computation(), name="DR limit, calibration of N", grid=grid, nuclearModel=nModel,
+    comp = Atomic.Computation(Atomic.Computation(), name="DR limit, normalization of the resonant term", grid=grid, nuclearModel=nModel,
                initialConfigs      = initialConfigs,
                intermediateConfigs = intermediateConfigs,
                finalConfigs        = finalConfigs,
                processSettings = priSet)
     paths = perform(comp; output=true)[PhotoRecombinationInterference.Settings]
     #
-    println("\n\n  DR limit:  calibration of the resonant normalization N\n")
+    println("\n\n  DR limit:  normalization of the resonant term\n")
     for  p in paths
         ratio = p.crossSectionDR.Coulomb / sigmaPeakExpected
         println("     sigma_DR (computed)                     = $(p.crossSectionDR.Coulomb)  a.u.")
@@ -171,35 +166,32 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
-    # Last reproduced:  20-Oct-2026 (1 of 1 numbers on the claim line)
-    # Last successful:  20-Aug-2026
-    #   [PROVENANCE: as branch a.]
+    # Last visit:  26-Dec-2026
+    # Last successful:  26-Dec-2026 -- the interference vanishes at the resonance and changes sign there; beta_2 tends to -1 far from it
     # Branch c: THE INTERFERENCE ITSELF, Li-like Fe23+ across one KLL resonance.  Both terms on, scanning the electron
     #   energy through the 1s 2s^2 2p level 4 (J = 1-) resonance in units of its own width Gamma_d = 0.2983 eV.  The
     #   pathway selection keeps that ONE resonance, so the profile is not contaminated by its neighbours: this is an
     #   interference study, not a spectrum.
     #
-    #   RESULT, 20-Aug-2026, Coulomb gauge.  The interference term behaves exactly as a Fano profile must:
+    #   RESULT, 26-Dec-2026, Coulomb gauge.  The interference term behaves as expected for a Fano profile:
     #      detuning/Gamma     sigma_total     sigma_RR       sigma_DR      interference    beta_2     lin.pol.
-    #        -40             9.394374e-7    1.090520e-6    5.315738e-8   -2.042398e-7   -0.463072    0.564018
-    #         -4             4.304246e-6    1.087279e-6    5.246290e-6   -2.029322e-6    0.245356   -0.419498
-    #          0             3.421791e-4    1.086920e-6    3.410921e-4   +6.7e-11        0.105394   -0.166886
-    #         +4             8.368723e-6    1.086560e-6    5.248856e-6   +2.033307e-6   -0.121671    0.172040
-    #        +40             1.345043e-6    1.083336e-6    5.341896e-8   +2.082879e-7   -0.477384    0.578091
+    #        -40             4.539980e-7    5.452599e-7    5.315738e-8   -1.444194e-7   -0.850187    0.894875
+    #         -4             4.354982e-6    5.436394e-7    5.246290e-6   -1.434948e-6    0.471320   -0.924955
+    #          0             3.416356e-4    5.434598e-7    3.410921e-4   +4.8e-11        0.213337   -0.358215
+    #         +4             7.229901e-6    5.432802e-7    5.248855e-6   +1.437765e-6   -0.122085    0.172592
+    #        +40             7.423690e-7    5.416682e-7    5.341896e-8   +1.472818e-7   -0.916634    0.942834
     #
     #   Three things are worth reading off, and each is a check:
-    #   (i)  The interference term passes through ZERO at exact resonance (6.4e-11 against a total of 3.4e-4, i.e. 2e-7
+    #   (i)  The interference term passes through ZERO at exact resonance (4.8e-11 against a total of 3.4e-4, i.e. 1e-7
     #        relative) and changes sign there.  That is the signature of the resonant amplitude's phase rotating through
     #        90 degrees, and it is not something that was put in by hand.
-    #   (ii) It falls off as 1/(E - E_d), not as 1/(E - E_d)^2: 2.042e-7 at 40 widths against 4.103e-7 at 20 widths is a
+    #   (ii) It falls off as 1/(E - E_d), not as 1/(E - E_d)^2: 1.444e-7 at 40 widths against 2.901e-7 at 20 widths is a
     #        ratio of 2.009, while sigma_DR over the same interval falls by 4.003.  So the total returns to sigma_RR only
-    #        SLOWLY -- at 40 widths the interference is still 19 % of sigma_RR.  An expectation that it should have died
+    #        SLOWLY -- at 40 widths the interference is still 26 % of sigma_RR.  An expectation that it should have died
     #        away by then would be wrong, and it is the amplitude, not the cross section, that decides.
-    #   (iii) beta_2 swings from -0.463 (essentially the pure-RR value) through +0.105 at resonance and back, and the
-    #        linear polarization with it, from +0.564 to -0.167 and back to +0.578.  That sign-changing swing across the
-    #        resonance IS the effect Tong (2023) reports, here in a Li-like target.
+    #   (iii) beta_2 changes from -0.850 at -40 widths (-1 for RR alone) to +0.213 at the resonance and back to -0.917, and the linear
+    #        polarization from +0.895 to -0.358 and back to +0.943.  This change of sign across the resonance is the effect that
+    #        Tong (2023) reports, here for a Li-like target.
     #
     #   ON THE SIGN OF THE ASYMMETRY, which is the one thing here that is NOT independently verified.  The MAGNITUDE of
     #   every column above rests on two calibrations that each reproduce an independent reference (branch a to machine
@@ -265,10 +257,8 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
-    # Last reproduced:  25-Dec-2026 (1 of 1 numbers on the claim line)
-    # Last successful:  20-Aug-2026
-    #   [PROVENANCE: as branch a.]
+    # Last visit:  26-Dec-2026
+    # Last successful:  26-Dec-2026 -- the interference vanishes at the resonance and changes sign there; beta_2 tends to -1 far from it
     # Branch d: HIGH Z, where the two processes become comparable.  Li-like Xe51+ (Z = 54), the same KLL structure, now
     #   through the 1s 2s^2 2p level 2 (J = 1-) resonance at 20551.5 eV.  The radiative width has grown by roughly Z^4 --
     #   Gamma_r = 6.92e-2 a.u. here against 8.74e-4 for the corresponding Fe level -- which is exactly the regime in
@@ -280,14 +270,14 @@ elseif  false
     #   the latter and will stop the run rather than return plausible-looking numbers from an under-sampled orbital --
     #   it did stop an earlier attempt at Z = 92, which is why this branch is Xe and not uranium.
     #
-    #   RESULT, 20-Aug-2026, Coulomb gauge:
+    #   RESULT, 26-Dec-2026, Coulomb gauge:
     #      detuning/Gamma     sigma_total     sigma_RR       sigma_DR      interference    beta_2     lin.pol.
-    #        -40             1.192834e-6    1.156404e-6    2.710938e-8   +9.320773e-9   -0.485518    0.586017
-    #         -4             3.897887e-6    1.150922e-6    2.659961e-6   +8.700351e-8   -0.004109    0.006151
-    #          0             1.741576e-4    1.150315e-6    1.730046e-4   +2.7e-9         0.247659   -0.423991
-    #         +4             3.727003e-6    1.149708e-6    2.663334e-6   -8.603918e-8    0.058686   -0.090690
-    #        +40             1.162957e-6    1.144270e-6    2.694755e-8   -8.260864e-9   -0.472466    0.573273
-    #   beta_2 swings from -0.486 to +0.248 and the polarization from +0.586 to -0.424, a larger swing than at Fe.  The
+    #        -40             6.119022e-7    5.782020e-7    2.710938e-8   +6.590782e-9   -0.943678    0.961733
+    #         -4             3.296943e-6    5.754612e-7    2.659961e-6   +6.152077e-8    0.180547   -0.297694
+    #          0             1.735817e-4    5.751573e-7    1.730046e-4   +1.9e-9         0.495654   -0.988445
+    #         +4             3.177349e-6    5.748538e-7    2.663334e-6   -6.083889e-8    0.291908   -0.512691
+    #        +40             5.932413e-7    5.721350e-7    2.694755e-8   -5.841313e-9   -0.906842    0.935904
+    #   beta_2 swings from -0.944 to +0.496 and the polarization from +0.962 to -0.988, a larger swing than at Fe.  The
     #   normalized interference cos(phase) is only ~0.026 here against ~0.43 at Fe, i.e. the two amplitudes are far more
     #   nearly orthogonal in phase at high Z even though they are comparable in magnitude -- which is why the cross
     #   section barely departs from sigma_RR + sigma_DR while the POLARIZATION is transformed.  That dissociation
