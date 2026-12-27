@@ -7,6 +7,12 @@ println("    resonant channel of Cascade.ElectronExcitationScheme.")
 
 using Printf
 
+# A pure "asymptotic Coulomb" wave ignores the inner field of the ion and makes the Auger rate of 1s 2p^2 2D too small by three
+# orders of magnitude; the Galerkin method has to be used.
+setDefaults("method: continuum, Galerkin")
+setDefaults("method: normalization, Coulomb functions")
+setDefaults("unit: energy", "eV")
+
 grid = Radial.Grid(Radial.Grid(false); rnt = 2.0e-5, h = 5.0e-2, hp = 2.0e-2, rbox = 8.0)
 setDefaults("standard grid", grid)
 ## Radial.Grid(true) must NOT be used: it carries hp = 0 and the continuum orbitals of an Auger step then
@@ -16,11 +22,10 @@ captureScheme() = Cascade.DielectronicCaptureScheme(500.0, 0., 1, [Shell("1s")],
                                                     [Shell("2s"), Shell("2p")])
 
 if  true
-    # Last visit:  25-Dec-2026
-    # Last successful:  23-Aug-2026
-    #   [PROVENANCE: produced on Julia 1.10.9, with a Manifest re-resolved for 1.10 because the checkout's Manifest
-    #    had been resolved under 1.12.6 on the maintainer machine.  Re-run there to confirm.]
-    #   1.3 s WARM; 9 Auger steps, 16 capture lines.
+    # Last visit:  27-Dec-2026
+    # Last successful:  27-Dec-2026 ... with corrected orbitals and continuum method; for the comparison of energies and widths with
+    #                  independent values, see example-Ff.jl. 9 Auger steps, 16 capture lines at 229.01 ... 244.33 eV, summed
+    #                  Auger rate 1.01781e-02 a.u.
     #
     # Branch a: THE COMPUTATION.  A free electron is captured by helium-like carbon while a 1s electron is
     #   excited to n = 2, giving the 1s 2l 2l' doubly-excited levels of lithium-like carbon -- the KLL group.
@@ -40,13 +45,18 @@ if  true
                              scheme=captureScheme(), initialConfigs=[Configuration("1s^2")] )
     println(wa)
     wb = perform(wa; output=true, outputToFile=false)
-    println("\n  >> capture lines: ", length(wb[ResultKeys.DielectronicCaptureLines]))
+    lines = wb[ResultKeys.DielectronicCaptureLines]
+    println("\n  >> capture lines: ", length(lines))
+    println("  >> electron energies [eV]:  ", @sprintf("%.2f ... %.2f", 
+            extrema([Defaults.convertUnits("energy: from atomic to eV", l.electronEnergy)  for l in lines])...))
+    println("  >> summed Auger rate [a.u.]:  ", @sprintf("%.5e", sum([l.totalRate  for l in lines])))
     #
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (16 lines from each scheme, rate difference 0)
     # Last successful:  23-Aug-2026
-    #   [PROVENANCE: as branch a.]  ~2.2 s warm for BOTH cascades.
     #   16 Auger lines from each scheme, and max|rate difference| / max rate = 0.000e+00 EXACTLY.
     #
     # Branch b: THE EXACT CROSS-CHECK, and the branch to read first.  Dielectronic recombination IS capture
@@ -91,9 +101,9 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (16 of 16 lines end at the ground state)
     # Last successful:  23-Aug-2026
-    #   [PROVENANCE: as branch a.]  ~1.3 s warm.
     #   9 Auger steps are set up and only 3 of them produce a line: steps 1, 4 and 7 give 1, 7 and 8 lines,
     #   totalling the 16 of branch a.  The other SIX produce nothing at all.
     #

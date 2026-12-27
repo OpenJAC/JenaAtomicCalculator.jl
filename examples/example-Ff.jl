@@ -3,8 +3,8 @@ println("Ff) Cascade.DielectronicRecombinationScheme: KLL dielectronic recombina
 
 using JLD2, Printf
 #
-setDefaults("method: continuum, asymptotic Coulomb")    ## setDefaults("method: continuum, Galerkin")
-setDefaults("method: normalization, pure sine")         ## setDefaults("method: normalization, pure Coulomb")
+setDefaults("method: continuum, Galerkin")              # NOT "asymptotic Coulomb" -- see the note below
+setDefaults("method: normalization, Coulomb functions")
 setDefaults("unit: energy", "eV")
 
 grid = Radial.Grid(Radial.Grid(false); rnt = 2.0e-5, h = 5.0e-2, hp = 2.0e-2, rbox = 8.0)
@@ -55,28 +55,27 @@ grid = Radial.Grid(Radial.Grid(false); rnt = 2.0e-5, h = 5.0e-2, hp = 2.0e-2, rb
 #   + scheme.electronEnergyShift is applied to blocks, but the branch that would shift the energies of
 #     user-supplied initialMultiplets is commented out, so the shift is silently ignored on that path.
 #
-# PHYSICS CHECKS, 06-Aug-2026. There is no external reference here, so all four are internal -- but the KLL
-# resonance energies can be argued from the structure of the ion and they come out right:
-#   + RESONANCE ENERGIES. The capture resonances land at 229 - 255 eV of electron energy. That is where they
-#     must be: the 1s -> 2p excitation of He-like C costs ~308 eV, and the captured n = 2 electron is bound
-#     by ~55 eV in the resulting Li-like ion, leaving ~250 eV. The whole KLL group spans ~25 eV, which is the
-#     term splitting of 1s 2l 2l'.
-#   + POSITION OF THE RATE MAXIMUM. alpha^DR peaks between 1e6 and 1e7 K.  A DR rate coefficient peaks near
-#     kT ~ E_res/2, i.e. ~125 eV ~ 1.45e6 K here.  Confirmed.
-#   + HIGH-TEMPERATURE FALL-OFF. Far above the resonance, alpha^DR must fall as T^(-3/2). From 1e7 to 1e8 K
-#     it drops by a factor 24.4 against the asymptotic 31.6; the calculation is only ~3.5 kT above the
-#     resonance at 1e7 K, so a somewhat slower fall-off is exactly what should be seen.
-#   + LOW-TEMPERATURE CUT-OFF. At 1e4 K (kT = 0.86 eV) the coefficient is 9.5e-129 -- numerically the
-#     Boltzmann factor exp(-250/0.86), and correctly so. It is not a numerical breakdown.
-#   + GAUGES agree to 6% on the total rate coefficient.
+# TWO CORRECTIONS OF 27-Dec-2026, which change all rates of this file:
+#   + ORBITALS. In the approach AverageSCA, only the first configuration had a self-consistent field; the shells missing in it were
+#     taken from the bare nucleus. The KLL resonances then extended to 255 eV. A single outermost electron is now taken in the frozen
+#     field of the remaining ion, incl. exchange, and all other configurations have their own field.
+#   + CONTINUUM. This file used "asymptotic Coulomb" functions, which ignore the inner field of the ion. The Auger rate of
+#     1s 2p^2 2D is then 1e11 /s instead of 1e14 /s; the Galerkin method has to be used.
+#
+# PHYSICS CHECKS:
+#   + RESONANCE ENERGIES. The KLL resonances lie at 229 - 244 eV, and at 229 - 246 eV with configuration mixing (SCA). The mean
+#     energies of 1s2p4f and 1s2p5g are 290.86 and 295.78 eV, against 290.88 and 295.78 eV from hydrogenic binding energies for the
+#     charge 4 of the ion.
+#   + AUGER WIDTHS. With SCA, 1s2s(3S)2p 2P has 0.036 eV, 1s2s(1S)2p 2P 0.0040 eV and 1s2p^2 2D 0.064 eV, against 0.036, 0.0040 and
+#     0.055 eV from R-matrix calculations (Hasoglu et al., arXiv:1003.3639). Only 1s2s^2 2S is too narrow, 0.039 against 0.070 eV;
+#     the mixing with 1s2p^2 is missing in both approaches.
+#   + RATE COEFFICIENT. Branch e compares with the rate that was derived from measured resonance strengths.
+#   + GRID. The rates of KLL do not change in four digits for boxes of 8 - 40 a.u. and steps of 0.01 - 0.03 a.u.
 
 
 if  true
-    # Last visit:      06-Aug-2026
-    # Last successful: 06-Aug-2026 ... 12 steps, 16 Auger and 57 radiative lines, ~1.5 s warm -- the cheapest
-    #                  reference case of the series so far.  Dated on the strength of branch e, which takes
-    #                  exactly this cascade through to a rate coefficient and compares it with an external
-    #                  empirical formula; branches b, c and d check it internally.
+    # Last visit:  27-Dec-2026
+    # Last successful:  27-Dec-2026 ... 12 steps, 16 Auger and 57 radiative lines.
     #
     # Branch a: REFERENCE AND SMOKE CASE -- the KLL resonance group of He-like carbon, E1 stabilization only.
     #   A 1s electron is excited to n = 2 while the free electron is captured into n = 2, giving the
@@ -97,12 +96,9 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:      06-Aug-2026
-    # Last successful: 06-Aug-2026 ... ~3.4 s for both runs.  57 radiative lines with [E1] against 63 with
-    #                  [E1, M1, E2], while the Auger lines stay at 16 in both -- which is the point: a photon
-    #                  multipole cannot change a capture amplitude, so anything else would have been wrong.
-    #                  Before the fix both multipole lists gave 57.
+    # Last visit:  27-Dec-2026
+    # Last successful:  27-Dec-2026 ... 57 radiative lines with [E1] and 63 with [E1, M1, E2],
+    #                  while the Auger lines stay at 16: a photon multipole cannot change a capture amplitude.
     #
     # Branch b: THE MULTIPOLES OF THE STABILIZATION -- branch a repeated with [E1, M1, E2]. Only the
     #   RADIATIVE steps can change; the Auger steps are independent of the photon multipole and must give
@@ -128,13 +124,10 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:      06-Aug-2026
-    # Last successful: 06-Aug-2026 ... ~3 s.  alpha^DR (Coulomb) in cm^3/s:
-    #                      1e4 K  9.52e-129     1e5 K  6.55e-23     1e6 K  2.78e-13
-    #                      1e7 K  1.17e-13      1e8 K  4.79e-15
-    #                  All four checks in the assessment above are on this curve: resonances at 229-255 eV,
-    #                  maximum between 1e6 and 1e7 K, T^(-3/2) tail, Boltzmann-suppressed cut-off.
+    # Last visit:  27-Dec-2026
+    # Last successful:  27-Dec-2026 ... alpha^DR of KLL (Coulomb) in cm^3/s:
+    #                      1e4 K  4.63e-127     1e5 K  9.05e-23     1e6 K  1.944e-13     1e7 K  7.504e-14     1e8 K  3.048e-15
+    #                  The gauges agree within 2 %. From 1e7 to 1e8 K, the rate drops by a factor 24.6 (31.6 for T^(-3/2)).
     #
     # Branch c: DR PLASMA RATE COEFFICIENTS -- the observable that this scheme exists for. The cascade
     #   computation of branch a is fed straight into a Cascade.DrRateCoefficients simulation, which sums the
@@ -162,15 +155,11 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
-    # Last successful: 06-Aug-2026 ... ~5.8 s for both runs.  Adding n = 3 to the capture shells:
+    # Last visit:  27-Dec-2026
+    # Last successful:  27-Dec-2026 ... Adding n = 3 to the capture shells:
     #                      KLL         12 steps,  16 Auger lines,   57 radiative lines
-    #                      KLL + KLM   88 steps,  82 Auger lines,  499 radiative lines
-    #                  i.e. 7x the steps and 9x the radiative lines for ONE more principal quantum number,
-    #                  and this is still the smallest interesting ion.  A real DR calculation needs the
-    #                  series to n ~ 10 and beyond; the numbers here say plainly that it has to be reached by
-    #                  extrapolation, not by adding shells.  Cost went from ~1.5 s to ~4 s.
+    #                      KLL + KLM   90 steps,  82 Auger lines,  540 radiative lines
+    #                  Branch e shows how much the shells n = 3 ... 8 contribute to the rate coefficient.
     #
     # Branch d: THE RESONANCE SERIES -- branch a extended so that the free electron may also be captured into
     #   n = 3, i.e. the KLM group in addition to KLL. The KLM resonances lie HIGHER in electron energy (the
@@ -196,46 +185,32 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
-    # Last successful: 06-Aug-2026 ... ~30 s (two cascades and two simulations).  In cm^3/s:
-    #                      T [K]        KLL only     KLL + KLM    Arnaud 1985   (KLL+KLM)/Arnaud
-    #                      5.0e+05      4.4620e-14   7.7919e-14   8.5291e-14        0.914
-    #                      1.0e+06      2.7813e-13   6.0274e-13   9.8025e-13        0.615
-    #                      2.0e+06      4.1372e-13   1.0166e-12   1.9760e-12        0.515
-    #                      5.0e+06      2.4800e-13   6.6076e-13   1.4206e-12        0.465
-    #                      1.0e+07      1.1691e-13   3.2027e-13   7.1140e-13        0.450
-    #                      3.0e+07      2.7256e-14   7.6085e-14   1.7268e-13        0.441
-    #                  ALL THREE TESTS PASS:
-    #                    (i)  the maximum lies at 2e6 K in BOTH the cascade and the empirical formula;
-    #                    (ii) the ratio is flat at 0.44 - 0.52 from 2e6 to 3e7 K, so the truncated cascade has
-    #                         the correct temperature dependence and differs only by a near-constant factor;
-    #                    (iii) adding n = 3 lifts the ratio from 0.28 to 0.62 at 1e6 K, so the remaining
-    #                         deficit is the n >= 4 Rydberg series -- which is what truncating a series that
-    #                         converges roughly as n^-3 must cost.
-    #                  The one outlier is 1e5 K, where the cascade exceeds the empirical by 87x.  Both are
-    #                  ~1e-23 there, in the deep Boltzmann tail: a formula fitted with ONE effective resonance
-    #                  energy and a calculation using the actual ones cannot agree in an exponential tail, and
-    #                  neither number is physically relevant at that temperature.
+    # Last visit:  27-Dec-2026
+    # Last successful:  unknown ... to be judged again after the corrections above. ~2 min. In cm^3/s:
+    #                      T [K]     n = 2       n = 2-3     n = 2-8     experiment  empirical   n=2-8 / exp.
+    #                      1.0e6     1.944e-13   4.968e-13   1.164e-12   7.378e-13   9.802e-13   1.58
+    #                      2.0e6     2.759e-13   8.166e-13   2.135e-12   1.367e-12   1.976e-12   1.56
+    #                      5.0e6     1.607e-13   5.225e-13   1.459e-12   9.401e-13   1.421e-12   1.55
+    #                      1.0e7     7.504e-14   2.519e-13   7.193e-13   4.643e-13   7.114e-13   1.55
+    #                  The temperature dependence is right, but the rate is 55 % too large, as AverageSCA has no configuration mixing.
+    #                  SCA() gives 1.21 - 1.24 times the measured rate for the same shells (~8 min). Shells n > 8 add to both.
     #
-    # Branch e: COMPARISON WITH AN EMPIRICAL RATE COEFFICIENT -- the only external check available for this
-    #   scheme without new literature. Empirical.dielectronicRecombinationPlasmaAlpha with Arnaud1985DR()
-    #   implements the He-like general-Z formula of Arnaud & Rothenflug, A&AS 60, 425 (1985), which is valid
-    #   for Z >= 3 and therefore covers He-like carbon exactly. It gives the TOTAL DR rate coefficient, summed
-    #   over the whole Rydberg series of capture shells, whereas the cascade below is truncated at n = 2 (KLL)
-    #   or n = 3 (KLL + KLM). The comparison is therefore not an equality test: our numbers must come out
-    #   BELOW the empirical total, by the fraction that the truncated series accounts for. What can be tested
-    #   is (i) the position of the maximum, (ii) the shape, i.e. whether the ratio is constant in temperature,
-    #   and (iii) whether the deficit shrinks by the right amount when n = 3 is added.
-    setDefaults("print summary: open", "zzz-Cascade-Ff-empirical.sum")
+    # Branch e: COMPARISON WITH EXPERIMENT. Savin (1999), arXiv:astro-ph/9904258, derived the rate coefficient of
+    #   He-like carbon from resonance strengths measured at storage rings, with an uncertainty of 25 %, and fitted it by two terms
+    #   c_i exp(-E_i/kT) / T^(3/2). The capture is summed here over n = 2 ... 8 with l <= 3. The empirical formula of Arnaud & Rothenflug,
+    #   A&AS 60, 425 (1985), is shown in addition; it lies itself 33 - 53 % above the measured rate.
+    setDefaults("print summary: open", "zzz-Cascade-Ff-experiment.sum")
     setDefaults("nuclear: charge", 6.)
 
-    temps = [1.0e5, 5.0e5, 1.0e6, 2.0e6, 5.0e6, 1.0e7, 3.0e7]
+    # A larger box than above is needed for the shells up to n = 8.
+    gridn  = Radial.Grid(Radial.Grid(false); rnt = 2.0e-5, h = 5.0e-2, hp = 3.0e-2, rbox = 40.0)
+    temps  = [1.0e6, 2.0e6, 5.0e6, 1.0e7]
     function drAlphas(intoShells)
         scheme = Cascade.DielectronicRecombinationScheme([E1], false, Shell("3d"), 500.0, 0., 0., 1,
                                                          [Shell("1s")], [Shell("2s"), Shell("2p")], intoShells,
                                                          [Shell("1s"), Shell("2s"), Shell("2p")])
         wa   = Cascade.Computation(Cascade.Computation(); name="DR of He-like C", nuclearModel=Nuclear.Model(6.),
-                                   grid=grid, approach=Cascade.AverageSCA(), scheme=scheme,
+                                   grid=gridn, approach=Cascade.AverageSCA(), scheme=scheme,
                                    initialConfigs=[Configuration("1s^2")] )
         wb   = perform(wa; output=true, outputToFile=false)
         prop = Cascade.DrRateCoefficients(1, 0., temps, 0, 0, DielectronicRecombination.ResonanceSelection())
@@ -243,25 +218,24 @@ elseif  false
                                   computationData=Dict{String,Any}[ Dict{String,Any}("results" => wb) ],
                                   property=prop, settings=Cascade.SimulationSettings(false, false, 0.) )
         wd   = perform(simu; output=true)
-        return( wd[ResultKeys.SimulationData] )      ## an EmProperty per temperature, ALREADY in cm^3/s
+        return( [em.Coulomb  for  em in wd[ResultKeys.SimulationData]] )      # already in cm^3/s
     end
-    kll = drAlphas([Shell("2s"), Shell("2p")])
-    klm = drAlphas([Shell("2s"), Shell("2p"), Shell("3s"), Shell("3p"), Shell("3d")])
+    alphas = [drAlphas([Shell(n,l)  for  l = 0:min(n-1,3)])  for  n = 2:8]
     #
-    ## Cascade.DrRateCoefficients returns cm^3/s already, whereas Empirical.dielectronicRecombinationPlasmaAlpha
-    ## returns atomic units -- only the latter has to be converted.  (Getting this backwards costs a factor 6.1e-9.)
-    fac = Defaults.convertUnits("length: from atomic to cm", 1.0)^3 / Defaults.convertUnits("time: from atomic to sec", 1.0)
-    println("\n  Dielectronic recombination of He-like C: cascade versus the empirical total [cm^3/s]")
-    println("  ------------------------------------------------------------------------------------")
-    println("      T [K]        KLL only       KLL + KLM      Arnaud 1985      (KLL+KLM)/Arnaud")
+    # Empirical.dielectronicRecombinationPlasmaAlpha returns atomic units, in contrast to the cascade simulation.
+    fac     = Defaults.convertUnits("length: from atomic to cm", 1.0)^3 / Defaults.convertUnits("time: from atomic to sec", 1.0)
+    savin(T) = (3.02e-3 * exp(-246. / (8.617333e-5*T)) + 1.75e-2 * exp(-296. / (8.617333e-5*T))) / T^1.5
+    println("\n  Dielectronic recombination of He-like C [cm^3/s]")
+    println("  --------------------------------------------------------------------------------------------")
+    println("      T [K]       n = 2         n = 2-3       n = 2-8       experiment    empirical    n=2-8 / exp.")
     for  (i, T)  in  enumerate(temps)
         Tau  = Defaults.convertUnits("temperature: from Kelvin to (Hartree) units", T)
-        aEmp = Empirical.dielectronicRecombinationPlasmaAlpha(Distribution.ElectronMaxwell(Tau),
-                                                              Configuration("1s^2")) * fac
-        a2   = kll[i].Coulomb;            a3 = klm[i].Coulomb
-        println("   ", @sprintf("%-13.1e %-15.4e %-15.4e %-16.4e %6.3f", T, a2, a3, aEmp, a3/aEmp))
+        aEmp = Empirical.dielectronicRecombinationPlasmaAlpha(Distribution.ElectronMaxwell(Tau), Configuration("1s^2")) * fac
+        aSum = cumsum([a[i]  for  a in alphas])
+        println("    ", @sprintf("%.1e     %.3e     %.3e     %.3e     %.3e     %.3e      %.2f",
+                                 T, aSum[1], aSum[2], aSum[end], savin(T), aEmp, aSum[end] / savin(T)))
     end
-    println("  ------------------------------------------------------------------------------------")
+    println("  --------------------------------------------------------------------------------------------")
     setDefaults("print summary: close", "")
     #
 end
