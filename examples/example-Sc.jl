@@ -75,11 +75,13 @@ function berylliumGroundLevel(targets, nm, grid, settings)
 end
 
 hartree_eV = 27.211386;    aToMb = 28.00285;    nm = Nuclear.Model(4.)
-settings   = PhotoIonizationRmatrix.Settings( PhotoIonizationRmatrix.Settings(), kappaList=[-1, 1, -2, 2, -3], continuumEnergyCutoff=4.0 )
+# coreExchange adds the exchange with the frozen 1s^2 core to the Coulomb amplitude; the Babushkin gauge does not need it.
+settings   = PhotoIonizationRmatrix.Settings( PhotoIonizationRmatrix.Settings(), kappaList=[-1, 1, -2, 2, -3], continuumEnergyCutoff=4.0,
+                                              coreExchange=true )
 
 
 if  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... see the report below.
     #
     # Branch a (THE CROSS SECTION FROM THRESHOLD ACROSS 2p3s):  Be 1s^2 2s^2 ^1S_0 + photon -> Be^+ (1s^2 2s) + e^-(p1/2, p3/2), J = 1.
@@ -109,17 +111,19 @@ if  true
     end
     println("  published         0.85 [2]         3.55 [2]    1.36 [2]     1.8 [2]                                         -0.93(10) [1]")
     #
-    #   REPORT.  Run on 25-Dec-2026, 4 min:  the cross section agrees with [2] within 2 % at the maximum in both gauges, and at
-    #   threshold in Babushkin gauge (0.86 Mb), while Coulomb gauge gives 0.71 Mb. 2p3s has q = -0.93 (Coulomb) and -0.87 (Babushkin)
-    #   against the measured -0.93(10). The maximum and the zero lie about 0.06 eV too high; 0.03 eV of this is the 2p
-    #   threshold of the frozen core. Nothing was adjusted.
+    #   REPORT.  Run on 27-Dec-2026, 6 min:  the cross section is 0.84 Mb (Coulomb) and 0.86 Mb (Babushkin) at 0.05 eV, and 3.59 and
+    #   3.54 Mb at the maximum, in agreement with [2] within 2 %. The two gauges agree within 3 %, apart from the surroundings of the zero.
+    #   2p3s has q = -0.87 in both gauges, against the measured -0.93(10). The maximum and the zero lie about 0.06 eV too high; 0.03 eV of
+    #   this is the 2p threshold of the frozen core. Nothing was adjusted.
     #
-    #   AT THRESHOLD, use Babushkin gauge: the exact exchange with the frozen 1s^2 core is nonlocal and gives a further term in the Coulomb
-    #   amplitude, which is not included. At 0.05 eV, this term would raise 0.71 to 0.84 Mb, against 0.86 Mb in Babushkin gauge. The
-    #   agreement with the published 0.85 Mb is partly fortuitous: with free f waves and compact 4s, 4p, 4d orbitals, the Babushkin value
-    #   rises to 0.93 Mb and then stays there (0.2 %) if a second set of compact orbitals is added. The maximum changes by 2 % only.
+    #   THE EXCHANGE WITH THE FROZEN 1s^2 CORE is nonlocal and gives a further term in the Coulomb amplitude (coreExchange=true). Without
+    #   it, Coulomb gauge gives 0.71 Mb at 0.05 eV, 3.49 Mb at the maximum and q = -0.93; the Babushkin values do not change. The agreement
+    #   with the published 0.85 Mb is partly fortuitous: with free f waves and compact 4s, 4p, 4d orbitals, the cross section at 0.05 eV
+    #   rises to 0.92 / 0.94 Mb (Coulomb / Babushkin) and then changes by less than 1 % if a second set of compact orbitals is added. The
+    #   maximum changes by 2 % only.
     #
-    #   CONVERGENCE, with a cutoff of 2 Ha, a box of 25 and one change at a time (Coulomb / Babushkin):
+    #   CONVERGENCE, with a cutoff of 2 Ha, a box of 25 and one change at a time (Coulomb / Babushkin). THE COULOMB VALUES OF THIS TABLE
+    #   WERE OBTAINED WITHOUT THE EXCHANGE TERM, and the row of this branch thus differs from the report:
     #                                                    E_r(2p3s) [eV]   Gamma [eV]       q               maximum [Mb]
     #     targets n = 2                                   1.726 / 1.722    0.498 / 0.501   -1.02 / -0.87     3.90 / 3.30
     #     targets 2s, 2p, 3s, 3p                          1.676 / 1.675    0.521 / 0.522   -0.94 / -0.88     3.56 / 3.61
@@ -133,7 +137,7 @@ if  true
     #   justified: up to 2 eV, the two boxes agree within 2 % (apart from the zero), at 2.3 eV within 6 %.
 
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... see the report below.
     #
     # Branch b (2p4s):  the same calculation in a larger box, as 2p4s reaches further out and is disturbed by the box of branch a.
@@ -152,31 +156,32 @@ elseif  false
     end
     println("  measured [1]         2.789        174          -0.52")
     #
-    #   REPORT.  Run on 25-Dec-2026, 20 min:  Gamma = 174 meV (Coulomb) and 173 meV (Babushkin) against the measured 174 meV. The
-    #   resonance lies 1.165 eV below the 2p threshold, as measured. A cutoff of 1.5 Ha gives 2.827 eV, 175 / 174 meV, q = -0.83 / -0.76.
-    #   With n = 2 targets, a box of 45 and a cutoff of 2 Ha:  2.851 eV, 175 / 174 meV, q = -0.89 / -0.72.
+    #   REPORT.  Run on 27-Dec-2026, 22 min:  Gamma = 173.5 meV (Coulomb) and 173.2 meV (Babushkin) against the measured 174 meV, and q =
+    #   -0.76 (Coulomb) and -0.75 (Babushkin). The resonance lies 1.165 eV below the 2p threshold, as measured. Without the exchange term,
+    #   Coulomb gauge gives 174 meV and q = -0.81. Also without this term, a cutoff of 1.5 Ha gives 2.827 eV, 175 / 174 meV, q = -0.83 /
+    #   -0.76, and n = 2 targets with a box of 45 and a cutoff of 2 Ha give 2.851 eV, 175 / 174 meV, q = -0.89 / -0.72.
     #
-    #   q = -0.81 and -0.75 is more negative than the published -0.52(10), but q depends on the fit. The points of Fig. 2 in [1], fitted
+    #   q = -0.76 and -0.75 is more negative than the published -0.52(10), but q depends on the fit. The points of Fig. 2 in [1], fitted
     #   as here, give q = -0.71(7) and Gamma = 163(9) meV, and between -0.40 and -0.71 with other windows and backgrounds. Fitted as here,
     #   the earlier R-matrix calculations shown in that figure give -0.58 (Kim et al., Phys. Rev. A 61, 062701 (2000)) and -0.83 (Tully
     #   et al., J. Phys. B 23, 3811 (1990)). A smaller difference in shape remains: laid on the points of 2p4s with a free shift and
-    #   scale, the rms deviation is 0.20 / 0.17 Mb here, 0.09 Mb for Kim et al. and 0.20 Mb for Tully et al.
+    #   scale, the rms deviation is 0.18 / 0.17 Mb here, 0.09 Mb for Kim et al. and 0.20 Mb for Tully et al.
     #
     #   2p3d IS NOT FITTED HERE, as it is far narrower than any sensible mesh for the other resonances. The following values were obtained
     #   on 27-Dec-2026 with a mesh adapted to its width (Coulomb / Babushkin, targets n <= 3). The peak is folded with the resolution of
-    #   12 meV used in [2], where it reaches 4.6 Mb (read from the figure):
+    #   12 meV used in [2], where it reaches 4.6 Mb (read from the figure). It includes the exchange with the frozen 1s^2 core, while the
+    #   Coulomb values of q do not:
     #                                                   E_r [eV]    Gamma [meV]         q              peak [Mb]
-    #     cutoff 4 Ha, box 32                            2.604        0.027        -7.3 / -11.7      2.80 / 3.65
-    #     with free f waves                              2.581        0.26         -3.8 / -5.6       3.32 / 4.87
-    #     with free f waves and compact 4l orbitals      2.573        0.34         -4.7 / -4.9       4.25 / 4.72
-    #   The f waves thus increase the width by a factor of ten, and the strength needs the compact orbitals of branch c as well. The Coulomb
-    #   gauge still lacks the exchange with the frozen 1s^2 core; if this term is added, the last peak becomes 4.66 / 4.72 Mb. A second set
-    #   of compact orbitals gives 4.65 / 4.61 Mb. The mesh needs points at the maximum itself: a step of 0.05 meV is too coarse for the
-    #   first line. Energies closer than 1.0e-6 Ha to a pole are refused by JAC, which hits the maximum of this resonance; the values above
-    #   were obtained without this limit.
+    #     cutoff 4 Ha, box 32                            2.604        0.027        -7.3 / -11.7      3.07 / 3.65
+    #     with free f waves                              2.581        0.26         -3.8 / -5.6       3.67 / 4.87
+    #     with free f waves and compact 4l orbitals      2.573        0.34         -4.7 / -4.9       4.66 / 4.72
+    #   The f waves thus increase the width by a factor of ten, and the strength needs the compact orbitals of branch c as well. Without the
+    #   exchange term, the last peak is only 4.25 Mb in Coulomb gauge. A second set of compact orbitals gives 4.65 / 4.61 Mb. The mesh needs
+    #   points at the maximum itself: a step of 0.05 meV is too coarse for the first line. Energies closer than 1.0e-6 Ha to a pole are
+    #   refused by JAC, which hits the maximum of this resonance; the values above were obtained without this limit.
 
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... see the report below.
     #
     # Branch c (COMPACT 4l ORBITALS):  2p3s and 2p4s as in the branches a and b, but with one more compact orbital 4s, 4p, 4d and 4f for
@@ -206,15 +211,16 @@ elseif  false
     println("  measured [1], 2p3s                       2.388                531          -0.93")
     println("  measured [1], 2p4s   2.789               1.165                174          -0.52")
     #
-    #   REPORT.  Run on 25-Dec-2026, 53 min:  the energies below the 2p limit increase to 2.342 / 2.343 eV for 2p3s and to 1.172 eV for
-    #   2p4s. The parameters depend on the fit, see branch b; the points of [1], fitted as here, give the last line of the table and
-    #   q = -0.82 for 2p3s, -0.68 for 2p4s. In comparison with these, the compact orbitals improve on the targets n <= 3
-    #   (Coulomb / Babushkin, box 40, cutoff 4 Ha):
+    #   REPORT.  Run on 27-Dec-2026, 56 min and 9 GB of memory:  the energies below the 2p limit increase to 2.343 eV for 2p3s and to 1.172
+    #   eV for 2p4s, and the two gauges agree within 0.02 in q. The parameters depend on the fit, see branch b; the points of [1], fitted as
+    #   here, give the last line of the table and q = -0.82 for 2p3s, -0.68 for 2p4s. In comparison with these, the compact orbitals improve
+    #   on the targets n <= 3 (Coulomb / Babushkin, box 40, cutoff 4 Ha; the Coulomb values of the first line are without the exchange
+    #   term):
     #                                  ionization     2p3s:  below limit    Gamma [meV]      2p4s:  below limit    Gamma [meV]
     #     targets n <= 3               9.280 eV       2.328 / 2.329 eV      519 / 520        1.165 / 1.166 eV      173 / 173
-    #     with compact 4l orbitals     9.294 eV       2.342 / 2.343 eV      506 / 507        1.172 / 1.172 eV      168 / 167
+    #     with compact 4l orbitals     9.294 eV       2.343 / 2.343 eV      507 / 507        1.172 / 1.172 eV      167 / 167
     #     measured, fitted as here     9.323 eV       2.365 eV              474              1.176 eV              165
-    #   The rms deviation from the points of 2p4s, as defined in branch b, decreases to 0.18 / 0.14 Mb.
+    #   The rms deviation from the points of 2p4s, as defined in branch b, decreases to 0.15 / 0.14 Mb.
     #
     #   STILL MISSING: the polarization of the 1s^2 core, which is frozen here. With the targets n <= 3, a cutoff of 10 Ha instead of 4 Ha
     #   shifts 2p3s by 0.004 eV only; this was not tested with the compact orbitals. The true levels 1s^2 4l of Be^+ instead of the compact
