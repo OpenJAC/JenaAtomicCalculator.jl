@@ -96,10 +96,9 @@ function srCascade(; printTransitions=false)
     scheme = Cascade.ExpansionOpacityScheme([E1], 0.02, 0.5, 1, [Shell("5s"), Shell("4d"), Shell("5p")],
                                                                 [Shell("5p"), Shell("4d"), Shell("6s"), Shell("5d"), Shell("6p")],
                                             printTransitions)
-    ## Cascade.SCA(), not AverageSCA():  under AverageSCA every block after the first re-uses the orbitals of
-    ## block 1 and fills the rest with HYDROGENIC orbitals of the bare Z = 38 nucleus.  For valence excitations
-    ## of a 37-electron ion that is hopeless -- it placed 4d some 350 eV above 5p, where the true splitting is
-    ## about 2 eV, and every line then fell outside the photon-energy window, leaving an empty line list.
+    # Cascade.SCA() is used for all results quoted below. Cascade.AverageSCA() describes these lines equally well since 27-Dec-2026:
+    # 5s - 5p at 4457/4601 A with f = 0.74/0.36, and 4d - 5p at 16110 - 18171 A. Before, it took all orbitals beyond the first
+    # configuration from the bare nucleus and placed 5p some 258 eV below 5s.
     wa = Cascade.Computation(Cascade.Computation(); name="Expansion opacity cascade for Sr^+", grid=grid,
                              nuclearModel=Nuclear.Model(38.), approach=Cascade.SCA(), scheme=scheme,
                              initialConfigs=[Configuration("[Kr] 5s")] )

@@ -132,79 +132,25 @@ end
         A blockList::Array{Cascade.Block,1} is returned.
 """
 function generateBlocks(scheme::Cascade.ExpansionOpacityScheme, comp::Cascade.Computation, confs::Array{Configuration,1}; printout::Bool=true)
-    blockList = Cascade.Block[];    basis = Basis()
+    blockList = Cascade.Block[];    parents = Tuple{Configuration, ManyElectron.Level}[]
     printSummary, iostream = Defaults.getDefaults("summary flag/stream")
 
     if    comp.approach == AverageSCA()
         sa = "\n* Generate blocks for expansion opacity computations: \n" *
                 "\n  In the cascade approach $(comp.approach), the following assumptions/simplifications are made: " *
-                "\n    + orbitals are generated independently for the first block in a Dirac-Fock-Slater potential; " *
-                "\n    + these orbitals are re-used for all other block, together with hydrogenic orbitals for the outer part; " *
+                "\n    + a single electron in the outermost shell moves in the frozen field, incl. exchange, of the remaining ion; " *
+                "\n    + all other orbitals are generated independently for each block or ion in a Dirac-Fock-Slater potential; " *
                 "\n    + all blocks (multiplets) are generated from single-CSF levels and without any configuration mixing even in the SC; " *
-                "\n    + only the Coulomb interaction is considered for the electron capture. " *
-                "\n    + only E1 excitations are considered for the stabilization. \n"
+                "\n    + all requested multipoles are considered for the bound-bound transitions. \n"
         if  printout       println(sa)              end
         if  printSummary   println(iostream, sa)    end
 
-        if  length(confs) > 1
-            # Determine a list of hydrogenic orbitals for later use 
-            relconfList = ConfigurationR[]
-            for  confa in confs
-                wa = Basics.generateConfigurations(Basics.RelativisticConfigurations(), confa)
-                append!( relconfList, wa)
-            end
-            subshellList = Basics.generateSubshellList(relconfList)
-            Defaults.setDefaults("relativistic subshell list", subshellList; printout=printout)
-            wa                 = Bsplines.generatePrimitives(comp.grid)
-            # The argument order had drifted:  Bsplines.generateOrbitalsHydrogenic takes
-            # (subshells, nuclearModel, primitives), as the dielectronic-recombination and photorecombination
-            # schemes call it.  This line raised a MethodError on the first block of any cascade.
-            hydrogenicOrbitals = Bsplines.generateOrbitalsHydrogenic(subshellList, comp.nuclearModel, wa; printout=printout)
-        end
-        
-        for  (ia, confa)  in  enumerate(confs)
+        for  confa  in  confs
             sa = "  Multiplet computations for $(string(confa)[1:end])   with $(confa.NoElectrons) electrons ... "
             print(sa);      if  printSummary   println(iostream, sa)   end
-            # Now distinguish between the first and all other blocks; for the first block, a SCF is generated and the occupied orbital
-            # used also for all other blocks. In addition, a set of hydrogenic orbitals generated for later use
-            if  ia == 1
-                # SelfConsistent.performSCF returns a Multiplet, not a Basis; basis.orbitals below would fail.
-                scfMultiplet  = SelfConsistent.performSCF([confa], comp.nuclearModel, comp.grid, comp.asfSettings; printout=false)
-                basis         = scfMultiplet.levels[1].basis
-            else
-                # Generate a list of relativistic configurations and determine an ordered list of subshells for these configurations
-                relconfList  = ConfigurationR[]
-
-                wa           = Basics.generateConfigurations(Basics.RelativisticConfigurations(), confa)
-                append!( relconfList, wa)
-                subshellList = Basics.generateSubshellList(relconfList)
-                Defaults.setDefaults("relativistic subshell list", subshellList; printout=false)
-                # Generate the relativistic CSF's for the given subshell list
-                csfList = CsfR[]
-                for  relconf in relconfList
-                    newCsfs = Basics.generateCsfRs(relconf, subshellList)
-                    append!( csfList, newCsfs)
-                end
-                # Determine the list of coreSubshells
-                coreSubshellList = Subshell[]
-                for  k in 1:length(subshellList)
-                    mocc = Basics.subshell_2j(subshellList[k]) + 1;    is_filled = true
-                    for  csf in csfList
-                        if  csf.occupation[k] != mocc    is_filled = false;    break   end
-                    end
-                    if   is_filled    push!( coreSubshellList, subshellList[k])    end
-                end
-                # Add all missing orbitals as hydrogenic
-                orbitals      = copy(basis.orbitals)
-                for  subsh in subshellList
-                    if haskey(orbitals, subsh)   # do nothing
-                    else      orbitals[subsh] = hydrogenicOrbitals[subsh];   print("hydrogenic $subsh ...")
-                    end
-                end
-                
-                basis         = Basis(true, confa.NoElectrons, subshellList, csfList, coreSubshellList, orbitals)
-            end
-            multiplet = Hamiltonian.performCIwithFrozenOrbitals([confa],  basis.orbitals, comp.nuclearModel, comp.grid, Cascade.asfSettingsForApproach(comp.approach, comp.asfSettings); printout=false)
+            orbitals  = Cascade.generateOrbitalsForBlock(confa, comp, parents)
+            multiplet = Hamiltonian.performCIwithFrozenOrbitals([confa], orbitals, comp.nuclearModel, comp.grid, 
+                                                                Cascade.asfSettingsForApproach(comp.approach, comp.asfSettings); printout=false)
             push!( blockList, Cascade.Block(confa.NoElectrons, [confa], true, multiplet) )
             println("and $(length(multiplet.levels[1].basis.csfs)) CSF done. ")
         end

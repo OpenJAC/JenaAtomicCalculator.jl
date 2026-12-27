@@ -279,7 +279,7 @@ function perform(scheme::RadiativeRecombinationScheme, comp::Cascade.Computation
     if  scheme.electronEnergyShift != 0. 
         wc1old = wc1;   wc1 = Cascade.Block[]
         for  block in wc1old
-            newMultiplet = Basics.shiftTotalEnergies(multiplet, Defaults.convertUnits("energy: to atomic", -scheme.electronEnergyShift))
+            newMultiplet = Basics.shiftTotalEnergies(block.multiplet, Defaults.convertUnits("energy: to atomic", -scheme.electronEnergyShift))
             push!(wc1, Cascade.Block(block.NoElectrons, block.confs, block.hasMultiplet, newMultiplet))
         end
         println(">> Shift all initial level energies by $(-scheme.electronEnergyShift) $(Defaults.getDefaults("unit: energy"))")

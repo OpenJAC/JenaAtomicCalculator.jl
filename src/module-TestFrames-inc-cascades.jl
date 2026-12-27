@@ -134,6 +134,56 @@ end
 
 
 """
+`TestFrames.testModule_Cascade_ExpansionOpacity(; short::Bool=true)`
+    ... tests the Cascade module for the ExpansionOpacityScheme in the approach AverageSCA with the 5s - 5p resonance lines of Sr^+.
+        The wavelengths and oscillator strengths are compared with measured values, and the sequence of the levels is checked. No
+        approved file is used. A success::Bool is returned.
+"""
+function testModule_Cascade_ExpansionOpacity(; short::Bool=true)
+    Defaults.setDefaults("unit: energy", "eV")
+    printstyled("\n\nTest the module  Cascade for the ExpansionOpacityScheme ... \n", color=:cyan)
+    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    success = true
+    function check(sa::String, value::Float64, reference::Float64, accuracy::Float64)
+        ok = abs(value / reference - 1.0) < accuracy
+        sb = "    $sa:  $value   against  $reference  ... $(ok ? "OK" : "FAILED")";    println(sb)
+        if  !ok   success = false;    if  printTest   println(iostream, sb)   end    end
+    end
+
+    grid   = Radial.Grid(Radial.Grid(false); rnt = 1.0e-5, h = 5.0e-2, hp = 2.0e-2, rbox = 25.0)
+    scheme = Cascade.ExpansionOpacityScheme([E1], 0.02, 0.5, 1, [Shell("5s"), Shell("4d")], [Shell("4d"), Shell("5p"), Shell("6s")], false)
+    wa     = Cascade.Computation(Cascade.Computation(); name="Lines of Sr^+", nuclearModel=Nuclear.Model(38.), grid=grid,
+                                 approach=Cascade.AverageSCA(), scheme=scheme, initialConfigs=[Configuration("[Kr] 5s")])
+    wb     = redirect_stdout(() -> perform(wa; output=true, outputToFile=false), devnull)
+
+    # The lowest level of each configuration, in the sequence 5s, 4d, 5p, 6s. Orbitals of the bare nucleus place 5p far below 5s.
+    lowest(sh::Shell) = minimum([l.energy  for  mp in wb[ResultKeys.GeneratedMultiplets]  for  l in mp.levels
+                                           if  get(Basics.extractConfigurations(Basics.FromBasis(), l.basis)[1].shells, sh, 0) == 1])
+    energies = [lowest(sh)  for  sh in [Shell("5s"), Shell("4d"), Shell("5p"), Shell("6s")]]
+    if  !issorted(energies)
+        success = false;    sb = "    Wrong sequence of the levels 5s, 4d, 5p, 6s:  $energies";    println(sb)
+        if  printTest   println(iostream, sb)   end
+    end
+
+    # The measured values are 4216 and 4078 Angstrom with f = 0.34 and 0.71. A single configuration without correlation gives the lines
+    # 9 % too long and the oscillator strengths 6 % too large; the limits are chosen accordingly.
+    lines = [l  for  l in wb[ResultKeys.CascadeData][1].lines   
+                if  l.initialLevel.energy == energies[1]  &&  l.finalLevel.parity == Basics.minus]
+    if  length(lines) != 2    success = false;    println("    $(length(lines)) instead of 2 resonance lines found.")    end
+    for  line in lines
+        (lambda, f) = line.finalLevel.J == AngularJ64(1//2)  ?  (4216., 0.34)  :  (4078., 0.71)
+        check("5s - 5p J=$(line.finalLevel.J), wavelength [Angstrom]", 
+              Defaults.convertUnits("energy: from atomic to Angstrom", line.omega), lambda, 0.12)
+        check("5s - 5p J=$(line.finalLevel.J), f (Coulomb)",   line.oscStrength.Coulomb,   f, 0.12)
+        check("5s - 5p J=$(line.finalLevel.J), f (Babushkin)", line.oscStrength.Babushkin, f, 0.22)
+    end
+    testPrint("testModule_Cascade_ExpansionOpacity()::", success)
+
+    return( success )
+end
+
+
+"""
 `TestFrames.testModule_Cascade_PhotoAbsorption(; short::Bool=true)`
     ... tests the Cascade module for the PhotoAbsorptionScheme on Be-like carbon near its 1s -> 2p resonance, and
         exercises BOTH steps: the cascade computation and the simulation that follows it, since the resonance scale

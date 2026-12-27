@@ -295,6 +295,7 @@ end
         @test TestFrames.testModule_Cascade_DielectronicCapture()
         @test TestFrames.testModule_Cascade_ResonantIonization()
         @test TestFrames.testModule_Cascade_EiiRateCoefficients()
+        @test TestFrames.testModule_Cascade_ExpansionOpacity()
         @test  TestFrames.testModule_Cascade_Simulation()   ## re-enabled 16-Aug-2026; data file regenerated and the Simulation API call brought up to date
     end
 
