@@ -95,7 +95,7 @@ function determineSteps(scheme::Cascade.RadiativeRecombinationScheme, comp::Casc
     maxFreeElectronEnergy_au  = Defaults.convertUnits("energy: to atomic", scheme.maxFreeElectronEnergy)
     enGrid       = Radial.GridGL(Radial.GridGaussLegendreFinite(), 0.0, scheme.maxFreeElectronEnergy,
                                  scheme.NoFreeElectronEnergies, printout=true)
-    println(">> Energy grid points:  $(enGrid.t[1:3])  ...  $(enGrid.t[end-2:end])")
+    println(">> Energy grid points:  $(first(enGrid.t, 3))  ...  $(last(enGrid.t, 3))")
     stepList = Cascade.Step[]
     if  comp.approach  in  [Cascade.AverageSCA(), Cascade.SCA()]
         for  capturedBlock in capturedList
@@ -118,53 +118,47 @@ end
 
 """
 `Cascade.generateBlocks(scheme::Cascade.RadiativeRecombinationScheme, comp::Cascade.Computation,
-                         confs::Array{Configuration,1}; printout::Bool=true)`
+                         confs::Array{Configuration,1}, ionLevel::ManyElectron.Level; printout::Bool=true)`
     ... generate all block::Cascade.Block's, that need to be computed for this radiative recombination cascade, and compute also the 
         corresponding multiplets. The different cascade approaches help realize different strategies how these blocks are 
-        selected and computed. A blockList::Array{Cascade.Block,1} is returned.
+        selected and computed. In the approach AverageSCA, a configuration with a shell that the initial ion does not have, is built
+        from the orbitals of the ion and those of `Cascade.generateOrbitalsForIon`, without any further self-consistent field; all
+        other configurations get their own self-consistent field. The result does therefore not depend on the sequence of confs.
+        A blockList::Array{Cascade.Block,1} is returned.
 """
-function generateBlocks(scheme::Cascade.RadiativeRecombinationScheme, comp::Cascade.Computation, confs::Array{Configuration,1}; printout::Bool=true)
-    blockList = Cascade.Block[];    basis = Basis()
+function generateBlocks(scheme::Cascade.RadiativeRecombinationScheme, comp::Cascade.Computation, confs::Array{Configuration,1}, 
+                        ionLevel::ManyElectron.Level; printout::Bool=true)
+    blockList = Cascade.Block[]
     printSummary, iostream = Defaults.getDefaults("summary flag/stream")
 
     if    comp.approach == AverageSCA()
         sa = "\n* Generate blocks for RR plasma rate coefficient computations: \n" *
                 "\n  In the cascade approach $(comp.approach), the following assumptions/simplifications are made: " *
-                "\n    + orbitals are generated independently for the first block in a Dirac-Fock-Slater potential; " *
-                "\n    + these orbitals are re-used for all other block, together with hydrogenic orbitals for the outer part; " *
+                "\n    + if the electron is captured into a new shell, its orbital is solved in the potential of the initial ion " *
+                "\n      with exact exchange, while the orbitals of the ion are kept frozen; " *
+                "\n    + otherwise, orbitals are generated independently for the block in a Dirac-Fock-Slater potential; " *
                 "\n    + all blocks (multiplets) are generated from single-CSF levels and without any configuration mixing even in the SC; " *
                 "\n    + only the Coulomb interaction is considered for the electron capture. " *
                 "\n    + only E1 excitations are considered for the stabilization. \n"
         if  printout       println(sa)              end
         if  printSummary   println(iostream, sa)    end
 
-        if  length(confs) > 1
-            # Determine a list of hydrogenic orbitals for later use 
-            relconfList = ConfigurationR[]
-            for  confa in confs
-                wa = Basics.generateConfigurations(Basics.RelativisticConfigurations(), confa)
-                append!( relconfList, wa)
-            end
-            subshellList = Basics.generateSubshellList(relconfList)
-            Defaults.setDefaults("relativistic subshell list", subshellList; printout=printout)
-            wa                 = Bsplines.generatePrimitives(comp.grid)
-            hydrogenicOrbitals = Bsplines.generateOrbitalsHydrogenic(subshellList, comp.nuclearModel, wa; printout=printout)
-        end
+        # Collect the relativistic configurations and subshells of each configuration, and solve all subshells, that the ion does not
+        # have, in the potential of this ion. Hydrogenic orbitals for the bare nucleus must not be used here: 2p of C^3+ is then bound by 4.50
+        # instead of 2.07 a.u., and its capture cross section becomes too large by an order of magnitude at 500 eV.
+        relconfLists  = [Basics.generateConfigurations(Basics.RelativisticConfigurations(), confa)  for  confa in confs]
+        subshellLists = [Basics.generateSubshellList(relconfList)                                   for  relconfList in relconfLists]
+        newSubshells  = Subshell[subsh  for  subsh in unique(vcat(subshellLists...))   if  !haskey(ionLevel.basis.orbitals, subsh)]
+        orbitals      = Base.merge( ionLevel.basis.orbitals, Cascade.generateOrbitalsForIon(newSubshells, ionLevel, comp) )
         
         for  (ia, confa)  in  enumerate(confs)
             sa = "  Multiplet computations for $(string(confa)[1:end])   with $(confa.NoElectrons) electrons ... "
             print(sa);      if  printSummary   println(iostream, sa)   end
-            # Now distinguish between the first and all other blocks; for the first block, a SCF is generated and the occupied orbital
-            # used also for all other blocks. In addition, a set of hydrogenic orbitals generated for later use
-            if  ia == 1
+            relconfList = relconfLists[ia];    subshellList = subshellLists[ia]
+            if  isdisjoint(subshellList, newSubshells)
                 multiplet = SelfConsistent.performSCF([confa], comp.nuclearModel, comp.grid, comp.asfSettings; printout=false)
                 basis     = multiplet.levels[1].basis
             else
-                # Generate a list of relativistic configurations and determine an ordered list of subshells for these configurations
-                relconfList  = ConfigurationR[]
-                wa           = Basics.generateConfigurations(Basics.RelativisticConfigurations(), confa)
-                append!( relconfList, wa)
-                subshellList = Basics.generateSubshellList(relconfList)
                 Defaults.setDefaults("relativistic subshell list", subshellList; printout=false)
                 # Generate the relativistic CSF's for the given subshell list
                 csfList = CsfR[]
@@ -181,15 +175,8 @@ function generateBlocks(scheme::Cascade.RadiativeRecombinationScheme, comp::Casc
                     end
                     if   is_filled    push!( coreSubshellList, subshellList[k])    end
                 end
-                # Add all missing orbitals as hydrogenic
-                orbitals      = copy(basis.orbitals)
-                for  subsh in subshellList
-                    if haskey(orbitals, subsh)   # do nothing
-                    else      orbitals[subsh] = hydrogenicOrbitals[subsh];   print("hydrogenic $subsh ...")
-                    end
-                end
-                
-                basis         = Basis(true, confa.NoElectrons, subshellList, csfList, coreSubshellList, orbitals)
+                basis = Basis(true, confa.NoElectrons, subshellList, csfList, coreSubshellList, 
+                              Dict{Subshell, Orbital}( subsh => orbitals[subsh]  for  subsh in subshellList))
             end
             multiplet = Hamiltonian.performCI(basis, comp.nuclearModel, comp.grid, comp.asfSettings, printout=false)
             push!( blockList, Cascade.Block(confa.NoElectrons, [confa], true, multiplet) )
@@ -219,6 +206,35 @@ function generateBlocks(scheme::Cascade.RadiativeRecombinationScheme, comp::Casc
 end
 
 
+"""
+`Cascade.generateOrbitalsForIon(subshells::Array{Subshell,1}, ionLevel::ManyElectron.Level, comp::Cascade.Computation)`
+    ... generates the bound orbitals of an electron that is captured into one of the given subshells of the ion in level ionLevel. The 
+        electron moves in the potential of the nucleus and in the Hartree potential of all electrons of the ion, to which the exact exchange
+        with these electrons is added; the electrons of the ion are kept frozen. No iteration is needed, and the electron sees the charge
+        Z - N of an ion with N electrons at large distances, so that this is valid also for highly excited shells. None of the subshells
+        should occur in the ion itself. An orbitals::Dict{Subshell, Orbital} is returned.
+"""
+function generateOrbitalsForIon(subshells::Array{Subshell,1}, ionLevel::ManyElectron.Level, comp::Cascade.Computation)
+    orbitals = Dict{Subshell, Orbital}();    if  length(subshells) == 0    return( orbitals )    end
+    grid     = comp.grid;    nsL = grid.nsL;    nsS = grid.nsS;    storage = Dict{String,Array{Float64,2}}()
+    primitives        = Bsplines.generatePrimitives(grid)
+    core, occupations = Continuum.occupiedCoreOf(ionLevel, true)
+    pot               = Basics.add(Nuclear.nuclearPotential(comp.nuclearModel, grid), 
+                                   Basics.computePotential(Continuum.meanFieldOf(true), grid, ionLevel))
+    overlap           = zeros(nsL+nsS, nsL+nsS)
+    overlap[1:nsL,1:nsL]                 = Bsplines.generateTTpMatrix!("LL-overlap", 0, primitives, storage)
+    overlap[nsL+1:nsL+nsS,nsL+1:nsL+nsS] = Bsplines.generateTTpMatrix!("SS-overlap", 0, primitives, storage)
+    
+    for  kappa  in  unique([subsh.kappa  for  subsh in subshells])
+        matrix = Bsplines.setupLocalMatrix(kappa, primitives, pot, storage) + Bsplines.setupExchangeMatrix(kappa, primitives, core, occupations)
+        eigen  = Bsplines.diagonalizeLocalMatrix(kappa, matrix, overlap, primitives)
+        for  subsh in subshells
+            if  subsh.kappa == kappa    orbitals[subsh] = Bsplines.generateOrbitalFromPrimitives(subsh, eigen, primitives)    end
+        end
+    end
+
+    return( orbitals )
+end
 
 
 """
@@ -255,9 +271,10 @@ function perform(scheme::RadiativeRecombinationScheme, comp::Cascade.Computation
     capturedConfigs = Basics.generateConfigurations(Basics.ForPhotoRecombination(comp.scheme.intoShells), initialConfigs)
     Basics.displayConfigurations(stdout, capturedConfigs, details="final configurations of the RR cascade ")
 
+    ionLevel = multiplets[1].levels[1]
     # Determine first all configuration 'blocks' and from them the individual steps of the cascade
-    wc1 = Cascade.generateBlocks(scheme, comp::Cascade.Computation, initialConfigs)
-    wc2 = Cascade.generateBlocks(scheme, comp::Cascade.Computation, capturedConfigs, printout=false)
+    wc1 = Cascade.generateBlocks(scheme, comp::Cascade.Computation, initialConfigs, ionLevel)
+    wc2 = Cascade.generateBlocks(scheme, comp::Cascade.Computation, capturedConfigs, ionLevel, printout=false)
     # Shift the initial level energy by -electronEnergyShift
     if  scheme.electronEnergyShift != 0. 
         wc1old = wc1;   wc1 = Cascade.Block[]

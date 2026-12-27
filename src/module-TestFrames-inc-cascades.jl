@@ -267,6 +267,81 @@ end
 
 
 """
+`TestFrames.testModule_Cascade_RadiativeRecombination(; short::Bool=true)`
+    ... tests the Cascade module for the RadiativeRecombinationScheme in the approach AverageSCA, for the capture of an electron by He-like
+        carbon into 2p and 4f. No approved file is needed, since all reference values come from outside of JAC: (1) the binding energy of
+        2p in C^3+ from experiment, 64.49 - 8.00 = 56.49 eV, and of 4f from the hydrogenic value for Z = 4; (2) the capture cross sections
+        for 4f from non-relativistic Coulomb functions with Z = 4, by a program that also reproduces the tabulated recombination
+        coefficients of hydrogen; (3) the ratio 2:1 of the captures into 2p_3/2 and 2p_1/2, which fails if a partial wave is missing; and
+        (4) the independence of all level energies from the sequence in which the shells are given. A success::Bool is returned.
+"""
+function testModule_Cascade_RadiativeRecombination(; short::Bool=true)
+    success = true
+    Defaults.setDefaults("method: continuum, Galerkin")
+    Defaults.setDefaults("method: normalization, Coulomb functions")
+    printstyled("\n\nTest the module  Cascade for the RadiativeRecombinationScheme ... \n", color=:cyan)
+    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    #
+    grid     = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.5e-2, rbox = 24.0)
+    eV       = Defaults.convertUnits("energy: from eV to atomic", 1.0)
+    maxEn    = Defaults.convertUnits("energy: from atomic", 60.0 * eV)
+    runScheme(shells) = redirect_stdout(devnull) do
+        scheme = Cascade.RadiativeRecombinationScheme([E1], [0,1,2,3,4], 2, maxEn, 0., 0., shells)
+        perform(Cascade.Computation(Cascade.Computation(); name="RR of He-like C", nuclearModel=Nuclear.Model(6.), grid=grid, 
+                                    approach=Cascade.AverageSCA(), scheme=scheme, initialConfigs=[Configuration("1s^2")]);
+                output=true, outputToFile=false)
+    end
+    wa       = runScheme([Shell("2p"), Shell("4f")]);    wb = runScheme([Shell("4f"), Shell("2p")])
+    lines    = wa[ResultKeys.PhotoRecombinationLineData].lines
+    is2p(line)    = line.finalLevel.parity == Basics.minus   &&   line.photonEnergy - line.electronEnergy > 1.0
+    is4f(line)    = line.photonEnergy - line.electronEnergy < 1.0
+    twoJ(line)    = Basics.twice(line.finalLevel.J)
+    energies      = sort(unique([line.electronEnergy  for  line in lines]))
+    sigma(select, energy) = sum( [line.crossSection  for  line in lines  if  select(line) && line.electronEnergy == energy] )
+    #
+    # (1) Binding energies;  hydrogenic orbitals for the bare nucleus would give 4.50 a.u. for the 2p orbital.
+    for  (select, reference, accuracy, sa)  in  [(is2p, 56.49 * eV, 5.0e-3, "2p"), (is4f, 0.5, 1.0e-3, "4f")],
+         line  in  filter(select, lines)
+        wc = line.photonEnergy - line.electronEnergy
+        if  abs(wc/reference - 1.0) > accuracy
+            success = false;    if printTest   info(iostream, "The binding energy of $sa is $wc instead of $reference a.u.")    end
+        end
+    end
+    # (2) Capture into 4f [barn] at 12.68 and 47.32 eV in both gauges. The free electron moves in a Dirac-Fock-Slater potential, while
+    #     exact exchange is used for 4f;  the gauges thus differ by 7 % at 47.32 eV (2.297 and 2.154 barn, converged with hp and rbox)
+    #     and enclose the reference.
+    for  (energy, reference, accuracy)  in  zip(energies, [64.833, 2.2767], [0.03, 0.08])
+        wc = sigma(is4f, energy);    barn = 2.8002852e7
+        for  cs in (wc.Coulomb * barn, wc.Babushkin * barn)
+            if  abs(cs/reference - 1.0) > accuracy
+                success = false
+                if printTest   info(iostream, "The capture into 4f at $energy a.u. is $cs instead of $reference barn.")    end
+            end
+        end
+    end
+    # (3) Captures into 2p_3/2 and 2p_1/2
+    for  energy in energies
+        wc = sigma(line -> is2p(line) && twoJ(line) == 3, energy)
+        wd = sigma(line -> is2p(line) && twoJ(line) == 1, energy)
+        for  ratio in (wc.Coulomb/wd.Coulomb, wc.Babushkin/wd.Babushkin)
+            if  abs(ratio/2 - 1.0) > 0.01
+                success = false
+                if printTest   info(iostream, "The ratio 2p_3/2 : 2p_1/2 at $energy a.u. is $ratio instead of 2.")    end
+            end
+        end
+    end
+    # (4) Sequence of the shells
+    levelEnergies(results) = sort( [level.energy  for  mp in results[ResultKeys.GeneratedMultiplets]  for  level in mp.levels] )
+    if !testCompareValues(levelEnergies(wa), levelEnergies(wb); rtol=1.0e-10)
+        success = false;    if printTest   info(iostream, "The level energies depend on the sequence of the shells.")    end
+    end
+    testPrint("testModule_Cascade-RadiativeRecombination()::", success)
+
+    return(success)
+end
+
+
+"""
 `TestFrames.testModule_Cascade_ResonantIonization(; short::Bool=true)`  ... tests the Cascade module for the RESONANT
     channels of the ElectronIonizationScheme, comparing the computed data with `test-Cascade-ResonantIonization-approved.sum`.
     A success::Bool is returned.

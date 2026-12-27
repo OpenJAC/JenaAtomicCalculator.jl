@@ -287,6 +287,7 @@ end
     end
 
     @testset "JAC cascades" begin
+        @test TestFrames.testModule_Cascade_RadiativeRecombination()
         @test TestFrames.testModule_Cascade_StepwiseDecay()
         @test TestFrames.testModule_Cascade_PhotonIonization()
         @test TestFrames.testModule_Cascade_PhotonExcitation()

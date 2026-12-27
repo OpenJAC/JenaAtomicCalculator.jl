@@ -4,7 +4,7 @@ println("Fg) Cascade.RadiativeRecombinationScheme: radiative recombination of he
 using JLD2, Printf
 #
 setDefaults("method: continuum, Galerkin")              ## NOT "asymptotic Coulomb" -- see the note below
-setDefaults("method: normalization, pure sine")         ## setDefaults("method: normalization, pure Coulomb")
+setDefaults("method: normalization, Coulomb functions") # NOT "pure sine" -- see the note below
 setDefaults("unit: energy", "eV")
 
 ## The grid is that of example-Dd.jl branch b, which is the validated radiative-recombination case: hp must be
@@ -46,9 +46,8 @@ grid = Radial.Grid(Radial.Grid(false); rnt = 4.0e-6, h = 5.0e-2, hp = 0.6e-2, rb
 # energies are placed on a Gauss-Legendre grid over [0, maxFreeElectronEnergy] with NoFreeElectronEnergies
 # points, and the SAME grid is then used for every temperature. A rate coefficient is an integral of
 # sigma(E) E exp(-E/kT) over that grid, so the grid has to resolve the Maxwellian peak at ~kT AND extend
-# well beyond it. One grid cannot do both over a wide temperature range, and branch c shows what happens
-# when it does not: at 1e7 K the coefficient is wrong by a factor 3 when the grid stops at 500 eV, and at
-# 1e5 K no grid tried here converges at all. Treat maxFreeElectronEnergy and NoFreeElectronEnergies as
+# well beyond it. Branch c shows what happens when it does not: four points are too few at 1e5 K by a factor 7,
+# and a grid that stops at 500 eV loses 27 % at 1e7 K. Treat maxFreeElectronEnergy and NoFreeElectronEnergies as
 # physical parameters to be chosen per temperature range, not as technical defaults.
 #
 # ASYMPTOTIC COULOMB versus GALERKIN -- the lesson of this file, and it applies to the whole F-series.
@@ -69,44 +68,27 @@ grid = Radial.Grid(Radial.Grid(false); rnt = 4.0e-6, h = 5.0e-2, hp = 0.6e-2, rb
 # USE GALERKIN for any cascade scheme with a continuum electron, together with a grid whose hp satisfies
 # 15*hp < the de Broglie wavelength at the highest electron energy of the run.
 #
-# VERDICT, 07-Aug-2026, after switching to Galerkin: the temperature dependence is now RIGHT. Branch d gives
-#       T [K]        cascade        empirical (ScaledHydrogenic)    ratio
-#       1.0e+06      6.0825e-14     4.4704e-15                      13.6
-#       3.0e+06      2.4644e-14     1.3690e-15                      18.0
-#       1.0e+07      7.6587e-15     3.2296e-16                      23.7
-# i.e. alpha^RR falls as T^-0.90 against the empirical T^-1.14 -- the same shape, where before it was flat.
-# The remaining factor of 13-24 is NOT a new defect of this cascade: example-Dd.jl branch a already records
-# that JAC's ab-initio radiative recombination exceeds Empirical.ScaledHydrogenic by ~25-32x and
-# Empirical.UsingJAC by ~4.3-7.2x for a comparable capture channel, and calls that an open, unresolved case.
-# The cascade path now reproduces the behaviour of the validated module path, which is what this file can
-# reasonably establish; the offset against the empirical estimates remains that same OPEN question.
+# THREE CORRECTIONS OF 27-Dec-2026. All rate coefficients which this file quoted before were wrong:
+#   (1) PURE-SINE NORMALIZATION assumes that the electron is already free at the end of the box. A slow electron in the field of C^4+ is
+#       not: the cross sections were too large by a factor 2-3 at 2.65 eV, by about 20 % at 33 eV and by less than 2 % at 500 eV. Coulomb
+#       functions are exact at any radius, and the orbitals agree to 7 digits in boxes of 10 and 25 a.u.
+#   (2) lValues = [0,1] omits the d_5/2 partial wave, and the capture into 2p_3/2 was then too small by a factor 9 at 1e5 K. For capture
+#       into a shell l, the partial waves up to l+1 are needed, i.e. [0,1,2] for 2s and 2p.
+#   (3) In the approach AverageSCA, the 2p orbital was taken as hydrogenic for the bare nucleus (bound by 4.50 instead of 2.07 a.u.). It
+#       is now solved in the field of the initial ion, see Cascade.generateOrbitalsForIon.
+# A non-relativistic hydrogenic calculation for Z = 4 without JAC gives 4.11e-13 and 7.98e-14 cm^3/s at 1e5 and 1e6 K for the capture into
+# 2s + 2p; branches b and c give 4.69e-13 and 9.74e-14 in Coulomb gauge. The 1s^2 core is not a point charge, so that some excess is
+# expected.
+# The factor 22-37 against the empirical estimate in branch d is thus NOT a problem of the cascade; the empirical value is too small.
 
 
 if  true
-    # Last visit:      07-Aug-2026 ... 2 steps, 12 Rec lines.  With Galerkin orbitals on the finer grid this
-    #                  costs more than the ~0.6 s it took with asymptotic Coulomb, but it is the setting that
-    #                  gives correct cross sections; see the note above.
-    #
-    # Last visit:      23-Aug-2026
-    # Last successful: 23-Aug-2026 ... 3.9 s WARM (40 s cold, the first cascade of a session paying the
-    #                  compilation of the whole path).  Two steps, 12 Rec lines, as claimed.  The cross
-    #                  sections fall with electron energy as radiative recombination must:
-    #                      capture into 2s   94.8 -> 15.4 -> 6.22 -> 3.96  at 99, 229, 399, 530 eV
-    #
-    #                  TWO CORRECTIONS TO WHAT THIS BRANCH USED TO CLAIM, both found on dating it.
-    #                  (i)  "~0.6 s warm" is wrong by a factor of six; the measured warm cost is 3.9 s.  It is
-    #                       still the cheapest branch of the file, so the conclusion drawn from it stands, but
-    #                       the number did not.
-    #                  (ii) THE GAUGE AGREEMENT IS NOT UNIFORM AND WAS NOT MENTIONED AT ALL.  Coulomb against
-    #                       Babushkin, over the twelve lines:
-    #                           capture into 2s      2.1, 6.5, 10.2, 10.4 %
-    #                           capture into 2p     31.9, 20.5, 32.5, 35.0 %   and  39.8, 3.3, 14.1, 15.7 %
-    #                       The 2s channel is converged to ten per cent or better; the 2p channels are not,
-    #                       reaching 40 %.  That is a property of the continuum orbital rather than of this
-    #                       branch, and branch c is the one that measures whether the free-electron grid is
-    #                       responsible.  Dated with the residual quantified rather than left blank, in the
-    #                       manner of branch a of example-Fi.jl -- but a number taken from the 2p channels
-    #                       here carries a 40 % gauge uncertainty and should not be quoted without it.
+    # Last visit:  27-Dec-2026
+    # Last successful:  unknown ... to be judged again after these corrections. Two steps and 12 Rec lines; the photon energies minus the
+    #                  electron energies are 64.40 eV (2s) and 56.36 eV (2p) against 64.49 and 56.49 eV from experiment.
+    #                  Cross sections [barn] at 34.7, 165.0, 335.0 and 465.3 eV, Coulomb gauge:
+    #                      capture into 2p_1/2    98.28    6.979   1.605   0.772      Babushkin lower by 12, 23, 26, 25 %
+    #                      capture into 2p_3/2   196.30   13.929   3.201   1.540      twice the values of 2p_1/2, as it should be
     #
     # Branch a: REFERENCE AND SMOKE CASE -- radiative recombination of He-like C (1s^2) into the n = 2 shells,
     #   giving Li-like C. Two steps and 12 Rec lines; the cheapest branch of the whole series and an obvious
@@ -114,7 +96,7 @@ if  true
     setDefaults("print summary: open", "zzz-Cascade-Fg-reference.sum")
 
     name   = "Radiative recombination of He-like C into n = 2"
-    scheme = Cascade.RadiativeRecombinationScheme([E1], [0,1], 4, 500.0, 0., 0., [Shell("2s"), Shell("2p")])
+    scheme = Cascade.RadiativeRecombinationScheme([E1], [0,1,2], 4, 500.0, 0., 0., [Shell("2s"), Shell("2p")])
     wa     = Cascade.Computation(Cascade.Computation(); name=name, nuclearModel=Nuclear.Model(6.), grid=grid,
                                  approach=Cascade.AverageSCA(), scheme=scheme,
                                  initialConfigs=[Configuration("1s^2")] )
@@ -123,19 +105,16 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
-    # Last successful: 07-Aug-2026 ... alpha^RR = 6.08e-14, 2.46e-14, 7.66e-15 cm^3/s at 1e6, 3e6, 1e7 K, i.e.
-    #                  falling as T^-0.90 against the empirical T^-1.14.  Before the two bug fixes this path
-    #                  raised a FieldError, then returned exactly zero; with asymptotic Coulomb it returned
-    #                  finite but temperature-independent numbers.  Dated on the SHAPE, not the magnitude --
-    #                  see the verdict above for the open offset against the empirical estimates.
+    # Last visit:  27-Dec-2026
+    # Last successful:  unknown ... to be judged again. alpha^RR = 9.7432e-14, 3.8026e-14, 1.1798e-14 cm^3/s (Coulomb) at 1e6, 3e6, 1e7 K,
+    #                  and 9.1501e-14, 3.5179e-14, 1.0867e-14 cm^3/s (Babushkin), i.e. the gauges agree within 6 - 8 %.
     #
     # Branch b: RR PLASMA RATE COEFFICIENTS -- the observable, and the path that both bugs above had blocked.
     #   The grid is chosen deliberately here rather than left at the branch-a default: 32 points up to
     #   5000 eV, which is ~6 kT at the highest temperature requested. See branch c for why.
     setDefaults("print summary: open", "zzz-Cascade-Fg-rates.sum")
 
-    scheme = Cascade.RadiativeRecombinationScheme([E1], [0,1], 32, 5000.0, 0., 0., [Shell("2s"), Shell("2p")])
+    scheme = Cascade.RadiativeRecombinationScheme([E1], [0,1,2], 32, 5000.0, 0., 0., [Shell("2s"), Shell("2p")])
     wa     = Cascade.Computation(Cascade.Computation(); name="RR of He-like C", nuclearModel=Nuclear.Model(6.),
                                  grid=grid, approach=Cascade.AverageSCA(), scheme=scheme,
                                  initialConfigs=[Configuration("1s^2")] )
@@ -151,44 +130,17 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
-    # Last reproduced:  20-Oct-2026 (6 of 6 numbers on the claim line)
-    #                      points  E_max      T = 1e5      T = 1e6      T = 1e7
-    #                         4     500     1.7000e-15   3.1590e-15   6.4530e-16
-    #                        16     500     6.3400e-16   2.4780e-15   6.3240e-16
-    #                        24    2000     8.3100e-16   2.4400e-15   1.9050e-15
-    #                        32    5000     7.4790e-16   2.6030e-15   2.1440e-15
-    #                        48    5000     5.0730e-16   2.4850e-15   2.1400e-15
-    #                  kT is 8.6, 86 and 862 eV at the three temperatures.  Reading across: 1e7 K needs
-    #                  E_max well above 500 eV (it changes by a factor 3.4), while 1e5 K never settles at all
-    #                  -- it wanders over 5.1e-16 to 8.3e-16 with no trend, because a Gauss-Legendre grid on
-    #                  [0, 5000 eV] simply has too few nodes near 8.6 eV.  Only the 1e6 K column looks
-    #                  converged, and branch d shows even that is suspect.
-    #
-    # Last visit:      23-Aug-2026
-    # Last successful: 23-Aug-2026 ... 92 s for the five grids.  alpha^RR [cm^3/s], kT = 8.6, 86 and 862 eV:
+    # Last visit:  27-Dec-2026
+    # Last successful:  unknown ... to be judged again. alpha^RR [cm^3/s], Coulomb gauge, kT = 8.6, 86 and 862 eV:
     #                      points  E_max     T = 1e5       T = 1e6       T = 1e7
-    #                         4     500     3.7307e-14    5.7168e-14    5.5986e-15
-    #                        16     500     3.3324e-13    6.2644e-14    5.7797e-15
-    #                        24    2000     3.0283e-13    6.1291e-14    7.5374e-15
-    #                        32    5000     2.8333e-13    6.0825e-14    7.6587e-15
-    #                        48    5000     3.2262e-13    6.1772e-14    7.6880e-15
-    #
-    #                  BOTH PREDICTED FAILURES ARE VISIBLE, and they are of quite different size.
-    #                    * TOO FEW POINTS: at T = 1e5 the four-point grid gives 3.73e-14 against ~3e-13 for
-    #                      every larger one -- LOW BY A FACTOR OF NINE.  Four Gauss-Legendre points spread
-    #                      over 500 eV cannot resolve a Maxwellian peaked at 8.6 eV; the integrand is missed
-    #                      rather than approximated.
-    #                    * TOO SHORT A REACH: at T = 1e7 the two 500 eV grids give 5.6-5.8e-15 against
-    #                      7.5-7.7e-15 once E_max reaches 2000 eV -- 30 % low, the truncated exponential tail.
-    #                  They pull opposite ways, and no single grid here serves all three temperatures: at
-    #                  48 points and 5000 eV the two higher temperatures are converged to about 1 %, while
-    #                  T = 1e5 still scatters by +-8 % between the last three rows.
-    #
-    #                  IT ALSO VALIDATES BRANCH b RETROSPECTIVELY, which is the point of running it.  Branch b
-    #                  quotes 6.08e-14 at 1e6 K and 7.66e-15 at 1e7 K; those are the 32-point, 5000 eV row to
-    #                  the last digit printed.  So branch b's grid was an adequate choice for the temperatures
-    #                  it reports, and it is this branch rather than that one which establishes it.
+    #                         4     500     6.4778e-14    9.5148e-14    8.6323e-15
+    #                        16     500     4.6946e-13    9.7348e-14    8.6666e-15
+    #                        24    2000     4.6884e-13    9.7433e-14    1.1557e-14
+    #                        32    5000     4.6312e-13    9.7432e-14    1.1798e-14
+    #                        48    5000     4.6946e-13    9.7432e-14    1.1798e-14
+    #                  Four points are too few at 1e5 K (a factor 7), and 500 eV are too short at 1e7 K (27 % too low). The last grid is
+    #                  converged at all three temperatures. The scatter at 1e5 K, which this branch showed before, came from the
+    #                  pure-sine normalization and not from the grid.
     #
     # Branch c: THE FREE-ELECTRON ENERGY GRID -- the branch that decides whether any number above is worth
     #   quoting. The same rate coefficients are recomputed on a sequence of Gauss-Legendre grids of growing
@@ -200,7 +152,7 @@ elseif  false
 
     temps = [1.0e5, 1.0e6, 1.0e7]
     function rrAlphas(nE, eMax)
-        scheme = Cascade.RadiativeRecombinationScheme([E1], [0,1], nE, eMax, 0., 0., [Shell("2s"), Shell("2p")])
+        scheme = Cascade.RadiativeRecombinationScheme([E1], [0,1,2], nE, eMax, 0., 0., [Shell("2s"), Shell("2p")])
         wa = Cascade.Computation(Cascade.Computation(); name="RR", nuclearModel=Nuclear.Model(6.), grid=grid,
                                  approach=Cascade.AverageSCA(), scheme=scheme,
                                  initialConfigs=[Configuration("1s^2")] )
@@ -224,10 +176,10 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
-    # Last successful: 07-Aug-2026 ... ~38 s.  Ratios 13.6, 18.0 and 23.7 at 1e6, 3e6 and 1e7 K.  This is the
-    #                  branch that first exposed the flat temperature dependence and then confirmed the
-    #                  Galerkin fix; the residual offset matches the one already documented in example-Dd.jl.
+    # Last visit:  27-Dec-2026
+    # Last successful:  unknown ... Ratios 21.8, 27.8 and 36.5 at 1e6, 3e6 and 1e7 K. The empirical value is for 2s only, but even for 2s
+    #                  alone it is a factor 7 below the hydrogenic result for Z = 4 (3.16e-14 cm^3/s at 1e6 K):
+    #                  the empirical formula needs a check.
     #
     # Branch d: COMPARISON WITH AN EMPIRICAL RATE COEFFICIENT -- the counterpart of branch e of example-Ff.jl.
     #   Empirical.photorecombinationPlasmaAlpha with a ScaledHydrogenic() approximation gives the RR rate
@@ -238,7 +190,7 @@ elseif  false
     setDefaults("nuclear: charge", 6.)
 
     temps  = [1.0e6, 3.0e6, 1.0e7]
-    scheme = Cascade.RadiativeRecombinationScheme([E1], [0,1], 32, 5000.0, 0., 0., [Shell("2s"), Shell("2p")])
+    scheme = Cascade.RadiativeRecombinationScheme([E1], [0,1,2], 32, 5000.0, 0., 0., [Shell("2s"), Shell("2p")])
     wa     = Cascade.Computation(Cascade.Computation(); name="RR of He-like C", nuclearModel=Nuclear.Model(6.),
                                  grid=grid, approach=Cascade.AverageSCA(), scheme=scheme,
                                  initialConfigs=[Configuration("1s^2")] )
