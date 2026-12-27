@@ -414,8 +414,7 @@ function perform(scheme::DielectronicRecombinationScheme, comp::Cascade.Computat
         results = Base.merge( results, Dict("cascade data:"                 => data) )
 
         #  Write out the result to file to later continue with simulations on the cascade data
-        if  outputDirectory != ""    mkpath(outputDirectory)    end
-        filename = joinpath(outputDirectory, "zzz-cascade-dr-rate-computations-" * string(Dates.now())[1:13] * ".jld")
+        filename = Basics.newDataFilename(outputDirectory, "zzz-cascade-dr-rate-computations")
         println("\n* Write all results to disk; use:\n   JLD2.save(''$filename'', results) \n   using JLD2 " *
                 "\n   results = JLD2.load(''$filename'')    ... to load the results back from file.")
         if  printSummary   println(iostream, "\n* Write all results to disk; use:\n   JLD2.save(''$filename'', results) \n   using JLD2 " *
@@ -531,8 +530,7 @@ function perform(scheme::Cascade.DielectronicCaptureScheme, comp::Cascade.Comput
     end
 
     if  outputToFile
-        if  outputDirectory != ""    mkpath(outputDirectory)    end
-        filename = joinpath(outputDirectory, "zzz-cascade-dielectronic-capture-" * string(Dates.now())[1:13] * ".jld")
+        filename = Basics.newDataFilename(outputDirectory, "zzz-cascade-dielectronic-capture")
         println("\n* Write all results to disk; use:  JLD2.load(''$filename'')")
         Cascade.writeDataFile(filename, results)
     end

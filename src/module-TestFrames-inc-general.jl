@@ -1530,6 +1530,30 @@ end
 
 
 """
+`TestFrames.testMethod_newDataFilename(; short::Bool=true)`
+    ... tests that two results, which are written at the same time, do not get the same filename, and that the files of a later second are
+        listed later. A success::Bool is returned.
+"""
+function testMethod_newDataFilename(; short::Bool=true)
+    printstyled("\n\nTest the method  Basics.newDataFilename  ... \n", color=:cyan)
+    success = true
+    mktempdir() do dir
+        subdir = joinpath(dir, "new", "sub");    time = Dates.DateTime(2026, 12, 27, 9, 5, 7);    names = String[]
+        for  i = 1:3
+            fn = Basics.newDataFilename(subdir, "zzz-test", time = time);    write(fn, "result $i");    push!(names, basename(fn))
+        end
+        later = basename( Basics.newDataFilename(subdir, "zzz-test", time = time + Dates.Second(1)) )
+        success = success  &&  names == ["zzz-test-2026-12-27T09-05-07.jld", "zzz-test-2026-12-27T09-05-07_2.jld",
+                                         "zzz-test-2026-12-27T09-05-07_3.jld"]
+        success = success  &&  all( read(joinpath(subdir, names[i]), String) == "result $i"  for  i = 1:3 )
+        success = success  &&  issorted( [names; later] )
+    end
+    testPrint("testMethod_newDataFilename()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testMethod_OrbitalPhaseConvention(; short::Bool=true)`  
     ... asserts the orbital PHASE CONVENTION that `Basics.analyze(orbitals::Dict{Subshell, Orbital})` enforces on every
         self-consistent field: each orbital is returned so that its large component starts positive, and all four

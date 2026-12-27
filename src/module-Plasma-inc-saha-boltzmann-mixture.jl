@@ -1105,7 +1105,7 @@ function readEvaluateIonLevelData(scheme::Plasma.SahaBoltzmannScheme, isoClass::
     # Write out newIsoClass if needed
     if  writeData
         sa = string(round(Int, isoClass.isotopicFraction.Z));    sb = string(round(Int, isoClass.isotopicFraction.A))
-        filename = "newIonicLevelDataZ" * sa * "A" * sb * "-" * string(Dates.now())[1:13] * ".jld"
+        filename = Basics.newDataFilename("", "newIonicLevelDataZ" * sa * "A" * sb)
         Plasma.writeIonLevelData(filename, newIsoClass, scheme.NoExcitations, scheme.upperShellNo)
     end
     

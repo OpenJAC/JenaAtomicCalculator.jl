@@ -297,8 +297,7 @@ function perform(scheme::RadiativeRecombinationScheme, comp::Cascade.Computation
         results["photo-recombination line data:"]    = data
 
         #  Write out the result to file to later continue with simulations on the cascade data
-        if  outputDirectory != ""    mkpath(outputDirectory)    end
-        filename = joinpath(outputDirectory, "zzz-cascade-rr-rate-computations-" * string(Dates.now())[1:13] * ".jld")
+        filename = Basics.newDataFilename(outputDirectory, "zzz-cascade-rr-rate-computations")
         println("\n* Write all results to disk; use:\n   JLD2.save(''$filename'', results) \n   using JLD2 " *
                 "\n   results = JLD2.load(''$filename'')    ... to load the results back from file.")
         if  printSummary   println(iostream, "\n* Write all results to disk; use:\n   JLD2.save(''$filename'', results) \n   using JLD2 " *

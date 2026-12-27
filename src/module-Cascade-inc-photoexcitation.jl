@@ -224,8 +224,7 @@ function perform(scheme::PhotoExcitationScheme, comp::Cascade.Computation; outpu
 
         #  Write out the result to file to later continue with simulations on the cascade data
         if  outputToFile
-            if  outputDirectory != ""    mkpath(outputDirectory)    end
-            filename = joinpath(outputDirectory, "zzz-cascade-photoexcitation-computations-" * string(Dates.now())[1:13] * ".jld")
+            filename = Basics.newDataFilename(outputDirectory, "zzz-cascade-photoexcitation-computations")
             println("\n* Write all results to disk; use:\n   JLD2.save(''$filename'', results) \n   using JLD2 " *
                     "\n   results = JLD2.load(''$filename'')    ... to load the results back from file.")
             if  printSummary   println(iostream, "\n* Write all results to disk; use:\n   JLD2.save(''$filename'', results) \n   using JLD2 " *

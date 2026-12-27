@@ -460,10 +460,9 @@ end
 """
 function writeCollisionalRadiativeLevels(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation,
                                          repMultiplet::Multiplet)
-    if  scheme.cacheDirectory != ""    mkpath(scheme.cacheDirectory)    end
     nm = computation.nuclearModel
     sa = string(round(Int, nm.Z));   sb = string(round(Int, nm.mass))
-    filename    = joinpath(scheme.cacheDirectory, "newCRLevelsZ" * sa * "A" * sb * "-" * string(Dates.now())[1:13] * ".jld")
+    filename    = Basics.newDataFilename(scheme.cacheDirectory, "newCRLevelsZ" * sa * "A" * sb)
     fingerprint = Plasma.collisionalRadiativeLevelFingerprint(scheme, computation)
     JLD2.@save filename fingerprint repMultiplet
     println(">>> Plasma.CollisionalRadiativeScheme: level set written to $filename -- add this filename to " *
@@ -482,10 +481,9 @@ end
 """
 function writeCollisionalRadiativeRates(scheme::Plasma.CollisionalRadiativeScheme, computation::Plasma.Computation,
                                         levelFingerprint::Dict{String,Any}, ieLines::Array{ImpactExcitation.Line,1})
-    if  scheme.cacheDirectory != ""    mkpath(scheme.cacheDirectory)    end
     nm = computation.nuclearModel
     sa = string(round(Int, nm.Z));   sb = string(round(Int, nm.mass))
-    filename    = joinpath(scheme.cacheDirectory, "newCRRatesZ" * sa * "A" * sb * "-" * string(Dates.now())[1:13] * ".jld")
+    filename    = Basics.newDataFilename(scheme.cacheDirectory, "newCRRatesZ" * sa * "A" * sb)
     fingerprint = Plasma.collisionalRadiativeRatesFingerprint(scheme, levelFingerprint)
     JLD2.@save filename fingerprint ieLines
     println(">>> Plasma.CollisionalRadiativeScheme: ImpactExcitation collision data written to $filename -- add " *

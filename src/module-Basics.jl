@@ -102,6 +102,7 @@ function isZero                                                 end
 function lastPoint                                              end
 function merge                                                  end
 function modifyLevelMixing                                      end
+function newDataFilename                                        end
 function perform                                                end
 function typedKeyFor                                            end
 function performCI                                              end

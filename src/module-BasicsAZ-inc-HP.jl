@@ -332,6 +332,24 @@ function Basics.modifyLevelMixing(level::Level, enhancementFaktor::Float64)
 end
 
 
+"""
+`Basics.newDataFilename(directory::String, stem::String; time::Dates.DateTime=Dates.now())`
+    ... provides the name of a new data file  <directory>/<stem>-<yyyy-mm-ddTHH-MM-SS>.jld  into which results can be written without
+        overwriting an earlier file. If a file with this name exists already, _2, _3, ... is appended to the time. The directory is created
+        if it does not exist; directory = "" refers to the current directory. A filename::String is returned.
+"""
+function Basics.newDataFilename(directory::String, stem::String; time::Dates.DateTime=Dates.now())
+    if  directory != ""    mkpath(directory)    end
+    base     = joinpath(directory, stem * "-" * Dates.format(time, "yyyy-mm-ddTHH-MM-SS"))
+    filename = base * ".jld";    n = 1
+    while  ispath(filename)
+        n = n + 1;    filename = base * "_$n.jld"
+    end
+
+    return( filename )
+end
+
+
 # using Plots
 # pyplot()
 

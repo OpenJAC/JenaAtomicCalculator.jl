@@ -220,8 +220,7 @@ function perform(scheme::ImpactExcitationScheme, comp::Cascade.Computation; outp
         if  outputToFile
             # Was "zzz-cascade-photoexcitation-computations-...", a copy-paste artefact: this scheme writes
             # impact-excitation lines, not photo-excitation ones.
-            if  outputDirectory != ""    mkpath(outputDirectory)    end
-            filename = joinpath(outputDirectory, "zzz-cascade-impact-excitation-computations-" * string(Dates.now())[1:13] * ".jld")
+            filename = Basics.newDataFilename(outputDirectory, "zzz-cascade-impact-excitation-computations")
             println("\n* Write all results to disk; use:\n   JLD2.save(''$filename'', results) \n   using JLD2 " *
                     "\n   results = JLD2.load(''$filename'')    ... to load the results back from file.")
             if  printSummary   println(iostream, "\n* Write all results to disk; use:\n   JLD2.save(''$filename'', results) \n   using JLD2 " *

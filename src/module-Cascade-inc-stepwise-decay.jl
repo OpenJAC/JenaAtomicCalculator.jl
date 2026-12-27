@@ -311,9 +311,7 @@ function perform(scheme::StepwiseDecayScheme, comp::Cascade.Computation; output:
         if outputToFile
             # outputDirectory keeps the cascade data out of the working directory; it is created if missing.
             # "" (the default) preserves the previous behaviour of writing next to wherever JAC was started.
-            if  outputDirectory != ""    mkpath(outputDirectory)    end
-            filename = joinpath(outputDirectory,
-                                "zzz-cascade-decay-computations-" * string(Dates.now())[1:13] * ".jld")
+            filename = Basics.newDataFilename(outputDirectory, "zzz-cascade-decay-computations")
             println("\n* Write all results to disk; use:\n   JLD2.save(''$filename'', results) \n   using JLD2 " *
                     "\n   results = JLD2.load(''$filename'')    ... to load the results back from file.")
             if  printSummary   println(iostream, "\n* Write all results to disk; use:\n   JLD2.save(''$filename'', results) \n   using JLD2 " *
