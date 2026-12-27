@@ -161,17 +161,19 @@ end
 
 
 function Base.string(comp::Atomic.Computation)
+    # As in Basics.perform(), configs decide whether atomic properties or an atomic process are to be computed.
+    configString(confs) = join([string(config)  for config in confs], ",  ")
     sa = "Atomic computation:    $(comp.name) for Z = $(comp.nuclearModel.Z), "
-    if  comp.processSettings != Nothing   sa = sa * "for the process (comp.process) and with the \n\ninitial configurations:       "
-        for  config  in  comp.initialConfigs   sa = sa * string(config) * ",  "         end
+    if  length(comp.configs) == 0
+        sa = sa * "for the process $(nameof(parentmodule(typeof(comp.processSettings)))) and with the "
+        sa = sa * "\n\ninitial configurations:       " * configString(comp.initialConfigs)
         if  length(comp.intermediateConfigs) > 0
-            sa = sa * "\nintermediate configurations:  "
-            for  config  in  comp.intermediateConfigs     sa = sa * string(config) * ",  "     end
+            sa = sa * "\nintermediate configurations:  " * configString(comp.intermediateConfigs)
         end
-        sa = sa * "\nfinal configurations:         "
-        for  config  in  comp.finalConfigs     sa = sa * string(config) * ",  "         end
-    else                                sa = sa * "for the properties $(comp.propertySettings) and with the \nconfigurations:        "
-        for  config  in  comp.configs   sa = sa * string(config) * ",  "                end
+        sa = sa * "\nfinal configurations:         " * configString(comp.finalConfigs)
+    else
+        sa = sa * "for the properties [" * join([nameof(parentmodule(typeof(set)))  for set in comp.propertySettings], ", ") * "] and with the "
+        sa = sa * "\n\nconfigurations:               " * configString(comp.configs)
     end
     return( sa )
 end
@@ -182,24 +184,23 @@ function Base.show(io::IO, comp::Atomic.Computation)
     println(io, "nuclearModel:          $(comp.nuclearModel)  ")
     println(io, "grid:                  $(comp.grid)  ")
 
-    # For the computation of some given atomic process
-    if  comp.processSettings != Nothing
+    if  length(comp.configs) == 0
+        # For the computation of some given atomic process
         println(io, "processSettings:              \n$(comp.processSettings)  ")
-    if  comp.initialAsfSettings != AsfSettings()     
-        println(io, "initialAsfSettings:           \n$(comp.initialAsfSettings)  ")         end
-    if  comp.intermediateAsfSettings != AsfSettings()     
-        println(io, "intermediateAsfSettings:      \n$(comp.intermediateAsfSettings)  ")    end
-    if  comp.finalAsfSettings != AsfSettings()     
-        println(io, "finalAsfSettings:             \n$(comp.finalAsfSettings)  ")           end
-    if  comp.orbitalSource != Basics.SeparateOrbitals()
-        println(io, "orbitalSource:                $(comp.orbitalSource)  ")                end
-
+        if  comp.initialAsfSettings != AsfSettings()
+            println(io, "initialAsfSettings:           \n$(comp.initialAsfSettings)  ")         end
+        if  comp.intermediateAsfSettings != AsfSettings()
+            println(io, "intermediateAsfSettings:      \n$(comp.intermediateAsfSettings)  ")    end
+        if  comp.finalAsfSettings != AsfSettings()
+            println(io, "finalAsfSettings:             \n$(comp.finalAsfSettings)  ")           end
+        if  comp.orbitalSource != Basics.SeparateOrbitals()
+            println(io, "orbitalSource:                $(comp.orbitalSource)  ")                end
     else
-    # For the computation of no or several atomic properties
-    if  comp.asfSettings != AsfSettings()     
-        println(io, "asfSettings:                  \n$(comp.asfSettings)  ")                end
-    if  Isotope in comp.properties    &&  comp.isotopeSettings  != IsotopeShift.Settings()
-        println(io, "isotopeSettings:              \n$(comp.isotopeSettings)  ")            end
+        # For the computation of no or several atomic properties
+        for  settings  in  comp.propertySettings
+            println(io, "propertySettings:             \n$settings  ")                          end
+        if  comp.asfSettings != AsfSettings()
+            println(io, "asfSettings:                  \n$(comp.asfSettings)  ")                end
     end
 end
 

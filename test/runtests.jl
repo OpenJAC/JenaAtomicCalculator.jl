@@ -177,6 +177,7 @@ end
                                                             ## rho^(1p), no stored .sum
         @test TestFrames.testModule_StarkShift()   ## added 29-Aug-2026; the tensor term is traceless in M and the
                                                    ## shift is exactly quadratic in the field
+        @test TestFrames.testModule_QuadrupoleMoment()   # added 27-Dec-2026; closed form (2j-1)/(4j+4) <r^2>, no reference
         @test TestFrames.testModule_CrystalField()  ## added 29-Aug-2026; Kramers degeneracy, the traceless centre of
                                                     ## gravity, and a spectrum unmoved by rotating the lattice
         @test TestFrames.testModule_Statistical()   ## added 31-Aug-2026; rho_00 = trace/sqrt(2J+1) absolutely, the
@@ -255,6 +256,7 @@ end
         @test TestFrames.testModule_AutoIonization()  
         @test TestFrames.testModule_AutoIonization_partialWaveDivision()
         @test TestFrames.testModule_DielectronicRecombination()  
+        @test TestFrames.testModule_DoubleAutoIonization()   # added 27-Dec-2026; symmetry of the two electrons, no reference
         @test TestFrames.testModule_HyperfineInduced()
         @test TestFrames.testModule_RadiativeAuger()        # added 15-Dec-2026; the K-LL radiative Auger decay of
                                                            # 1s-photoionized neon.  Four exact invariants, no

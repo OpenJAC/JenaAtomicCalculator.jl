@@ -1312,6 +1312,44 @@ end
 
 
 """
+`TestFrames.testModule_QuadrupoleMoment(; short::Bool=true)`
+    ... tests the electric-quadrupole moments Theta^(2) from the module StarkShift by their closed form. For one electron n kappa outside
+        of closed shells, Theta^(2) = (2j-1)/(4j+4) <r^2>, and a hole in a closed shell has the same value with the opposite sign. For
+        hydrogen, <r^2> itself is known as well, while the orbitals of the Mg ions are taken from the computation. All levels with
+        J = 1/2 must give zero. No reference values are needed; a success::Bool is returned.
+"""
+function testModule_QuadrupoleMoment(; short::Bool=true)
+    printstyled("\n\nTest the module  StarkShift  ... quadrupole moments \n", color=:cyan)
+    success  = true;    noLevels = 0
+    settings = StarkShift.Settings(StarkShift.Settings(); calcEQM=true)
+    # Nuclear charge, configuration, open shell, sign of the moment, and <r^2> = n^2 (5n^2 + 1 - 3l(l+1)) / (2 Z^2) for hydrogen
+    for  (Z, conf, n, l, sign, r2H)  in  ((1., "2p", 2, 1, 1, 30.), (1., "3d", 3, 2, 1, 126.),
+                                          (12., "1s^2 2s^2 3d", 3, 2, 1, 0.), (12., "1s^2 2s^2 2p^5", 2, 1, -1, 0.))
+        nm   = Nuclear.Model(Z, PointNucleus());    configs = [Configuration(conf)]
+        grid = Basics.recommendedGrid(configs, nm)
+        wb   = redirect_stdout(devnull) do
+            perform( Atomic.Computation(Atomic.Computation(); name="Quadrupole moments", grid=grid, nuclearModel=nm, configs=configs,
+                                        propertySettings=[settings]); output=true )
+        end
+        for  outcome  in  wb[StarkShift.Settings]
+            # Each level belongs to a single CSF, whose open subshell has the same j as the level
+            J2       = Basics.twice(outcome.Jlevel.J);    noLevels = noLevels + 1
+            subshell = Subshell(n, J2 == 2l + 1  ?  -l - 1  :  l)
+            orb      = outcome.Jlevel.basis.orbitals[subshell]
+            r2       = RadialIntegrals.rkDiagonal(2, orb, orb, grid)
+            wa       = sign * (J2 - 1.0) / (2.0*J2 + 4.0) * r2
+            success  = success  &&  abs(outcome.Theta2 - wa) < 1.0e-8 * r2
+            if  r2H > 0.    success = success  &&  abs(r2 / r2H - 1.0) < 1.0e-4    end
+            @printf("   Z = %4.1f  %-16s J = %-4s  Theta^(2) = %13.8f  against %13.8f \n", Z, conf, string(outcome.Jlevel.J), outcome.Theta2, wa)
+        end
+    end
+    success = success  &&  noLevels == 8
+    testPrint("testModule_QuadrupoleMoment()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testModule_StarkShift(; short::Bool=true)`  ... tests on module StarkShift; a success::Bool is returned.
 """
 function testModule_StarkShift(; short::Bool=true)
