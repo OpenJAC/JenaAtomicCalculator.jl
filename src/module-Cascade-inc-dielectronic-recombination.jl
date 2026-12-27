@@ -51,7 +51,7 @@ function computeSteps(scheme::Cascade.DielectronicRecombinationScheme, comp::Cas
                         sh    = Subshell(101, kappa)
                         if      abs(kappa) > step.settings.maxKappa                               # continuum orbital not needed
                         elseif  kappa in generatedKappas                                          # already generated for this step
-                        elseif  haskey(cOrbitals,sh)   &&   cOrbitals[sh].energy - en / en < 0.15 # use previous one
+                        elseif  haskey(cOrbitals,sh)   &&   abs(cOrbitals[sh].energy - en) / en < 0.15 # use previous one
                             println(">> No new continum orbital generated for $sh and energy $en ")
                         else                                                                      # generate new continuum orbital
                             push!(generatedKappas, kappa)
@@ -140,75 +140,26 @@ end
         selected and computed. A blockList::Array{Cascade.Block,1} is returned.
 """
 function generateBlocks(scheme::Cascade.DielectronicRecombinationScheme, comp::Cascade.Computation, confs::Array{Configuration,1}; printout::Bool=true)
-    blockList = Cascade.Block[];    basis = Basis()
+    blockList = Cascade.Block[];    parents = Tuple{Configuration, ManyElectron.Level}[]
     printSummary, iostream = Defaults.getDefaults("summary flag/stream")
 
     if    comp.approach == AverageSCA()
         sa = "\n* Generate blocks for DR plasma rate coefficient computations: \n" *
                 "\n  In the cascade approach $(comp.approach), the following assumptions/simplifications are made: " *
-                "\n    + orbitals are generated independently for the first block in a Dirac-Fock-Slater potential; " *
-                "\n    + these orbitals are re-used for all other block, together with hydrogenic orbitals for the outer part; " *
+                "\n    + a single electron in the outermost shell moves in the frozen field, incl. exchange, of the remaining ion; " *
+                "\n    + all other orbitals are generated independently for each block or ion in a Dirac-Fock-Slater potential; " *
                 "\n    + all blocks (multiplets) are generated from single-CSF levels and without any configuration mixing even in the SC; " *
                 "\n    + only the Coulomb interaction is considered for the electron capture. " *
                 "\n    + only E1 excitations are considered for the stabilization. \n"
         if  printout       println(sa)              end
         if  printSummary   println(iostream, sa)    end
 
-        if  length(confs) > 1
-            # Determine a list of hydrogenic orbitals for later use 
-            relconfList = ConfigurationR[]
-            for  confa in confs
-                wa = Basics.generateConfigurations(Basics.RelativisticConfigurations(), confa)
-                append!( relconfList, wa)
-            end
-            subshellList = Basics.generateSubshellList(relconfList)
-            Defaults.setDefaults("relativistic subshell list", subshellList; printout=printout)
-            wa                 = Bsplines.generatePrimitives(comp.grid)
-            hydrogenicOrbitals = Bsplines.generateOrbitalsHydrogenic(subshellList, comp.nuclearModel, wa; printout=printout)
-        end
-        
-        for  (ia, confa)  in  enumerate(confs)
+        for  confa  in  confs
             sa = "  Multiplet computations for $(string(confa)[1:end])   with $(confa.NoElectrons) electrons ... "
             print(sa);      if  printSummary   println(iostream, sa)   end
-            # Now distinguish between the first and all other blocks; for the first block, a SCF is generated and the occupied orbital
-            # used also for all other blocks. In addition, a set of hydrogenic orbitals generated for later use
-            if  ia == 1
-                multiplet     = SelfConsistent.performSCF([confa], comp.nuclearModel, comp.grid, comp.asfSettings; printout=false)
-                basis         = multiplet.levels[1].basis
-            else
-                # Generate a list of relativistic configurations and determine an ordered list of subshells for these configurations
-                relconfList  = ConfigurationR[]
-                wa           = Basics.generateConfigurations(Basics.RelativisticConfigurations(), confa)
-                append!( relconfList, wa)
-                subshellList = Basics.generateSubshellList(relconfList)
-                Defaults.setDefaults("relativistic subshell list", subshellList; printout=false)
-                # Generate the relativistic CSF's for the given subshell list
-                csfList = CsfR[]
-                for  relconf in relconfList
-                    newCsfs = Basics.generateCsfRs(relconf, subshellList)
-                    append!( csfList, newCsfs)
-                end
-                # Determine the list of coreSubshells
-                coreSubshellList = Subshell[]
-                for  k in 1:length(subshellList)
-                    mocc = Basics.subshell_2j(subshellList[k]) + 1;    is_filled = true
-                    for  csf in csfList
-                        if  csf.occupation[k] != mocc    is_filled = false;    break   end
-                    end
-                    if   is_filled    push!( coreSubshellList, subshellList[k])    end
-                end
-                # Add all missing orbitals as hydrogenic
-                orbitals      = copy(basis.orbitals)
-                for  subsh in subshellList
-                    if haskey(orbitals, subsh)   # do nothing
-                    else      orbitals[subsh] = hydrogenicOrbitals[subsh];   print("hydrogenic $subsh ...")
-                    end
-                end
-                
-                basis         = Basis(true, confa.NoElectrons, subshellList, csfList, coreSubshellList, orbitals)
-            end
-            multiplet = Hamiltonian.performCIwithFrozenOrbitals([confa],  basis.orbitals, comp.nuclearModel, comp.grid, Cascade.asfSettingsForApproach(comp.approach, comp.asfSettings); printout=false)
-            
+            orbitals  = Cascade.generateOrbitalsForBlock(confa, comp, parents)
+            multiplet = Hamiltonian.performCIwithFrozenOrbitals([confa], orbitals, comp.nuclearModel, comp.grid, 
+                                                                Cascade.asfSettingsForApproach(comp.approach, comp.asfSettings); printout=false)
             push!( blockList, Cascade.Block(confa.NoElectrons, [confa], true, multiplet) )
             println("and $(length(multiplet.levels[1].basis.csfs)) CSF done. ")
         end
@@ -330,7 +281,28 @@ function generateCaptureConfigurations(multiplets::Array{Multiplet,1},  coreConf
 end
 
 
+"""
+`Cascade.generateOrbitalsForBlock(conf::Configuration, comp::Cascade.Computation, parents::Array{Tuple{Configuration, ManyElectron.Level},1})`
+    ... generates the orbitals of a (doubly-excited) configuration within the average single-configuration approach. If the outermost shell
+        n is occupied by just one electron, this electron is taken in the frozen field, incl. exchange, of the ion that remains without it,
+        cf. Cascade.generateOrbitalsForIon(). The Slater potential of the configuration as a whole is not suitable for such an electron:
+        at large distances it includes the field of the electron itself, so that high-n electrons are bound too weakly. All other
+        configurations obtain the orbitals from their own self-consistent field. The ions are kept in parents together with their lowest
+        level, so that each of them is computed only once. An orbitals::Dict{Subshell, Orbital} is returned.
+"""
+function generateOrbitalsForBlock(conf::Configuration, comp::Cascade.Computation, parents::Array{Tuple{Configuration, ManyElectron.Level},1})
+    levelOf(c::Configuration) = SelfConsistent.performSCF([c], comp.nuclearModel, comp.grid, comp.asfSettings; printout=false).levels[1]
+    nMax  = maximum([sh.n  for  (sh, occ) in conf.shells  if  occ > 0])
+    outer = [sh  for  (sh, occ) in conf.shells  if  occ > 0  &&  sh.n == nMax]
+    if  length(outer) > 1   ||   conf.shells[outer[1]] > 1   ||   conf.NoElectrons == 1    return( levelOf(conf).basis.orbitals )    end
 
+    parent = Configuration( Dict{Shell,Int64}(sh => occ  for  (sh, occ) in conf.shells  if  occ > 0  &&  sh != outer[1]), conf.NoElectrons - 1)
+    wa     = findfirst(p -> p[1] == parent, parents)
+    if  isnothing(wa)    push!(parents, (parent, levelOf(parent)));    wa = length(parents)    end
+    level  = parents[wa][2]
+
+    return( Base.merge(level.basis.orbitals, Cascade.generateOrbitalsForIon(Basics.shellSplitIntoSubshells(outer[1]), level, comp)) )
+end
 
 
 """
@@ -382,7 +354,7 @@ function perform(scheme::DielectronicRecombinationScheme, comp::Cascade.Computat
     if  scheme.electronEnergyShift != 0. 
         wc1old = wc1;   wc1 = Cascade.Block[]
         for  block in wc1old
-            newMultiplet = Basics.shiftTotalEnergies(multiplet, Defaults.convertUnits("energy: to atomic", -scheme.electronEnergyShift))
+            newMultiplet = Basics.shiftTotalEnergies(block.multiplet, Defaults.convertUnits("energy: to atomic", -scheme.electronEnergyShift))
             push!(wc1, Cascade.Block(block.NoElectrons, block.confs, block.hasMultiplet, newMultiplet))
         end
         println(">> Shift all initial level energies by $(-scheme.electronEnergyShift) $(Defaults.getDefaults("unit: energy"))")

@@ -4,8 +4,10 @@
     DielectronicCaptureScheme.
 """
 function testModule_Cascade_DielectronicCapture(; short::Bool=true)
-    Defaults.setDefaults("method: continuum, asymptotic Coulomb")    ### setDefaults("method: continuum, Galerkin")
-    Defaults.setDefaults("method: normalization, pure sine")         ### setDefaults("method: normalization, pure Coulomb")
+    # The Galerkin method is needed here: a pure Coulomb wave ignores the inner field of the ion and makes the Auger rate of
+    # 1s 2p^2 2D too small by three orders of magnitude.
+    Defaults.setDefaults("method: continuum, Galerkin")
+    Defaults.setDefaults("method: normalization, Coulomb functions")
     Defaults.setDefaults("unit: energy", "eV")
     Defaults.setDefaults("print summary: open", "test-Cascade-DielectronicCapture-new.sum")
     printstyled("\n\nTest the module  Cascade for the DielectronicCaptureScheme ... \n", color=:cyan)
