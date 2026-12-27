@@ -268,7 +268,7 @@ end
         is summed over them. A closed channel enters through the poles only and gives rise to autoionizing resonances; its
         functions must vanish at the box edge, and a warning is issued if they do not, which happens close to its threshold.
 
-        A photon energy too close to a pole, or below every threshold, raises an error rather than being skipped.
+        A photon energy may coincide with a pole, such as at a narrow resonance. If it is below every threshold, an error is raised.
 
         Returns `results::Array{PhotoIonizationRmatrix.ResolvedCrossSection,1}`, one entry per energy in
         `photonEnergies`, in that array's own order.

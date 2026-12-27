@@ -148,7 +148,8 @@ end
         distributions, for which the complex `(1-iK)^-1` transform would be needed.
 
         `A` is regular across a pole. This also means that near a pole it hardly depends on `K` or on `buttle`; the result must
-        be tested between poles.
+        be tested between poles. For poles close to `energy`, where this formula is a product of zero and infinity, the
+        coefficients are taken from `Rmatrix.solveBoundaryRelation` instead, so that `energy` may lie at a pole itself.
 
         Returns `A::Matrix{Float64}` with one row per pole, in the order of `poleEnergies`, and one column per open channel.
 """
@@ -156,8 +157,8 @@ function computeEnergyNormalizedMixing(energy::Float64, openIdx::Array{Int64,1},
                                         poleEnergies::Array{Float64,1}, amplitudes::Dict{Int64,Vector{Float64}},
                                         primitives::Bsplines.Primitives, settings::Rmatrix.Settings, Zbar::Float64,
                                         buttle::Array{Float64,1})
-    K  = computeKmatrix(energy, openIdx, channels, poleEnergies, amplitudes, primitives, settings, Zbar, buttle)
     ex = exteriorSolutions(energy, openIdx, channels, primitives, settings, Zbar)
+    K, near, nearMixing = solveBoundaryRelation(energy, openIdx, ex, poleEnergies, amplitudes, primitives, buttle)
     a  = primitives.grid.tL[end]
     W  = reduce( hcat, [ amplitudes[i]   for  i in openIdx ] )
 
@@ -165,6 +166,7 @@ function computeEnergyNormalizedMixing(energy::Float64, openIdx::Array{Int64,1},
     brackets = LinearAlgebra.Diagonal(ex.norm .* ex.bF)  +  LinearAlgebra.Diagonal(ex.norm .* ex.bG) * K
     ortho    = inv( sqrt( LinearAlgebra.Symmetric(LinearAlgebra.I + K*K) ) )
     A        = ( W ./ (2a .* (poleEnergies .- energy)) ) * brackets * ortho
+    A[near,:] = nearMixing * ortho
 
     return( Matrix{Float64}(A) )
 end
@@ -193,28 +195,17 @@ end
         `Zbar` is the (positive) residual charge of the ion. For a pure Coulomb problem `K = 0` at every energy, which is the
         test to apply to any change of this function.
 
-        Raises an error if `energy` lies within `1.0e-6` of a pole or if one of the given channels is closed. Returns
-        `K::Matrix{Float64}`, in the order of `openIdx`.
+        `K` is finite at the poles of R(E) as well, and `energy` may lie at a pole; see `Rmatrix.solveBoundaryRelation`.
+
+        Raises an error if one of the given channels is closed. Returns `K::Matrix{Float64}`, in the order of `openIdx`.
 """
 function computeKmatrix(energy::Float64, openIdx::Array{Int64,1}, channels::Array{Rmatrix.Channel,1},
                          poleEnergies::Array{Float64,1}, amplitudes::Dict{Int64,Vector{Float64}},
                          primitives::Bsplines.Primitives, settings::Rmatrix.Settings, Zbar::Float64,
                          buttle::Array{Float64,1})
-    length(openIdx) == length(buttle)  >  0   ||
-        error("Rmatrix.computeKmatrix(): $(length(openIdx)) open channels but $(length(buttle)) Buttle corrections are given; " *
-              "one is needed for each of at least one open channel.")
-    minimum( abs.(poleEnergies .- energy) ) < 1.0e-6   &&
-        error("Rmatrix.computeKmatrix(): energy = $energy lies within 1.0e-6 of a pole; the R-matrix is singular there.")
-
     ex = exteriorSolutions(energy, openIdx, channels, primitives, settings, Zbar)
-    W  = reduce( hcat, [ amplitudes[i]   for  i in openIdx ] )
-    R  = ( W' * (W ./ (poleEnergies .- energy))  +  LinearAlgebra.Diagonal(buttle) ) / (2 * primitives.grid.tL[end])
 
-    left  = LinearAlgebra.Diagonal(ex.G) - R * LinearAlgebra.Diagonal(ex.bG)
-    right = R * LinearAlgebra.Diagonal(ex.bF) - LinearAlgebra.Diagonal(ex.F)
-    K     = LinearAlgebra.Diagonal(1 ./ ex.norm) * (left \ right) * LinearAlgebra.Diagonal(ex.norm)
-
-    return( Matrix{Float64}(K) )
+    return( solveBoundaryRelation(energy, openIdx, ex, poleEnergies, amplitudes, primitives, buttle).K )
 end
 
 
@@ -254,4 +245,50 @@ function exteriorSolutions(energy::Float64, openIdx::Array{Int64,1}, channels::A
     end
 
     return( (F=F, G=G, bF=bF, bG=bG, norm=norm) )
+end
+
+
+"""
+`Rmatrix.solveBoundaryRelation(energy::Float64, openIdx::Array{Int64,1}, exterior::NamedTuple, poleEnergies::Array{Float64,1},
+                               amplitudes::Dict{Int64,Vector{Float64}}, primitives::Bsplines.Primitives, buttle::Array{Float64,1})`
+    ... solves the R-matrix boundary relation, as given in `Rmatrix.computeKmatrix`, for the K-matrix at any `energy`, including the
+        poles of R(E). `exterior` are the Coulomb functions of the open channels from `Rmatrix.exteriorSolutions`.
+
+        R(E) is infinite at a pole E_p, but neither K nor the wave function is. For all poles within 1.0e-3 Ha of `energy`, the
+        coefficient x_p of the wave function is therefore kept as an unknown of its own, and only the other poles are summed up in R'(E).
+        With the brackets B = bF + bG K, the linear system
+
+            (E_p-E) x_p - w_p B / 2a = 0,              [ G - R' bG ] K - sum_p w_p x_p = R' bF - F
+
+        has finite coefficients everywhere. Without such poles, it is the ordinary relation for K.
+
+        A pole that does not couple to any open channel has no width, and there is no solution at its energy itself; an error is
+        raised in this case. A `(K, near, nearMixing)::NamedTuple` is returned with K for energy-normalized Coulomb functions, the
+        indices of the poles close to `energy`, and their coefficients x_p (one row per pole, one column per open channel).
+"""
+function solveBoundaryRelation(energy::Float64, openIdx::Array{Int64,1}, exterior::NamedTuple, poleEnergies::Array{Float64,1},
+                               amplitudes::Dict{Int64,Vector{Float64}}, primitives::Bsplines.Primitives, buttle::Array{Float64,1})
+    length(openIdx) == length(buttle)  >  0   ||
+        error("Rmatrix.solveBoundaryRelation(): $(length(openIdx)) open channels but $(length(buttle)) Buttle corrections are given; " *
+              "one is needed for each of at least one open channel.")
+    ex   = exterior;    a = primitives.grid.tL[end]
+    W    = reduce( hcat, [ amplitudes[i]   for  i in openIdx ] )
+    near = findall( en -> abs(en - energy) < 1.0e-3, poleEnergies );    far = setdiff(1:length(poleEnergies), near)
+    R    = ( W[far,:]' * (W[far,:] ./ (poleEnergies[far] .- energy))  +  LinearAlgebra.Diagonal(buttle) ) / (2a)
+    w    = W[near,:]
+
+    # The unknowns are x_p for the poles nearby, followed by K; one column for each open channel.
+    left     = [ LinearAlgebra.Diagonal(poleEnergies[near] .- energy)    (-w * LinearAlgebra.Diagonal(ex.bG) / (2a));
+                 -w'    (LinearAlgebra.Diagonal(ex.G) - R * LinearAlgebra.Diagonal(ex.bG)) ]
+    right    = [ w * LinearAlgebra.Diagonal(ex.bF) / (2a);    R * LinearAlgebra.Diagonal(ex.bF) - LinearAlgebra.Diagonal(ex.F) ]
+    factors  = LinearAlgebra.lu(left; check=false)
+    solution = LinearAlgebra.issuccess(factors)  ?  factors \ right  :  fill(NaN, size(right))
+    all(isfinite, solution)   ||
+        error("Rmatrix.solveBoundaryRelation(): no solution at energy = $energy, since it coincides with a pole that does not couple to " *
+              "any open channel; choose a slightly different energy.")
+
+    nNear = length(near)
+    K     = LinearAlgebra.Diagonal(1 ./ ex.norm) * solution[nNear+1:end,:] * LinearAlgebra.Diagonal(ex.norm)
+
+    return( (K=Matrix{Float64}(K), near=near, nearMixing=Matrix{Float64}(solution[1:nNear,:] * LinearAlgebra.Diagonal(ex.norm))) )
 end

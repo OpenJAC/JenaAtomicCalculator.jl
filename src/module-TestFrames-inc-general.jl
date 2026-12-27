@@ -4518,8 +4518,8 @@ function testModule_Rmatrix(; short::Bool=true)
     #     own check (3)), so the SAME bracket formula computeKmatrix builds on must give exactly
     #     zero there -- a defect in the bracket's sign or factors would show up here, independent of anything
     #     about Continuum.coulombMatchingPair. Second, end-to-end: K is finite at several open-channel trial
-    #     energies strictly between poles, and the two guard clauses (within 1.0e-6 of a pole; below threshold)
-    #     each raise. That K is also RIGHT is what section (11) checks.
+    #     energies strictly between poles, and the guard clause (below threshold) raises. That K is also RIGHT, between the
+    #     poles and at the poles themselves, is what section (11) checks.
     nsL2b, nsS2b = primitives2.grid.nsL, primitives2.grid.nsS
     a9           = primitives2.grid.tL[end]
     α9           = Defaults.getDefaults("alpha");   wc9 = 1/α9
@@ -4551,17 +4551,13 @@ function testModule_Rmatrix(; short::Bool=true)
                                       "between poles, expected finite values throughout")   end
     end
 
-    guardRaised9 = try   Rmatrix.computeKmatrix(openPoles9[1], [1], channels2, eigen8.values,
-                                                              amplitudes8, primitives2, settings5, Zbar9, [0.]);   false
-                   catch;                                                                                     true   end
     guardRaised9b = try   Rmatrix.computeKmatrix(channels2[1].thresholdEnergy - 1.0, [1], channels2,
                                                                eigen8.values, amplitudes8, primitives2, settings5,
                                                                Zbar9, [0.]);                                   false
                     catch;                                                                               true   end
-    if  !guardRaised9   ||   !guardRaised9b
+    if  !guardRaised9b
         success = false
-        if printTest   info(iostream, "computeKmatrix failed to raise at a pole itself " *
-                                      "(raised=$guardRaised9) or below threshold (raised=$guardRaised9b)")   end
+        if printTest   info(iostream, "computeKmatrix failed to raise below threshold")   end
     end
 
     # (10) Stage R-9: computeEnergyNormalizedMixing's own A_Ek, checked by the property its derivation claims
@@ -4587,6 +4583,16 @@ function testModule_Rmatrix(; short::Bool=true)
                                       "$spreadCoarse10 at delta=1e-3 and $spreadFine10 at delta=1e-5 -- " *
                                       "expected the finer spread well below half the coarser one (convergence " *
                                       "to a common finite limit across the pole, not a lucky coincidence)")   end
+    end
+
+    # At the pole itself, the coefficients must be the limit from both sides, for this pole and for all others.
+    mixing10(en) = Rmatrix.computeEnergyNormalizedMixing(en, [1], channels2, eigen8.values, amplitudes8, primitives2, settings5,
+                                                         Zbar9, [0.])
+    atPole10     = mixing10(Ek10);    limit10 = (mixing10(Ek10 + 1.0e-5) + mixing10(Ek10 - 1.0e-5)) / 2
+    if  !all(isfinite, atPole10)   ||   maximum(abs.(atPole10 - limit10)) > 1.0e-6 * maximum(abs.(atPole10))
+        success = false
+        if printTest   info(iostream, "computeEnergyNormalizedMixing at pole $k10 differs by up to $(maximum(abs.(atPole10 - limit10))) " *
+                                      "from its limit from both sides")   end
     end
 
     As10 = Float64[]
@@ -4619,6 +4625,15 @@ function testModule_Rmatrix(; short::Bool=true)
         success = false
         if printTest   info(iostream, "computeKmatrix gives $Ks11 between the poles of a pure Coulomb problem, " *
                                       "expected zero")   end
+    end
+
+    # K = 0 must also hold at the poles themselves and right beside them, where R(E) is infinite but K is not.
+    Kp11 = [ Rmatrix.computeKmatrix(en + d, [1], channels11, basis11.values, w11, primitives2, settings5, nm2.Z,
+                                    [Rmatrix.computeButtleCorrection(en + d, 1, basis11, primitives2, settings5, nm2.Z)])[1,1]
+             for  en in poles11,  d in [0., 1.0e-12, 1.0e-7] ]
+    if  !all(isfinite, Kp11)   ||   maximum(abs.(Kp11)) > 1.0e-3
+        success = false
+        if printTest   info(iostream, "computeKmatrix gives $Kp11 at and beside the poles of a pure Coulomb problem, expected zero")   end
     end
 
     # (12) TWO OPEN AND TWO CLOSED CHANNELS, He 1s, 2s + p1/2, p3/2 with J=1 "-". The K-matrix must be symmetric; and since
