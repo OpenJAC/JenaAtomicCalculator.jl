@@ -162,11 +162,18 @@ elseif  false
     #   et al., J. Phys. B 23, 3811 (1990)). A smaller difference in shape remains: laid on the points of 2p4s with a free shift and
     #   scale, the rms deviation is 0.20 / 0.17 Mb here, 0.09 Mb for Kim et al. and 0.20 Mb for Tully et al.
     #
-    #   2p3d IS NOT FITTED HERE, as it is far narrower than any sensible mesh. In a box of 30 with a cutoff of 2 Ha and a mesh of
-    #   0.05 meV, it lies at 2.603 eV with Gamma = 0.012 / 0.013 meV and q = -16 / -23. Folded with the resolution of 12 meV used in [2],
-    #   its peak reaches 3.3 / 4.7 Mb, against 4.6 Mb there. Its strength thus depends on the gauge by a factor of two, and with n = 2
-    #   targets even the sign of q changes. Energies closer than 1.0e-6 Ha to a pole are refused, which for such a narrow resonance can hit
-    #   the maximum itself.
+    #   2p3d IS NOT FITTED HERE, as it is far narrower than any sensible mesh for the other resonances. The following values were obtained
+    #   on 27-Dec-2026 with a mesh adapted to its width (Coulomb / Babushkin, targets n <= 3). The peak is folded with the resolution of
+    #   12 meV used in [2], where it reaches 4.6 Mb (read from the figure):
+    #                                                   E_r [eV]    Gamma [meV]         q              peak [Mb]
+    #     cutoff 4 Ha, box 32                            2.604        0.027        -7.3 / -11.7      2.80 / 3.65
+    #     with free f waves                              2.581        0.26         -3.8 / -5.6       3.32 / 4.87
+    #     with free f waves and compact 4l orbitals      2.573        0.34         -4.7 / -4.9       4.25 / 4.72
+    #   The f waves thus increase the width by a factor of ten, and the strength needs the compact orbitals of branch c as well. The Coulomb
+    #   gauge still lacks the exchange with the frozen 1s^2 core; if this term is added, the last peak becomes 4.66 / 4.72 Mb. A second set
+    #   of compact orbitals gives 4.65 / 4.61 Mb. The mesh needs points at the maximum itself: a step of 0.05 meV is too coarse for the
+    #   first line. Energies closer than 1.0e-6 Ha to a pole are refused by JAC, which hits the maximum of this resonance; the values above
+    #   were obtained without this limit.
 
 elseif  false
     # Last visit:  25-Dec-2026
