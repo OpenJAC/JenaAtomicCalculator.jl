@@ -10,7 +10,7 @@ using LinearAlgebra: norm
 #       q = -0.93(10);  2p4s at 12.112 eV, i.e. 2.789 eV above the 2s threshold, Gamma = 0.174(10) eV, q = -0.52(10).
 #   [2] arXiv:1205.5590, Fig. 3, Breit-Pauli R-matrix, read from the figure: 0.85 Mb at threshold, a maximum of 3.55 Mb at 10.68 eV and a
 #       zero near 11.1 eV, i.e. 1.36 eV and 1.8 eV above the threshold at 9.32 eV. The experiment [1] is shown there as well.
-#   Measured thresholds: 9.3227 eV for Be^+ 2s, and 2p at 3.960 eV above it.
+#   In [1], 2p3d is found at 11.840(6) eV. Measured thresholds: 9.3227 eV for Be^+ 2s, and 2p at 3.960 eV above it.
 
 # Resonance parameters: sigma = c [ rho2 (q+e)^2/(1+e^2) + 1-rho2 ] with a linear background c, where e = 2 (E-Er)/Gamma. The model is
 # linear in all parameters but Er and Gamma, for which a grid is refined around the best point; `widths` lists the first values of Gamma.
@@ -90,7 +90,7 @@ if  true
     #     (1) 2s + p             the open channels;
     #     (2) 2p + s, d          the closed channels, which carry the resonances;
     #     (3) 3s, 3p, 3d + ...   closed channels far above, for the correlation of the two electrons.
-    #   The box contains 2p3s, but not the higher resonances; for these see branch b.
+    #   The box contains 2p3s, but not the higher resonances; for these see the branches b and d.
     grid        = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 25.0)
     targets     = berylliumTargets(["2s", "2p", "3s", "3p", "3d"], nm, grid, settings)
     groundLevel = berylliumGroundLevel(targets, nm, grid, settings)
@@ -167,18 +167,7 @@ elseif  false
     #   et al., J. Phys. B 23, 3811 (1990)). A smaller difference in shape remains: laid on the points of 2p4s with a free shift and
     #   scale, the rms deviation is 0.18 / 0.17 Mb here, 0.09 Mb for Kim et al. and 0.20 Mb for Tully et al.
     #
-    #   2p3d IS NOT FITTED HERE, as it is far narrower than any sensible mesh for the other resonances. The following values were obtained
-    #   on 27-Dec-2026 with a mesh adapted to its width (Coulomb / Babushkin, targets n <= 3). The peak is folded with the resolution of
-    #   12 meV used in [2], where it reaches 4.6 Mb (read from the figure). It includes the exchange with the frozen 1s^2 core, while the
-    #   Coulomb values of q do not:
-    #                                                   E_r [eV]    Gamma [meV]         q              peak [Mb]
-    #     cutoff 4 Ha, box 32                            2.604        0.027        -7.3 / -11.7      3.07 / 3.65
-    #     with free f waves                              2.581        0.26         -3.8 / -5.6       3.67 / 4.87
-    #     with free f waves and compact 4l orbitals      2.573        0.34         -4.7 / -4.9       4.66 / 4.72
-    #   The f waves thus increase the width by a factor of ten, and the strength needs the compact orbitals of branch c as well. Without the
-    #   exchange term, the last peak is only 4.25 Mb in Coulomb gauge. A second set of compact orbitals gives 4.65 / 4.61 Mb. The mesh needs
-    #   points at the maximum itself: a step of 0.05 meV is too coarse for the first line. Energies closer than 1.0e-6 Ha to a pole are
-    #   refused by JAC, which hits the maximum of this resonance; the values above were obtained without this limit.
+    #   2p3d is far narrower than this mesh and hence does not appear here; see branch d.
 
 elseif  false
     # Last visit:  27-Dec-2026
@@ -225,6 +214,61 @@ elseif  false
     #   STILL MISSING: the polarization of the 1s^2 core, which is frozen here. With the targets n <= 3, a cutoff of 10 Ha instead of 4 Ha
     #   shifts 2p3s by 0.004 eV only; this was not tested with the compact orbitals. The true levels 1s^2 4l of Be^+ instead of the compact
     #   orbitals (cutoff 1.5 Ha) improve 2p3s as well, but shift 2p4s in the wrong direction.
+
+elseif  false
+    # Last visit:  27-Dec-2026
+    # Last successful:  unknown ... see the report below.
+    #
+    # Branch d (THE NARROW RESONANCE 2p3d):  as branch c, but in a smaller box and with a mesh for a width below 1 meV.
+    #
+    #   The energies must include the maximum itself. The mesh has steps of 0.02 meV around 2p3d and of 0.5 meV elsewhere; the latter are
+    #   needed only to fold the cross section with the experimental resolution. Some of these energies nearly coincide with a pole of the
+    #   R-matrix, which does no harm. If the targets or the cutoff are changed, the resonance moves, and the fine mesh must follow.
+    grid        = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 32.0)
+    settings    = PhotoIonizationRmatrix.Settings(settings, kappaList=[-1, 1, -2, 2, -3, 3, -4])
+    targets     = berylliumTargets(["2s", "2p", "3s", "3p", "3d"], nm, grid, settings; compact=true)
+    groundLevel = berylliumGroundLevel(targets, nm, grid, settings)
+    limit       = (targets[2].energy - targets[1].energy) * hartree_eV
+
+    fine     = collect(2.5700:0.00002:2.5770)
+    epsilons = vcat( collect(2.5300:0.0005:2.5695), fine, collect(2.5775:0.0005:2.6150) )
+    results  = PhotoIonizationRmatrix.computeCrossSectionsResolved(groundLevel, targets, LevelSymmetry(AngularJ64(1), Basics.minus),
+                   nm, grid, targets[1].energy - groundLevel.energy .+ epsilons ./ hartree_eV, settings)
+
+    # The cross section, folded at the energy E with a Gaussian of 12 meV full width at half maximum.
+    function fold(E, energies, sigma)
+        y = sigma .* exp.( -(energies .- E).^2 ./ (2 * (0.012/2.3548)^2) ) ./ (sqrt(2pi) * 0.012/2.3548)
+        return( sum( diff(energies) .* (y[1:end-1] .+ y[2:end]) ./ 2 ) )
+    end
+    println("\n  2p3d ^1P^o    E_r [eV]    below the 2p limit [eV]    Gamma [meV]      q       maximum [Mb]    folded with 12 meV [Mb]")
+    for  (gauge, sigma) in [("Coulomb  ", [aToMb * r.crossSection.Coulomb   for r in results]),
+                            ("Babushkin", [aToMb * r.crossSection.Babushkin for r in results])]
+        window = findall(e -> fine[1] <= e <= fine[end], epsilons)
+        f      = fitFanoProfile(epsilons[window], sigma[window], 0.0001 .* 1.3 .^ (0:8))
+        folded = maximum( [fold(E, epsilons, sigma)   for  E in 2.560:0.0005:2.585] )
+        println("  $gauge     $(round(f.Er, digits=4))             $(round(limit - f.Er, digits=3))                 " *
+                "$(round(1000*f.Gamma, digits=3))       $(round(f.q, digits=2))         $(round(maximum(sigma), digits=1))" *
+                "               $(round(folded, digits=2))")
+    end
+    println("  measured [1]                         1.443                                                             4.6 [2]")
+    #
+    #   REPORT.  Run on 27-Dec-2026, 16 min and 5 GB of memory:  Gamma = 0.338 meV in both gauges, and q = -4.75 (Coulomb) and -4.85
+    #   (Babushkin). The folded maximum of 4.66 / 4.73 Mb agrees with [2] within 3 %, as far as that figure can be read. The resonance lies
+    #   1.418 eV below the 2p limit, against the measured 1.443(6) eV. A mesh twice as coarse gives the same folded maximum.
+    #
+    #   THE BOX:  the warnings about a closed channel at the box edge are strongest at the resonance itself, where the closed channel is
+    #   large everywhere. With a cutoff of 2 Ha and without the compact orbitals, a box of 40 instead of 32 shifts the resonance by 0.7
+    #   meV and increases Gamma by 7 % (0.261 to 0.278 meV), but the folded maximum by 1 % only (3.66 / 4.85 to 3.70 / 4.91 Mb).
+    #
+    #   THE f WAVES AND THE COMPACT ORBITALS are both needed. The values below were obtained by a script with a mesh adapted to the width
+    #   (Coulomb / Babushkin, targets n <= 3, cutoff 4 Ha, box 32). In this table, the folded maximum includes the exchange with the frozen
+    #   1s^2 core, while the Coulomb values of q do not:
+    #                                                   E_r [eV]    Gamma [meV]         q              folded [Mb]
+    #     no f waves, no compact orbitals                2.604        0.027        -7.3 / -11.7      3.07 / 3.65
+    #     with free f waves                              2.581        0.26         -3.8 / -5.6       3.67 / 4.87
+    #     with free f waves and compact 4l orbitals      2.573        0.34         -4.7 / -4.9       4.66 / 4.72
+    #   The f waves thus increase the width by a factor of ten, and the strength needs the compact orbitals as well. Without the exchange
+    #   term, the last value is only 4.25 Mb in Coulomb gauge. A second set of compact orbitals gives 4.65 / 4.61 Mb.
 end
 
 setDefaults("print summary: close", "")
