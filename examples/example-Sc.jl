@@ -114,6 +114,11 @@ if  true
     #   against the measured -0.93(10). The maximum and the zero lie about 0.06 eV too high; 0.03 eV of this is the 2p
     #   threshold of the frozen core. Nothing was adjusted.
     #
+    #   AT THRESHOLD, use Babushkin gauge: the exact exchange with the frozen 1s^2 core is nonlocal and gives a further term in the Coulomb
+    #   amplitude, which is not included. At 0.05 eV, this term would raise 0.71 to 0.84 Mb, against 0.86 Mb in Babushkin gauge. The
+    #   agreement with the published 0.85 Mb is partly fortuitous: with free f waves and compact 4s, 4p, 4d orbitals, the Babushkin value
+    #   rises to 0.93 Mb and then stays there (0.2 %) if a second set of compact orbitals is added. The maximum changes by 2 % only.
+    #
     #   CONVERGENCE, with a cutoff of 2 Ha, a box of 25 and one change at a time (Coulomb / Babushkin):
     #                                                    E_r(2p3s) [eV]   Gamma [eV]       q               maximum [Mb]
     #     targets n = 2                                   1.726 / 1.722    0.498 / 0.501   -1.02 / -0.87     3.90 / 3.30
