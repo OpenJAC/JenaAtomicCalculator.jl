@@ -2984,6 +2984,45 @@ function testModule_PhotoIonizationRmatrix(; short::Bool=true)
                                       "within 1 %")   end
     end
 
+    # (6c) THE EXCHANGE WITH THE FROZEN CORE IN THE COULOMB GAUGE. If the 2s orbital is generated with exact exchange as well, the two
+    #      gauges differ by 6-12 % without settings.coreExchange and by 0.3 % with it. The Babushkin gauge must not change at all, and
+    #      a magnetic multipole, for which the setting has no meaning, must be refused.
+    level10c   = redirect_stdout(devnull) do
+        perform(Atomic.Computation(Atomic.Computation(), name="PhotoIonizationRmatrix test", grid=grid9, nuclearModel=nm9,
+                                   configs=[Configuration("1s^2 2s")], asfSettings=AsfSettings(AsfSettings(), scField=Basics.ALField()));
+                output=true)[ResultKeys.Multiplet].levels[1]
+    end
+    basis10c   = Basis(true, 2, [sh1s9], targetCsfs9, Subshell[], Dict(sh1s9 => level10c.basis.orbitals[sh1s9]))
+    energy10c  = Hamiltonian.setupMatrix(LevelSymmetry(AngularJ64(0), Basics.plus), basis10c, nm9, grid9,
+                                         AsfSettings(), InteractionStrength.XLCache())[1,1]
+    target10c  = Level(AngularJ64(0), AngularM64(0), Basics.plus, 1, energy10c, 0., true, basis10c, [1.0])
+    omegas10c  = energy10c - level10c.energy .+ [0.3, 1.0, 5.0]
+    resolved10c(set) = PhotoIonizationRmatrix.computeCrossSectionsResolved(level10c, [target10c], finalSymmetry9, nm9, grid9,
+                                                                           omegas10c, set)
+    poles10c(set)    = PhotoIonizationRmatrix.computeCrossSections(level10c, [target10c], finalSymmetry9, nm9, grid9, set)[1:3]
+    settings10c = PhotoIonizationRmatrix.Settings(settings10, coreExchange=true)
+    without10c  = [ r.crossSection   for  r in vcat(resolved10c(settings10),  poles10c(settings10)) ]
+    with10c     = [ r.crossSection   for  r in vcat(resolved10c(settings10c), poles10c(settings10c)) ]
+    ratios10c   = [ cs.Coulomb / cs.Babushkin   for  cs in without10c ],  [ cs.Coulomb / cs.Babushkin   for  cs in with10c ]
+    if  any( ratios10c[1] .> 0.96 )   ||   any( abs.(ratios10c[2] .- 1.) .> 0.01 )
+        success = false
+        if printTest   info(iostream, "Coulomb over Babushkin cross section of Be^+ with a 2s orbital of exact exchange: $(ratios10c[1]) " *
+                                      "without the exchange with the core, expected below 0.96; $(ratios10c[2]) with it, expected 1 " *
+                                      "within 1 %")   end
+    end
+    if  [ cs.Babushkin   for  cs in without10c ] != [ cs.Babushkin   for  cs in with10c ]
+        success = false
+        if printTest   info(iostream, "settings.coreExchange changes the Babushkin cross section of Be^+")   end
+    end
+    message10c = ""
+    try     resolved10c( PhotoIonizationRmatrix.Settings(settings10c, multipole=M1, kappaList=[1, -2]) )
+    catch err    message10c = sprint(showerror, err)
+    end
+    if  !occursin("electric multipoles only", message10c)
+        success = false
+        if printTest   info(iostream, "settings.coreExchange was not refused for M1; message: $message10c")   end
+    end
+
     # (7) A CORRELATED GROUND STATE OF HELIUM. generateCorrelatedLevel is variational, and the absolute cross section must agree in both
     #     gauges with published values (arXiv:1008.4165, Table 1) at 40 and 50 eV above the exact ground state, -2.903724 Ha. A
     #     fault in the shared labels or signs of the orbitals destroys the gauge agreement. No resonance lies in this range.
@@ -3034,7 +3073,8 @@ function testModule_PhotoIonizationRmatrix(; short::Bool=true)
                       "too-few-poles refusal; and computeCrossSectionsResolved across two pole gaps, " *
                       "which must fall monotonically, agree midway with the interpolated density-of-states " *
                       "result, and be gauge-independent. PhotoIonization and PhotoIonizationPseudostates with exact exchange must agree " *
-                      "within 1 %. Helium with a correlated ground state is compared with published " *
+                      "within 1 %, and so must the two gauges for a 2s orbital of exact exchange if the exchange with the core is " *
+                      "included. Helium with a correlated ground state is compared with published " *
                       "cross sections at two energies. No approved data is used -- see the module's own docstring " *
                       "for the density-of-states approximation computeCrossSections is deliberately built on.")
     Defaults.setDefaults("print summary: close", "")
