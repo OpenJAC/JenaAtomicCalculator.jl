@@ -334,6 +334,49 @@ end
 
 
 """
+`TestFrames.testModule_SahaBoltzmannThermodynamics(; short::Bool=true)`
+    ... tests the thermodynamic properties of an ideal mixture of two isotopes and free electrons by two exact relations, u = f - T df/dT
+        at fixed level densities and p = Sum n mu - f. One level is empty and must not contribute. No reference values are needed.
+        A success::Bool is returned.
+"""
+function testModule_SahaBoltzmannThermodynamics(; short::Bool=true)
+    printstyled("\n\nTest the thermodynamic properties of the Saha-Boltzmann mixture  ... \n", color=:cyan)
+    level(energy, g, n) = Plasma.IonicLevel(energy, g, n, Shell("2p"))
+    # Isotope classes with fixed level densities but with the thermal lengths at the given temperature
+    function mixture(temp)
+        carbon = IsotopicFraction(6., 12., 0.75);    neon = IsotopicFraction(10., 20., 0.25)
+        cIons  = [ Plasma.IonicClass(4, -32.4, [level(-32.4, 1., 2.0e-4), level(-21.4, 3., 0.)]),
+                   Plasma.IonicClass(5, -18.0, [level(-18.0, 2., 5.5e-4)]) ]
+        neIons = [ Plasma.IonicClass(8, -93.9, [level(-93.9, 1., 2.5e-4)]) ]
+        return( [Plasma.IsotopeClass(7.5e-4, Plasma.thermalLength(temp, carbon), -18.0, carbon, cIons),
+                 Plasma.IsotopeClass(2.5e-4, Plasma.thermalLength(temp, neon),   -93.9, neon,   neIons)] )
+    end
+    #
+    temp = 1.8;    dT = 1.0e-3;    nIon = 1.0e-3;    classes = mixture(temp)
+    freeEn, internalEn, pressure, dfdT = redirect_stdout(devnull) do
+        fp = Plasma.freeEnergyDensity(temp + dT, nIon, mixture(temp + dT))
+        fm = Plasma.freeEnergyDensity(temp - dT, nIon, mixture(temp - dT))
+        ( Plasma.freeEnergyDensity(temp, nIon, classes), Plasma.internalEnergyDensity(temp, nIon, classes),
+          Plasma.pressure(temp, nIon, classes), (fp - fm) / (2dT) )
+    end
+    ne    = Plasma.computeElectronNumberDensity(temp, classes)
+    gibbs = ne * Plasma.computeElectronChemicalPotential(temp, ne)
+    for  isoClass in classes,  ionClass in isoClass.ionClasses,  lev in ionClass.ionLevels
+        if  lev.nDensity > 0.
+            gibbs = gibbs + lev.nDensity * (lev.energy + temp * log(lev.nDensity * isoClass.Lambda^3 / lev.g))
+        end
+    end
+    #
+    success = isfinite(freeEn)
+    success = success  &&  abs(internalEn - (freeEn - temp * dfdT)) < 1.0e-6 * abs(internalEn)
+    success = success  &&  abs(pressure - (gibbs - freeEn))         < 1.0e-9 * abs(freeEn)
+    println("u = $internalEn against f - T df/dT = $(freeEn - temp * dfdT);  p = $pressure against Sum n mu - f = $(gibbs - freeEn)")
+    testPrint("testModule_SahaBoltzmannThermodynamics()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testModule_SuperConfigurationIonization(; short::Bool=true)`
     ... tests `Plasma.SuperConfigurationIonizationScheme` on three charge states of carbon (Z=6):
         `1s^2 2s^2 2p^2` (q=0), `1s^2 2s^2 2p` (q=1), `1s^2 2s^2` (q=2). Checks: the stage populations sum

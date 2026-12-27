@@ -640,8 +640,11 @@ end
 
 """
 `Plasma.freeEnergyDensity(temp::Float64, totalIonDensity::Float64, isoClasses::Array{IsotopeClass,1})`  
-    ... computes the internal energy density u(T) of an isotopic mixture at temperature T; a 
-        u::Float64 is returned.
+    ... computes the free energy density f(T) of an isotopic mixture of ions and free electrons at temperature T,
+
+            f  =  Sum_levels n (E - T [log(g / (n Lambda^3)) + 1])  -  n_e T [log(2 / (n_e Lambda_e^3)) + 1] ,
+
+        where levels with n = 0 do not contribute; a f::Float64 is returned.
 """
 function freeEnergyDensity(temp::Float64, totalIonDensity::Float64, isoClasses::Array{IsotopeClass,1})
     wf = 0.;   beta = 1.0/temp
@@ -651,6 +654,7 @@ function freeEnergyDensity(temp::Float64, totalIonDensity::Float64, isoClasses::
         Lambda = isoClass.Lambda 
         for  ionClass in isoClass.ionClasses
             for  level in ionClass.ionLevels 
+                if  level.nDensity == 0.    continue    end
                 br = level.g / (level.nDensity * Lambda^3)
                 wf = wf - level.nDensity * temp * (log(br) - beta * level.energy + 1.0)   
             end
@@ -658,7 +662,7 @@ function freeEnergyDensity(temp::Float64, totalIonDensity::Float64, isoClasses::
     end
     # Add the contributions from the free-electron density
     ne = Plasma.computeElectronNumberDensity(temp, isoClasses) 
-    wf = wf - ne * temp * (log(2.0/ne) + 1.0)        
+    if  ne > 0.    wf = wf + ne * (Plasma.computeElectronChemicalPotential(temp, ne) - temp)    end
 
     println(">>>> Free energy density f(T) = $wf")
         
@@ -676,7 +680,7 @@ function internalEnergyDensity(temp::Float64, totalIonDensity::Float64, isoClass
     
     # Make use of the mean charge
     for  isoClass  in  isoClasses
-        qbar = isoClass.isotopicFraction.x * Plasma.computeMeanIsotopeChargeState(isoClass)
+        qbar = qbar + isoClass.isotopicFraction.x * Plasma.computeMeanIsotopeChargeState(isoClass)
         for  ionClass in isoClass.ionClasses
             for  level in ionClass.ionLevels    wa = wa + level.nDensity * level.energy   end
         end
@@ -935,8 +939,8 @@ function generateIonLevelData(scheme::Plasma.SahaBoltzmannScheme, isoClass::Isot
 
     println(">> Generation of ion-level data for Z = $Zint and charge state q = $q  with configurations \n   $allConfigs")
     
-    if  length(valShells) == 0      repConfigs = allConfigs
-    else                            repConfigs = dtConfigs
+    if  length(valShells) == 0  ||  length(dtConfigs) == 0      repConfigs = allConfigs
+    else                                                      repConfigs = dtConfigs
     end
     
     

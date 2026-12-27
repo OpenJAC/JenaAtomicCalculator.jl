@@ -13,6 +13,23 @@ setDefaults("unit: energy", "eV")
 grid = Radial.Grid(Radial.Grid(true); rnt = 4.0e-6, h = 5.0e-2, hp = 0.8e-2, rbox = 30.0)
 
 
+# example-Fl.jl writes files with the same prefix but without impact-excitation lines.  The newest file WITH such lines is therefore
+# selected; a tuple (filename, data) is returned.
+function excitationCascadeFile()
+    cands = sort(filter(f -> startswith(f, "zzz-cascade-electron-ionization"), readdir(".")), by = f -> mtime(f), rev = true)
+    for  f  in  cands
+        local d
+        try     d = JLD2.load(f)
+        catch e println(">> skipping $f -- it cannot be loaded: ", first(split(sprint(showerror, e), "\n")));   continue
+        end
+        if  length( get(d["results"], "impact-excitation lines:", []) ) > 0
+            println(">> excitation-autoionization data from  $f");    return( (f, d) )
+        end
+    end
+    error("No cascade file with impact-excitation lines was found in the working directory; run branch a of this file first.")
+end
+
+
 # WRITTEN 07/08-Aug-2026, Stage 4 of the cascade-scheme series.  The previous example-Fi.jl was a second
 # electron-impact excitation file (that scheme now lives in example-Fh.jl) and was discarded entirely.
 #
@@ -223,14 +240,8 @@ elseif  false
     setDefaults("print summary: open", "zzz-Cascade-Fi-simulation.sum")
     setDefaults("unit: cross section", "barn")
 
-    fns  = sort(filter(f -> startswith(f, "zzz-cascade-electron-ionization-"), readdir()), by = f -> stat(f).mtime)
-    # Say so rather than dying on `[end]` of an empty list -- the same repair as example-Fe.jl and the same
-    # house style as example-Fa.jl and example-Fl.jl.
-    if  isempty(fns)   error("Run branch a of this file first; no zzz-cascade-electron-ionization-* file was " *
-                             "found in the working directory.")   end
-    fn   = fns[end]
-    println(">>> reading the cascade data from  $fn")
-    data = [JLD2.load(fn)]
+    fn, d = excitationCascadeFile()
+    data  = [d]
     prop = Cascade.EaCrossSections(1, Float64[])       ## empty list: report at every computed energy
     simu = Cascade.Simulation(Cascade.Simulation(); name="EA cross sections for Li-like C",
                               computationData=data, property=prop,
@@ -309,13 +320,10 @@ elseif  false
     temps = [1.0e6, 3.0e6, 1.0e7, 3.0e7]
 
     ## The cascade side.  perform() wraps what the property returns under the key "data:".
-    fn  = filter(f -> startswith(f, "zzz-cascade-electron-ionization"), readdir("."))
-    if  isempty(fn)   error("Run branch a first; no cascade .jld file found in the working directory.")   end
-    fn  = joinpath(".", sort(fn, by = f -> mtime(f))[end])
-    println(">> reading cascade data from  $fn")
+    fn, d = excitationCascadeFile()
     sim = Cascade.Simulation(Cascade.Simulation(); name="EA rate coefficients of Li-like C",
                              property=Cascade.EiiRateCoefficients(1, temps, 0., 0.),
-                             method=Cascade.ProbPropagation(), computationData=[JLD2.load(fn)] )
+                             method=Cascade.ProbPropagation(), computationData=[d] )
     aJac = perform(sim; output=true)[ResultKeys.SimulationData]
 
     println("\n  Excitation-autoionization of Li-like C: cascade against Arnaud & Rothenflug [cm^3/s]")

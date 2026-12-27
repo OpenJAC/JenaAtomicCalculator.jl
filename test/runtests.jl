@@ -314,6 +314,7 @@ end
                                                     ## populations summing to 1, and the T -> 0 limit putting
                                                     ## essentially all population on the lowest-mean-energy
                                                     ## group -- the defining property of a Boltzmann weight.
+        @test TestFrames.testModule_SahaBoltzmannThermodynamics()   # added 27-Dec-2026; two exact relations, no reference
         @test TestFrames.testModule_SuperConfigurationIonization()
                                                     ## added 17-Oct-2026; three carbon charge states: stage
                                                     ## populations sum to 1, electron density matches the
