@@ -111,11 +111,9 @@ elseif  true
     #
 elseif  false
     # Last visit:  27-Dec-2026
-    # Last reproduced:  09-Nov-2026 (8 of 8 numbers of the REPORT table below)
-    # Last successful:  09-Nov-2026   M1 4.702e-04 /s and E2 Babushkin 2.621e-01 /s with term-dependent 2p
-    #   orbitals, against M1 4.030e-04 /s and E2 Babushkin 6.698e-02 /s with one shared set; E2 Coulomb is
-    #   structurally zero here and CF = 0.0008 on M1, so what is judged sound is the MECHANISM and the
-    #   qualitative term-sensitivity, not the absolute rates -- see the REPORT below.
+    # Last reproduced:  27-Dec-2026 (6 of 8 numbers of the REPORT table; the two of E2 Babushkin were wrong and are corrected)
+    # Last successful:  09-Nov-2026   M1 4.702e-04 /s with term-dependent 2p orbitals, against 4.030e-04 /s with one shared set; both
+    #   with CF < 0.001. What is judged sound is the MECHANISM and the 2p overlap defects, not the rates -- see the REPORT below.
     # Branch c: TERM-DEPENDENT orbitals (competition item 14's first test case). The SAME 2p shell of
     #   carbon-like 1s^2 2s^2 2p^2 is optimized SEPARATELY for two different LS terms of the SAME
     #   configuration: orbital set "D", an EOL field targeted (levelSelectionCI) on the ^1D_2 level alone,
@@ -142,56 +140,34 @@ elseif  false
     #     Energy [eV]              1.556163                     1.586375                    -1.9%
     #     M1 [1/s]                 4.702e-04                    4.030e-04                   +16.7%
     #     E2 Coulomb [1/s]         5.947e-06                    5.955e-07                    +899%  (~10x)
-    #     E2 Babushkin [1/s]       2.621e-01                    6.698e-02                    +291%  (~3.9x)
-    #   Term-dependence is NOT a small correction here: the E2 rate (in either gauge) changes by a factor of
-    #   several, which is itself a believable result for a p^2 forbidden line -- this exact class of
-    #   transition is a textbook example of strong correlation/term sensitivity.
+    #     E2 Babushkin [1/s]       3.329e-06                    3.179e-06                    +4.7%
+    #     CF of M1                    0.0009                       0.0008
+    #     CF of E2, Coulomb           0.0189                       1.0000
+    #     CF of E2, Babushkin         0.0036                       0.0034
     #
-    #   THE "GAUGE DISAGREEMENT" OF 551 AND 167 IS A NON-FINDING, and the first version of this report was
-    #   wrong to rest its caveat on it -- resolved 09-Nov-2026. It is not a defect in E2, not a correlation
-    #   effect and not a small-omega breakdown. The velocity (Coulomb) form of an ELECTRIC multipole vanishes
-    #   IDENTICALLY between two orbitals of the SAME subshell, because the prefactor (kapa-kapb) and the
-    #   integral I^-(a,a) die together; InteractionStrength.MabEmission's own docstring derives this. Both
-    #   levels of this line come from the ONE configuration 1s^2 2s^2 2p^2, so every one-body E2 contribution
-    #   is diagonal in 2p and the length form carries the whole amplitude. Measured directly on this run's
-    #   own orbitals at omega = 0.0583 Ha: the diagonal 2p_3/2 E2 element is Coulomb -0.0 EXACTLY against
-    #   Babushkin -3.6180e-08, and the single surviving off-diagonal pair 2p_1/2-2p_3/2 is itself suppressed
-    #   by 181 in amplitude (-1.9977e-10 against -3.6148e-08). 181^2 = 3.3e+04 accounts for the measured E2
-    #   rate ratio 2.621e-01/5.947e-06 = 4.4e+04, so the number is explained quantitatively and nothing is
-    #   left over. (The 551 and 167 quoted above are the ratios of the TOTAL rate, which mixes in the
-    #   gauge-invariant M1; that is a reporting defect in the quality table, fixed the same day.)
-    #   AND E2 ITSELF IS SOUND, including at small omega, which was the obvious alternative suspect: on
-    #   hydrogenic ions, where the Dirac orbitals are exact and gauge invariance must therefore be exact,
-    #   JAC's E2 3d->1s agrees between the gauges to 1e-5 at Z = 6 and Z = 20, and E2 3d->3s -- a transition
-    #   split only by the fine structure, omega = 6.6e-04 Ha at Z = 6, four orders of magnitude BELOW this
-    #   line's omega -- agrees to 3-7 % at Z = 6 and 0.2-0.6 % at Z = 20, on rates of 1e-28 and 1e-19.
+    #   THE E2 BABUSHKIN VALUES WERE CORRECTED ON 28-Dec-2026. This report had quoted 2.621e-01 and 6.698e-02 /s, i.e. rates that are
+    #   too large by 4 to 5 orders of magnitude, and had explained the disagreement with the Coulomb gauge as harmless. IT WAS A DEFECT:
+    #   until da9716b8 (01-Dec-2026) the sign of the length-form matrix element was taken from the energies of the two orbitals, and so
+    #   the pairs (2p_1/2, 2p_3/2) and (2p_3/2, 2p_1/2) entered with opposite signs into one amplitude. Running the code just before and
+    #   just after that commit proves it.
     #
-    #   WHAT DOES CONDEMN THE ABSOLUTE RATES IS THE CANCELLATION FACTOR, AND IT FALLS ON M1: CF = 0.0008 in
-    #   both gauges (0.0009 in the term-dependent run). That is the indicator lineQualitySummary's own
-    #   docstring says to assert on, and it is sixty times below Cowan's 0.05 "carries no information"
-    #   threshold -- the M1 amplitude is a residue of a near-cancellation, which is exactly what a
-    #   spin-forbidden 1D2 -> 3P2 line is in a coupling scheme where the two J = 2 states of 2p^2 are jj
-    #   components whose contributions almost annul. M1 dominates the physical line (the measured [C I]
-    #   9850 A total A is ~2e-04 /s, and this run's 4.03e-04 /s is within a factor of two of it -- which on
-    #   CF = 0.0008 is luck, not accuracy). E2 is the healthier of the two here, CF Babushkin = 0.4994.
-    #   So the conclusion of this branch is UNCHANGED but its reason is now the right one: the mechanism
-    #   (independent EOL targets + BoundStatePair biorthogonalization, end to end, no new src/ code) and the
-    #   qualitative term-sensitivity are what this case establishes, while the absolute rates are not to be
-    #   quoted -- because of CF on M1, not because the two gauges disagree.
-    #   AND THE SMALLNESS OF THOSE MATRIX ELEMENTS IS LONG-WAVELENGTH PHYSICS, NOT ROUND-OFF, which is the
-    #   question worth asking of a 3.6e-08 -- measured 09-Nov-2026. Note first WHICH quantity is which: the
-    #   -0.0 and -3.6180e-08 above are reduced one-electron matrix elements <a||O^(E2)||b> in atomic units,
-    #   while the 5.947e-06 and 2.621e-01 of the table are A-values in 1/s. For this line q = omega/c =
-    #   4.1732e-04 a.u., and with <r^2> = 4.5097 a.u.^2 for this 2p_3/2 the leading spherical Bessel function
-    #   is j_2(qr) ~ q^2 <r^2> / 15 = 5.235966e-08 -- which reproduces RadialIntegrals.GrantJL(2, q, 2p, 2p) =
-    #   5.235966e-08 to every printed digit, and times AngularMomentum.JohnsonI(-2, -2, 2) = -0.6909883 gives
-    #   the matrix element -3.617991e-08 exactly. So the magnitude is the (qr)^2 long-wavelength suppression
-    #   of a forbidden E2 at 1.56 eV and nothing else. It is also TRUSTWORTHY at that size: the length-form
-    #   integrand int j_2 (P^2 + Q^2) dr is POSITIVE-DEFINITE for a diagonal pair, so no near-equal numbers
-    #   are subtracted and the element carries full relative precision; and the Coulomb -0.0 is an exact
-    #   signed zero out of the vanishing (kapa - kapb) prefactor, not a 1e-20 residue that happened to print
-    #   as zero. That is why the structural-zero argument above rests on these numbers rather than merely
-    #   being consistent with them.
+    #   WHY BOTH E2 RATES MUST BE SMALL HERE. The operator E2 does not act upon the spin, and 1D2 -> 3P2 changes the spin; the rate is
+    #   zero in LS coupling and is left with the small spin-orbit mixing. In jj coupling this shows up as a cancellation: all E2 elements
+    #   within 2p are of equal size (3.12e-08 a.u. in the length form, for 2p_1/2-2p_3/2 as for 2p_3/2-2p_3/2), and they must add up to
+    #   almost zero. One wrong sign destroys just this cancellation. CF = 0.0036 now shows it; the former CF = 0.4994, which was read as
+    #   "E2 is healthy", was a sign of the defect.
+    #
+    #   THE GAUGES WITHIN ONE CONFIGURATION. The velocity (Coulomb) form of an electric multipole vanishes for two orbitals of the SAME
+    #   subshell and is strongly suppressed between 2p_1/2 and 2p_3/2 (6.2e-11 against 3.12e-08 a.u.), since it follows the difference of
+    #   the orbital energies and not the energy of the line. For the spin-ALLOWED line 1S0 -> 1D2 of the same configuration, the length
+    #   form therefore carries the rate alone: 6.60 /s (CF = 1.0000) against 1.8e-11 /s, at a computed energy of 2.383 eV. There the
+    #   Babushkin gauge is to be used, and the gauge ratio says nothing. For 1D2 -> 3P2 no such argument is available: both forms are
+    #   residues, and their ratio of 0.56 (5.3 for the shared set) says little either.
+    #
+    #   WHAT THIS BRANCH ESTABLISHES, therefore: the mechanism (independent EOL targets and BoundStatePair biorthogonalization, end to end,
+    #   no new src/ code) and the overlap defects of the 2p orbitals. It does NOT establish a strong term-sensitivity of the E2 rate: the
+    #   factor of about 4 quoted before came from the defect, and the changes of M1 (+16.7%) and of E2 Coulomb (x10) are changes of
+    #   numbers with CF < 0.05. The M1 rate dominates the line, and its closeness to the literature (about 2e-04 /s) is luck, not accuracy.
     grid = Radial.Grid(true)
     nm   = Nuclear.Model(6.)
     config = [Configuration("1s^2 2s^2 2p^2")]
@@ -289,12 +265,9 @@ elseif  false
     #   not even for E2 Coulomb, whose CF there is 0.0221, itself below threshold. The x1326 is therefore
     #   not a measured correlation effect; it is two fragile near-cancellations of different severity.
     #
-    #   (3) AND THE STRUCTURAL ARGUMENT BRANCH C USED FOR ITS OWN E2 GAUGE RATIO DOES NOT CARRY OVER.
-    #   There, E2 Coulomb was an EXACT signed zero because both levels came from the one configuration
-    #   1s^2 2s^2 2p^2, making every one-body E2 contribction diagonal in 2p (InteractionStrength.
-    #   MabEmission's velocity-form selection rule). Here E2 Coulomb is small (7.33e-6, 9.72e-3) but NOT
-    #   zero in either run, because 2p^4 adds a genuinely off-diagonal (2p^2 <-> 2p^4) contribution -- a
-    #   real, expected consequence of adding correlation, not a numerical surprise.
+    #   (3) THE E2 COULOMB VALUES CANNOT BE COMPARED WITH BRANCH C. Within 2p^2 alone, only the weak pair 2p_1/2-2p_3/2 contributes to the
+    #   velocity form (see branch c); here 2p^4 adds further CSFs, and the value of the shared set rises from 5.96e-7 to 9.72e-3 /s, while
+    #   the length form stays below 1e-4 /s in both sets.
     #
     #   CONCLUSION, STATED AS NARROWLY AS THE NUMBERS SUPPORT: the MECHANISM composes cleanly with
     #   correlation (no new src/ code, same pipeline, same level-index stability across both orbital

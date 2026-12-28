@@ -737,15 +737,19 @@ end
         mixed M1+E2 line the "ratio" mixed a gauge-INVARIANT contribution into both of its own terms, so it measured neither gauge
         agreement nor anything else.
 
-        **AND IT IS `NaN`, NOT A LARGE NUMBER, WHERE THE VELOCITY FORM IS STRUCTURALLY ZERO.** For two orbitals of the SAME subshell
-        the Coulomb branch of an electric multipole vanishes identically -- see `InteractionStrength.MabEmission`, which derives it:
-        the prefactor (kapa-kapb) and I^-(a,a) die together, while the length form keeps J_L and stays finite.  A transition INSIDE one
-        configuration is built from such diagonal pairs, so its electric amplitude is carried by the length form alone and there is
-        nothing to compare.  Measured on C I 1s^2 2s^2 2p^2 at omega = 0.0583 Ha: the diagonal 2p_3/2 E2 element is Coulomb -0.0 exactly
-        against Babushkin -3.6180e-08, and the one surviving OFF-diagonal pair 2p_1/2-2p_3/2 is itself suppressed by 181 in amplitude
-        (-1.9977e-10 against -3.6148e-08) -- 181^2 = 3.3e+04, which is the whole of the 4.4e+04 rate "disagreement" that
-        `examples/example-An.jl` branch c reported as a gauge failure.  Reporting that as an alarm sends a reader hunting a defect in
-        E2 that is not there; the sound indicator on such a line is the CANCELLATION FACTOR, and on that same line it is 0.0008.
+        **IT IS `NaN` WHERE THE VELOCITY FORM IS EXACTLY ZERO.** For two orbitals of the SAME subshell the Coulomb branch of an electric
+        multipole vanishes identically -- see `InteractionStrength.MabEmission`, which derives it -- while the length form stays finite.
+
+        **AND IT CAN BE VERY LARGE WITHOUT A DEFECT FOR A SPIN-ALLOWED LINE WITHIN ONE CONFIGURATION.** Besides the diagonal pairs, such a
+        line contains only pairs of spin-orbit partners, whose velocity form follows the difference of the orbital energies and not the
+        energy of the line. Measured on C I 1s^2 2s^2 2p^2, 1S_0 - 1D_2 (28-Dec-2026): E2 Babushkin 6.60 /s with a cancellation factor of
+        1.0000 against E2 Coulomb 1.8e-11 /s. The length form carries the rate, and there is nothing to compare.
+
+        **A LARGE RATIO IS NOT HARMLESS IN GENERAL, HOWEVER.** Until 28-Dec-2026 this text explained the ratio 4.4e+04 of the line
+        1D_2 - 3P_2 of the same configuration in this way, and that was wrong. The line is spin-forbidden, so that E2 must nearly cancel in
+        BOTH gauges; the large Babushkin rate came from a wrong relative sign of the pairs 2p_1/2-2p_3/2 and 2p_3/2-2p_1/2, which was
+        repaired on 01-Dec-2026 (see `orientation` in `InteractionStrength.MabEmission`). Today the two rates are 3.2e-06 and 6.0e-07 /s,
+        with a Babushkin cancellation factor of 0.0034. So ask first whether the line is allowed, before a large ratio is set aside.
 """
 function  multipoleGaugeRatio(line::PhotoEmission.Line, mp::EmMultipole)
     !mp.electric  &&  return( NaN )
@@ -819,10 +823,10 @@ const GBL_PHOTOEMISSION_QUALITY = Ref{Union{Nothing, Vector{Any}}}(nothing)
           exact wave functions, so a ratio far from 1 says the description is incomplete. It says nothing about
           cancellation: a transition can have CF = 1 in both gauges and still disagree by a factor of two. It is
           shown PER MULTIPOLE and reads `n/a` where no such ratio exists -- for every magnetic multipole, which has
-          a single form, and for an electric one between two orbitals of the SAME subshell, where the velocity form
-          vanishes identically (`InteractionStrength.MabEmission` derives it). A transition INSIDE one configuration
-          is of that kind, so its length form carries the whole amplitude and an enormous "ratio" means only that
-          the other column is empty. Read the CANCELLATION FACTOR on such a line instead.
+          a single form, and for an electric one whose velocity form is exactly zero. For a spin-allowed line WITHIN one
+          configuration, the velocity form is not zero but tiny, and the length form carries the rate: an enormous ratio
+          is then no defect, and the cancellation factor of the BABUSHKIN gauge alone is to be read. For any other line,
+          an enormous ratio needs an explanation (see `PhotoEmission.multipoleGaugeRatio` for a case of each kind).
 
         The verdict column flags whichever is worse. Neither test can prove a number right; both can show one that
         should not be quoted without saying so.
