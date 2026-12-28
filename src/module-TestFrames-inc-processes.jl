@@ -1130,6 +1130,18 @@ function testModule_ParticleScattering(; short::Bool=true)
     #   (The high-energy Rutherford limit is the other absolute check and lives in examples/example-Ob.jl, where it
     #   can afford the energies it needs.)
     success = success && 0.90 < event.integrated.sigmaMomentumTransfer < 1.00
+    # Test 10: the static field holds ALL electrons of the target. At large distance, the field of neutral carbon must vanish and that of
+    #   He^+ must be the one of a unit charge. Until 28-Dec-2026 only the closed inner subshells were taken, so that carbon looked like a
+    #   twofold charge and He^+ raised an error.
+    for  (Z, conf, zAsymptotic)  in  [(6.0, "1s^2 2s^2 2p^2", 0.0), (2.0, "1s", 1.0)]
+        wcs    = Atomic.Computation(Atomic.Computation(), name="static field", grid=grid, nuclearModel=Nuclear.Model(Z),
+                                    configs=[Configuration(conf)], asfSettings=AsfSettings())
+        wds    = redirect_stdout(devnull) do;    perform(wcs, output=true)    end
+        stPot  = ParticleScattering.scatteringPotential(ParticleScattering.Electron(), ParticleScattering.StaticField(),
+                                                        wds[ResultKeys.Multiplet].levels[1], 1.0, Nuclear.Model(Z), grid)
+        success = success && abs(stPot.Zr[end-5] - zAsymptotic) < 1.0e-3
+    end
+
     # Test 9: the POSITRON path, which shares every piece of machinery with the electron one and differs only in the
     #   potential -- the electrostatic interaction changes sign and no exchange term applies. Two consequences are
     #   checked, and both are textbook rather than conventional: the s-wave phase shift must change SIGN, an attractive

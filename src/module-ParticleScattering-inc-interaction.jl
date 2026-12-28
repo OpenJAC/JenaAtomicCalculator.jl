@@ -4,8 +4,8 @@
 # new method of ParticleScattering.scatteringPotential below.
 
 # The potentials are taken from JAC's own machinery rather than from tabulated Dirac-Fock densities, which is what
-# makes the input "typically for JAC": Basics.CHField() is the static field of the target density without exchange,
-# and Basics.DFSField(1.0) is that field plus the local Slater exchange term.
+# makes the input "typically for JAC": Basics.DFSField(0.0) is the static field of the target density without
+# exchange, and Basics.DFSField(1.0) is that field plus the local Slater exchange term.
 
 
 """
@@ -21,7 +21,8 @@ function scatteringPotential(projectile::ParticleScattering.Electron, interactio
                              level::Level, energy::Float64, nm::Nuclear.Model, grid::Radial.Grid;
                              nuclearPot::Union{Nothing,Radial.Potential}=nothing)
     nucPot = isnothing(nuclearPot) ? Nuclear.nuclearPotential(nm, grid) : nuclearPot
-    wp     = Basics.computePotential(Basics.CHField(), grid, level)
+    # DFSField(0.0) is the field of ALL electrons without exchange, while CHField takes the closed inner subshells only.
+    wp     = Basics.computePotential(Basics.DFSField(0.0), grid, level)
 
     return( Basics.add(nucPot, wp) )
 end
