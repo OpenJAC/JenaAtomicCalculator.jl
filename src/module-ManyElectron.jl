@@ -172,9 +172,9 @@ end
     + qedModel             ::AbstractQedModel       ... model for estimating QED corrections {NoneQed(), 
                                                         QedPetersburg(), QedSydney()}.
     + corePolarization     ::CorePolarization       ... polarization of the closed core by the valence electrons in the CI
-                                                        computations, given by the polarizability of the core and a cutoff
-                                                        radius; cf. InteractionStrength.corePolarization. The orbitals are
-                                                        still generated without this potential.
+                                                        computations and in the potential of the valence orbitals, given by
+                                                        the polarizability of the core and a cutoff radius;
+                                                        cf. InteractionStrength.corePolarization. It requires the ALField().
     + jjLS                 ::LSjjSettings           ... settings to control a jj-LS transformation of atomic 
                                                         level, if requested.
     + levelSelectionCI     ::LevelSelection         ... Specifies the selected levels, if any.

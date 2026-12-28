@@ -68,6 +68,21 @@ end
 
 
 """
+`SelfConsistent.corePolarizedPotential(potential::Radial.Potential, cp::Basics.CorePolarization)`
+    ... adds the core-polarization potential V_p(r) of a valence electron, cf. InteractionStrength.corePolarization, to the given nuclear
+        potential. A potential::Radial.Potential is returned.
+"""
+function corePolarizedPotential(potential::Radial.Potential, cp::Basics.CorePolarization)
+    Zr = copy(potential.Zr);    grid = potential.grid
+    for  i = 2:length(Zr)
+        Zr[i] = Zr[i] + 0.5 * cp.coreAlpha * InteractionStrength.corePolarizationField(grid.r[i], cp)^2 * grid.r[i]
+    end
+
+    return( Radial.Potential(potential.name * " with core polarization", Zr, grid) )
+end
+
+
+"""
 `SelfConsistent.optimizeSameKappaRotation(orbitals::Dict{Subshell, Orbital}, basis::Basis,
                                           coeffs1p::Array{Coefficient1p,1}, coeffs2p::Array{Coefficient2p,1},
                                           grid::Radial.Grid, nucPot::Radial.Potential,
@@ -238,6 +253,10 @@ end
         field CONVERGED or merely STOPPED at maxIterationsScf -- the latter used to end in silence, so that a
         field which never converged printed exactly what a converged one printed.  Nothing about the criterion
         itself was changed, since that would move every number JAC has ever produced with it.
+
+        With settings.corePolarization.doApply = true, the valence orbitals are generated in the additional potential of the
+        polarized core, while the orbitals of the core itself do not feel it. The two-electron part of the core polarization only
+        enters the CI computations; it vanishes in the average energy of a configuration with a single valence electron.
 """
 function solveAverageLevelField(basis::Basis, nuclearModel::Nuclear.Model, primitives::Bsplines.Primitives,
                                 settings::AsfSettings; printout::Bool=true, andersonDepth::Int64=GBL_AL_ANDERSON_DEPTH)
@@ -255,6 +274,8 @@ function solveAverageLevelField(basis::Basis, nuclearModel::Nuclear.Model, primi
 
     nucPot  = Nuclear.nuclearPotential(nuclearModel, primitives.grid)
     meanOcc = Basics.extractMeanOccupation(basis)
+    corePol = settings.corePolarization
+    valencePot = corePol.doApply   ?   SelfConsistent.corePolarizedPotential(nucPot, corePol)   :   nucPot
 
     # bVectors is the SOLE canonical orbital state from here on; initialized once from the starting
     # (hydrogenic) guess, then updated ONLY from diagonalization, never re-fit from a tabulated form.
@@ -352,7 +373,8 @@ function solveAverageLevelField(basis::Basis, nuclearModel::Nuclear.Model, primi
             end
             print(">> Refine $subshell orbital with mean occ = $occ ... ")
 
-            matrix = SelfConsistent.computeFockMatrix(subshell, coeffs2p, bVectors, primitives, nucPot,
+            orbitalPot = InteractionStrength.isCorePolarized(corePol, subshell)   ?   valencePot   :   nucPot
+            matrix = SelfConsistent.computeFockMatrix(subshell, coeffs2p, bVectors, primitives, orbitalPot,
                                                               storage, occ, tensorCaches;
                                                               directKernels=directKernels,
                                                               exchangeKernels=exchangeKernels)
@@ -499,6 +521,12 @@ function solveAverageLevelField(basis::Basis, nuclearModel::Nuclear.Model, primi
             end
         end
         eFunctional = SelfConsistent.computeFunctional(coeffs1p, coeffs2p, newOrbitals, grid, nucPot)
+        if  corePol.doApply
+            for  sh in basis.subshells
+                vp          = InteractionStrength.corePolarization(newOrbitals[sh], newOrbitals[sh], grid, corePol)
+                eFunctional = eFunctional + meanOcc[sh] * vp
+            end
+        end
         # The overlap defect 1 - |<b_old|b_new>| is QUADRATIC in the orbital change; the change itself is
         # || b_new - b_old ||_B = sqrt(2 * defect), and that is what a user means by "the orbitals still move
         # by".  Both are reported so that the tolerance cannot be misread by a factor of its own square root.

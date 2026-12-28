@@ -214,6 +214,28 @@ end
 
 
 """
+`SelfConsistent.checkCorePolarizationIsSupported(settings::AsfSettings)`
+    ... raises an error if settings.corePolarization is requested together with a self-consistent field that cannot take it into account.
+        Only Basics.ALField() supports it, since every subshell has its own Fock matrix there, so that the potential can act upon the
+        valence orbitals alone. In a local mean field, the core and valence orbitals of one symmetry are the eigenvectors of a single matrix,
+        and an optimized-level field would need the two-electron part of the core polarization in its energy functional. Nothing is returned.
+"""
+function checkCorePolarizationIsSupported(settings::AsfSettings)
+    settings.corePolarization.doApply   ||   return( nothing )
+    if  !(settings.scField isa Basics.ALField)
+        error("SelfConsistent.performSCF(): settings.corePolarization is supported for scField = Basics.ALField() only; found " *
+              "$(settings.scField). Use the ALField, or generate the orbitals without core polarization and apply it in " *
+              "Hamiltonian.performCIwithFrozenOrbitals() alone.")
+    end
+    if  SelfConsistent.GBL_AL_SAME_KAPPA_ROTATION
+        error("SelfConsistent.performSCF(): settings.corePolarization is not supported together with setAlSameKappaRotation(true).")
+    end
+
+    return( nothing )
+end
+
+
+"""
 `SelfConsistent.checkOneElectronSelfInteraction(configs::Array{Configuration,1}, scField::Basics.AbstractScField)`
     ... answers whether a ONE-ELECTRON system is about to be solved in a mean-field potential built from its own
         density, printing the explanation when it is; a `value::Bool` is returned, `true` meaning that the field must
@@ -484,6 +506,7 @@ function performSCF(configs::Array{Configuration,1}, nm::Nuclear.Model, grid::Ra
     if  SelfConsistent.checkOneElectronSelfInteraction(configs, settings.scField)
         settings = AsfSettings(settings; scField = Basics.NuclearField(), startScfFrom = StartFromHydrogenic())
     end
+    SelfConsistent.checkCorePolarizationIsSupported(settings)
 
     # Generate primitives and initialize the many-electron basis
     Defaults.setDefaults("standard grid", grid)
@@ -575,6 +598,7 @@ function performSCF(basis::Basis, nm::Nuclear.Model, grid::Radial.Grid,
     
     SelfConsistent.checkScFieldIsSupported(settings.scField)
     SelfConsistent.checkShellSequenceIsHonoured(settings)
+    SelfConsistent.checkCorePolarizationIsSupported(settings)
 
     # Generate primitives
     primitives = Bsplines.generatePrimitives(grid)    
