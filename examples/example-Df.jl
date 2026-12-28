@@ -340,8 +340,7 @@ elseif  false
     perform(we)
     #
 elseif  false
-    # Last visit:  27-Dec-2026 (RAISED -- the pure-sine normalization has not reached its asymptotic form in this box)
-    # Last visit:  07-Nov-2026   (RAISED -- see priority item 9)
+    # Last visit:  28-Dec-2026
     # Last visit:  16-Oct-2026 (TIMED OUT at 500 s)
     # --- Branch f: Delta-n = 0 DR of Be-like Au75+ (Z=79) with a high-n Rydberg spectator -- the first branch
     #     that exercises the HydrogenicCorrections, and the reason they were ported to the re-structured route.
@@ -459,6 +458,21 @@ elseif  false
     # implementation. The PHYSICS is not: there is no literature comparison for this system in the repository,
     # the strengths are dominated by an adjustable model, and the bound-state limitation above is known and
     # uncorrected. A "Last successful" date here would claim more than has been shown.
+    #
+    # ============================== REPORT (28-Dec-2026) ==============================
+    #
+    # The branch runs to the end in 58 min. Two settings were changed: the continuum orbitals are normalized with Coulomb functions, since
+    # "pure sine" is refused in the field of the ion, and the sum over n_f ends at 17 instead of 18, since the hydrogenic rates are refused
+    # for n_f/n_i > 0.9. This lowers the hydrogenic rates by 2.1, 1.6 and 1.2 % for l_R = 0, 1, 2 to 1.341e12, 1.761e12 and 2.415e12 /s.
+    #                                               energies [eV]       summed strength [cm^2 eV], Coulomb | Babushkin
+    #        2p_1/2 group  (13 resonances)          11.0 ... 14.4              3.534e-18  | 3.539e-18
+    #        2p_3/2 group  (30 resonances)          1997 ... 2096              6.12e-20   | 6.14e-20
+    #   The cut at n^(bound) removes nothing from the first group and 35.4 % of the summed hydrogenic rate (35.9 % in August).
+    #   The strengths agree in the two gauges only because the hydrogenic rate, which has no gauge, carries them. The explicit rate of the
+    #   core decay 2p_1/2 -> 2s is 2.82e9 /s (Coulomb) against 8.42e9 /s (Babushkin), i.e. the gauges differ by a factor of 3.
+    #   The code warns that the frequency-dependent Breit interaction is used here outside of the range for which it has been tested.
+    #   The resonances lie 1.6 to 2 eV lower than in August; the cause has not been traced.
+    #
     # THE BOX IS DERIVED, NOT CHOSEN.  rbox = 10.0 was too SMALL and Bsplines.checkGridRepresentation refused
     # the branch outright, failing on 5 of the 14 subshells: the n = 19 spectator seeing an effective charge of
     # about 76 has its outer turning point at roughly 9.5 a.u., so a 10 a.u. box ends exactly where the orbital
@@ -469,6 +483,7 @@ elseif  false
     # wavelength.  recommendedGrid knows only the bound side and offered hp = 0.046, on which
     # Continuum.gridConsistency then refused the branch -- 10.95 points per oscillation at 77 Ha against the 15
     # it requires.  Taking the box from one guard and the step from the other is what satisfies both.
+    setDefaults("method: normalization, Coulomb functions")
     grid79     = Basics.recommendedGrid([Configuration("1s^2 2s^2 2p^0 3s^0 3p^0 3d^0 19s^0 19p^0 19d^0"),
                                          Configuration("1s^2 2s^1 2p^1 3s^0 3p^0 3d^0 19s^1 19p^0 19d^0")],
                                         Nuclear.Model(79., FermiNucleus()); hp = 6.0e-3)
@@ -479,11 +494,11 @@ elseif  false
                                                     augerOperator      = CoulombBreit(1.0),
                                                     printBefore        = false,
                                                     calcPhotonSpectrum = true,
-                                                    # nHydrogenic = 22 is the app's own value; it is capped
-                                                    # internally at n_Rydberg - 1 = 18. effectiveZ = 75 is the
-                                                    # charge a fifth electron sees outside the Be-like core.
+                                                    # nHydrogenic = 17: n_f = 18 is refused for n_i = 19.
+                                                    # effectiveZ = 75 is the charge that a fifth electron
+                                                    # sees outside of the Be-like core.
                                                     corrections        = DielectronicRecombination.AbstractCorrections[
-                                                                            DielectronicRecombination.HydrogenicCorrections(22, 75., 1.0)] )
+                                                                            DielectronicRecombination.HydrogenicCorrections(17, 75., 1.0)] )
     wf = Atomic.Computation(Atomic.Computation(), name="Df-f: Delta-n=0 DR of Be-like Au75+ with n=19 spectator", grid=grid79,
                             nuclearModel        = Nuclear.Model(79., FermiNucleus()),
                             # Same ordered subshell list everywhere, with explicit zero occupations.

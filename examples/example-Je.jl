@@ -161,7 +161,7 @@ if true
     wb = perform(computation, output=true)
     #
 elseif false
-    # Last visit:  27-Dec-2026 (RAISED -- the grid is too coarse for the 322 Ha electron, as on 08-Nov-2026)
+    # Last visit:  28-Dec-2026
     # Last visit:  25-Dec-2026 (RAISED -- the mesh has only 18 points per oscillation for the 322 Ha electron, as on 08-Nov-2026)
     #
     # Last visit:      08-Nov-2026 (RAISED -- Continuum.normalizeOrbitalCoulombFunctions() CANNOT BE TRUSTED
@@ -224,10 +224,22 @@ elseif false
     # into the scheme -- note that scheme.aiSettings is currently ACCEPTED BUT NEVER READ by the driver,
     # so setting it below buys nothing today.
     #
+    # REPORT (28-Dec-2026, new grid, all rates computed anew in 20 min). The branch runs to the end, and all populations are >= 0.
+    #        level                           Te = 1e4 K              1e5 K               1e6 K        (Coulomb gauge)
+    #        1, 2p  J = 1/2-                 3.807e-01             2.611e-01           2.426e-01
+    #        2, 2p  J = 3/2-                 6.193e-01             5.111e-01           4.807e-01      ratio 2/1: 1.63, 1.96, 1.98; limit 2
+    #        3-5, J = 1/2+, 3/2+, 5/2+       1.9e-05  (sum)        2.264e-01 (sum)     2.737e-01 (sum)
+    #        11-18, hole in 1s               0                     < 1e-48             up to 7.7e-10
+    #   The two gauges agree to 2 % for the levels 1-5 and 11-18, but they differ by factors of 1.2 to 2.7 for the levels 6-10.
+    #   NOT CONVERGED: 793 of the 918 collision strengths miss the criterion for the partial waves, since maxKappa = 5 is far too small;
+    #   the last wave still adds 0.5 % in the median and more than 20 % for a tenth of these lines. The populations are therefore a
+    #   test of the scheme and no physical result; moreover, the Auger decay of the levels 11-18 is still missing (see above).
+    #
     # hp is set by the FASTEST continuum electron this branch asks for, not by the bound orbitals.
     # Continuum.gridConsistency refused hp = 2.0e-2 at 327.33 Hartree: the de Broglie wavelength is
-    # 0.245564 a.u., and the guard requires 15 points per oscillation, i.e. hp <= 1.637e-2.
-    grid = Radial.Grid(Radial.Grid(false), rnt=1.0e-5, h=5.0e-2, hp=1.5e-2, rbox=20.0)
+    # 0.245564 a.u. The normalization needs more than 15 points per oscillation: hp = 1.5e-2 gave 18 and was refused as well;
+    # hp = 7.0e-3 gives 36. The box of 10 a.u. still holds the n = 2 orbitals of this ion.
+    grid = Radial.Grid(Radial.Grid(false), rnt=1.0e-5, h=5.0e-2, hp=7.0e-3, rbox=10.0)
     nm   = Nuclear.Model(10.)
 
     ieSettings = ImpactExcitation.Settings(ImpactExcitation.Settings(); maxKappa=5, numElectronEnergies=6,

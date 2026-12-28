@@ -15,7 +15,7 @@ println("    intensity-ratio Te diagnostic).")
 
 
 if  true
-    # Last visit:  27-Dec-2026 (RAISED -- the grid is too coarse for the fastest continuum electron)
+    # Last visit:  28-Dec-2026
     # Last visit:  08-Nov-2026 (RAISED -- see priority item 9)
     # Last visit:  07-Nov-2026   (RAISED -- see priority item 9)
     # Last visit:  20-Oct-2026
@@ -70,11 +70,22 @@ if  true
     #   that is done, re-run this branch and, if alpha_exc comes out sane, this is likely close to a
     #   genuine, literature-comparable R(Te) curve (the satellite side and the w-line energy check both
     #   already agree well with the literature).
+    #
+    #   REPORT (28-Dec-2026): the branch runs to the end in 91 s, and THE BLOW-UP OF alpha_exc IS GONE. Both sides are now of sensible size:
+    #        Te [K]      alpha_DR (Coulomb | Babushkin) [cm^3/s]     alpha_exc [cm^3/s]     R(Te), Coulomb | Babushkin
+    #        2.0e7           3.236e-14 | 3.255e-14                       1.187e-13               0.2725  | 0.2742
+    #        5.0e7           4.103e-14 | 4.128e-14                       1.044e-12               0.03930 | 0.03954
+    #        1.0e8           2.483e-14 | 2.498e-14                       2.111e-12               0.01176 | 0.01183
+    #        2.0e8           1.148e-14 | 1.155e-14                       2.753e-12               0.00417 | 0.00420
+    #        5.0e8           3.413e-15 | 3.434e-15                       2.834e-12               0.00120 | 0.00121
+    #   STILL OPEN: the collision strength is not converged in the partial waves at two of the three energies (last wave: 7e-5 at 13.4 keV,
+    #   5e-3 at 26.8 keV, for maxKappa = 15), only three energies carry the rate coefficient, and no comparison with tabulated values of
+    #   the ratio has been made. The paragraph on the blocked parent side above is kept as the history of the branch.
     # hp is set by the FASTEST continuum electron this branch asks for, not by the bound orbitals: ieSettings
     # scans to maxEnergyMultiplier = 4.0 times the 1s->2p threshold, i.e. 4 x 246.567 = 986.27 Hartree, whose de
-    # Broglie wavelength is 0.14147 a.u.  Continuum.gridConsistency requires 15 points per oscillation, so
-    # hp <= 0.14147/15 = 9.43e-3; hp = 2.0e-2 gave 7.07 and was refused outright (Rule 12, and the loud failure).
-    grid = Radial.Grid(Radial.Grid(false), rnt = 1.0e-5, h = 5.0e-2, hp = 9.0e-3, rbox = 20.0)
+    # Broglie wavelength is 0.14147 a.u. The normalization needs more points than the 15 per oscillation, which hp = 9.0e-3 gave and
+    # which were refused; hp = 4.0e-3 gives 35. The box can then be small, since the 1s, 2s and 2p orbitals of Fe^24+ end below 1 a.u.
+    grid = Radial.Grid(Radial.Grid(false), rnt = 1.0e-5, h = 5.0e-2, hp = 4.0e-3, rbox = 5.0)
     nm   = Nuclear.Model(26.)                               # Fe XXV, He-like
 
     drSettings = DielectronicRecombination.Settings(DielectronicRecombination.Settings();
@@ -110,7 +121,7 @@ if  true
     wb = perform(computation, output=true)
     #
 elseif  true
-    # Last visit:  27-Dec-2026 (RAISED -- the normalization of the slowest continuum electron cannot be trusted on this grid)
+    # Last visit:  28-Dec-2026
     # Last visit:  08-Nov-2026 (RAISED -- see priority item 9)
     # Last visit:  07-Nov-2026   (RAISED -- see priority item 9)
     # Last visit:  20-Oct-2026
@@ -126,7 +137,7 @@ elseif  true
     #   ~33 eV/Z=10 case did not trigger but was never independently cross-checked against either.
     #   Given that, "plausible-looking" is deliberately NOT being treated as "validated" here -- no
     #   "Last successful" date until module-ImpactExcitation.jl is hardened independently and this
-    #   branch is re-run to confirm the same numbers still come out.
+    #   branch is re-run to confirm the same numbers still come out. (They do NOT; see the report of 28-Dec-2026 below.)
     #   What changed from the original design sketch, and why:
     #     - recombiningIonRefConfig/nuclearModel/grid/asfSettings dropped from the scheme entirely --
     #       Plasma.Computation already carries refConfigs/nuclearModel/grid/asfSettings for every scheme
@@ -186,7 +197,27 @@ elseif  true
     #   default box gives real, nonzero radiative rates -- an unexplained bound-bound dipole-integral
     #   degradation on the much larger grid, not a driver bug. Root cause not investigated further; noted
     #   here as a real constraint for later (e.g. if intoShells is ever extended to n'>=4).
-    grid = Radial.Grid(Radial.Grid(false), rnt = 1.0e-5, h = 5.0e-2, hp = 2.0e-2, rbox = 20.0)
+    #   THE BOX IS 40 a.u. SINCE 28-Dec-2026: the slowest electron, just above the excitation threshold, could not be normalized at 20 a.u.
+    #
+    #   REPORT (28-Dec-2026): the branch runs to the end in 211 s.
+    #        Te [K]      alpha_DR (Coulomb | Babushkin) [cm^3/s]     alpha_exc [cm^3/s]     R(Te), Coulomb | Babushkin
+    #        5.0e4           4.825e-15 | 6.505e-15                       2.439e-13               0.01978  | 0.02668
+    #        1.0e5           3.447e-14 | 4.778e-14                       7.247e-12               0.004756 | 0.006593
+    #        2.0e5           5.573e-14 | 7.868e-14                       2.912e-11               0.001914 | 0.002702
+    #        5.0e5           3.535e-14 | 5.053e-14                       3.937e-11               0.000898 | 0.001283
+    #        1.0e6           1.700e-14 | 2.441e-14                       3.140e-11               0.000541 | 0.000777
+    #   THE RATIO IS ABOUT 20 TIMES SMALLER THAN THE 0.409 ... 0.012 QUOTED ABOVE, AND THE OLD VALUES WERE WRONG. alpha_exc is the same as
+    #   in August to 0.1 %; the change is all in alpha_DR. Running this branch with the code before and after each commit shows two causes:
+    #     90c4597d (05-Aug-2026)  the total Auger width of a resonance was not summed over the channels but overwritten by the last one, and
+    #                             so the branching ratio A_r/(A_a + A_r) was far too large: alpha_DR 3.5e-13 -> 1.6e-14 cm^3/s at 1e6 K;
+    #     0bdff9f6 (09-Aug-2026)  a wrong relative sign between orbitals of different j in the radiative matrix elements: the rate of the
+    #                             lowest resonance, J = 4+, falls from 8.3e+08 to 7.8e+05 /s, since its decay to 2p^5 3s changes the spin.
+    #   CHECK: summed over the two initial levels, the strengths of all 56 resonances agree within 6e-5 with the textbook formula
+    #   g_m/(2 g_i) pi^2/k^2 A_a A_r / (A_a + A_r), formed from the printed rates. With the code of 04-Aug they were up to 270 times larger.
+    #   STILL OPEN: the gauges differ by 35 to 44 % in alpha_DR; one of the three collision strengths is not converged in the partial waves
+    #   (last wave 9e-4, maxKappa = 15); there is no comparison with an independent value.
+    #
+    grid = Radial.Grid(Radial.Grid(false), rnt = 1.0e-5, h = 5.0e-2, hp = 2.0e-2, rbox = 40.0)
     nm   = Nuclear.Model(10.)                              # F-like Ne+ (Z=10, q=1)
 
     drSettings = DielectronicRecombination.Settings(DielectronicRecombination.Settings();
