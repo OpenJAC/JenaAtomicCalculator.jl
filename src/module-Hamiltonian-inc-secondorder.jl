@@ -53,7 +53,7 @@ end
 `Hamiltonian.matrixElement(basis::Basis, r::Int64, s::Int64, nm::Nuclear.Model, grid::Radial.Grid,
                             settings::AsfSettings, potential::Radial.Potential, cache::InteractionStrength.XLCache)`
     ... computes the single Hamiltonian matrix element between the CSF with indices r and s of the given basis, under
-        the electron-electron interaction and QED model named by the settings. This is the body of the inner loop of
+        the electron-electron interaction, QED model and core polarization named by the settings. This is the body of the inner loop of
         `Hamiltonian.setupMatrix`, taken out so that a caller which needs only a BLOCK of the matrix -- the P rows
         against one configuration of Q, say -- can have it without allocating the whole symmetry block. A
         value::Float64 is returned.
@@ -61,6 +61,7 @@ end
 function matrixElement(basis::Basis, r::Int64, s::Int64, nm::Nuclear.Model, grid::Radial.Grid,
                         settings::AsfSettings, potential::Radial.Potential, cache::InteractionStrength.XLCache)
     if  settings.eeInteractionCI == DiagonalCoulomb()  &&  r != s    return( 0. )    end
+    corePol      = settings.corePolarization
     subshellList = basis.subshells
     opa  = SpinAngular.OneParticleOperator(0, plus)
     waG1 = SpinAngular.computeCoefficients(opa, basis.csfs[r], basis.csfs[s], subshellList)
@@ -70,6 +71,9 @@ function matrixElement(basis::Basis, r::Int64, s::Int64, nm::Nuclear.Model, grid
     me = 0.
     for  coeff in waG1
         me = me + coeff.T * RadialIntegrals.GrantIab(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid, potential)
+        if  corePol.doApply
+            me = me + coeff.T * InteractionStrength.corePolarization(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid, corePol)
+        end
         if  settings.qedModel != NoneQed()
             # same scalar one-particle coefficient coeff.T as the GrantIab line above
             me = me + coeff.T * InteractionStrengthQED.qedLocal(basis.orbitals[coeff.a], basis.orbitals[coeff.b], nm,
@@ -80,6 +84,10 @@ function matrixElement(basis::Basis, r::Int64, s::Int64, nm::Nuclear.Model, grid
         if  typeof(settings.eeInteractionCI) in [DiagonalCoulomb, CoulombInteraction, CoulombBreit, CoulombGaunt]
             me = me + coeff.V * InteractionStrength.XL_Coulomb(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
                                                                         basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid, cache)
+            if  corePol.doApply
+                me = me + coeff.V * InteractionStrength.XL_CorePolarization(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
+                                                                            basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid, corePol)
+            end
         end
         if  typeof(settings.eeInteractionCI) in [BreitInteraction, CoulombBreit, CoulombGaunt]
             me = me + coeff.V * InteractionStrength.XL_Breit(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
@@ -920,6 +928,11 @@ end
 """
 function secondOrderShapeCrossingCorrection(pMp::Multiplet, qMp::Multiplet, refConfigs::Array{Configuration,1},
                                              grid::Radial.Grid, nm::Nuclear.Model, settings::AsfSettings)
+    if  settings.corePolarization.doApply
+        error("Hamiltonian.secondOrderShapeCrossingCorrection(): settings.corePolarization is not supported here, since these matrix " *
+              "elements are computed by ManyElectron.matrixElement_HminusE. Use a second-order step on one common set of orbitals.")
+    end
+
     # WHICH OF Q'S OWN CSFs ARE GENUINELY NEW, decided on the ORIGINAL (untransformed) bases -- configuration
     # keys do not depend on orbitals at all, so the biorthogonal transform below has nothing to do with this.
     pBasis0 = pMp.levels[1].basis;    qBasis0 = qMp.levels[1].basis

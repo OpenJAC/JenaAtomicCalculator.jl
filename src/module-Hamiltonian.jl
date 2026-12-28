@@ -379,7 +379,9 @@ end
 `Hamiltonian.setupMatrix(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Model, grid::Radial.Grid, settings::AsfSettings,
                       cache::InteractionStrength.XLCache; printout::Bool=false)`
     ... Set-up (computes) the Hamiltonian matrix for all CSF with symmetry sym in the given basis. The individual contributions
-        from the Breit or diagonal interaction as well as from QED to this matrix are controlled by the settings. Above
+        from the Breit or diagonal interaction as well as from QED to this matrix are controlled by the settings. With
+        settings.corePolarization.doApply = true, the polarization of the closed core is added to the one-electron and to
+        the Coulomb matrix elements of the valence electrons; cf. InteractionStrength.corePolarization. Above
         CI_MATRIX_CHUNK_MIN_PAIRS CSF pairs and with Threads.nthreads() > 1, the pair loop itself runs concurrently in
         chunks, each with its own radial-integral caches, in addition to performCI's own threading across symmetry
         blocks (item 17, 17-Nov-2026) -- see CI_MATRIX_CHUNK_MIN_PAIRS. The spin-angular coefficients are MEMOISED
@@ -404,7 +406,7 @@ function setupMatrix(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Model, grid::
     if printout    print("> Compute CI matrix of dimension $n x $n for the symmetry $(string(sym.J))^$(string(sym.parity)) ...")    end
 
     # Generate an effective nuclear charge Z(r) on the given grid to add QED contributions, if requested
-    potential = Nuclear.nuclearPotential(nm, grid)
+    potential = Nuclear.nuclearPotential(nm, grid);    corePol = settings.corePolarization
     if  settings.qedModel in [QedPetersburg(), QedSydney()]    
         meanPot = potential
         # meanPot = compute("radial potential: Dirac-Fock-Slater", grid, basis)
@@ -585,7 +587,11 @@ function setupMatrix(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Model, grid::
         for  coeff in waG1
             wk = (coeff.a, coeff.b)
             me = me + coeff.T * get!(i1c, wk) do
-                    RadialIntegrals.GrantIab(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid, potential)
+                    wa = RadialIntegrals.GrantIab(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid, potential)
+                    if  corePol.doApply
+                        wa = wa + InteractionStrength.corePolarization(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid, corePol)
+                    end
+                    wa
                 end
             if  settings.qedModel != NoneQed()
                 # The QED radiative potential is a scalar one-particle operator: it carries the same angular
@@ -601,8 +607,13 @@ function setupMatrix(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Model, grid::
             if  typeof(settings.eeInteractionCI) in [DiagonalCoulomb, CoulombInteraction, CoulombBreit, CoulombGaunt]
                 wk = (:Coulomb, coeff.nu, coeff.a, coeff.b, coeff.c, coeff.d)
                 me = me + coeff.V * get!(i2c, wk) do
-                        InteractionStrength.XL_Coulomb(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
-                                                                 basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid, xlc)
+                        wa = InteractionStrength.XL_Coulomb(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
+                                                                      basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid, xlc)
+                        if  corePol.doApply
+                            wa = wa + InteractionStrength.XL_CorePolarization(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
+                                                                 basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid, corePol)
+                        end
+                        wa
                     end
             end
 
@@ -755,7 +766,7 @@ function setupMatrixKinkAware(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Mode
     if printout    print("> Compute CI matrix of dimension $n x $n for the symmetry $(string(sym.J))^$(string(sym.parity)) ...")    end
 
     # Generate an effective nuclear charge Z(r) on the given grid to add QED contributions, if requested
-    potential = Nuclear.nuclearPotential(nm, grid)
+    potential = Nuclear.nuclearPotential(nm, grid);    corePol = settings.corePolarization
     if  settings.qedModel in [QedPetersburg(), QedSydney()]
         meanPot = potential
     end
@@ -799,6 +810,9 @@ function setupMatrixKinkAware(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Mode
         me = 0.
         for  coeff in waG1
             me = me + coeff.T * RadialIntegrals.GrantIab(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid, potential)
+            if  corePol.doApply
+                me = me + coeff.T * InteractionStrength.corePolarization(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid, corePol)
+            end
             if  settings.qedModel != NoneQed()
                 # same scalar one-particle coefficient coeff.T as the GrantIab line above
                 me = me + coeff.T * InteractionStrengthQED.qedLocal(basis.orbitals[coeff.a], basis.orbitals[coeff.b],
@@ -810,6 +824,10 @@ function setupMatrixKinkAware(sym::LevelSymmetry, basis::Basis, nm::Nuclear.Mode
             if  typeof(settings.eeInteractionCI) in [DiagonalCoulomb, CoulombInteraction, CoulombBreit, CoulombGaunt]
                 me = me + coeff.V * InteractionStrength.XL_CoulombKinkAware(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
                                                                                     basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid, cache)
+                if  corePol.doApply
+                    me = me + coeff.V * InteractionStrength.XL_CorePolarization(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
+                                                                      basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid, corePol)
+                end
             end
 
             if      typeof(settings.eeInteractionCI) in [BreitInteraction, CoulombBreit, CoulombGaunt]

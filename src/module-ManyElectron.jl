@@ -171,6 +171,10 @@ end
                                                         CI computations.
     + qedModel             ::AbstractQedModel       ... model for estimating QED corrections {NoneQed(), 
                                                         QedPetersburg(), QedSydney()}.
+    + corePolarization     ::CorePolarization       ... polarization of the closed core by the valence electrons in the CI
+                                                        computations, given by the polarizability of the core and a cutoff
+                                                        radius; cf. InteractionStrength.corePolarization. The orbitals are
+                                                        still generated without this potential.
     + jjLS                 ::LSjjSettings           ... settings to control a jj-LS transformation of atomic 
                                                         level, if requested.
     + levelSelectionCI     ::LevelSelection         ... Specifies the selected levels, if any.
@@ -188,6 +192,7 @@ struct  AsfSettings
 
     eeInteractionCI        ::AbstractEeInteraction
     qedModel               ::AbstractQedModel 	
+    corePolarization       ::CorePolarization
     jjLS                   ::LSjjSettings 
     levelSelectionCI       ::LevelSelection
     end
@@ -199,7 +204,26 @@ struct  AsfSettings
 """
 function AsfSettings()
     AsfSettings(CoulombInteraction(), Basics.DFSField(), StartFromHydrogenic(), Basics.AutomaticRoute(), 1.0e-6, Subshell[], Subshell[],  
-                1.0e-3, true, CoulombInteraction(), NoneQed(), LSjjSettings(false), LevelSelection() )
+                1.0e-3, true, CoulombInteraction(), NoneQed(), CorePolarization(), LSjjSettings(false), LevelSelection() )
+end
+
+
+"""
+`ManyElectron.AsfSettings(eeInteraction::AbstractEeInteraction, scField::AbstractScField, startScfFrom::AbstractStartOrbitals,
+                          scfRoute::Basics.AbstractScfRoute, accuracyScf::Float64, shellSequenceScf::Array{Subshell,1},
+                          frozenSubshells::Array{Subshell,1}, gridAccuracy::Float64, gridStopper::Bool,
+                          eeInteractionCI::AbstractEeInteraction, qedModel::AbstractQedModel, jjLS::LSjjSettings,
+                          levelSelectionCI::LevelSelection)`
+    ... constructor for all fields but corePolarization, i.e. without a polarization of the core. A `asfSettings::ManyElectron.AsfSettings`
+        is returned.
+"""
+function AsfSettings(eeInteraction::AbstractEeInteraction, scField::AbstractScField, startScfFrom::AbstractStartOrbitals,
+                     scfRoute::Basics.AbstractScfRoute, accuracyScf::Float64, shellSequenceScf::Array{Subshell,1},
+                     frozenSubshells::Array{Subshell,1}, gridAccuracy::Float64, gridStopper::Bool,
+                     eeInteractionCI::AbstractEeInteraction, qedModel::AbstractQedModel, jjLS::LSjjSettings,
+                     levelSelectionCI::LevelSelection)
+    AsfSettings(eeInteraction, scField, startScfFrom, scfRoute, accuracyScf, shellSequenceScf, frozenSubshells, gridAccuracy, gridStopper,
+                eeInteractionCI, qedModel, CorePolarization(), jjLS, levelSelectionCI)
 end
 
 
@@ -211,7 +235,7 @@ end
     shellSequenceScf::Union{Nothing,Array{Subshell,1}}=nothing,     frozenSubshells::Union{Nothing,Array{Subshell,1}}=nothing, 
     gridAccuracy::Union{Nothing,Float64}=nothing,                   gridStopper::Union{Nothing,Bool}=nothing,
     eeInteractionCI::Union{Nothing,AbstractEeInteraction}=nothing,  qedModel::Union{Nothing,AbstractQedModel}=nothing,              
-    jjLS::Union{Nothing,LSjjSettings}=nothing,  
+    corePolarization::Union{Nothing,CorePolarization}=nothing,      jjLS::Union{Nothing,LSjjSettings}=nothing,
     levelSelectionCI::Union{Nothing,LevelSelection}=nothing,        printout::Bool=false,
     maxIterationsScf::Union{Nothing,Int64}=nothing)`
 
@@ -225,7 +249,7 @@ function AsfSettings(settings::AsfSettings;
     shellSequenceScf::Union{Nothing,Array{Subshell,1}}=nothing,     frozenSubshells::Union{Nothing,Array{Subshell,1}}=nothing, 
     gridAccuracy::Union{Nothing,Float64}=nothing,                   gridStopper::Union{Nothing,Bool}=nothing,
     eeInteractionCI::Union{Nothing,AbstractEeInteraction}=nothing,  qedModel::Union{Nothing,AbstractQedModel}=nothing,              
-    jjLS::Union{Nothing,LSjjSettings}=nothing,  
+    corePolarization::Union{Nothing,CorePolarization}=nothing,      jjLS::Union{Nothing,LSjjSettings}=nothing,
     levelSelectionCI::Union{Nothing,LevelSelection}=nothing,        printout::Bool=false,
     maxIterationsScf::Union{Nothing,Int64}=nothing)
     # generateScf was REMOVED as a field: NOTHING in src/ read it.  Its promise -- false for a CI on frozen orbitals in
@@ -262,12 +286,13 @@ function AsfSettings(settings::AsfSettings;
     if  isnothing(gridStopper)           gridStopperx          = settings.gridStopper           else   gridStopperx          = gridStopper          end 
     if  isnothing(eeInteractionCI)       eeInteractionCIx      = settings.eeInteractionCI       else   eeInteractionCIx      = eeInteractionCI      end 
     if  isnothing(qedModel)              qedModelx             = settings.qedModel              else   qedModelx             = qedModel             end 
+    if  isnothing(corePolarization)      corePolarizationx     = settings.corePolarization      else   corePolarizationx     = corePolarization     end
     if  isnothing(jjLS)                  jjLSx                 = settings.jjLS                  else   jjLSx                 = jjLS                 end 
     if  isnothing(levelSelectionCI)      levelSelectionCIx     = settings.levelSelectionCI      else   levelSelectionCIx     = levelSelectionCI     end 
     
     AsfSettings(eeInteractionx, scFieldx, startScfFromx, scfRoutex, accuracyScfx, 
                 shellSequenceScfx, frozenSubshellsx, gridAccuracyx, gridStopperx, 
-                eeInteractionCIx, qedModelx, jjLSx, levelSelectionCIx)
+                eeInteractionCIx, qedModelx, corePolarizationx, jjLSx, levelSelectionCIx)
 end
 
 
@@ -284,6 +309,7 @@ function Base.show(io::IO, settings::AsfSettings)
 
         println(io, "eeInteractionCI:      $(settings.eeInteractionCI)  ")
         println(io, "qedModel :            $(settings.qedModel)  ")
+        println(io, "corePolarization:     $(settings.corePolarization)  ")
         println(io, "jjLS:                 $(settings.jjLS.makeIt)  ")
         println(io, "levelSelectionCI:     $(settings.levelSelectionCI)  ")
 end
@@ -314,6 +340,9 @@ function  Base.:(==)(seta::AsfSettings, setb::AsfSettings)
     if  seta.frozenSubshells  !=  setb.frozenSubshells            return( false )    end
     if  seta.eeInteractionCI  !=  setb.eeInteractionCI            return( false )    end
     #   qedModel
+    cpa = seta.corePolarization;    cpb = setb.corePolarization
+    if  (cpa.doApply, cpa.coreAlpha, cpa.coreRadius)  !=  (cpb.doApply, cpb.coreAlpha, cpb.coreRadius)   ||
+        cpa.coreShells        !=  cpb.coreShells                  return( false )    end
     #   jjLS
     
         return( true )
