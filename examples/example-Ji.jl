@@ -15,12 +15,24 @@ setDefaults("print summary: open", "zzz-KineticChargeBalanceScheme.sum")
 
 
 if  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  28-Dec-2026
     #
     # Branch a: every leg left at its Plasma.KineticChargeBalanceScheme() default, i.e. Plasma.EmpiricalTreatment for
     #   all five legs (PE: ScaledHydrogenic; IE: VanRegemorter1962; EII: Lotz1967; RR: ScaledHydrogenic; TBR: Lotz1967).
     #   No SCF or CI is performed anywhere in this branch -- every rate comes from a Configuration-level formula --
     #   which is exactly the "quick computation for a first test" this scheme is built to offer.
+    #
+    # GROUND-LEVEL POPULATIONS (28-Dec-2026):
+    #     Te [K]     C^3+ (Li-like)   C^4+ (He-like)   C^5+ (H-like)
+    #     1.0e4         1.0000           4.93e-30         1.88e-226
+    #     1.0e5         0.1034           0.8966           2.37e-18
+    #     1.0e6         8.77e-07         0.0608           0.9392
+    #   At this density, three-body recombination is negligible, and the ratio of neighbouring stages is given by the ratio of
+    #   the ionization and the radiative recombination coefficients (coronal limit).
+    #
+    # Results of this file from before 28-Dec-2026 are wrong: the three-body recombination was too strong by 7e14 and kept carbon in
+    # C^3+ up to 1e6 K, the ionization rates of branch b were too large by 1.6e8 (both were errors in the units), and the empirical
+    # rates of branches a to c used the thresholds of the neutral atom.
     ni   = Nuclear.Model(6.)
     grid = Radial.Grid(true)
 
@@ -36,20 +48,19 @@ if  false
     wa = perform(computation, output=true)
     #
 elseif false
-    # Last visit:  27-Dec-2026
+    # Last visit:  28-Dec-2026
     #
     # Branch b: MIXED USE -- ImpactIonization and ThreeBodyRecombination are upgraded to Plasma.StructureBasedTreatment
     #   (real computed levels, BEBmodel), while PhotoEmission, ImpactExcitation and PhotoRecombination stay at their
     #   cheap Empirical defaults. This is the direct, same-rate-equations comparison the scheme exists to make: ONLY
     #   the two upgraded legs can move, so any population shift at Te=1e4 K is attributable to them alone.
     #
-    # FINDING, quantified rather than asserted: the GROUND-slot population of the middle stage (C^4+, "1s^2") moves
-    #   from 5.9773e-14 (branch a, all-empirical) to 4.4177e-16 (this branch) at Te=1e4 K -- a factor of ~135 from
-    #   upgrading exactly two of the five legs. This is NOT a case where the two treatments roughly agree: at this
-    #   coronal-limit temperature the ionization/recombination balance sits far out on an exponential tail, where a
-    #   1967-vintage fitted cross section (Lotz) and a real computed level + a selectable BEB cross section can
-    #   legitimately disagree by orders of magnitude -- exactly the comparison this scheme exists to make visible,
-    #   not a defect in either route.
+    # FINDING: at Te = 1e4 K, the ground-level population of C^4+ is 7.93e-25, compared with 4.93e-30 in branch a. This factor of 1.6e5 is
+    #   not due to the cross sections: at 1e6 K, both ionization coefficients agree within a factor of 1.4 (2.47e-9 and 1.72e-9 cm^3/s). At
+    #   1e4 K, kT = 0.86 eV is much smaller than the threshold, and the rate depends on it exponentially. The BEB model takes the
+    #   orbital energy of the 2s electron (53.9 eV in the DFS field) as threshold, whereas the ionization potential is 64.5 eV (65.2 eV
+    #   from the computed levels): exp(10.6 eV / 0.86 eV) = 2e5. The value of branch a is therefore the better one at low
+    #   temperatures.
     ni   = Nuclear.Model(6.)
     grid = Radial.Grid(true)
 
@@ -67,28 +78,20 @@ elseif false
     wb = perform(computation, output=true)
     #
 elseif false
-    # Last visit:  27-Dec-2026
+    # Last visit:  28-Dec-2026
     #
     # Branch c: the MIDDLE rung of the ladder on the SAME two legs as branch b -- ImpactIonization and
     #   ThreeBodyRecombination are Plasma.SemiEmpiricalTreatment (the SAME Lotz/Saha formula as branch a, but fed a
     #   real mean-field (AL-Field) binding energy instead of a tabulated one, cf. Empirical.impactIonizationBindingEnergy),
     #   while PhotoEmission, ImpactExcitation and PhotoRecombination stay at their cheap Empirical defaults, exactly
-    #   as in branch a and b. Three branches now sit on the SAME physical quantity at Te=1e4 K, one rung apart each
-    #   time: a (tabulated P) -- c (mean-field P, same formula) -- b (real level + BEB cross section).
+    #   as in branch a and b.
     #
-    # FINDING, and it is the reason this branch earns its own entry rather than a one-line note on branch b: the
-    #   ladder is NOT monotonic here. The GROUND-slot population of the middle stage (C^4+) runs
-    #     branch a (tabulated)      5.9773e-14
-    #     branch c (mean-field)     1.2781e-36      <-- 22 orders of magnitude BELOW both neighbours
-    #     branch b (structure-based) 4.4177e-16
-    #   A reader might expect "one real input" to sit somewhere between "no real input" and "two real inputs" --
-    #   it does not. The mean-field (AL-Field) mean binding energy used here evidently differs sharply from BOTH the
-    #   tabulated threshold branch a uses AND the true level energy branch b's BEB cross section is built on, and
-    #   because the TBR rate carries this binding energy inside an exp(-(eps-P)/Te) factor at a coronal-limit
-    #   temperature, a modest shift in P becomes an enormous shift in the rate. The lesson for a user of this ladder:
-    #   "one rung up" is not "half the distance to ab-initio" -- a SemiEmpirical binding energy can be WORSE than a
-    #   tabulated one for a specific ion/shell, and only a run against an independent source (as in branch e below)
-    #   says which rung is actually closer to reality for a given case.
+    # FINDING: the ground-level population of C^4+ at Te = 1e4 K is
+    #     branch a (tabulated threshold)             4.93e-30
+    #     branch c (AL-Field orbital energy)         5.63e-30
+    #     branch b (BEB, DFS orbital energy)         7.93e-25
+    #   The AL-Field orbital energy is close to the ionization potential of C^3+, and branches a and c agree within 14 %. At low
+    #   temperatures, the threshold decides about the result, not the model of the cross section.
     ni   = Nuclear.Model(6.)
     grid = Radial.Grid(true)
 
@@ -106,20 +109,17 @@ elseif false
     wc = perform(computation, output=true)
     #
 elseif false
-    # Last visit:  27-Dec-2026
+    # Last visit:  28-Dec-2026
     #
     # Branch d: ALL FIVE legs at Plasma.SemiEmpiricalTreatment -- the full new rung this session's Empirical.jl/
     #   Plasma.jl hook makes possible for the first time, every leg fed a real mean-field input into its own fitted
     #   formula, with no SCF/CI beyond the cheap mean-field pass Plasma.generateChargeStageMultiplet always performs
     #   once any leg leaves Plasma.EmpiricalTreatment.
     #
-    # FINDING: against branch c (same two cross-stage legs, Empirical PE/IE), the GROUND-slot population of C^4+ is
-    #   essentially UNCHANGED -- 1.2781484e-36 here against 1.2781486e-36 in branch c -- because EII/TBR, not
-    #   PhotoEmission/ImpactExcitation, set the ground-to-ground balance at this coronal-limit temperature. What DOES
-    #   move is the population WITHIN a stage: the Li-like (C^3+) EXCITED-level slot runs 2.215e-13 (branch c,
-    #   Empirical ImpactExcitation) against 5.346e-11 (here, SemiEmpirical ImpactExcitation fed a real mean-field
-    #   Einstein-A) -- a real ~240x difference the ground-level comparison above is blind to, and a reminder that
-    #   "the headline number" and "the whole population vector" can tell different stories about which legs matter.
+    # FINDING: the ground-level population of C^4+ is 6.87e-30, compared with 5.63e-30 in branch c; the difference comes from the
+    #   radiative recombination, which is 18 % weaker with the mean-field orbitals. PhotoEmission and ImpactExcitation do not
+    #   affect the ground-level balance at this temperature, but they determine the population WITHIN a stage: the excited level of C^3+
+    #   has 2.215e-13 in branch c and 5.346e-11 here, i.e. it is 240 times more populated with the mean-field Einstein A.
     ni   = Nuclear.Model(6.)
     grid = Radial.Grid(true)
 
@@ -140,7 +140,9 @@ elseif false
     wd = perform(computation, output=true)
     #
 elseif true
-    # Last visit:  27-Dec-2026
+    # Last visit:  28-Dec-2026
+    # Last successful:  28-Dec-2026 ... C^3+ is replaced by C^4+ near 1e5 K, as for an ion of the solar transition region, and C^5+ dominates
+    #                  at coronal temperatures of 1e6 K; branch a with tabulated thresholds gives the same balance within 7 % at 1e5 K.
     #
     # Branch e: the SAME all-SemiEmpirical scheme as branch d, now swept over Te = 1e4, 1e5, 3e5, 1e6 K, checked
     #   against ONE well-established, independently cited fact rather than a precise fractional-abundance table --
@@ -152,23 +154,16 @@ elseif true
     #   above that [J. T. Mariska, "The Solar Transition Region", Cambridge Univ. Press (1992), as cited in
     #   G. Del Zanna & H. E. Mason, Living Rev. Solar Phys. 15, 5 (2018), arXiv:1809.01618, Sect. 3].
     #
-    # FINDING -- the qualitative trend REPRODUCES, the temperature scale does NOT, and both halves are worth stating:
+    # FINDING -- the ground-level populations agree with this picture (28-Dec-2026):
     #     Te [K]     C^3+ (Li-like)   C^4+ (He-like)   C^5+ (H-like)
-    #     1.0e4         1.0000           1.28e-36         2.86e-237
-    #     1.0e5         1.0000           6.44e-06         4.83e-27
-    #     3.0e5         0.9951           4.85e-03         2.91e-10
-    #     1.0e6         0.8532           0.1446           2.17e-03
-    #   C^3+ stays essentially undepleted through 1e4-1e5 K and only gives up ground noticeably above a few 1e5 K --
-    #   the SAME ordering (lower stage survives to higher T than it would if EII had no threshold at all) and the
-    #   SAME qualitative story (C IV is a transition-region ion, C V/C VI are coronal) the cited source describes.
-    #   What does NOT reproduce is the ABSOLUTE scale: real coronal carbon at Te=1e6 K is close to fully stripped,
-    #   dominated by C^5+/C^6+, while this run still has 85% in C^3+. Two scope limits explain the gap without
-    #   invoking a defect: (1) DielectronicRecombination is excluded by design, and omitting a recombination channel
-    #   should, if anything, push the balance toward HIGHER ionization at a given Te, not lower, so DR's absence is
-    #   NOT what is holding C^3+ up; (2) this is a CLOSED 3-stage chain with no stage below C^3+ or above C^5+, so
-    #   there is nowhere for flux to go once H-like is reached and no companion isoelectronic sequence to compare
-    #   the absolute scale against -- a fair quantitative test needs the full sequence, which is outside this
-    #   scheme's deliberately narrow 3-stage scope, not a bug in the 3 stages it does model.
+    #     1.0e4         1.0000           6.87e-30         1.51e-226
+    #     1.0e5         0.0967           0.9033           2.05e-18
+    #     3.0e5         3.02e-04         0.9996           1.03e-04
+    #     1.0e6         1.56e-06         0.0691           0.9309
+    #   C^3+ is replaced by C^4+ near 1e5 K, and C^5+ dominates at 1e6 K. Two approximations limit a quantitative comparison:
+    #   (1) without DielectronicRecombination, the recombination is too weak, and C^3+ disappears at too low a temperature;
+    #   (2) the chain ends with C^5+, so that this stage also contains what would be C^6+ at 1e6 K, and all lower stages
+    #   (C^2+, ...), which matter at 1e4 K, are counted as C^3+.
     ni   = Nuclear.Model(6.)
     grid = Radial.Grid(true)
 
