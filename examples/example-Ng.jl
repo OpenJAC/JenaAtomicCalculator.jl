@@ -38,23 +38,23 @@ if  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  27-Dec-2026
+    # Last visit:  28-Dec-2026
     #
     # Last successful:  17-Jul-2026
     # Branch 2: Empirical.tunnelingIonizationRate(fields, iConf, fConf, ADK1986()) -- the Configuration-based
-    #   convenience wrapper, now fixed for H-like/He-like ions, and the narrower residual gap that remains.
+    #   convenience wrapper, which takes the threshold from Empirical.ionizationThreshold().
     # Systems: (a) neutral H (near-exact: the neutral-atom table entry IS the hydrogenic value here);
     #   (b) neutral Ne 2p (l=1) at a field derived from a typical strong-field laser intensity;
-    #   (c) He^+ -> He^2+: Empirical.scaledBindingEnergy() now recognizes iConf = "1s^1" at Z=2 as a genuine
-    #   H-like ion (NoElectrons=1 < Z, <=2) and returns the exact hydrogenic 54.4 eV automatically, so the
-    #   wrapper and the direct (Z, Ip, l) method now agree; a residual gap remains only for stripped ions with
-    #   3 or more electrons (e.g. Li-like O^5+), which are indistinguishable from a spectator-omitted shorthand
-    #   by electron count alone and still fall back to the *neutral*-element tabulated value.
+    #   (c) He^+ -> He^2+, for which the exact Ip = 54.42 eV is known;
+    #   (d) the argon ions Ar ... Ar^3+ in the same field.
     # Checks:
     #   - (a) at F=0.1 a.u. matches the direct-method (exact Landau) result of Branch 1 to 0.45% (the small
     #     difference between the tabulated 13.6 eV and the exact 13.6057 eV, amplified through the exponential;
     #     the mismatch grows to ~2% at the smaller F=0.02 a.u. tested in Branch 1).
-    #   - (c) the wrapper and the direct method now agree to machine precision at F=1 a.u. (both use Ip=54.4 eV).
+    #   - (c) the wrapper (NIST ionization potential) and the direct method (hydrogenic value) agree within 0.1% at F=1 a.u.
+    #   - (d) each further electron is removed more slowly: 1.1e15, 3.6e12, 7.7e7 and 8.1e-3 /s for
+    #     Ar, Ar^+, Ar^2+ and Ar^3+ at F=0.1 a.u. Before 28-Dec-2026, the ions were computed with the binding energy of the neutral
+    #     atom, and Ar^+ was ionized 400 times FASTER than Ar.
     #
     println("\n  Empirical.tunnelingIonizationRate(fields, iConf, fConf, ADK1986()):\n")
     ##  (a) neutral H
@@ -65,13 +65,22 @@ elseif  false
     F1 = Empirical.electricFieldFromIntensity(1.0e15)    ##  a typical strong-field/HHG intensity [W/cm^2]
     rNe = Empirical.tunnelingIonizationRate([F1], Configuration("1s^2 2s^2 2p^6"), Configuration("1s^2 2s^2 2p^5"),
                                             Empirical.ADK1986())
-    println("  Ne 2p at I = 1e15 W/cm^2 (F = $(round(F1, digits=4)) a.u.): rate = $(round(rNe[1], sigdigits=4)) [1/s]")
-    ##  (c) He+ -> He2+: now fixed -- wrapper and direct method agree
+    println("  Ne 2p at I = 1e15 W/cm^2 (F = $(round(F1, digits=4)) a.u.): rate = " *
+            "$(round(Defaults.convertUnits("rate: from atomic to 1/s", rNe[1]), sigdigits=4)) [1/s]")
+    # (c) He+ -> He2+: wrapper and direct method agree
     setDefaults("nuclear: charge", 2.)
     rHeWrap = Empirical.tunnelingIonizationRate([1.0], Configuration("1s^1"), Configuration("1s^0"), Empirical.ADK1986(); printout=true)
     rHeDirect = Empirical.tunnelingIonizationRate([1.0], 2.0, 2.0, 0, Empirical.ADK1986())
-    println("  He+ -> He2+ at F=1 a.u.:  wrapper (fixed, Ip=54.4 eV) = $(round(rHeWrap[1], sigdigits=4))," *
-            "  direct (Ip=54.4 eV) = $(round(rHeDirect[1], sigdigits=4))  [1/s]  (now identical)")
+    toSec     = Defaults.convertUnits("rate: from atomic to 1/s", 1.0)
+    println("  He+ -> He2+ at F=1 a.u.:  wrapper = $(round(toSec*rHeWrap[1], sigdigits=4))," *
+            "  direct (Ip=2.0 a.u.) = $(round(toSec*rHeDirect[1], sigdigits=4))  [1/s]")
+    # (d) sequential ionization of argon
+    setDefaults("nuclear: charge", 18.)
+    for  q = 0:3
+        rAr = Empirical.tunnelingIonizationRate([0.1], Configuration("[Ne] 3s^2 3p^$(6-q)"), Configuration("[Ne] 3s^2 3p^$(5-q)"),
+                                                Empirical.ADK1986())
+        println("  Ar^$q+ -> Ar^$(q+1)+ at F=0.1 a.u.:  rate = $(round(toSec*rAr[1], sigdigits=4)) [1/s]")
+    end
     #
     setDefaults("print summary: close", "")
     #
