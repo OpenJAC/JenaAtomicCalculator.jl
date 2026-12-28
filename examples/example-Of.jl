@@ -5,6 +5,7 @@ setDefaults("print summary: open", "zzz-ParticleScattering.sum")
 setDefaults("unit: energy", "eV")
 
 if  true
+    # Last visit:  27-Dec-2026 (RAISED -- the core-Hartree potential refuses this level without core subshells)
     # Last visit:      21-Aug-2026
     # Last successful:  unknown ... NOT VERIFIED; two checks fail, see the report below.
     #
@@ -86,7 +87,7 @@ if  true
     wb = perform(wa; output=true)
     #
 elseif  false
-    # Last visit:  25-Dec-2026 (RAISED -- the core-Hartree potential refuses this level without core subshells, as on 08-Nov-2026)
+    # Last visit:  27-Dec-2026 (RAISED -- the core-Hartree potential refuses this level without core subshells, as on 08-Nov-2026)
     # Last visit:      08-Nov-2026 (RAISED -- Basics.computePotential(::CHField,...) refuses: Configuration("1s^2")
     #                    alone carries no coreSubshells, so the StaticField() interaction (which is CHField
     #                    underneath) has no core to build a field from. Consistent with this branch already

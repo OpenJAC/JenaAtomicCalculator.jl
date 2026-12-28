@@ -2,8 +2,7 @@
 println("Ac) Apply & test the CI part for open-shell multiplets of increasing complexity, without Breit interaction.")
 
 if  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last reproduced:  18-Oct-2026 (1 of 2 to 1e-5, 1 more to 1e-3)
     # Last successful:  31-Aug-2026: E1 = -54.414213603268 Ha, nlev=5.
     #   THE NUMBER MOVED BY 1.43 mHa FROM THE 28-Jul-2026 VALUE OF -54.412785002103, AND THAT IS NOT A
@@ -36,7 +35,7 @@ if  false
     println(">> [Branch 1] CI-only (isolated re-diagonalization) took $(round(time()-t1, digits=3)) s,  lowest level energy = $(mp2.levels[1].energy)")
 
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... THE 28-Jul-2026 CLAIM IS WITHDRAWN, 18-Oct-2026. Its E1 = -54.406266419642 Ha
     #   was TOO BOUND, and not by a grid or a convergence margin: `SpinAngular.twoParticleMoveOne` attached the
     #   direct and crossed quadruple labels the wrong way round whenever the spectator subshell lies BETWEEN the
@@ -70,8 +69,7 @@ elseif  false
     println(">> [Branch 2] CI-only (isolated re-diagonalization) took $(round(time()-t1, digits=3)) s,  lowest level energy = $(mp2.levels[1].energy)")
 
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... THE 28-Jul-2026 CLAIM IS WITHDRAWN, 18-Oct-2026, for the same reason as
     #   Branch 2 and from the same commit: its E1 = -54.400809719941 Ha was too bound by the interchanged
     #   two-particle quadruple labels of `SpinAngular.twoParticleMoveOne`, fixed in `1d05ab3b` (13-Sep-2026).
@@ -102,7 +100,7 @@ elseif  false
     println(">> [Branch 3] CI-only (isolated re-diagonalization) took $(round(time()-t1, digits=3)) s,  lowest level energy = $(mp2.levels[1].energy)")
 
 elseif  true
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # CAUTION, 08-Nov-2026 (priority list item 11): the default grid (Radial.Grid(true), rbox=614.1 a.u.,
     # 392 points, pure exponential) flags `3d_5/2 reaches 564.43 a.u. of a 614.1 a.u. box (extent/box =
     # 0.919)`. UNLIKE EVERY OTHER BRANCH IN THIS ITEM, THIS IS NOT A CLEAN FALSE POSITIVE -- a direct check

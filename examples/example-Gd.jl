@@ -16,6 +16,7 @@ theta2 = Basic(:theta2);   phi2  = Basic(:phi2)
 J   = Basic(:J)
 
 if  true
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ...
     # Compute
     w1  = RacahAlgebra.DFunction(j1, p1, q1, alpha, beta, gamma);    println("w1  = $w1")
@@ -24,6 +25,7 @@ if  true
     rex = RacahAlgebra.symmetricForms(w2);                           println("rex = $rex")
     #
 elseif false
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ...
     # SphericalMultipoles.BipolarHarmonic and its l1=l2,L=M=0 special case, the spherical-harmonic ADDITION
     # THEOREM -- the Clebsch-Gordan-coupled product of two ordinary spherical harmonics at two INDEPENDENT
@@ -36,6 +38,7 @@ elseif false
     println("at = $at")
     #
 elseif false
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ...
     # SphericalMultipoles.TripolarHarmonic and TripolarHarmonicAlt -- the two different ways to couple
     # three ordinary spherical harmonics to one common total rank L (coupling l2,l3 first, or l1,l2 first).
@@ -49,6 +52,7 @@ elseif false
     println("th2 (l1,l2 coupled first)   = $th2")
     #
 elseif false
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ...
     # SphericalMultipoles.VectorSphericalHarmonic, Varshalovich's Y^l_{jm} -- the electromagnetic
     # multipole-field building block behind the challenges-list S46 nano-optics exploration (see also

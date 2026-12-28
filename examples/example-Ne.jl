@@ -5,7 +5,7 @@ setDefaults("unit: energy", "eV")
 setDefaults("print summary: open", "zzz-Empirical.sum")
 
 if  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  16-Jul-2026
     # Branch 1: Empirical.recombinationConfigurations(iConf; nLayers) and the single-channel
@@ -42,7 +42,7 @@ if  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  16-Jul-2026
     # Branch 2: the *total* TBR coefficient, summed over all capture channels with the truncation policy

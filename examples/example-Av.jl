@@ -27,7 +27,7 @@ using Printf
 
 
 if  true
-    # Last visit:      25-Aug-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 25-Aug-2026
     #
     # Branch a: THE KNOWN-ANSWER TEST, which needs no literature at all.  For a POINT nucleus the Dirac energy is
@@ -78,7 +78,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 25-Aug-2026
     #
     # Branch b: MUONIC X-RAYS, AND WHY THEY MEASURE NUCLEAR RADII.  The muon 1s orbit has a radius of about
@@ -126,7 +126,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 25-Aug-2026
     #
     # Branch c: THE OTHER SCREENING -- what the MUON does to the ELECTRONS.  A muonic atom is chemically almost

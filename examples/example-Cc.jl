@@ -9,6 +9,7 @@ using Printf
 setDefaults("print summary: open", "zzz-IsotopeShift.sum")
 
 if  false
+    # Last visit:  27-Dec-2026
     # Last successful:  26-Jul-2026
     # Branch a: H(1s), bare single-electron test of the normal-mass-shift (NMS) parameter K_nms.
     #   Proton: I=1/2, mu=2.7928 nmu, Q=0, rms radius=0.8797 fm. "uniform" nuclear model, not "Fermi":
@@ -37,7 +38,7 @@ if  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  30-Jul-2026
     # Branch b: Li-like Nd (Z=60), 1s^2 2s ^2S_1/2 / 1s^2 2p ^2P_1/2,3/2 -- the RIS3/RIS4 papers' own worked
     #   example. 74Nd-142 Fermi nucleus (rms 4.9123 fm), single configuration (no correlation).
@@ -69,6 +70,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last successful:  26-Jul-2026
     # Branch c: Li-like Nd (Z=60) field-shift electronic factor, same single-configuration 1s^2 2s ^2S_1/2
     #   system as branch b. calcF computes the field-shift electronic factor F two independent ways: F [ME]
@@ -96,7 +98,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  29-Jul-2026
     # Branch d (AL-Field / Breit revisit): reuses branch c's single-configuration Li-like Nd 1s^2 2s system,
     #   now that AL-Field (Basics.ALField()) has been root-cause-fixed and promoted to the standard
@@ -150,8 +152,7 @@ elseif  false
     perform(wa4)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  12-Aug-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... the decomposition OVERSHOOTS the measured shifts; see the verdict below.
     #
     # Branch e: NUCLEAR DEFORMATION AND THE MEAN-SQUARE RADIUS -- the nuclear side of the field shift.
@@ -272,7 +273,7 @@ elseif  false
     end
     #
 elseif  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  13-Oct-2026
     #
     # Branch g: THE KING-PLOT HELPERS (competition-list item C10) -- reuses branch b/d's exact Li-like Nd

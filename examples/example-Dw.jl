@@ -10,7 +10,7 @@ println("    with it the full Bethe surface, the Bethe sum rule and the first-Bo
 println("    are not (yet) included.")
 
 if  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last reproduced:  16-Oct-2026 (2 of 9 to 1e-5, 7 more to 1e-3)
     # Last successful:  28-Aug-2026 -- AND THIS BRANCH CAUGHT A REAL REGRESSION, WHICH IS FIXED IN THE SAME COMMIT.
     #   WHAT WAS WRONG: f_2s(K) read EXACTLY TWICE the exact Bethe value at every momentum transfer -- JAC/exact =
@@ -123,6 +123,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last successful:  20-Aug-2026
     #   [PROVENANCE: produced on Julia 1.10.9, with a Manifest re-resolved for 1.10 because the checkout's Manifest had been
     #    resolved under 1.12.6 on the maintainer machine.  Every figure quoted below is an ABSOLUTE comparison against a
@@ -210,8 +211,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  20-Aug-2026
     #   [PROVENANCE: produced on Julia 1.10.9, with a Manifest re-resolved for 1.10 because the checkout's Manifest had been
     #    resolved under 1.12.6 on the maintainer machine.  Every figure quoted below is an ABSOLUTE comparison against a
@@ -284,7 +284,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  20-Aug-2026
     #   [PROVENANCE: produced on Julia 1.10.9, with a Manifest re-resolved for 1.10 because the checkout's Manifest had been
     #    resolved under 1.12.6 on the maintainer machine.  Every figure quoted below is an ABSOLUTE comparison against a

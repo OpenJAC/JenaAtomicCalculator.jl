@@ -40,8 +40,7 @@ if  false
     println(">>> cool-plasma limit requires.")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  16-Oct-2026
     #
     # Branch b: the SAME three configurations, at a HOT, ICF-hohlraum-relevant temperature (100 eV). CHECK:
@@ -71,7 +70,7 @@ elseif  false
     println(">>> already visibly converging toward the degeneracy-only limit, as a hot enough plasma must.")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  17-Oct-2026
     #
     # Branch c: the SAME three configurations and the COOL (1 eV) temperature of branch a, but now reading
@@ -124,7 +123,7 @@ elseif  false
             gfs[2]/gfEffs[2], gfs[2])
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  17-Oct-2026
     #
     # Branch d: A SIZE THE TOY C I COMPLEX NEVER REACHES. Co^2+ (Co III, Z=27), the SAME [Ar] 3d^7 ground
@@ -178,7 +177,7 @@ elseif  false
     println(">>> symmetry, confirmed on a configuration pair four times the size of branches a-c's.")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  17-Oct-2026
     #
     # Branch e: STAGE 3, FINALLY A SPECTRUM. The SAME C I complex and cool (1 eV) temperature as branch c,

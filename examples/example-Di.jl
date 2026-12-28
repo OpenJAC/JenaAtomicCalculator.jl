@@ -12,7 +12,7 @@ grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.0e-2, rb
 
 
 if  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     #   "Last successful" (Rule 7) because it has never recorded anything to compare against and this run only
     #   establishes a baseline. What it produces: two Green-function channels, 1/2 + with 52 levels spanning
     #   -126.31632730365092 to -58.36340034676487 Hartree, and 3/2 + with 60 levels spanning -95.11966604377739 to
@@ -29,7 +29,7 @@ if  true
     daGreen          = greenOut[ResultKeys.GreenChannels]
     #
 elseif true
-    # Last visit:  25-Dec-2026 (RAISED -- `Defaults` is not known in the module DoubleAutoIonization)
+    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
     # Last successful:  unknown ...
     # Double Auger decay of 1s photoionized neon
     # `daGreen` is produced by branch a of this file (line 29); without it this branch used to die on an

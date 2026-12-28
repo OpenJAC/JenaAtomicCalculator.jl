@@ -105,7 +105,7 @@ grid = Radial.Grid(Radial.Grid(false); rnt = 4.0e-6, h = 5.0e-2, hp = 0.6e-2, rb
 
 
 if  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 23-Aug-2026
     #
     # REPORT (23-Aug-2026, Galerkin): 5 lines, total 18.148 Mb (Coulomb) / 13.686 Mb (Babushkin), i.e. a
@@ -130,7 +130,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 23-Aug-2026
     #
     # REPORT (23-Aug-2026, Galerkin): 21.6 s warm, 25 lines. Totals in Mb (Coulomb / Babushkin):
@@ -167,7 +167,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 23-Aug-2026
     #
     # REPORT (23-Aug-2026, Galerkin): 23.1 s warm, two steps, 9 lines. At 120 eV
@@ -196,7 +196,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 23-Aug-2026
     #
     # REPORT (23-Aug-2026, Galerkin): 14.3 s warm, 5 lines, total 0.585 / 0.504 Mb against branch a's
@@ -226,8 +226,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:      23-Aug-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 23-Aug-2026
     #
     # Branch e: THE EXTERNAL CALIBRATION -- the same scheme applied to NEUTRAL neon, whose 2p photo-ionization

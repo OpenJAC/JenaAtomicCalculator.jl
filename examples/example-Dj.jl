@@ -42,7 +42,7 @@ if  true
     wb          = generate(wa, output=true)
     #
 elseif true
-    # Last visit:  01-Nov-2026 (NEEDS AN EARLIER BRANCH OF THIS FILE)
+    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
     #
     # THE maxKappa = 1 NUMBERS THIS COMMENT USED TO QUOTE -- 400 eV, 2.998258e+02 barn Coulomb and
     # 1.701679e+02 Babushkin -- ARE WITHDRAWN, 01-Nov-2026.  They were computed with the Green orbitals read on
@@ -85,6 +85,7 @@ elseif true
     wd = perform(wc)
     #
 elseif true
+    # Last visit:  27-Dec-2026
     # Last visit:  05-Nov-2026 (RE-DATED -- the cross sections below are NOT those of 02-Nov, see WHY THE NUMBERS MOVED)
     # Last reproduced:  05-Nov-2026   ## threshold 371.4828 eV;  400 eV Coulomb 8.659709e+02 / Babushkin
     #                            2.874448e+03 barn;  500 eV Coulomb 5.411607e+02 / Babushkin 1.637261e+03
@@ -225,7 +226,7 @@ elseif true
     wd = perform(wc)
     #
 elseif true
-    # Last visit:  05-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last reproduced:  05-Nov-2026   ## 200 eV, 3 sharings, maxKappa = 1:  Coulomb 7.812346e+02 / Babushkin
     #                            1.876583e+03 barn, Babushkin/Coulomb 2.402;  the quadrature identity
     #                            sigma = 0.5 SUM w*d closes to 6 digits in both gauges;  the eps_1 <--> eps_2

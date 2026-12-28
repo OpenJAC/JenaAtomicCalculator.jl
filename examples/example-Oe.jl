@@ -6,7 +6,7 @@ setDefaults("print summary: open", "zzz-ParticleScattering.sum")
 setDefaults("unit: energy", "eV")
 
 if  true
-    # Last visit:  17-Aug-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  17-Aug-2026
     # FIRST STEPS WITH A SECOND PROJECTILE. The projectile is one of the module's three orthogonal axes, and a positron
     # needed no new machinery at all: the Dirac radial equation, the partial-wave series, the amplitudes f and g and

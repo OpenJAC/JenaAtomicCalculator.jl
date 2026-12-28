@@ -21,7 +21,7 @@ println("Kb) Apply & test the AtomicFeatures module: the FEATURE VECTORS that a 
 using SymEngine
 
 if  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 01-Sep-2026 -- every occupation below is what counting the configuration by hand gives.
     #
     # Branch a: THE CONFIGURATION-LEVEL FEATURES, which need no orbitals and no self-consistent field at all.

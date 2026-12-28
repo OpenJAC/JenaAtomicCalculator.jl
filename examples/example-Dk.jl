@@ -77,7 +77,7 @@ if  true
     raGreenFinal     = generate(greenFinalRep, output=true)[ResultKeys.GreenChannels]
     #
 elseif true
-    # Last visit:  18-Dec-2026
+    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
     # Last successful:  unknown ...   THE RATES ARE NOT YET VALIDATED; see the note at the end of this branch.
     # K-LL radiative Auger decay of 1s photoionized neon:  Ne+ 1s 2s^2 2p^6  ->  Ne^2+ 1s^2 2s^2 2p^4 + photon + electron
     # `raGreen` is produced by branch (a) of this file.
@@ -111,7 +111,7 @@ elseif true
     # the direction is the whole point of the 17/18-Dec work.
     #
 elseif true
-    # Last visit:  18-Dec-2026
+    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
     # Last successful:  unknown ...
     # The energy-sharing BAND itself:  the same decay resolved over four sharings and into two final levels, which is
     # what makes the continuous photon spectrum visible rather than a single rate.
@@ -153,8 +153,7 @@ elseif true
     # in the numbers is never a change in where they were sampled.
     #
 elseif true
-    # Last visit:  25-Dec-2026 (run after the earlier branch it needs)
-    # Last visit:  19-Dec-2026
+    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
     # Last successful:  unknown ...
     # THE ONE COMPARABLE NUMBER THIS FILE OFFERS:  the radiative-Auger YIELD relative to its parent diagram line.  That
     # ratio, and not an absolute rate, is what experiment reports -- an RAE satellite is always measured against the

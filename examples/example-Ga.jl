@@ -4,7 +4,7 @@ println("Ga) Symbolic evaluation by means of special values & recursion relation
 using SymEngine
 
 if      false   
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  13May2024
     # Use recursion relations for Wigner 3j symbols
     ja  = Basic(:ja);    jb = Basic(:jb);    jc = Basic(:jc);    ma = Basic(:ma);    mb = Basic(:mb);    mc = Basic(:mc)
@@ -27,8 +27,7 @@ elseif  false
     RacahAlgebra.evaluate(rex, special=true)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  21-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Dec-2026   -- the special value of selectW6j(14) reproduces the symbol on 55 informative assignments, worst
     #                                    5.551e-17
     # Last successful:  13May2024
@@ -51,8 +50,7 @@ elseif  false
     RacahAlgebra.evaluate(rex, special=true)
     #
 elseif  false    
-    # Last visit:  20-Oct-2026
-    # Last visit:  21-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Dec-2026   -- returns the textbook Racah form (-1)^(J+2M-j1-j2-j3) sqrt((1+2*J12)(1+2*J23)) W6j{j1, J23, J; j3,
     #                                    J12, j2} and agrees with a Clebsch-Gordan brute force on 6 of 6 couplings
     # Evaluate the recoupling coefficient for 3 angular momenta explicitly from Racah expression; from Racah-02.ps
@@ -68,7 +66,7 @@ elseif  false
     rex  = RacahAlgebra.evaluate(rex)
     #
 elseif  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last reproduced:  21-Dec-2026   -- the claim line below came back character for character
     # Last successful:  20-Nov-2026   ## closes cleanly to the textbook Racah form: (-1)^(3*Jab-L-jb-jc) *
     # delta(Jab,Jcd) * delta(-Mab,-Mcd) * W6j{jc,jd,Jab;jb,ja,L}, no leftover 3j/CG/summation; byte-identical on rerun
@@ -84,8 +82,7 @@ elseif  true
     rex  = RacahAlgebra.evaluate(rex)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  21-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last reproduced:  21-Dec-2026   -- the claim line below came back character for character
     # Last successful:  20-Nov-2026   ## closes cleanly: (-1)^(-ja+jb+jr-js) * (1+2*L2)^(-1) * delta(L2,L1) *
     # delta(L2,ja,jr) * delta(jb,js,L2), no leftover summation and no W6j left -- the fix landed in 6a4bee66
@@ -102,7 +99,7 @@ elseif  false
     rex  = RacahAlgebra.evaluate(rex)
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Dec-2026   -- the special value of selectW3j(16), W3j(j, j, 2; m, -m, 0), reproduces the symbol on 22 informative
     #                                    assignments, worst 5.551e-17
     # Test for special values of Wigner 3j symbols; selectW3j(1..16)
@@ -125,7 +122,7 @@ elseif  false
     ## we  = RacahAlgebra.evaluateNumerical(wc);           println("\nrhs-numerical     = $we")
     #
 elseif  false
-    # Last visit:  21-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Dec-2026   -- the special value of selectW9j(2) reproduces the symbol on 26 informative assignments, worst
     #                                    1.388e-17
     # Last successful:  19-Nov-2026   ## reduces to one W6j; substituting a=5/2,b=2,c=1/2,d=1,ee=3/2,f=1/2,g=3/2,h=3/2

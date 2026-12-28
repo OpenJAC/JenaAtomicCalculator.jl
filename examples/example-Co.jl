@@ -26,8 +26,8 @@ using Printf
 
 
 if  true
-    # Last visit:  07-Nov-2026
-    # Last visit:      26-Aug-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (2 of 2 numbers on the claim line)
     # Last successful: 28-Aug-2026 -- RE-RUN AND REPRODUCES EXACTLY: rho_20 = 9.0473e-06 (line 1->2) and
     #                    3.8170e-04 (line 1->4), matching the 26-Aug record digit for digit, with the alignment
     #                    parameters unchanged. Checked as one of three PhotoExcitation files on 28-Aug.
@@ -78,7 +78,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 26-Aug-2026
     #
     # Branch b: THE AXIS IS PART OF THE QUANTITY.  The same ensembles, stated about three different axes.
@@ -149,7 +149,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 26-Aug-2026
     #
     # Branch c: THE MACHINERY ITSELF -- what rho_kq is, and what it is not allowed to do.

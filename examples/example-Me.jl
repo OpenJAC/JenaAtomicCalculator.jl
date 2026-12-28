@@ -16,7 +16,7 @@ if  false
     displayCouplings(Basics.FineStructureLS(), configs)
     #
 elseif  true
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  26Jun2026
     # Ar^2+ with one K-shell and one L-shell vacancy (KL double holes).
     # Shows jj and LS coupling of the 1s + 2p and 1s + 2s open-shell combinations.

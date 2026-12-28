@@ -7,8 +7,7 @@ setDefaults("unit: rate",          "1/s")
 setDefaults("print summary: open", "zzz-Empirical.sum")
 
 if  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  17-Jul-2026
     # Branch 1: Empirical.chargeExchangeCrossSection(q, Ip, approx) -- the direct (q, Ip) method, comparing the two
@@ -33,9 +32,8 @@ if  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     #
-    # Last visit:  18-Oct-2026
     # Last successful:  17-Jul-2026
     # Branch 2: Empirical.chargeExchangeCrossSection(q, targetConf, targetZ, approx) -- the Configuration-based
     #   convenience wrapper, demonstrating that atom-ion and ion-ion charge exchange use the *same* function, just

@@ -8,12 +8,12 @@ setDefaults("method: normalization, Coulomb functions")   ## pure sine was shown
                                                             ## setDefaults("method: normalization, pure sine")
 
 if  true
+    # Last visit:  27-Dec-2026
     # Last visit:  09-Nov-2026 (the method below was switched; see the report)
     # Last visit:  08-Nov-2026 (RAISED -- Continuum.normalizeOrbitalPureSine() STOPs; FIRST DIAGNOSIS WAS WRONG,
     #                            see 09-Nov below -- it is not the lambda=2 Debye run or a "newly-opened 2s
     #                            channel", it is the 2p_1/2-hole channel at omega=3000 eV in EVERY row,
     #                            field-free included, at only 0.6136 Ha above its threshold)
-    # Last visit:  20-Oct-2026
     # Last successful:  unknown ... WITHDRAWN 09-Nov-2026, see the report directly below. The 15-Oct-2026 claim
     #                              rested on `pure sine` normalization, now shown unconverged for this branch;
     #                              the replacement numbers are verified box-independent but need a human's

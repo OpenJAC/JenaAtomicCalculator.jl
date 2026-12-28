@@ -2,7 +2,8 @@ println("Cr) Apply & test the HfsPaschenBack module (exact Hfs.HfLevel-basis dia
 println("    Paschen-Back / Breit-Rabi mixing in a static magnetic and/or electric field).")
 
 if  false
-    # Last visit:  26-Oct-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (2 of 2 numbers on the claim line)
     # Last successful:  26-Oct-2026 -- BIT-IDENTICAL to StarkZeeman at every printed digit, both fields
     #   and both M: -5.00006662010119e-01 Ha (M=+1/2) and -5.00006657755812e-01 Ha (M=-1/2).
     # Branch a: H 1s, nuclear spin I = 0 -- the hyperfine basis then collapses to F = J exactly (a
@@ -49,7 +50,7 @@ if  false
     end
     #
 elseif true
-    # Last visit:  26-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  26-Oct-2026 -- weak-field (B=1e-4 T) F=1 triplet splits ANTISYMMETRICALLY about
     #   its own zero-field energy: Delta-E(M=+1) = -2.6108e-10 Ha, Delta-E(M=-1) = +2.6108e-10 Ha (equal
     #   to 4 significant figures), Delta-E(M=0) = +2.0e-13 Ha -- the textbook linear Zeeman pattern of a

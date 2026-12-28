@@ -25,8 +25,8 @@ using Printf
 
 
 if  true
-    # Last visit:  21-Oct-2026
-    # Last reproduced:  21-Oct-2026 (2 of 2 numbers on the claim line)
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (2 of 2 numbers on the claim line, to the digits quoted)
     # Last successful: 29-Sep-2026 -- Th(4+) [Rn] gives gamma_inf = -184.95, hence 1 - gamma_inf = 185.95.
     #   VERIFIED AGAINST AN INDEPENDENT RELATIVISTIC CALCULATION: Feiock & Johnson, Phys. Rev. 187, 39 (1969),
     #   quoted by Peik & Okhapkin, C. R. Physique 16, 516 (2015), give about -178 for Rn-like Th(4+) -- so 4 %,
@@ -107,8 +107,7 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:      29-Sep-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 29-Sep-2026 -- the sum over intermediate states converges FAST and on BOUND virtuals:
     #   keeping only the largest 1, 2, 5, 10, 20 terms per channel reaches the full answer to better than 1 %
     #   by about 20 states out of ~180 available.  That is the practical argument for the sum-over-states
@@ -165,7 +164,7 @@ elseif  false
     #
 
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 04-Oct-2026 -- THE OVERALL CONSTANT IS DERIVED, AND THIS BRANCH CHECKS EVERY LINK.
     #   `NuclearShielding.GAMMA_PREFACTOR` used to carry a factor of two and a sign that had been fixed by
     #   calibration against Sternheimer's ions, which is a poor state for the one constant that multiplies
@@ -236,8 +235,7 @@ elseif  false
     #
 
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 06-Oct-2026 -- SELF-CONSISTENT SCREENING, AND THE SHELL THAT DECIDES ITS SIZE.
     #   The module's default response is UNCOUPLED: the induced field is not allowed to act back.  With
     #   selfConsistent = true it is, and the loop converges (spread below 0.01 over the last four of 16 steps at
@@ -300,7 +298,7 @@ elseif  false
     #
 
 elseif  false
-    # Last visit:  21-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last reproduced:  21-Oct-2026 (3 of 3 numbers of the grid table)
     # Last successful: 04-Oct-2026 -- THE GRID, AND THE ONE THING THAT DECIDES WHETHER A SHIELDING FACTOR IS REAL.
     #   gamma_inf is NOT box-dependent, which is the opposite of what was believed for a day.  What decides it is

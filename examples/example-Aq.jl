@@ -79,8 +79,7 @@ if  true
     end
     #
 elseif  true
-    # Last visit:  07-Nov-2026
-    # Last visit:      22-Aug-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  22-Aug-2026
     #
     # Branch b (THE OCCUPATION IDENTITY): the one exact identity a scalar one-particle operator must satisfy, asserted on
@@ -168,8 +167,7 @@ elseif  true
     end
     #
 elseif  true
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  22-Aug-2026
     #
     # Branch d (GENUINELY OPEN SHELLS, and the bug it found): carbon-like 1s^2 2s^2 2p^2, whose five CSFs carry two
@@ -234,7 +232,7 @@ elseif  true
     println("  CSF pairs that raised               = $nRaised        (must be 0: an exact zero is not 'unsupported')")
     #
 elseif  true
-    # Last visit:      22-Aug-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  22-Aug-2026
     #
     # Branch e (RANK > 0, AND THE NORMALIZATION THAT HAD TO BE MEASURED): the two 2p- 2p CSFs of 1s^2 2s^2 2p^2, which
@@ -310,8 +308,7 @@ elseif  true
     println("\n  matched $nMatched of $(length(graspRank)) GRASP coefficients;  worst ratio = $worstRatio")
     #
 elseif  true
-    # Last visit:  07-Nov-2026
-    # Last visit:      23-Aug-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  23-Aug-2026
     #
     # Branch f (COEFFICIENTS OF FRACTIONAL PARENTAGE): a subshell holding TWO electrons, which is the case branches a-e
@@ -477,8 +474,7 @@ elseif  true
     println("\n  matched $nMatched of $(length(graspGen));   worst ratio = $worstRatio")
     #
 elseif  true
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  23-Aug-2026
     #
     # Branch h (SUBSTITUTIONS): CSF pairs of UNEQUAL occupation, where one electron moves between two subshells. This is
@@ -551,8 +547,7 @@ elseif  true
     println("\n  matched $nMatched of $(length(graspSub));   worst ratio = $worstRatio")
     #
 elseif  true
-    # Last visit:  07-Nov-2026
-    # Last visit:      23-Aug-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  23-Aug-2026
     #
     # Branch i (WHAT IT COSTS): goal (2) asked for a faster and more elegant module, and "more elegant" without a number
@@ -591,7 +586,7 @@ elseif  true
     #   filling a caller-supplied buffer is the next gain and is NOT taken here.
     #
 elseif  true
-    # Last visit:      23-Aug-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  23-Aug-2026
     #
     # Branch j (THE TWO-PARTICLE COMPARISON, MADE EXPLICIT): JAC's electron-electron coefficients against GRASP2018,
@@ -750,7 +745,7 @@ elseif  true
     println("  worst ratio       : ", worstRatio)
     #
 elseif  true
-    # Last visit:      23-Aug-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  23-Aug-2026
     #
     # Branch k (A DEFECT IN GRASP2018, NOT IN JAC): the one place where JAC's two-particle coefficients and
@@ -861,8 +856,7 @@ elseif  true
     end
     #
 elseif  true
-    # Last visit:  07-Nov-2026
-    # Last visit:      24-Aug-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  24-Aug-2026
     #
     # Branch l (THE TWO-PARTICLE DIAGONAL CASE, COMPLETE): the electron-electron coefficients from SpinAngular
@@ -1158,7 +1152,7 @@ elseif  true
     #
 
 elseif  true
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  24-Aug-2026
     #
     # Branch o (THE COMPLETE DIFFERENCE INVENTORY): the question this branch answers is the one that decides whether
@@ -1288,7 +1282,7 @@ elseif  true
     #
 
 elseif  true
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  25-Aug-2026
     #
     # Branch p (MOVING TWO ELECTRONS BETWEEN FOUR DISTINCT SUBSHELLS): the last large topology, and the one whose shape
@@ -1391,7 +1385,7 @@ elseif  true
     #
 
 elseif  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... computed, not yet judged by a human (Rule 7). Actual run, 13-Dec-2026, five
     #                                 configuration sets (2p^2, 3d^2, 4f^2, 3d^2 4p, 3d^2 4f^2): TOTAL 2272 pairs,
     #                                 1732 coefficients matched, 0 missing, 0 extra, worst ratio 1.000000000000.
@@ -1451,7 +1445,7 @@ elseif  true
     #
 
 elseif  true
-    # Last visit:  13-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... computed, not yet judged by a human (Rule 7). Actual run, 13-Dec-2026, five
     #                                 configuration sets (2p^2+2s3s, 3p^2+3s3d, 3d^2+3s4s, 3d^2+3p4p, 4f^2+4d5s):
     #                                 TOTAL 40 pairs, 96 coefficients matched, 0 missing, 0 extra, worst ratio

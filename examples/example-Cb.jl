@@ -7,7 +7,7 @@ Defaults.setDefaults("unit: energy", "Hz")
 setDefaults("print summary: open", "zzz-Hfs.sum")
 
 if  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  28-Aug-2026 -- A(1s) now reads 1.421215e+03 MHz where this branch recorded 1423.157 MHz, a
     # move of 0.14 % and TOWARD the measured value: agreement with the famous 1420.405751 MHz 21 cm line improves
     # from 0.19 % to 0.057 %. The record is from 26-Jul, so the shift is not attributable to any one change; it is
@@ -46,7 +46,8 @@ if  false
     wb = perform(wa)
     #
 elseif  false
-    # Last reproduced:  16-Oct-2026 (1 of 1 numbers on the claim line)
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (1 of 1 numbers on the claim line)
     # Last successful:  26-Jul-2026
     # Branch b: HFS A parameter for the Na (Z=11) [Ne]3s ^2S_1/2 ground state -- the paper's own second
     #   test case (Section 6: "excellent agreement with the Breit-Rabi formula", no explicit number given
@@ -70,8 +71,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  29-Jul-2026
     # Branch c (AL-Field / Breit revisit): reuses branch b's Na [Ne] 3s system, now that the AL-Field SCF
     #   (Basics.ALField()) has been root-cause-fixed and promoted to the standard implementation (see

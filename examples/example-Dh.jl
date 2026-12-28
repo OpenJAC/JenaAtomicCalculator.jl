@@ -211,8 +211,8 @@ if  false
 ##  so a line has a continuous spectrum and is resolved by energy sharings)
 ## =====================================================================================================
 elseif  false
-    # Last visit:  20-Oct-2026
-    # Last reproduced:  20-Oct-2026 (4 of 4 numbers on the claim line)
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (4 of 4 numbers on the claim line)
     # OWN GRID for this branch: Bsplines.checkGridRepresentation refused the one used here and named
     # about 255.0 a.u. as the box this branch's subshells want. A local grid is used rather than
     # changing a shared one, so the branches that are already matched are not disturbed -- a box too
@@ -450,7 +450,7 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # OWN GRID: the file-level grid (80 a.u.) is refused for this branch, which wants about 255 a.u.
     # A local grid leaves the branches that are already matched undisturbed; hp = rbox/300.
     grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 0.8500, rbox = 255.0)
@@ -715,7 +715,7 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # 07-Aug-2026: NOT successful -- the Green route remains worse than the multiplet one
     #
     # RE-RUN 07-Aug-2026 AFTER THE EXCHANGE-PHASE FIX: Bab = 1.144 /s, Cou/Bab = 0.349, against the multiplet
@@ -841,7 +841,7 @@ elseif  false
 ##  rather than spontaneous; the observables are cross sections, not rates)
 ## =====================================================================================================
 elseif  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # OWN GRID for this branch: Bsplines.checkGridRepresentation refused the one used here and named
     # about 209.0 a.u. as the box this branch's subshells want. A local grid is used rather than
     # changing a shared one, so the branches that are already matched are not disturbed -- a box too
@@ -1099,8 +1099,7 @@ elseif  false
     perform(we)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  11-Aug-2026     ## for the PHOTON-ENERGY DEPENDENCE of the absorption cross section;
     #                                   ## the absolute scale remains unverified, see below.
     #
@@ -1259,8 +1258,7 @@ elseif  false
 ##  TWO-PHOTON EMISSION, A SELECTION RULE  (an EXACT check that needs no reference number at all)
 ## =====================================================================================================
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  01-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  01-Nov-2026   ## the midpoint row (omega1 = omega2) of this branch's own printed table:
     #                                 ## pure E1E1 gives 0.00000e+00 in BOTH gauges at Z = 2, 18 AND 30, while
     #                                 ## [E1, M2] gives Cou/Bab 3.17414e-09/5.70324e-09, 3.33244e+00/5.85296e+00

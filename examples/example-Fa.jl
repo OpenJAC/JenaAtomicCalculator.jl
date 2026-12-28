@@ -134,6 +134,7 @@ if  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  27-Dec-2026 (RAISED -- the box is too small for this continuum electron)
     # Last visit:      23-Aug-2026
     # Last successful: unknown ... deliberately not re-run; see the cost note below
     #
@@ -176,8 +177,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026 (run on the data of branch a, not on those of the claim below)
-    # Last visit:  20-Oct-2026 (NEEDS AN EARLIER BRANCH OF THIS FILE)
+    # Last visit:  27-Dec-2026 (run on the data of branch a, not on those of the claim below)
     # Last successful: 23-Aug-2026
     #
     # Branch c: the SIMULATION half -- take the amplitudes computed by branch a (or b) and derive the final
@@ -257,8 +257,7 @@ elseif  false
     #
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 23-Aug-2026
     #
     # Branch d: THE SAME Mg K-hole system as branch a, but one tier up the approach hierarchy --

@@ -3,7 +3,7 @@ println("Ka) Train & apply a neural network for estimating missing energies in t
 
 
 if  true
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # CAUTION, 08-Nov-2026 (priority list item 11): generateAtomicModelForLE_Arn4()'s grid (rbox=10.0 a.u.,
     # r_max ~ 13 a.u. once built) flags 4s/4p/4d/4f (Z_eff ~ 2) as BOX TOO SMALL -- ~96 a.u. would fit them
     # comfortably. ANSWERED DIRECTLY by the ONE-SCF check item 77/86 prescribes, not by the heuristic alone:
@@ -25,6 +25,7 @@ if  true
     atomicModel = DeepLearning.generateAtomicModelForLE_Arn4()
     #
 elseif  true
+    # Last visit:  27-Dec-2026 (RAISED -- `today` is not defined, also after branch a)
     # Last successful:  unknown ...
     # Generate the x- (and y-) feature vectors for the training of a neutral network (NN);
     # write them out in a format suitable for externals NN tools
@@ -34,7 +35,7 @@ elseif  true
     DeepLearning.writeFeatureVectors(testXy,  "nn.test-data-$(today()).txt")
     #
 elseif  true
-    # Last visit:  07-Nov-2026   (NEEDS AN EARLIER BRANCH OF THIS FILE)
+    # Last visit:  27-Dec-2026 (NOT REACHED -- the branch before it raised)
     # Last visit:  16-Aug-2026
     # Last successful:  unknown ...
     # Run the network for one or several configurations and compared with predicted excitation energies

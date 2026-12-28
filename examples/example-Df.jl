@@ -51,8 +51,7 @@ grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 0.6e-2, rb
 
 
 if  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # --- Branch a: He-like C4+ (Z=6) + e- --> Li-like C3+, K-LL dielectronic recombination.
     #
     # WHY THIS FIRST. It is the smallest system in which DR is a genuine three-step process, and small enough
@@ -91,7 +90,7 @@ if  false
     perform(wa)
     #
 elseif  false
-    # Last visit:  04-Aug-2026
+    # Last visit:  27-Dec-2026
     # --- Branch b: K-LL DR of H-like Xe53+ (Z=54). THE LITERATURE ANCHOR of this file.
     #
     # This is the one case for which independent reference data sit inside this repository:
@@ -190,7 +189,7 @@ elseif  false
     # wait until the m4 amplitude is understood.
     #
 elseif  false
-    # Last visit:  05-Aug-2026
+    # Last visit:  27-Dec-2026
     # --- Branch c: branch a)'s system through the RE-STRUCTURED route (CaptureLine + PhotonLine).
     #
     # module-DielectronicRecombination-inc-FS-resolved.jl is exercised instead of the Pathway/Passage/Resonance
@@ -218,7 +217,7 @@ elseif  false
     perform(wc)
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # --- Branch d: branch b)'s Xe53+ literature case through the RE-STRUCTURED route.
     #
     # The regression that matters most: the six resonances matched against Harman in branch b) must stay within
@@ -244,6 +243,7 @@ elseif  false
     perform(wd)
     #
 elseif  false
+    # Last visit:  27-Dec-2026 (RAISED -- the pure-sine normalization cannot be used for the fast electron in this box)
     # Last visit:  08-Nov-2026 (RAISED -- same guard, box too small for a 1449 Ha capture channel; see priority item 9, CLOSED)
     # Last visit:  07-Nov-2026   (RAISED -- see priority item 9)
     # Last visit:  20-Oct-2026
@@ -337,7 +337,7 @@ elseif  false
     perform(we)
     #
 elseif  false
-    # Last visit:  25-Dec-2026 (RAISED -- the pure-sine normalization has not reached its asymptotic form in this box)
+    # Last visit:  27-Dec-2026 (RAISED -- the pure-sine normalization has not reached its asymptotic form in this box)
     # Last visit:  07-Nov-2026   (RAISED -- see priority item 9)
     # Last visit:  16-Oct-2026 (TIMED OUT at 500 s)
     # --- Branch f: Delta-n = 0 DR of Be-like Au75+ (Z=79) with a high-n Rydberg spectator -- the first branch
@@ -634,7 +634,7 @@ elseif  false
     perform(wg)
     #
 elseif  false
-    # Last visit:      01-Sep-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 01-Sep-2026 -- ran clean in 18 min: no normalisation warning, no NOT-CONVERGED flag, and
     #                  checkOrbitalBox reports extent/box = 0.580 for 9d_3/2 against its 0.90 limit, so the
     #                  orbitals ARE converged and the grid IS adequate. That is what makes the number below a
@@ -817,6 +817,7 @@ elseif  true
     #
 
 elseif  false
+    # Last visit:  27-Dec-2026 (RAISED -- the box is too small for this continuum electron)
     # Last visit:  18-Oct-2026
     # Last successful: unknown -- SEE THE WARNING AT THE END OF THIS HEADER. The mode runs and the machinery is
     #   cross-validated, but the NUMBER it produces has not been confirmed against anything outside JAC.

@@ -11,8 +11,7 @@ println("    than hiding it.")
 using Printf
 
 if  true
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Aug-2026
     #   [PROVENANCE: produced on Julia 1.10.9, with a Manifest re-resolved for 1.10 because the checkout's Manifest had been
     #    resolved under 1.12.6 on the maintainer machine.  Re-run there to confirm.]
@@ -98,8 +97,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch b: DOES THE SUM CONVERGE?  This is the branch that decides whether a number may be quoted at all, and it is
@@ -210,7 +208,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch d: WHY R IS PRINTED AS UNCONVERGED, AND WHAT THAT DOES AND DOES NOT MEAN.  Schiff's theorem says that the
@@ -280,7 +278,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch e: THE ORDINARY USER ROUTE, through Atomic.Computation and perform().  The four branches above call the
@@ -309,7 +307,8 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last reproduced:  16-Oct-2026 (1 of 1 numbers on the claim line)
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (1 of 1 numbers on the claim line)
     # Last successful:  28-Aug-2026 -- AND THIS BRANCH CAUGHT A SILENT ZERO, fixed in the same commit.
     #   WHAT WAS WRONG: E1_PNC came out +0.00000000e+00 for EVERY intermediate set and BOTH ions, while the
     #   2s-2p_1/2 splitting printed correctly (36.1 eV in Ca, 235.1 eV in Pb) -- so the levels were fine and only
@@ -435,7 +434,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  22-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch g: Ba+, AND THE FIRST REAL EXERCISE OF THE MANY-ELECTRON PATH.  Every verified branch before this one used
@@ -555,8 +554,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  22-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch h: THE MISSING LAMB SHIFT, PUT IN WITH JAC'S OWN QED MODEL -- and branch c turns out to have understated

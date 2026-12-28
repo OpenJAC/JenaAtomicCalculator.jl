@@ -8,7 +8,7 @@ setDefaults("unit: energy", "eV")
 setDefaults("unit: rate", "1/s")
 
 if  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown -- the fit TARGET below is deliberately SYNTHETIC (see this branch's own
     #   comment), so there is nothing measured to verify the result against yet; this demonstrates the
     #   MECHANISM honestly, and earns a date only once a real measured splitting is substituted.
@@ -74,7 +74,7 @@ if  false
     println(">>> source: ", fm.source)
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  15-Oct-2026
     #
     # Branch b: O VII (Z=8), He-like, 1s2p (J=1 odd: singlet ^1P1 + triplet ^3P1) -- the SIMPLE end of the
@@ -129,7 +129,7 @@ elseif  false
     println("\n>>> source: NIST ASD (L21139), O VII 1s2p 3P1/1P1 above the 1s^2 ground")
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  15-Oct-2026
     #
     # Branch c: C I (Z=6), neutral carbon, 2s^2 2p^2, J=0 even block (^3P0 ground, ^1S0) -- the MODERATE
@@ -274,7 +274,8 @@ elseif  false
             fmOrthoE.degreesOfFreedom)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (1 of 1 numbers on the claim line)
     # Last successful:  21-Oct-2026   ## pooled J=2+J=4, SAME 10 global classes, 4 targets, degreesOfFreedom
     #                                    improves from -8 (either block alone) to -6; combined orthogonal rms
     #                                    = 125.2 cm^-1, still far below the unscaled ab initio residual.
@@ -326,7 +327,8 @@ elseif  false
     println(">>> source: NIST ASD (L3974), Pr IV 4f2 J=2 and J=4 together")
     #
 elseif  true
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (1 of 1 numbers on the claim line)
     # Last successful:  23-Oct-2026   ## V III 3d3, CORRELATED (3p^4.3d^5) + GROUPED (Slater-vs-CI) route,
     #                                    13 targets across 5 pooled blocks, 2 shared classes, rms = 278.5
     #                                    cm^-1 at degreesOfFreedom = +11 -- the first genuinely OVER-

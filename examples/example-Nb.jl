@@ -6,7 +6,7 @@ setDefaults("unit: rate",   "1/s")
 setDefaults("print summary: open", "zzz-Empirical.sum")
 
 if  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  15-Jul-2026
     # Branch 1: Empirical.photoemissionEinsteinA(iConf, fConf, ScaledHydrogenic()) --
@@ -37,8 +37,8 @@ if  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     #
-    # Last visit:  20-Oct-2026
     # Last successful:  15-Jul-2026
     # Branch 2: Empirical.photoemissionEinsteinA(iConf, fConf, UsingJAC()) --
     #   mean-field computation for the transition energy and E1/M1 rate.

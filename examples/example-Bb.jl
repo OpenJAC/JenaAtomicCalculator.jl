@@ -12,7 +12,7 @@ println("    built on a check that a stub could not have satisfied.")
 using Printf
 
 if  true
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  28-Aug-2026 -- reproduces, BUT SEE THE CAVEAT, which is the useful part.
     #   THIS BRANCH'S CHECKS WERE PASSING VACUOUSLY UNTIL TODAY. It asserts that the P-odd operators VANISH between
     #   same-parity levels. From the rank-0 parity-gate defect fixed on 28-Aug (see example-Cn.jl branch f), the
@@ -74,6 +74,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch b: REALITY AND HERMITICITY -- two exact structural facts that no stub can imitate, and the sharpest cheap
@@ -132,7 +133,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch c: THE RANK-0 NORMALIZATION, measured rather than assumed.  This is the branch to re-run first if anything
@@ -180,7 +181,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch d: THE NUCLEAR MODEL IS NOT A DETAIL HERE.  These amplitudes are nuclear-overlap quantities: the operator
@@ -230,7 +231,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch e: THE Z-DEPENDENCE -- CLOSED, and the law is Z^4, not Z^3.
@@ -282,7 +283,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch f: THE ANAPOLE, and the mistake that only Hermiticity could catch.  Written last, because the anapole was
@@ -371,6 +372,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch g: THE ABSOLUTE SCALE, which until this branch existed was the one thing this module had NOT been tested
@@ -583,7 +585,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  22-Aug-2026
     #   [PROVENANCE: as branch a.]
     # Branch i: NUCLEAR DEFORMATION -- a gap made visible, and it is not the gap that was expected.

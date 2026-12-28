@@ -9,7 +9,7 @@ println("    the nuclear matrix element cancels in the alpha = (IC rate)/(gamma 
 println("    nuclear transition energy (settings.gammaEnergy) is the only externally-given quantity.")
 
 if  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last reproduced:  22-Oct-2026   ## both claims of the dated line below: ICC = 333.60223553412624
     #   identical across maxKappa=2,3,5, and 500.3079 > 333.6022 > 99.1099 > 21.6239 over 35,40,60,100 Ha
     # Last successful:  15-Aug-2026 -- verified: ICC identical (to all printed digits) across
@@ -71,6 +71,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last visit:  08-Nov-2026 (TIMED OUT at 500 s -- an overnight sweep cap; this branch's own comment below
     #                            already says the two SCF passes alone cost ~800 s each, so this is expected)
     # Last visit:  22-Oct-2026   ## alpha_K = 9.602494e-02 against the measured 0.0945(22), ratio 1.016
@@ -109,7 +110,7 @@ elseif  false
     #
 
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last visit:  22-Oct-2026   ## alpha_K = 1.530727e+03, against the no-vacancy 1544(1) of Table IV
     # Last successful:  unknown ...
     # Branch c: 119Sn, K-shell M4 alpha_K vs. Nica et al., Phys. Rev. C 89, 014303 (2014), Table IV
@@ -160,6 +161,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last visit:  22-Oct-2026   ## E1 3.2658e+03, M1 3.3360e+02, E2 4.3358e+05, M2 2.8184e+05,
     #   E3 3.2065e+07, M3 4.0524e+07 -- structure only, no literature claim
     # Last successful:  unknown ...

@@ -7,6 +7,7 @@ grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 2.0e-2, rb
 nuclearZ = 2.0;   noPoints = grid.NoPoints - 100
 
 if  false
+    # Last visit:  27-Dec-2026 (NOT RUN -- the package PyPlot is not installed)
     # Last successful:  unknown 
     # Define a full nuclear + Dirac-Fock-Slater potential
     wa   = Atomic.Computation(Atomic.Computation(), name="xx", grid=grid, nuclearModel=Nuclear.Model(nuclearZ), 
@@ -30,6 +31,7 @@ if  false
     ## plot(grid.r, ww.Zr)
     #
 elseif  true
+    # Last visit:  27-Dec-2026 (NOT RUN -- the package PyPlot is not installed)
     # Last visit:  20-Oct-2026 (NEEDS PyPlot, WHICH IS NOT A JAC DEPENDENCY)
     # Last successful:  unknown 
     # Generate ...
@@ -65,6 +67,7 @@ elseif  true
     plot(energies, phases2);   plot(energies, 1.005*phases3);   plot(energies, 1.01*phases4)
     #
 elseif true
+    # Last visit:  27-Dec-2026 (NOT RUN -- the package PyPlot is not installed)
     # Last visit:  16-Oct-2026 (RAISED -- see the sweep record)
     # Last successful:  unknown 
     # Compute and display single continuum orbital

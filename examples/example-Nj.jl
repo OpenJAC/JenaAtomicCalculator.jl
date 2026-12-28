@@ -5,7 +5,7 @@ setDefaults("unit: energy", "eV")
 setDefaults("print summary: open", "zzz-Empirical.sum")
 
 if  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  24-Jul-2026
     # Branch 1: H-like sequence DR, Empirical.dielectronicRecombinationPlasmaAlpha(eDist, iConf) via the
@@ -38,7 +38,7 @@ if  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  24-Jul-2026
     # Branch 2: He-like sequence DR, general Z-scaling formula (Sect. 3.2.2), for Fe XXV -- a classic
@@ -87,8 +87,8 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     #
-    # Last visit:  20-Oct-2026
     # Last successful:  24-Jul-2026
     # Branch 3: DR vs. RR -- the physical motivation for implementing DR at all. Same capture channel,
     #   Fe XXV (He-like) + e -> Fe XXIV (Li-like, ground state), computed two independent ways:

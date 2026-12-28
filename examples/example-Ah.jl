@@ -2,6 +2,7 @@
 println("Ah) Apply & test a mean-field basis, mean-field multiplets as well as a configuration-interaction (CI) expansions.")
 
 if  true
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ...
     # Compute 
     name        = "Oxygen 1s^2 2s^2 2p^4 ground configuration"

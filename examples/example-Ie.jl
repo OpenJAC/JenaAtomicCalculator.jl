@@ -30,7 +30,7 @@ println("Ie) Apply & test the StrongField module's AboveThresholdIonizationSchem
 # in example-If.jl, which is the lab record for that open question. lpMax = 1 is exact here, not a truncation:
 # for an l=0 (1s) initial state the rank-1 momentum operator's own triangle rule forbids every lp except 1.
 if  true
-    # Last visit:  10-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  10-Dec-2026   ## dominant peaks (order 1e-7) at eps_p/omega = 3.06, 3.91-4.08, 4.93-5.10,
     #                                 5.95-6.12, 6.97, 7.99 -- spaced by ~1.0 photon energy, limited by the
     #                                 0.17*omega grid; same positions and magnitudes as the 08-Dec-2026 run,

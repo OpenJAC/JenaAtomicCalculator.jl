@@ -10,11 +10,10 @@ k   = Basic(:k);     q   = Basic(:q );    K   = Basic(:K);     Q   = Basic(:Q);
 kk  = Basic(:kk);    qq  = Basic(:qq);    KK  = Basic(:KK);    QQ  = Basic(:QQ);
 
 if  true
+    # Last visit:  27-Dec-2026
     # Last visit:  14-Dec-2026 (re-run after a fix to the q-component naming scheme in expandSphericalTensorComponent/
     #                  expandSphericalMatrixElements; see below -- the description this date certifies is unchanged,
     #                  so the date is kept rather than withdrawn)
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
     # Last successful: 01-Sep-2026 -- the reductions were read and are as described below: the field components
     #                  come out separated from the electronic reduced matrix elements, with the 3-j symbols
     #                  collected into one Racah expression.
@@ -90,7 +89,7 @@ if  true
     wm6     = SphericalTensor.expandSphericalMatrixElements([me5s, me5]);       println("\n $me5s $me5");  @show wm6
 
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last visit:  14-Dec-2026 (bug fixed in src/; the OLD "Last successful" below is WITHDRAWN -- it had
     #                  certified a wrong result. Needs a fresh human read before "Last successful" is written
     #                  again.)

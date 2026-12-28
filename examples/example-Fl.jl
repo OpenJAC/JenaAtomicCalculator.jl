@@ -39,7 +39,7 @@ end
 
 
 if  true
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  23-Aug-2026
     #   [PROVENANCE: produced on Julia 1.10.9, with a Manifest re-resolved for 1.10 because the checkout's Manifest had
     #    been resolved under 1.12.6 on the maintainer machine.  Re-run there to confirm.]
@@ -126,8 +126,8 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
     # Last visit:  25-Dec-2026 (RAISED -- the file of example-Fi.jl branch a had been overwritten by branch a of this file within the same hour)
-    # Last visit:  24-Aug-2026
     # Last successful:  24-Aug-2026 ... seconds, once both computations exist.  THE COMPARISON IS NOW A REAL ONE:
     #   Cascade.EiiRateCoefficients turns both channels into the same quantity, so they can simply be divided.
     #   All in cm^3/s, Babushkin:
@@ -230,8 +230,7 @@ elseif  false
     #
 
 elseif  false
-    # Last visit:  07-Nov-2026   (NEEDS AN EARLIER BRANCH OF THIS FILE)
-    # Last visit:  18-Oct-2026 (NEEDS AN EARLIER BRANCH OF THIS FILE)
+    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
     # Last successful:  23-Aug-2026
     #   [PROVENANCE: as branch a.]
     #   P(double Auger) = 0.06245 for neon with 2s and 2p passive, and the self-projection limit came out at
@@ -288,8 +287,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026   (NEEDS AN EARLIER BRANCH OF THIS FILE)
-    # Last visit:  20-Oct-2026 (NEEDS AN EARLIER BRANCH OF THIS FILE)
+    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
     # Last successful:  24-Aug-2026
     #   Seconds on top of branch a; no amplitude is recomputed.
     #

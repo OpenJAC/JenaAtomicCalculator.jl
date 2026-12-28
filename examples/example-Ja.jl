@@ -2,6 +2,8 @@
 println("Ja) Apply & test the average-atom computations.")
 
 if  true
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (1 of 1 numbers on the claim line)
     # Last visit:  20-Oct-2026 (FAILED -- MethodError, Plasma.AverageAtomScheme's 9-argument form now wants Vector{Float64})
     #
     # Last successful:  08-Oct-2026
@@ -44,7 +46,8 @@ if  true
     wb          = perform(wa, output=true)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (1 of 1 numbers on the claim line)
     #
     # Last successful:  08-Oct-2026
     # Branch 2: the same boron system at T = 5 eV instead of 10 eV, to see how little the result moves.
@@ -234,7 +237,7 @@ elseif  false
     wb          = perform(wa, output=true)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  12-Oct-2026
     # Branch 6: THE DC CONDUCTIVITY WITH NOTHING FITTED -- the same aluminium plasma as Branches 4 and 5, but

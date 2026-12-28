@@ -6,7 +6,7 @@ setDefaults("unit: rate",   "1/s")
 setDefaults("print summary: open", "zzz-Empirical.sum")
 
 if  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  16-Jul-2026
     # Branch 1: Empirical.fluorescenceYield(Z) and Empirical.augerYield(Z) -- the KrauseAdopted2016 data set.
@@ -35,9 +35,8 @@ if  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     #
-    # Last visit:  18-Oct-2026
     # Last successful:  16-Jul-2026
     # Branch 2: Empirical.augerRate(iConf, fConf, ScaledHydrogenic()) -- empirical K-shell Auger rates
     #   from A_auger = A_rad (1 - omega_K)/omega_K, with A_rad the empirical K-alpha rate.

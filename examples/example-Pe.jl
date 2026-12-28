@@ -5,6 +5,7 @@ setDefaults("print summary: open", "zzz-PhotonScattering.sum")
 setDefaults("unit: energy", "eV")
 
 if  true
+    # Last visit:  27-Dec-2026 (TIMED OUT at 5400 s)
     # Last visit:  18-Oct-2026
     # Last successful:  unknown ... see the report below.
     #
@@ -91,10 +92,10 @@ if  true
     end
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last visit:      08-Nov-2026 (TIMED OUT at 500 s -- first time this branch has been run at all; five
     #                    separate PhotonScattering computations in one loop, so plausibly just heavy, not
     #                    examined further)
-    # Last visit:      12-Oct-2026
     # Last successful:  unknown ... not yet run.
     #
     # Branch b (THE PLANE-WAVE LIMIT, made quantitative): the same Rayleigh scattering at m = 0 and b = 0, with the

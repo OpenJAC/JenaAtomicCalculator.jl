@@ -25,7 +25,7 @@ println("If) Apply & test the StrongField module's AboveThresholdIonizationSchem
 # threshold that cancellation is less complete -- NOT proven, re-derive the Jacobi-Anger/Bessel-sideband
 # structure of StrongField.pulseShapeIntegral1 explicitly before trusting this beyond a hypothesis.
 if  false
-    # Last visit:  08-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  10-Dec-2026   ## the modulation's size/spacing is real, not a bug (see header comment
     #                                 above for the still-open WHY). Representative run, 08-Dec-2026: local
     #                                 maxima at eps_p/omega = 0.51, 1.02, 1.53, 2.04, spacing 0.51 +- 0.01

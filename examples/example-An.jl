@@ -4,7 +4,7 @@ println("An) Apply & test the bi-orthogonal transformation of two independently-
 using LinearAlgebra
 
 if  true
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  30-Jul-2026
     # Branch a: Stage 1 -- orbital biorthogonalization. Generates an initial- and a final-state multiplet
     #   via two INDEPENDENT SCF processes (exactly as example-Da.jl does today), then confirms two things:
@@ -110,7 +110,7 @@ elseif  true
     println("     best match (allowing for the usual overall-sign ambiguity of an eigenvector) = $(min(diffPlus,diffMinus))")
     #
 elseif  false
-    # Last visit:  09-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last reproduced:  09-Nov-2026 (8 of 8 numbers of the REPORT table below)
     # Last successful:  09-Nov-2026   M1 4.702e-04 /s and E2 Babushkin 2.621e-01 /s with term-dependent 2p
     #   orbitals, against M1 4.030e-04 /s and E2 Babushkin 6.698e-02 /s with one shared set; E2 Coulomb is
@@ -359,7 +359,7 @@ elseif  false
     perform(compShared; output=true)
     #
 elseif  false
-    # Last visit:  13-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  13-Dec-2026   ## term-dependence on the two CF-sound E1 lines is +5.1%/+3.3% and
     #   +0.5%/-5.2% (Coulomb/Babushkin) -- small but, unlike branch d, TRUSTWORTHY (CF >= 0.44 throughout).
     #   The 3D2->3P2 energy (8.48-8.58 eV) checks against NIST's 7.941 eV to 6.8-8.1%, and its rate against

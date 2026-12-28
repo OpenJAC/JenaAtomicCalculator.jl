@@ -5,7 +5,7 @@ setDefaults("print summary: open", "zzz-PhotonScattering.sum")
 setDefaults("unit: energy", "eV")
 
 if  true
-    # Last visit:       24-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  24-Dec-2026 ... sigma = 5.063796e-15 (Coulomb), 1.703401e-14 a.u. (Babushkin) at 1 eV; ratios 16.155 and 16.637 per
     #                   doubling of the photon energy; distribution 1.50000, 0.75000, 1.50000 at 0, 90 and 180 degrees.
     #                   The date rests on the physics: Rayleigh's omega^4 law, the absolute scale and the angular distribution agree with
@@ -61,7 +61,7 @@ if  true
     wb = perform(wa; output=true)
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... not yet run.
     #
     # Branch b (the guard, deliberately provoked): the same computation with an intermediate basis that does NOT
@@ -217,7 +217,7 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... this branch is a CALIBRATION, not a physics result; see the report.
     #
     # Branch d (CALIBRATING THE REDUCED DIPOLE): is MultipoleMoment.dipoleAmplitude the standard reduced
@@ -428,8 +428,8 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:  25-Dec-2026
-    # Last reproduced:  25-Dec-2026 (2 of 2 numbers on the claim line)
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (2 of 2 numbers on the claim line)
     # Last successful:  24-Dec-2026 ... sigma = 2.146939e-08 a.u. (1s -> 1s, 0.30 a.u.) and 5.240648e-09 a.u. (1s -> 2s, 0.42 a.u.)
     #                   The date rests on the physics: polarizabilities and Raman cross sections agree with exact non-relativistic values up
     #                   to relativistic corrections, and both gauges agree.
@@ -475,7 +475,7 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last reproduced:  25-Dec-2026 (3 of 3 numbers on the claim line, to the digits quoted)
     # Last successful:  24-Dec-2026 ... hydrogen at 0.75 a.u.: sigma = 4.4576e-08 (1s -> 1s) and 1.4535e-09 a.u. (1s -> 2s); uranium at
     #                   200 keV: sigma = 1.8026e-08 a.u.

@@ -5,8 +5,7 @@ setDefaults("print summary: open", "zzz-PhotonScattering.sum")
 setDefaults("unit: energy", "eV")
 
 if  true
-    # Last visit:  07-Nov-2026
-    # Last visit:      22-Aug-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  22-Aug-2026
     #
     #   DATED, and it is the FIRST dated branch of the P series.  Rule 7 asks for verification of physical

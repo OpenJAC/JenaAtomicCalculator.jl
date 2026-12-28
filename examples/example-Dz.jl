@@ -180,7 +180,7 @@ elseif  false
     println(">>> a quantified box-resolution ceiling, not an open question; see the REPORT above.")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last visit:  06-Nov-2026   ## COUPLED-KAPPA FIX CHANGES THIS BRANCH QUALITATIVELY, NOT JUST BY A FACTOR.
     #                                kappa=-2/kappa=+1 pooled into ONE diagonalization (symmetry 1-) now shows
     #                                a SHARP, asymmetric feature across the same scan that was a smooth ramp

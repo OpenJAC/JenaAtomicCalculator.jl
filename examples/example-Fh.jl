@@ -96,7 +96,7 @@ grid = Radial.Grid(Radial.Grid(true); rnt = 4.0e-6, h = 5.0e-2, hp = 0.8e-2, rbo
 
 
 if  true
-    # Last visit:      07-Aug-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 07-Aug-2026 ... 1015 s at maxKappa = 40; 8 lines (4 energies x 2 final levels), written
     #                  to zzz-cascade-impact-excitation-computations-<date>.jld.  Collision strengths, summed
     #                  over the two 2p levels:
@@ -128,7 +128,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last visit:  08-Nov-2026 (TIMED OUT at 500 s)
     # Last visit:  07-Nov-2026   (TIMED OUT at 500 s)
     # Last successful: 07-Aug-2026 ... the Bethe slope reproduced to 0.8%; see below.
@@ -186,8 +186,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026   (NEEDS AN EARLIER BRANCH OF THIS FILE)
-    # Last visit:      07-Aug-2026
+    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
     # Last successful: 07-Aug-2026 ... seconds, since no amplitude is recomputed.  For 1s -> 2p_1/2:
     #                      T [K]      5.0e5      1.0e6      2.0e6      5.0e6      1.0e7
     #                      Upsilon   0.04307    0.04311    0.04374    0.04856    0.05795
@@ -299,7 +298,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:      18-Aug-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 18-Aug-2026 ... 75 s; 35 capture resonances from 6 of the 24 defined steps.
     #                      E_res         389.7 ... 396.6 eV        (predicted window 367.4 ... 435.4 eV)
     #                      A_a           5.27e+03 ... 1.02e+13 1/s,  summing to 5.03e+13 1/s

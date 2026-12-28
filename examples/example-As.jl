@@ -30,7 +30,7 @@ println("As) Apply & test the DalgarnoLewis module: a direct inhomogeneous-equat
 # still open.
 
 if  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  11-Oct-2026
     # Branch (a): THE IDENTITY ITSELF, COULOMB GAUGE. Solve for chi in the 2p_1/2 channel, driven by an E1
     # operator from H's 2s orbital at omega = 0.3 a.u., then form <1s||E1||chi> two ways: directly from chi, and
@@ -73,7 +73,7 @@ if  false
     println(">> ratio direct/explicit-sum       = $(directAmplitude/explicitSum)   (must be 1.000000 to within the solver's own accuracy)")
     #
 elseif  false
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  11-Oct-2026
     # Branch (b): THE SAME IDENTITY, BABUSHKIN GAUGE -- fixed 11-Oct-2026. `DalgarnoLewis.solve`/`.amplitude`
     # now route the Babushkin gauge through `DalgarnoLewis.amplitudeKernel`, Grant's (1974) eq (4.11) applied
@@ -117,7 +117,7 @@ elseif  false
     println(">> ratio direct/explicit-sum       = $(directAmplitude/explicitSum)   (must be 1.000000 to within the solver's own accuracy)")
     #
 elseif  true
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  13-Oct-2026 -- THE PREFACTOR FIX (challenge S5) CLOSES THE GAP. Both gauges now give
     # 8.229061 /s (Coulomb 8.22906136, Babushkin 8.22906126 -- agree to 8 figures), matching Amaro et al.,
     # J. Phys. A 44, 245302 (2011)'s precise relativistic value 8.22906 /s almost exactly -- closer than to the
@@ -213,8 +213,8 @@ elseif  true
             "(challenge S5) closes the gap entirely. The remaining ~1e-5 relative residual is consistent with " *
             "basis/box truncation at this grid, not a further physics gap.")
 elseif  false
+    # Last visit:  27-Dec-2026
     #
-    # Last visit:  18-Oct-2026
     # Last successful:  14-Oct-2026
     # Branch (d): THE FIRST FEW-ELECTRON TEST THIS MACHINERY HAS EVER HAD, AND THE FIRST AWAY FROM Z = 1.
     #

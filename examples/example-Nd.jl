@@ -45,7 +45,7 @@ if  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  17-Jul-2026
     # Branch 2: Empirical.impactExcitationCrossSection(energies, iConf, fConf, VanRegemorter1962(); aSource=..) --
@@ -117,8 +117,8 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     #
-    # Last visit:  18-Oct-2026
     # Last successful:  17-Jul-2026
     # Branch 4: Empirical.forbiddenExcitationCrossSection/PlasmaAlpha(..., ConstantCollisionStrength()) --
     #   electron-impact excitation of an optically forbidden (M1 or E2) transition via a constant, order-unity

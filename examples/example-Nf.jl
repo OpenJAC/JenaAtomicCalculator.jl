@@ -5,6 +5,7 @@ setDefaults("unit: energy", "eV")
 setDefaults("print summary: open", "zzz-Empirical.sum")
 
 if  false
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  17-Jul-2026
     # Branch 1: Empirical.stoppingPower(energies, projectile, material, approx) -- the four approximations
@@ -40,7 +41,7 @@ if  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  17-Jul-2026
     # Branch 2: the Quantity relation -- stopping power vs. stopping cross section.

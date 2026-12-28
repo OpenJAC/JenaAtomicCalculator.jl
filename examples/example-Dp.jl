@@ -30,7 +30,7 @@ println("    of the residual ion.")
 
 
 if  true
-    # Last visit:      25-Aug-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 25-Aug-2026
     #
     # Branch a: THE REFERENCE CASE AND THE SHAPE OF THE SPECTRUM -- K-shell Coulomb ionization of helium-like
@@ -122,7 +122,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful: 25-Aug-2026
     #
     # Branch c: THE ALIGNMENT OF THE RESIDUAL ION, which is the property this module shares with CoulombExcitation

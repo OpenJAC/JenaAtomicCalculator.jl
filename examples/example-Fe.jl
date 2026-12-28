@@ -87,12 +87,11 @@ grid = Radial.Grid(Radial.Grid(false); rnt = 4.0e-6, h = 5.0e-2, hp = 0.6e-2, rb
 
 
 if  true
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     #                  zzz-cascade-photoabsorption-computations-<date>.jld.  Left at "Last visit" because this
     #                  branch produces amplitudes rather than a comparable observable; it is verified through
     #                  branches b-d, which consume exactly this file.
     #
-    # Last visit:      23-Aug-2026
     # Last successful: 23-Aug-2026 ... 18.9 s warm.  Both halves of the photoabsorption scheme run: the DIRECT
     #                  part gives 12 photoionization lines in two steps, the RESONANT part 26 photoexcitation
     #                  lines in two more, written to zzz-cascade-photoabsorption-computations-<date>.jld.
@@ -119,7 +118,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:      06-Aug-2026
+    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
     # Last successful: 06-Aug-2026 ... ~3 s.  Peak 93.2 Mb at 287.6 eV on the paper's mesh, 122.5 Mb at
     #                  287.49 eV converged; the resonance position agrees with the measurement of Mueller et
     #                  al. and the height is of the measured order.  See the assessment above, including the
@@ -148,9 +147,8 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026   (NEEDS AN EARLIER BRANCH OF THIS FILE)
-    # Last visit:      06-Aug-2026
-    # Last reproduced:  16-Oct-2026 (4 of 4 numbers on the claim line)
+    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
+    # Last reproduced:  27-Dec-2026 (4 of 4 numbers on the claim line)
     # Last successful: 06-Aug-2026 ... three spectra, <1 s.  Level 1 peaks at 287.6 eV and level 2 at
     #                  288.4 eV on the paper's mesh (287.49 / 288.36 converged), and the 90:10 admixture is
     #                  the exact weighted superposition of the two to 5.2e-5.

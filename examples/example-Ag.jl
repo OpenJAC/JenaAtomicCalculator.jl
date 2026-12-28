@@ -2,6 +2,7 @@
 println("Ag) Apply & test the jj-LS transformation of levels from a given multiplet.")
 
 if  false
+    # Last visit:  27-Dec-2026
     # Last successful:  18-Aug-2026
     # Branch a: ONE open shell -- baseline, uses the existing (trusted) LSjj.OneOpenShell code path;
     #   no recoupling coefficient needed at all.
@@ -11,6 +12,7 @@ if  false
     wb = perform(wa)
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last successful:  18-Aug-2026
     # Branch b: TWO open shells -- exercises LSjj.GeneralOpenShells(2) (Gaigalas, Atoms 14, 20 (2026),
     #   Eq. 17), routed to by Basics.extractFromConfiguration(Basics.OpenShellNumber(),...). Verified
@@ -23,7 +25,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  18-Aug-2026
     # Branch c: THREE open shells -- exercises LSjj.GeneralOpenShells(3). The formerly-existing
     #   LSjj.ThreeOpenShells code (never independently validated before -- present in the file for years
@@ -41,7 +43,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  18-Aug-2026
     # Branch d: FOUR open shells -- exercises LSjj.GeneralOpenShells(4); no prior hand-derived code
     #   exists for this shell count, so this is the first-ever 4-open-shell jj-LS transformation in JAC.
@@ -58,6 +60,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last successful:  18-Aug-2026
     # Branch e: FIVE open shells -- exercises LSjj.GeneralOpenShells(5), representative of the kind of
     #   configuration that can arise from inner-shell holes in a cascade (multiple simultaneously open
@@ -69,8 +72,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  18-Aug-2026
     # Branch f: GROUND-LEVEL CLASSIFICATION of an open d-shell, Co^2+ (Co III) 3d^7, against NIST ASD.
     #   A d^7 shell is a control case: it is covered by the LS_jj_d_7 table that JAC has always carried, so
@@ -98,7 +100,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  18-Aug-2026
     # Branch g: GROUND-LEVEL CLASSIFICATION of an open f-shell, Dy^3+ (Dy IV) 4f^9, against NIST ASD.
     #   THIS BRANCH EXERCISES THE WORK OF 10-Aug-2026 and could not have been run before it. Two things had

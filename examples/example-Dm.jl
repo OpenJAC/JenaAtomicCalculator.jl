@@ -127,7 +127,7 @@ if  true
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... (see REPORT -- absolute magnitude not yet trustworthy, see finding above)
     # Branch 2: new, minimal illustrative case for Na-like Fe (Fe XVI, Z=26), directly testing the user's own
     #   hypothesis: [Ne] 3s (10d) --> [Ne] 3p^2 -- does this internal-recombination channel compete with (or

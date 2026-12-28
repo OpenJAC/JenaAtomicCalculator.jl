@@ -4,7 +4,8 @@ setDefaults("print summary: open", "zzz-PhotonScattering.sum")
 setDefaults("unit: energy", "eV")
 
 if  true
-    # Last visit:       25-Dec-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (3 of 3 numbers on the claim line)
     # Last successful:  25-Dec-2026 ... sigma = 5.7036e-09, 6.2585e-09 and 3.2416e-09 a.u. (Babushkin) at 20.4, 27.2 and 54.4 eV
     #                   The date rests on the physics: the energy and angular distributions agree with exact non-relativistic values.
     #

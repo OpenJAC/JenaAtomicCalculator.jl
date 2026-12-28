@@ -11,7 +11,7 @@ println("    product through the KLL resonances; and Phys. Rev. Lett. 74 (1995) 
 println("    observation of the Fano asymmetry in uranium.")
 
 if  true
-    # Last visit:  26-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  26-Dec-2026 -- beta_2 = -1 for the capture into an s shell; equal to PhotoRecombination in all digits
     # Branch a: THE RR LIMIT IS EXACT.  With includeDR = false the module must reproduce PhotoRecombination digit for
     #   digit, and not merely closely: `toPhotoRecombinationLine` packages the very same amplitudes into a
@@ -90,7 +90,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  26-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  26-Dec-2026 -- the dielectronic resonance strength is reproduced to 1e-7
     # Branch b: THE DR LIMIT.  The resonant amplitude is added to the direct one without any further constant.  A missing factor would
     #   make every interference term wrong.  This branch therefore tests that the resonant term alone gives the standard dielectronic
@@ -166,7 +166,8 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  26-Dec-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (1 of 1 numbers on the claim line)
     # Last successful:  26-Dec-2026 -- the interference vanishes at the resonance and changes sign there; beta_2 tends to -1 far from it
     # Branch c: THE INTERFERENCE ITSELF, Li-like Fe23+ across one KLL resonance.  Both terms on, scanning the electron
     #   energy through the 1s 2s^2 2p level 4 (J = 1-) resonance in units of its own width Gamma_d = 0.2983 eV.  The
@@ -257,7 +258,8 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  26-Dec-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (1 of 1 numbers on the claim line)
     # Last successful:  26-Dec-2026 -- the interference vanishes at the resonance and changes sign there; beta_2 tends to -1 far from it
     # Branch d: HIGH Z, where the two processes become comparable.  Li-like Xe51+ (Z = 54), the same KLL structure, now
     #   through the 1s 2s^2 2p level 2 (J = 1-) resonance at 20551.5 eV.  The radiative width has grown by roughly Z^4 --

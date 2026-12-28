@@ -21,8 +21,7 @@ if      false
          Basics.displayConfigurations(stdout, wa, longForm=true, details="He + Ar + Xe")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Add, excite or remove electrons from some reference configurations
     # ------------------------------------------------------------------
     fromShells = Basics.generateShellList(5, 5, 2)
@@ -35,7 +34,7 @@ elseif  false
          Basics.displayConfigurations(stdout, wa, longForm=true, details="1 removed electron")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Add, excite or remove electrons due to given atomic processes
     # -------------------------------------------------------------
     fromShells = [Shell("3s"), Shell("3p")]
@@ -58,8 +57,8 @@ elseif  false
          Basics.displayConfigurations(stdout, wg, longForm=true, details="ForRasExcitations")
     #
 elseif  true
+    # Last visit:  27-Dec-2026
     # Last visit:  07-Nov-2026   (repaired -- removed a dead include("test-code.jl") that blocked the whole file)
-    # Last visit:  16-Oct-2026
     # Add, excite or remove electrons due to given atomic processes
     # -------------------------------------------------------------
     conf        = Configuration("1s^2 2s^2 2p^2")
@@ -72,7 +71,7 @@ elseif  true
          Basics.displayConfigurations(stdout, wa[2], longForm=true, details="ForDielectronicRecombination: final confs")
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Add, excite or remove electrons due to given atomic processes
     # -------------------------------------------------------------
     fromShells  = [Shell("3s"), Shell("3p")]
@@ -87,7 +86,7 @@ elseif  false
          Basics.displayConfigurations(stdout, ByNumber([7, 8, 9, 10, 11]), wb, longForm=false, details="ForHollowIons")
     #
 elseif  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     #
     # Generate and extract configurations by applying additional restrictions
     # -----------------------------------------------------------------------
@@ -105,6 +104,7 @@ elseif  false
     wc           = Basics.generateConfigurations(themeB, [xeConf])
                    Basics.displayConfigurations(stdout, wc, details="... generate by RestrictExcitations")
 elseif  false
+    # Last visit:  27-Dec-2026
     # Generate relativistic configurations
     # ------------------------------------
     conf = Configuration("[Ar] 4s 4p")
@@ -113,8 +113,7 @@ elseif  false
     wc = Basics.generateConfigurations(RelativisticConfigurations(), xeConf);                           @show wc
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  16-Oct-2026
+    # Last visit:  27-Dec-2026
     # Extract some particular single configuration
     # -------------------------------------------- 
     name        = "Oxygen 1s^2 2s^2 2p^4 ground configuration"
@@ -146,7 +145,7 @@ elseif  false
     wf = Basics.extractConfiguration(LeadingConfigurationR(), mp.levels[9]);                            @show wf
     #
 elseif  false 
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Extract selected configurations from large configuration lists
     # --------------------------------------------------------------
          Basics.displayConfigurations(stdout, allConfs, longForm=true, details="allConfs")
@@ -156,7 +155,7 @@ elseif  false
          Basics.displayConfigurations(stdout, wb, longForm=true, details="ByNumber([2, 18])")
     #
 elseif  false
-    # Last visit:  20-Oct-2026 (NEEDS AN EARLIER BRANCH OF THIS FILE)
+    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
     # Extract selected configurations from given lists or information about them
     # -------------------------------------------------------------------------- 
     # `basis` is built by an earlier branch of this file (line 118).
@@ -187,7 +186,7 @@ elseif  false
     we = Basics.extractConfigurations(TotalAM(false, [AngularJ64(2)]), refConfigs);                     @show we
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Extract information from a single (relativistic) configuration
     # --------------------------------------------------------------
     name        = "Oxygen 1s^2 2s^2 2p^4 ground configuration"
@@ -209,8 +208,7 @@ elseif  false
     wj = Basics.extractFromConfiguration(ClosedSubshells(), "[Xe]");                                    @show wj
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Extract parity, is-occupied and multiplicity from a single standard or relativistic configuration
     # -------------------------------------------------------------------------------------------------
     conf = Configuration("[Ar] 4p");   coreConf = Configuration("[Ne]");   innerConf = Configuration("[He] 2s^2 2p^4 3s 3p^6")
@@ -236,7 +234,7 @@ elseif  false
     wc = Basics.extractFromConfigurations(ClosedShells(), allConfs);                                    @show wc
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Extract information from a list of configurations    
     # -------------------------------------------------
     fromShells = [Shell("3s"), Shell("3p")]
@@ -254,7 +252,7 @@ elseif  false
     wj = Basics.extractFromConfigurations(OccupationDifference(), wh[1], wh[2]);                        @show wj
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Display configurations with additional information 
     # --------------------------------------------------
     fromShells = Basics.generateShellList(5, 5, 2)

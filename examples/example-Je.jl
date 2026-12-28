@@ -22,8 +22,8 @@ println("Je) Plasma.CollisionalRadiativeScheme: kinetic (non-LTE) level populati
 
 
 if true
+    # Last visit:  27-Dec-2026
     #
-    # Last visit:      04-Aug-2026
     # Last successful: unknown ... BLOCKED, see the 04-Aug-2026 report below (no-CI level set)
     #
     # Branch a: 7-level He-like carbon (1s^2, 1s2s, 1s2p), the scheme's own first validation target --
@@ -161,6 +161,7 @@ if true
     wb = perform(computation, output=true)
     #
 elseif false
+    # Last visit:  27-Dec-2026 (RAISED -- the grid is too coarse for the 322 Ha electron, as on 08-Nov-2026)
     # Last visit:  25-Dec-2026 (RAISED -- the mesh has only 18 points per oscillation for the 322 Ha electron, as on 08-Nov-2026)
     #
     # Last visit:      08-Nov-2026 (RAISED -- Continuum.normalizeOrbitalCoulombFunctions() CANNOT BE TRUSTED

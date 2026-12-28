@@ -112,7 +112,7 @@ omegaOfLambda(lambda_A) = convertUnits("energy: from eV to atomic", 12398.42 / l
 
 
 if  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  09-Aug-2026
     #
     # a) The line list.  Computation only: which bound-bound transitions of Sr^+ exist in the window, at what
@@ -188,7 +188,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last reproduced:  07-Nov-2026 (thick end exact to all printed digits at scale 1e0/1e2; thin end 4000A
     #   9.473817e+05 against quoted 9.474e+05, 15000A Cou/Bab 1.136490e+03/3.791241e+03 against quoted
     #   1.137e+03/3.791e+03) -- also confirms the "BOX TOO SMALL" warning this branch prints (priority list
@@ -251,7 +251,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  09-Aug-2026
     #
     # d) The two parameters a light-curve model varies: the expansion time and the temperature.
@@ -327,7 +327,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last visit:       18-Aug-2026 ... the numbers below NO LONGER REPRODUCE.  Under 6694e27, which
     #                   restructured PhotoEmission.amplitude into amplitudeAndCancellation and so moved every
     #                   oscillator strength, this branch gives bound-bound Planck 1.42255e-02 and the
@@ -416,7 +416,8 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:      18-Aug-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (1 of 1 numbers on the claim line)
     # Last successful: 18-Aug-2026 ... 4 min.  The hand arithmetic and JAC agree to every digit printed:
     #                      kappa BY HAND   3.29632e+00 cm^2/g        ratio hand/JAC = 1.00000000
     #                      kappa FROM JAC  3.29632e+00 cm^2/g
@@ -520,8 +521,8 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  20-Oct-2026
-    # Last reproduced:  20-Oct-2026 (3 of 3 numbers on the claim line)
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (3 of 3 numbers on the claim line)
     # Last successful: 18-Aug-2026 ... 4 min.  One bin centred at 4500 A, on the resonance doublet:
     #                      Delta-lambda [nm]     kappa [cm^2/g]      kappa * Delta-lambda
     #                             10.0            2.37271e-01           2.37271e+00

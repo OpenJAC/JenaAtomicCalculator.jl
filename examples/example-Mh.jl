@@ -6,6 +6,7 @@ setDefaults("print summary: open", "zzz-ForPedestrians.sum")
 
 
 if  false
+    # Last visit:  27-Dec-2026
     # Last successful:  28Jun2026
     # K-hole decay cascade in Ne: charge state distribution after KLL Auger and radiative decay.
     # Initial: 1s vacancy in neutral Ne (9 electrons); 3 electron-loss steps cover KLL and
@@ -15,6 +16,7 @@ if  false
     computeChargeStateDistribution(Basics.ForStepwiseDecay(3), initialConfigs)
     #
 elseif  true
+    # Last visit:  27-Dec-2026
     # Last successful:  28Jun2026
     # L-hole (2p hole) decay cascade in Ar: charge state distribution after LMM Auger and radiative decay.
     # Initial: 2p vacancy in neutral Ar (17 electrons); 2 electron-loss steps cover LMM and

@@ -69,6 +69,7 @@ if  true
     println(">>> a wrong wiring of it could not pass this check by accident.")
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last successful:  20-Oct-2026   ## measured/target = 1.007217 -- within the ~0.4% finite-window
     #                                    truncation plus a small real tail from the NEXT E1-allowed
     #                                    resonance, 32 eV away

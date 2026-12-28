@@ -25,7 +25,8 @@ println("Ik) Apply & test the HighHarmonics module's computeHarmonicSpectrum: a 
 # reimplementing that same sum independently (by hand, from a separately-computed v(t)) and comparing. This
 # checks the CODE, not an unestablished physical fact about this particular short/truncated test case.
 if  false
-    # Last visit:  11-Dec-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (5 of 5 numbers on the claim line)
     # Last successful:  11-Dec-2026   ## |S(q)|^2:  q=1  2.1931762e+02,  q=2  7.6454737e-01,  q=3  1.5182777e-01,
     #                                 q=4  3.8223646e-02,  q=5  4.3332270e-03  (34 points, 0 to 0.75*Tp,
     #                                 spacing 10 a.u.);  independent-reimplementation reldev 0 to 1.3e-16.

@@ -5,7 +5,7 @@ setDefaults("unit: energy", "eV")
 setDefaults("print summary: open", "zzz-Semiempirical.sum")
 
 if  false
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  14-Jul-2026
     # Branch 1: Subshell binding energies -- compare all three tabulations for Ne (Z=10).
@@ -42,7 +42,7 @@ if  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  14-Jul-2026
     # Branch 2: Configuration binding energies -- all three tabulations.
@@ -101,8 +101,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  14-Jul-2026
     # Branch 5: estimateSlaterZeff -- Slater's (1930) empirical screening rules.

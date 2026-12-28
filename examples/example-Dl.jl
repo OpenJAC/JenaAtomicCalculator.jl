@@ -63,6 +63,7 @@ grid = Radial.Grid(Radial.Grid(true), rnt = 4.0e-6, h = 5.0e-2, hp = 0.8e-2, rbo
 
 
 if  false
+    # Last visit:  27-Dec-2026
     # Last successful:  13-Aug-2026  (re-verified after c1f1d3a; see the note at the end of the REPORT)
     # --- Branch a: H-like C5+ (Z=6), 1s --> 2p, electron-impact excitation at a ladder of impact energies.
     #
@@ -145,6 +146,7 @@ if  false
     # reproduce exactly. The anchor holds.
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last visit:  16-Oct-2026 (TIMED OUT at 500 s)
     # --- Branch b: He-like C V (Z=6), 1s^2 1S_0 --> the n=2 manifold. THREE analytic behaviours in one run.
     #
@@ -234,7 +236,7 @@ elseif  false
     # with a published R-matrix or Coulomb-Born-Exchange table for C V.
     #
 elseif  false
-    # Last visit:  04-Aug-2026
+    # Last visit:  27-Dec-2026
     # --- Branch c: the RATE-COEFFICIENT path. Deliberately REDUCED -- an overview, not an accurate computation.
     #
     # The goal here is NOT a converged number. It is to find out what the calcRateCoefficient = true code path
@@ -338,9 +340,10 @@ elseif  false
     # consistency, and alpha(T) here has not been compared with any published rate.
     #
 elseif  false
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (3 of 3 numbers of the correction of 01-Sep-2026 below:  112.83, 133.08 and the slope 22.10)
     # Last visit:  08-Nov-2026 (TIMED OUT at 500 s -- an overnight sweep cap; this branch's own REPORT below
     #                            already measured 13:38 (818 s) by hand, so this is expected, not a regression)
-    # Last visit:  04-Aug-2026
     # --- Branch d: Na-like Mg II (Z=12), 3s --> 3p. The original intent of this file, on the current API, plus a
     #     CROSS-MODULE self-consistency test that none of the other branches can do.
     #
@@ -466,7 +469,7 @@ elseif  false
     # the amplitude itself, and is deliberately left to a separate session.
     #
 elseif  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # --- Branch e: F-like Ne+ (Z=10), 2p^5 2P_3/2 --> 2P_1/2. The cheapest branch, and the most different.
     #
     # ESTIMATE BEFORE RUNNING: 1 pair x 4 energies = 4 lines. Branch a) cost ~3.5 min per line at maxKappa = 120

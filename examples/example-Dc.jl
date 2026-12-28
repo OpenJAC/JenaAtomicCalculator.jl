@@ -61,7 +61,7 @@ if  true
     perform(wa)
     #
 elseif false
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  2-Aug-2026
     # Branch B: Aluminium 3p (valence) subshell photoionization near threshold.
     #
@@ -114,7 +114,7 @@ elseif false
     perform(wa)
     #
 elseif false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  2-Aug-2026
     # Branch D: Xenon 4d subshell photoionization, 70-150 eV -- the classic "4d giant resonance" test case.
     #
@@ -145,6 +145,7 @@ elseif false
     perform(wa)
     #
 elseif false
+    # Last visit:  27-Dec-2026
     # Last successful:  2-Aug-2026
     #   CAUTION, 07-Nov-2026 (priority list item 9): this branch now raises `Continuum.normalizeOrbitalPureSine():
     #   STOP` under the file's own "pure sine" default (line 6) at e_p = 19.8 eV, the exact point quoted two lines

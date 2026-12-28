@@ -15,6 +15,7 @@ println("    intensity-ratio Te diagnostic).")
 
 
 if  true
+    # Last visit:  27-Dec-2026 (RAISED -- the grid is too coarse for the fastest continuum electron)
     # Last visit:  08-Nov-2026 (RAISED -- see priority item 9)
     # Last visit:  07-Nov-2026   (RAISED -- see priority item 9)
     # Last visit:  20-Oct-2026
@@ -109,7 +110,7 @@ if  true
     wb = perform(computation, output=true)
     #
 elseif  true
-    # Last visit:  25-Dec-2026 (RAISED -- the normalization of the slowest continuum electron cannot be trusted on this grid)
+    # Last visit:  27-Dec-2026 (RAISED -- the normalization of the slowest continuum electron cannot be trusted on this grid)
     # Last visit:  08-Nov-2026 (RAISED -- see priority item 9)
     # Last visit:  07-Nov-2026   (RAISED -- see priority item 9)
     # Last visit:  20-Oct-2026

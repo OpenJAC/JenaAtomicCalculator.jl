@@ -244,7 +244,7 @@ elseif false
     end
     #
 elseif false
-    # Last visit:  20-Oct-2026 (RAISED AS DESIGNED -- this branch is a guard test, and BOTH its guards fired)
+    # Last visit:  27-Dec-2026 (RAISED AS DESIGNED -- this branch is a guard test)
     # Last successful:  unknown ... (a guard test; the date is the maintainer's to set -- Rule 7)
     # Branch e: THE TWO GUARDS, AND THIS BRANCH IS SUPPOSED TO RAISE.  Completing it would be the defect.
     #
@@ -293,7 +293,7 @@ elseif false
     println(">> IF THIS LINE IS REACHED THE GUARD IS BROKEN -- the call above must have raised.")
     #
 elseif false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... (Rule 7: the conductor limit is checked against an EXACT 1/4 that needs no
     #   literature, and the three limits and the per-pole factor are algebra, but the silica-like number itself
     #   has no published counterpart -- so the judgement, and the date, are the maintainer's)
@@ -402,7 +402,8 @@ elseif false
     end
     #
 elseif true
-    # Last visit:  23-Oct-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (4 of 4 numbers on the claim line)
     # Last successful:  23-Oct-2026   ## alpha_core(0) = 1.277831 a.u., alpha_core(1064 nm) = 1.278686 a.u.,
     #   enhancement +0.0670 % -- box/frequency-converged and correctly UNSCREENED; the 1.351x gap against the
     #   published RRPA 0.9457 is the separately-tracked exchange/screening question (item 75/S30), not a

@@ -4,7 +4,7 @@ println("    B-spline R-matrix engine (Rmatrix.jl, Stages R-1 through R-7) -- Be
 setDefaults("print summary: open", "zzz-PhotoIonizationRmatrix.sum")
 
 if  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... see the report below.
     #
     # Branch a (THE BASIC CASE, single open channel): the bound (N+1)-electron system Be^+ (1s^2 2s, J=1/2,
@@ -57,7 +57,7 @@ if  true
     #   this number; a maintainer judgement of "Last successful" is what is missing here, not a re-run.
 
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     #
     # Branch b (THE OTHER DIPOLE-ALLOWED PARTIAL WAVE): the SAME Be^+ -> Be^2+ transition, but via kappa = -2
     #   (p3/2) instead of kappa = 1 (p1/2), reaching the final symmetry (J=3/2, parity -) -- the second of the
@@ -100,7 +100,7 @@ elseif  false
     #   since both branches share the same target and initial level.
 
 elseif  false
-    # Last visit:  22-Dec-2026
+    # Last visit:  27-Dec-2026
     #
     # Branch c (THE DENSITY-OF-STATES CAVEAT, MADE VISIBLE): the SAME branch-a case, run twice at two
     #   different continuumEnergyCutoff values (a sparser and a denser ladder), to show DIRECTLY what this

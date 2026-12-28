@@ -2,7 +2,7 @@
 println("Cj) Apply & test the MultipolePolarizibility module with ASF from an internally generated multiplet.")
 
 if  false
-    # Last visit:  16-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... (see comparison-to-literature note below; date NOT set since the
     #   result does not yet match the known exact value -- Rule 7).
     # Branch a: hydrogen 1s static electric-dipole polarizability -- the one case with an EXACT, textbook
@@ -40,7 +40,7 @@ if  false
     println(">> ratio computed/exact [Babushkin] = $(outcome.alpha0.Babushkin/4.5)")
     #
 elseif false
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... (exploratory: high-n perturbers are NOT physically accurate bound
     #   states at this grid/basis size -- see module docstring -- so no literature-comparison date applies).
     # Branch b: same H(1s) system as branch a, but with a MUCH larger perturber multiplet (np, n=2..45)
@@ -116,8 +116,8 @@ elseif false
     println(">> ratio computed/exact [Babushkin] = $(outcome.alpha0.Babushkin/4.5)")
     #
 elseif true
+    # Last visit:  27-Dec-2026
     #
-    # Last visit:  18-Oct-2026
     # Last successful:  14-Oct-2026
     # Branch C: Li [He]2s STATIC DIPOLE POLARIZABILITY -- AND THE LESSON IS THAT THE MEAN FIELD MATTERS FAR
     #   MORE THAN THE PERTURBER COUNT.
@@ -234,8 +234,8 @@ elseif  false
     end
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     #
-    # Last visit:  18-Oct-2026
     # Last successful:  13-Oct-2026
     # Branch E: THE PSEUDO-CONTINUUM -- how to get the CONVERGED polarizability rather than a lower bound.
     #
@@ -276,7 +276,7 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  unknown
     # Branch F: A REAL ATOM, AND THE UNIT THAT HAS ALREADY COST EIGHT DAYS.

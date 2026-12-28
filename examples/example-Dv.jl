@@ -35,8 +35,7 @@ if  false
     perform(wa)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  02-Sep-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ...
     #
     # b) DETAILED BALANCE, which is the strongest test in this file because it is an EXACT identity between two
@@ -74,7 +73,7 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:  02-Sep-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ...
     #
     # c) THE SAME AT HIGH Z, where the 2008 paper puts its emphasis: K-LL capture into helium-like ions of a

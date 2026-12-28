@@ -33,7 +33,8 @@ println("La) Apply & test the Liouville (time-evolution) computations for the st
 #   carries detunings rather than bare level energies and a pulse's own omega is read rather than discarded.
 #
 if  false
-    # Last visit:  07-Dec-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (1 of 1 numbers on the claim line)
     # Last successful:  07-Dec-2026   # Matched-pulse Lambda against its EXACT solution at A_eff = pi/2, pi, 3pi/2 and
     #                                 # 2pi: worst |diff| 1.18e-11 over the four areas and all three populations.
     #                                 # At A_eff = 2pi the transfer is 9.999993e-01 into 3s with the intermediate left
@@ -233,6 +234,7 @@ if  false
             pdLa, sdLa)
 
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last successful:  07-Dec-2026   # Line-strength ratio S(2p_3/2)/S(2p_1/2) = 2.000035 against the statistical 4:2;
     #                                 # d_eff = 1.435851 and 2.030618 a.u. for the two partners, a ratio of 1.414214 =
     #                                 # sqrt(2), which the absorption strengths require (f = 0.28513 against 0.57029);
@@ -325,6 +327,7 @@ elseif  false
     end
 
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last successful:  07-Dec-2026   # Exact two-level solution reproduced to 7.5e-13 / 6.4e-11 / 3.5e-10 / 4.3e-10
     #                                 # at 2V/Delta = 0.0415 / 0.4153 / 2.0764 / 8.3057  (the labels moved with the
     #                                 # M-average correction of branch (f), d_eff 1.758552 -> 1.435851 a.u.);
@@ -417,6 +420,7 @@ elseif  false
     @printf("      tr %.1e, herm %.1e, minEv %.1e\n", trDev, herm, minEv)
 
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last successful:  07-Dec-2026   # fluorescence yield 0.864664717484 against the exact 1-exp(-2) to 7.2e-10;
     #                                 # branching 0.166666686667 / 0.833333333333 against 1/6 and 5/6 to 2.0e-08 / 3.0e-14;
     #                                 # net photons over 20 CLOSED Rabi cycles vanish to 2e-09, 1e-09, 8e-11 of the peak
@@ -560,6 +564,8 @@ elseif  false
     end
 
 elseif  false
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (2 of 2 numbers on the claim line)
     # Last successful:  07-Dec-2026   # On resonance rho22 = sin^2(Vt) to 1.6e-15 over three decades of field; off
     #                                 # resonance the peak excursion is 4V^2/(d^2+4V^2) -- 1, 0.8, 0.2, 0.0153846 at
     #                                 # detuning/2V = 0, 0.5, 2, 8 -- to 2.4e-15;
@@ -971,8 +977,8 @@ elseif  false
     end
 
 elseif  true
-    # Last visit:  25-Dec-2026
-    # Last reproduced:  25-Dec-2026 (7 of 7 numbers on the claim line)
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (7 of 7 numbers on the claim line)
     # Last successful:  07-Dec-2026   # Weak-probe LINESHAPE is the probe's own intensity spectrum,
     #                                 # exp(-Delta^2 fwhm^2/(8 ln 2)), to 3.14e-05 over +-0.03 eV: A/A(0) =
     #                                 # 0.02360561 / 0.18918930 / 0.65951439 / 1 against the exact 0.02360635 /

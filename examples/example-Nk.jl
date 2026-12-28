@@ -6,6 +6,7 @@ setDefaults("unit: energy", "eV")
 setDefaults("print summary: open", "zzz-Empirical.sum")
 
 if  false
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  24-Jul-2026
     # Branch 1: Na-like sequence E-A/D-I ratio vs. Z (cf. Fig. 5 of Arnaud & Rothenflug 1985, though not
@@ -47,7 +48,7 @@ if  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  24-Jul-2026
     # Branch 2: Li-like sequence E-A, exercising the explicit correction factors 0.6/0.8/1.25 for C/N/O -- if
@@ -119,7 +120,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  true
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  24-Jul-2026
     # Branch 4: scope checks -- two distinct gaps in the paper's own coverage must be rejected cleanly.

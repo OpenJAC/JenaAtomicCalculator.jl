@@ -7,6 +7,7 @@ setDefaults("print summary: open", "zzz-ForPedestrians.sum")
 
 
 if  false
+    # Last visit:  27-Dec-2026
     # Last successful:  26Jun2026
     # Photoionization cross sections for neutral neon; 2s and 2p outer-shell channels.
     setDefaults("nuclear: charge", 10.0)
@@ -15,8 +16,7 @@ if  false
     computeCrossSections(Basics.ForPhotoIonization(), initialConfigs, finalConfigs)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  26Jun2026
     # Photoionization cross sections for neutral argon; 3s and 3p outer-shell channels.
     # Corresponds to Figure 3(b) of the pedestrian review article.
@@ -26,8 +26,7 @@ elseif  false
     computeCrossSections(Basics.ForPhotoIonization(), initialConfigs, finalConfigs)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  26Jun2026
     # Photoionization cross sections for neutral neon; all subshell channels including K-shell.
     setDefaults("nuclear: charge", 10.0)
@@ -47,7 +46,7 @@ elseif  false
     computeCrossSections(Basics.ForPhotoRecombination(intoShells), initialConfigs)
     #
 elseif  true
-    # Last visit:  26-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  26Jun2026
     # Photorecombination cross sections: electron capture into Li-like neon (Z=10).
     # Initial: He-like Ne^8+ (1s^2);  capture into 2s or 2p --> Li-like Ne^7+.

@@ -17,7 +17,8 @@ println("    LARGER than the level spacing itself, so the four reference levels 
 println("    alpha+ and alpha- -- the regime AlphaVariation.matchLevelByOverlap exists for (challenge S6).")
 
 if true
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (4 of 4 numbers on the claim line, to the digits quoted)
     # Last successful:  21-Jul-2026 -- 3P1 Q=1.0035, 3P2 Q=1.0003, 1D2 Q=0.0033, 1S0 Q=0.0012 (vs literature above)
     # C I -- the lightest, simplest member of the sequence; small but nonzero relativistic sensitivity.
     setDefaults("print summary: open", "zzz-AlphaVariation.sum")
@@ -28,6 +29,8 @@ if true
     setDefaults("print summary: close", "")
     #
 elseif true
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (4 of 4 numbers on the claim line, to the digits quoted)
     # Last successful:  21-Jul-2026 -- 3P1 Q=1.0174, 3P2 Q=1.0028, 1D2 Q=0.0115, 1S0 Q=0.0046 (vs literature above)
     # O III -- doubly-ionized, moderate Z; noticeably larger Q than C I for the same 2s^2 2p^2 configuration.
     setDefaults("print summary: open", "zzz-AlphaVariation.sum")
@@ -38,6 +41,7 @@ elseif true
     setDefaults("print summary: close", "")
     #
 elseif true
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Jul-2026 -- 3P1 Q=1.1240, 3P2 Q=1.0166, 1D2 Q=0.1039, 1S0 Q=0.0454 (vs literature above)
     # Si IX -- highest Z of the three, clearly enhanced relativistic sensitivity; still a single configuration.
     setDefaults("print summary: open", "zzz-AlphaVariation.sum")
@@ -48,7 +52,7 @@ elseif true
     setDefaults("print summary: close", "")
     #
 elseif true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  21-Jul-2026 -- q(5s-4f5/2) = 105889 cm^-1 (0.10% from literature 106000 cm^-1); excitation
     # 6.256 eV vs literature 7.302 eV (~14% low, expected for a bare single-configuration calculation without
     # core-valence correlation -- q itself is far more robust, being dominated by near-nucleus one-electron
@@ -67,7 +71,7 @@ elseif true
     setDefaults("print summary: close", "")
     #
 elseif true
-    # Last visit:  21-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last reproduced:  21-Oct-2026 (the claim line below, re-measured)
     # Last successful:  21-Oct-2026 -- q(4f5/2-5s) = -136247 cm^-1 (0.18% from literature -136000 cm^-1); excitation
     # 8.3055 eV vs literature 6.903 eV (~20% high, same expected cause as Nd13+ above). Ground state comes out as

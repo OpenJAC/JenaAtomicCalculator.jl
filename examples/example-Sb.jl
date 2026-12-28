@@ -34,7 +34,7 @@ end
 
 
 if  true
-    # Last visit:  24-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... see the report below.
     #
     # Branch a (THE FULL CASE):  He 1s^2 ^1S_0 + photon -> He^+ (1s) + e^-(p1/2, p3/2), J = 1, odd parity.

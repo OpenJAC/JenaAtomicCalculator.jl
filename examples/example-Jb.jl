@@ -4,7 +4,7 @@ println("Jb) Apply & test the line-shift computations.")
 grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 0.6e-2, rbox = 10.0)
 
 if  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last reproduced:  25-Dec-2026 (5 of 5 numbers on the claim line, to the digits quoted)
     #
     # Last reproduced:  18-Oct-2026 (4 of 5 to 1e-5, 1 more to 1e-3)

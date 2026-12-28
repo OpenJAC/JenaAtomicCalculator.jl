@@ -3,7 +3,8 @@ println("Ds) Test of the CoulombExcitation module with ASF from an internally ge
 
 
 if  true
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (3 of 3 numbers on the claim line)
     # Last reproduced:  18-Oct-2026 (3 of 3 to 1e-5)
     # Last successful:  28-Aug-2026 -- RE-RUN. This branch's hard, quantitative claim is a SYMMETRY, and it still
     # holds bit-for-bit: sigma(Mi,Mf) = sigma(-Mi,-Mf) with no post-hoc averaging. At Tp = 600 MeV/u the 0+ -> 1-

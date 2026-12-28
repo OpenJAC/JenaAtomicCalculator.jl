@@ -23,7 +23,7 @@ using SymEngine
 setDefaults("method: continuum, Galerkin");   setDefaults("method: normalization, pure sine")
 
 if  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful: unknown ... ROUTE CHANGED 01-Sep-2026; the numbers quoted below were obtained on the
     #                  direct route in example-Dv.jl and have NOT yet been re-verified through Atomic.Computation.
     #
@@ -62,7 +62,7 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful: unknown ... the GRID question is now closed (priority item 51); an UNRELATED discrepancy
     #   remains open, stated plainly below, which is why no date is written.
     #
@@ -125,6 +125,7 @@ elseif false
     setDefaults("print summary: close", "")
     #
 elseif false
+    # Last visit:  27-Dec-2026
     # Last visit:      08-Nov-2026 (FIXED, TWO BUGS, BOTH NEVER REACHED BEFORE TODAY. (1) The box was still
     #                    the pre-item-51 rbox=90.0, never updated when branch b's own box was widened;
     #                    `Bsplines.checkGridRepresentation` refused it outright for 6p/7p/8p before the

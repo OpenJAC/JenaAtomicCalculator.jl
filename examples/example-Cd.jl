@@ -6,6 +6,7 @@ println("    2008.cpc-andersson-jonsson-hfs-zeemann.pdf); see project memory pro
 setDefaults("print summary: open", "zzz-LandeZeeman.sum")
 
 if  false
+    # Last visit:  27-Dec-2026
     # Last successful:  25-Jul-2026
     # Branch a: H(2p), bare single-electron test of the Zeeman N1 + Schwinger (Delta N1) terms.
     #   Proton: I=1/2, mu=2.7928 nmu, Q=0, rms radius=0.8797 fm (I plays no role for calcLandeJ itself).
@@ -87,6 +88,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last successful:  10-Aug-2026 (re-run on a matched box; the earlier numbers were taken on a 614 a.u.
     #   box that returned the wrong f_7/2 state. Prior note, kept: re-dated 31-Jul after the same-day
     #   B-spline kappa-sign boundary-condition fix landed later that session -- see project_zeeman_hfs_bugs.md)
@@ -153,6 +155,8 @@ elseif  false
     perform(wa4)
     #
 elseif  false
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (2 of 2 numbers on the claim line)
     # Last successful:  31-Jul-2026
     # Branch e: Al+ [Ne]3s3p ^3P_0 quadratic Zeeman shift coefficient C_2 -- Gilles, Fritzsche, Spiess,
     #   Schmidt & Surzhykov, Phys. Rev. A 110, 052812 (2024) (examples/papers/2024.pra-jan-magnetic-
@@ -193,6 +197,7 @@ elseif  false
     end
     #
 elseif  true
+    # Last visit:  27-Dec-2026
     # Last successful:  28-Aug-2026 -- ALL SIX QUADRATIC SHIFTS REPRODUCE, to between 0.01 % and 0.6 %:
     #   3P0[1] M=0    -0.24119424941 MHz/T^2   (recorded -0.24138)
     #   3P1[2] M=0     0.13806323819            (recorded  0.13828)

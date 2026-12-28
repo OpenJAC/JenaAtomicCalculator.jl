@@ -7,6 +7,7 @@ setDefaults("print summary: open", "zzz-ForPedestrians.sum")
 
 
 if  false
+    # Last visit:  27-Dec-2026
     # Last successful:  27Jun2026
     # DR resonance strengths for H-like Ne^9+ with 1s --> 2p core excitation (KL3 series).
     # Initial: 1s^1 (H-like Ne^9+);  core excited 1s --> 2p only;  captured into n=3 only;

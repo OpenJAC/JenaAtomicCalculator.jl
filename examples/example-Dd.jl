@@ -29,7 +29,7 @@ setDefaults("unit: rate", "1/s")
 #   + The branches for Z = 54, 82 and 92 now use a finer mesh in a smaller box, and higher multipoles.
 
 if  true
-    # Last visit:  26-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:
     # Z=12, F-like 2p^5 -> Ne-like 2p^6 capture (electron into the 2p vacancy) at 10/30/50 eV, E1 + M1.
     #
@@ -57,7 +57,7 @@ if  true
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  26-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  26-Dec-2026 -- 6-7 % below half of the Stobbe value, as expected from screening; the gauges agree within 3-5 %
     # Z=18 (Ar), H-like 1s -> He-like 1s^2: K-shell radiative recombination at 1/10/100/1000/10000 eV.
     #
@@ -84,7 +84,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  26-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  26-Dec-2026 -- the gauges agree within 1-4 %; the cross sections decrease as 1/E near threshold
     # Z=18 (Ar), He-like 1s^2 -> Li-like: L/M-shell radiative recombination, i.e. capture into 2s, 2p, 3s, 3p or 3d.
     #
@@ -110,7 +110,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  26-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  26-Dec-2026 -- converged in mesh, box, multipoles and partial waves; the gauges agree within 0.6 %
     # Z=92 (U), He-like 1s^2 -> Li-like 1s^2 2s: capture into 2s at given ion energies.
     #
@@ -134,7 +134,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  26-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  26-Dec-2026 -- the gauges agree within 1.5 %; converged at 10 and 100 keV, about 1 % is missing at 500 keV
     # Z=54 (Xe), H-like 1s -> He-like 1s^2: K-shell radiative recombination at 10/100/500 keV.
     #
@@ -159,7 +159,7 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  26-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  26-Dec-2026 -- the gauges agree within 0.9 %; converged at 10 and 100 keV, about 1 % is missing at 500 keV
     # Z=82 (Pb), H-like 1s -> He-like 1s^2: K-shell radiative recombination at 10/100/500 keV.
     #

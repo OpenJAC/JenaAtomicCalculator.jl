@@ -18,7 +18,7 @@ println("Ar) Apply & test the second-order treatment of the Q space of a RAS ste
 # true second-order correction; a new layer ENLARGES Q rather than shrinking it.
 
 if  false
-    # Last visit:      13-Sep-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown -- THE 12-Sep DATE WAS WITHDRAWN, NOT LOST.  It was earned on two-particle angular
     #                   coefficients that were wrong for CSF pairs differing by one electron over a shared open
     #                   spectator (fixed 13-Sep, commit 1d05ab3), and step 3 of this branch -- which opens the
@@ -134,7 +134,7 @@ if  false
     # were taken without an intruder check.  Before they are trusted, read the step's warning block.
 
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown -- withdrawn for the reason given in branch (a): the 12-Sep value was earned on
     #                   defective angular coefficients.  Re-run 13-Sep on the repaired code the CI still uses all
     #                   908 CSF and gives -459.76920238 Ha, where it gave -459.93426153.  THE GUARD ITSELF STILL
@@ -172,6 +172,7 @@ elseif  false
     println(">> step 3 : $(length(ls)) levels, lowest = $(ls[1].energy) Ha  -- EXPECTED -459.93426153 Ha")
 
 elseif  true
+    # Last visit:  27-Dec-2026
     # Last visit:  08-Nov-2026 (TIMED OUT at 500 s)
     # Last visit:  07-Nov-2026   (TIMED OUT at 500 s)
     # Last visit:  20-Oct-2026 (TIMED OUT at 500 s)
@@ -376,7 +377,7 @@ elseif  false
     runRas("0-layer", [RasStep()])
     runRas("1-layer", [RasStep(), RasStep(RasStep(); seFrom=v3, seTo=n4, deFrom=v3, deTo=n4, frozen=frz)])
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     #
     # e) THE TWO Q-SPACE PERTURBATION ROUTES, ON BRANCH (a)'s OWN Cl III CASE (competition item 11).
     #    Basics.AbstractQSpacePerturbation gives secondOrderBlock a second way to fold a Q-space
@@ -451,7 +452,7 @@ elseif  false
     println(">> ladder ... add the core-valence excitation into an unused shell instead\").")
     #
 elseif  false
-    # Last visit:  04-Nov-2026
+    # Last visit:  27-Dec-2026
     #
     # g) Cl III 1s^2 2s^2 2p^6 3s^2 3p^3 -- THE FULL GROUND TERM, valence correlation plus the NEW
     #    shape-crossing core-valence correction (AtomicState.RasStep.shapedTo).
@@ -548,7 +549,7 @@ elseif  false
     println(">> energy order within each J -- see 'ShapeCrossingPartition' and the 'deltaE' lines.")
     #
 elseif  false
-    # Last visit:  04-Nov-2026
+    # Last visit:  27-Dec-2026
     #
     # h) Cl III -- DEEPENING THE VALENCE LADDER ALONE, n3 -> n3+n4, NO shape-crossing MBPT step.  Answers a
     #    narrower, separate question from branch (g): how much of the ~3000-3500 cm^-1 NIST gap left after ONE

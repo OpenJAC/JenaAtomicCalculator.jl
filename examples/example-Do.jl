@@ -52,6 +52,7 @@ grid = Radial.Grid(Radial.Grid(false), rnt = 1.0e-7, h = 3.0e-2, hp = 1.0e-2, rb
 
 
 if  false
+    # Last visit:  27-Dec-2026
     # Last successful:  06-Aug-2026
     # --- Branch o: the OVERVIEW pass, on the same Be-like 33S12+ system as branch a.
     #
@@ -90,7 +91,7 @@ if  false
     perform(wo)
     #
 elseif  false
-    # Last visit:  06-Aug-2026
+    # Last visit:  27-Dec-2026
     # --- Branch a: hyperfine quenching of the 2s2p 3P_0 -> 2s^2 1S_0 line in Be-like 33S12+.
     #
     # PURELY ELECTRONIC, and the regression anchor of this file: no isomer, no nuclear transition, only the
@@ -127,8 +128,7 @@ elseif  false
     perform(wa)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  06-Aug-2026
     # --- Branch b: the hyperfine-interaction matrix elements of H-like 229Th89+, against Shabaev Table I.
     #
@@ -190,7 +190,7 @@ elseif  false
     perform(wb)
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  06-Aug-2026
     # --- Branch c: the same for Li-like 229Th87+, whose unpaired electron is 2s_1/2 rather than 1s_1/2.
     #
@@ -233,8 +233,7 @@ elseif  false
     perform(wc)
     #
 elseif  true
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  06-Aug-2026
     # --- Branch d: the isomeric lifetime of H-like 229Th89+, as a function of B(M1). THE HEADLINE RESULT.
     #
@@ -341,8 +340,7 @@ elseif  true
     end
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # --- Branch e: B-like 205Pb77+, from Wang/Li/Wang, examples/papers/2025.prl-wu-nuclear-mixing-boron-like.pdf.
     #
     # An INDEPENDENT check of the same mechanism on a different nucleus, a different electronic shell and a
@@ -379,7 +377,7 @@ elseif  false
     perform(we)
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # --- Branch f: 205Pb q+ for q = 73, 74, 75, from Wang/Wang, examples/papers/2025.atoms-wu-nuclear-mixing-pb.pdf.
     #
     # The draft notes that these charge states show hyperfine-induced nuclear decay "even if the spin of the
@@ -408,7 +406,7 @@ elseif  false
     end
     #
 elseif  false
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # --- Branch g: 235U -- an E3 hyperfine interaction with an E1 photon.
     #
     # THE ONE CASE with a hyperfine multipole other than M1, and therefore the branch that exercises that path

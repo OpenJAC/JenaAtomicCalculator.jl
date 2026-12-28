@@ -2,6 +2,7 @@
 println("Va) Apply & test the MieScattering module: classical Mie-scattering coefficients and efficiency factors.")
 #
 if  true
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ...
     # Wiscombe's own published MIEV0 Test Case 12 (absorbing, small size parameter): m=1.5-1.0i, x=0.055.
     # Reference: Qext=0.101491, Qsca=0.000011, Qabs=0.101480, g=0.000491 -- this is also the exact case
@@ -25,6 +26,7 @@ elseif false
     println("S1(0)=$S1, S2(0)=$S2, |S1-S2|=", abs(S1-S2), " (must be 0)")
     #
 elseif false
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ...
     # The convenience constructor directly from physical quantities (radius, wavelength, two refractive
     # indices) rather than the bare dimensionless (size parameter, relative index) pair -- a 55 nm radius
@@ -35,6 +37,7 @@ elseif false
     println(MieScattering.efficiencyFactors(particle))
     #
 elseif false
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ...
     # The internal-field coefficients c_n, d_n (the near-field counterpart of a_n, b_n), again at Wiscombe
     # Test Case 12 (m=1.5-1.0i, x=0.055) so the printed numbers can be compared directly against the first
@@ -48,6 +51,7 @@ elseif false
     end
     #
 elseif false
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ...
     # The reconstructed electric field itself (electricField), close to the sphere: the TANGENTIAL
     # components must be continuous across the surface (rOverA = 1), which is exactly the boundary

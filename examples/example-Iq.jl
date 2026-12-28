@@ -26,7 +26,7 @@ println("Iq) Apply & test the HighHarmonics module's HighHarmonicGenerationSchem
 # spectrum comparison item S48 was originally opened for, and the pulse-end region above remains genuinely
 # unresolved for it); see example-Ik.jl and the module's own challenges-list entry for that larger question.
 if  false
-    # Last visit:  12-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... computed, not yet judged by a human (Rule 7). Actual run, 12-Dec-2026:
     #                                 (A) at t=400: full domain v=8.424626e-03 (elapsed 24.9s), tauLookback=2
     #                                 cycles v=8.410863e-03 (elapsed 5.4s), reldev 1.634e-03 -- a 4.6x

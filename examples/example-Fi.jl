@@ -202,7 +202,8 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:      24-Aug-2026
+    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
+    # Last reproduced:  27-Dec-2026 (6 of 6 numbers on the claim line, to the digits quoted)
     # Last successful: 24-Aug-2026 ... seconds, since no amplitude is recomputed.  With branch a's six energies:
     #                      E [eV]         320         400         600        1000        2000        4000
     #                      sigma^EA    2.8220e5    2.9691e5    2.6031e5    2.2459e5    1.5557e5    7.8347e4   barn

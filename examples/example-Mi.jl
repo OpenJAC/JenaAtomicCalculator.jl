@@ -9,7 +9,7 @@ setDefaults("print summary: open", "zzz-ForPedestrians.sum")
 
 
 if  false
-    # Last visit:  16-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... 23Na 3s ground level; A is the textbook case, 885.8 MHz for the 3s_1/2.
     setDefaults("nuclear: charge", 11.0)
     configs = [Configuration("[Ne] 3s")]
@@ -17,8 +17,7 @@ if  false
     computeProperties(Basics.HyperfineStructure(AngularJ64(3//2)), configs, nuclearModel=nm)
     #
 elseif  true
-    # Last visit:  07-Nov-2026
-    # Last visit:  20-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  18Aug2026
     # 1H 1s: the hyperfine splitting is the 21 cm line, A = 1420.405751 MHz.  JAC gives 1421.22 MHz, i.e.
     # 0.057 % -- and this is the case that shows why the field matters: with a screened (DFS) potential the
@@ -40,8 +39,8 @@ elseif  false
     computeProperties(Basics.HyperfineStructure(AngularJ64(3//2)), configs)
     #
 elseif  false
-    # Last visit:  25-Dec-2026
-    # Last reproduced:  25-Dec-2026 (3 of 3 numbers on the claim line)
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (3 of 3 numbers on the claim line)
     # Last successful:  18Aug2026
     # Ge II (Z=32) 4s^2 4f: the Lande g_J factors of the (2)F_5/2,7/2 pair, against Andersson & Jonsson,
     # CPC 178 (2008) 156.  JAC gives 1.14318192 and 0.856804697 against their 1.143182 and 0.856804 -- six
@@ -55,7 +54,7 @@ elseif  false
     computeProperties(Basics.ZeemanStructure(0.0), configs)
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  18Aug2026
     # He 1s2p, the SECOND independent test case of Andersson & Jonsson (2008), CPC 178, 156 -- a two-electron
     # LS-coupled multiplet rather than a single f electron, so it probes different angular machinery.
@@ -69,8 +68,7 @@ elseif  false
     computeProperties(Basics.ZeemanStructure(0.0), configs)
     #
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ... the same levels IN A FIELD: g_J plus the Zeeman splittings at 1 Tesla.
     # A non-zero field in the theme is what turns the splittings on.
     setDefaults("nuclear: charge", 32.0)

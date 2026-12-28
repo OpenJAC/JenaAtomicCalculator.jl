@@ -3,7 +3,7 @@ println("Ab) Apply & test the  a SCF field: B-spline primitives and one-particle
 #
 
 if  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  29-Jul-2026 (re-verified bit-identical after the ALField promotion/rename, see below)
     # Branch 0 (19-Jul-2026, migrated to ALFieldClaude2 28-Jul-2026, PROMOTED to plain ALField 29-Jul-2026):
     # the simplest possible non-trivial case for the full (non-local-exchange) average-level (AL) Dirac-Fock
@@ -84,8 +84,7 @@ elseif  false
     wb = perform(wa)
 
 elseif  false
-    # Last visit:  07-Nov-2026
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown
     # Branch 1 (was: `if true`): the original neon/ALField case that started this debugging session.
     # State as of 19-Jul-2026, before switching to the simpler He case above:

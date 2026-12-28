@@ -43,7 +43,8 @@ println("Il) Apply & test the StrongField module's AboveThresholdIonizationSchem
 # to an experiment -- this branch is a first demonstration that JAC's StrongField module can produce it, not a
 # claim that the shape has been checked against anything published.
 if  false
-    # Last visit:  11-Dec-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (1 of 1 numbers on the claim line)
     # Last successful:  11-Dec-2026   ## (A) reflection exact to reldev <= 3.9e-9 at all 9 theta; (B) on-axis
     #                                 suppression P(0)/P(pi/2) = P(pi)/P(pi/2) = 4.956e-03; (C) phi-mirror
     #                                 symmetry exact to 6 sig. figs. at all 4 pairs; 72 angle combos in 5.3 s.

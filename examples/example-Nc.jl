@@ -43,6 +43,7 @@ if  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  16-Jul-2026
     # Branch 2: Empirical.photorecombinationCrossSection(energies, iConf, fConf, ScaledHydrogenic()) --
@@ -75,7 +76,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  16-Jul-2026
     # Branch 3: PI plasma rate per ion R^(PI) and PR plasma rate coefficients alpha^(PR: spontaneous/total).
@@ -122,8 +123,8 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
+    # Last visit:  27-Dec-2026
     #
-    # Last visit:  18-Oct-2026
     # Last successful:  16-Jul-2026
     # Branch 4: Empirical.boundFreeGauntFactor(n, x) -- the quantum correction to Kramers' formula.
     # Basis: for n = 1 the factor is exact, the ratio of Stobbe's (1930) closed-form 1s cross section to the

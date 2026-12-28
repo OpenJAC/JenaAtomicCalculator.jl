@@ -75,7 +75,7 @@ if  true
     wb = generate(wa, output=true)
     #
 elseif  false
-    # Last visit:  11-Sep-2026
+    # Last visit:  27-Dec-2026
     # Last reproduced:  16-Oct-2026 (4 of 5 to 1e-5, 1 more to 1e-3)
     # Last successful:  11-Sep-2026 -- -14.571325453 / -14.614031602 / -14.616162172 Ha, w_ref 0.90461 at
     #                   step 3, 3l orbitals at 3.86-8.38 a.u.  THE OPEN ISSUE BELOW IS CLOSED: what took more
@@ -313,9 +313,9 @@ elseif  false
         haskey(wb, k)  &&  println(">> step $i : lowest level = $(sort(wb[k].levels, by = l -> l.energy)[1].energy) Ha")
     end    #
 elseif  false
+    # Last visit:  27-Dec-2026
     # Last visit:  08-Nov-2026 (TIMED OUT at 500 s)
     # Last visit:  07-Nov-2026   (TIMED OUT at 500 s)
-    # Last visit:  15-Sep-2026
     # Last successful:  15-Sep-2026 -- numbers below, produced by the run this branch performs.
     #
     # e) THE C-LIKE COUNTERPART OF BRANCH (d): C-like at Z = 92, the 3P_0 -> 3P_1 fine structure of
@@ -573,7 +573,7 @@ elseif  false
     println("  >> and disagree about where the correlation came from.")
     #
 elseif  false
-    # Last visit:  01-Nov-2026
+    # Last visit:  27-Dec-2026
     #
     # g) THE AUTOMATIC LADDER -- AtomicState.RasAutoSettings (competition item 16).  Two checks, not one: that
     #    automation is a STRICT SUPERSET of the hand-built driver (same shells, same number), and that a
@@ -633,7 +633,7 @@ elseif  false
             "$nLayers layer(s) of a $(autoCombined.maxLayers)-layer ceiling.")
     #
 elseif  false
-    # Last visit:  01-Nov-2026
+    # Last visit:  27-Dec-2026
     #
     # h) THE SHELL POLICY THAT NEVER WIDENS IN l -- AtomicState.RasLimitedAngularMomentumPolicy, the remedy for
     #    RasCompleteShellPolicy being "rather extreme" once n exceeds about 5 (plan discussion, item 16).  Pushed
@@ -667,7 +667,7 @@ elseif  false
     println("  >> l NEVER EXCEEDS 1 however high n climbs: n=6 proposes only 6s,6p, never 6d,6f,6g,6h.")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     # Last visit:  01-Nov-2026 (the Rule-12 risk the branch was written to surface DID occur -- see below;
     #              MAINTAINER'S JUDGEMENT STILL NEEDED, this is not a Last successful)
     #

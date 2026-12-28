@@ -30,7 +30,8 @@ println("Im) Apply & test the StrongField module's NonsequentialDoubleIonization
 # not a bug. This branch instead uses 2e14 W/cm^2 so the illustrative 3 eV `ip2` leaves the channel open,
 # to actually exercise the knock-out step.
 if  false
-    # Last visit:  11-Dec-2026
+    # Last visit:  27-Dec-2026
+    # Last reproduced:  27-Dec-2026 (5 of 5 numbers on the claim line, to the digits quoted)
     # Last successful:  11-Dec-2026   ## max E_ret = 2.1949 Up (textbook 3.17); Mott exchange reldev <= 2.1e-15
     #                                 at 5 angle pairs; cross sections at tau=364.611: theta=0.3 -> 1.765e+02,
     #                                 theta=0.7 -> 6.313e+00, theta=pi/2 -> 3.442e-01 (forward-peaked, as the

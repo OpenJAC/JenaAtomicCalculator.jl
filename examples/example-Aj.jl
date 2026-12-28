@@ -3,6 +3,7 @@
 println("Aj) Apply & test for a Green (-function) expansion.")
 
 if  false
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ...
     # Compute 
     name          = "Lithium 1s^2 2s ground configuration"
@@ -19,7 +20,7 @@ if  false
     wb = generate(wa, output=true)
     #
 elseif true
-    # Last visit:  18-Oct-2026
+    # Last visit:  27-Dec-2026
     # Last successful:  unknown ...
     # Test example for MS "Approximate atomic Green functions" in molecules (2021)
     name            = "Approximate Green function for neon-like ions."

@@ -38,7 +38,7 @@ if  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  17-Jul-2026
     # Branch 2: Empirical.tunnelingIonizationRate(fields, iConf, fConf, ADK1986()) -- the Configuration-based
@@ -76,7 +76,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  07-Nov-2026
+    # Last visit:  27-Dec-2026
     #
     # Last successful:  17-Jul-2026
     # Branch 3: the tunneling regime and its boundary -- rate vs. field strength across F_c.
