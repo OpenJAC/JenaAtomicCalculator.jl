@@ -317,21 +317,21 @@ elseif  false
     #   unchanged to every digit, so nothing about the computed channel moved:
     #        T [K]      kT [eV]     alpha(res)     alpha(direct)    alpha(TOTAL)     res/total
     #       1.0e+05        8.617   2.498263e-26    1.065935e-12    1.065935e-12      2.3e-14
-    #       3.0e+05       25.852   2.307238e-16    2.304222e-10    2.304224e-10      1.0e-06
-    #       1.0e+06       86.173   2.099078e-13    1.737492e-09    1.737702e-09      1.2e-04
-    #       2.5e+06      215.434   4.876418e-13    3.076187e-09    3.076675e-09      1.6e-04
-    #       5.0e+06      430.867   3.610688e-13    3.710934e-09    3.711295e-09      9.7e-05
-    #       1.0e+07      861.734   1.847436e-13    3.926347e-09    3.926532e-09      4.7e-05
-    #       3.0e+07     2585.203   4.548903e-14    3.606744e-09    3.606789e-09      1.3e-05
-    #       1.0e+08     8617.344   8.147902e-15    2.830344e-09    2.830352e-09      2.9e-06
-    #   The columns alpha(direct), alpha(TOTAL) and res/total are from 28-Dec-2026, with the 2s binding energy of C^3+ instead
-    #   of the one of the neutral atom; at 1e6 K, alpha(direct) was 11 times larger before.
+    #       3.0e+05       25.852   2.307238e-16    2.304167e-10    2.304170e-10      1.0e-06
+    #       1.0e+06       86.173   2.099078e-13    1.724495e-09    1.724705e-09      1.2e-04
+    #       2.5e+06      215.434   4.876418e-13    2.991917e-09    2.992405e-09      1.6e-04
+    #       5.0e+06      430.867   3.610688e-13    3.565305e-09    3.565666e-09      1.0e-04
+    #       1.0e+07      861.734   1.847436e-13    3.747242e-09    3.747427e-09      4.9e-05
+    #       3.0e+07     2585.203   4.548903e-14    3.427801e-09    3.427846e-09      1.3e-05
+    #       1.0e+08     8617.344   8.147902e-15    2.686079e-09    2.686087e-09      3.0e-06
+    #   The columns alpha(direct), alpha(TOTAL) and res/total are from 28-Dec-2026, with the 2s and 1s binding energies of C^3+ instead
+    #   of those of the neutral atom; at 1e6 K, alpha(direct) was 11 times larger before.
     #   WHY A FIT SITS BESIDE COMPUTED COLUMNS.  Without it the TOTAL read 2.1e-13 where the answer is 1.7e-09 --
     #   wrong by a factor of eight thousand, not by eighty per cent.  An estimate good to tens of per cent is a
     #   strictly better thing to publish than a total that omits the dominant channel, and the printout says at
     #   length which column is which so that nobody mistakes the Lotz number for cascade output.  Its own shape is
-    #   right: it peaks near kT = 860 eV, and the 1s subshell contributes 1.2% of it at kT = 86 eV rising to 20% at
-    #   2585 eV. The 1s contribution is an upper estimate, since it still uses the 1s binding energy of neutral carbon (284 eV).
+    #   right: it peaks near kT = 860 eV, and the 1s subshell contributes 0.4% of it at kT = 86 eV rising to 16% at
+    #   2585 eV.
     #
     # REPORT (24-Aug-2026, first visit).  alpha in cm^3/s, Babushkin, WITHOUT the direct channel:
     #        T [K]      kT [eV]     alpha(res)      alpha^DR      ratio
