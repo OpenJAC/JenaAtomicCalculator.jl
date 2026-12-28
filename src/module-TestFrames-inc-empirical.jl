@@ -620,6 +620,30 @@ function testModule_Empirical(; short::Bool=true)
     end
     success = success && all( rates34[1:4] .> 10*rates34[2:5] )
 
+    # Test 35: inner shells of IONS [eV] against the thresholds of Verner & Yakovlev, A&AS 109, 125 (1995). The binding energies of the
+    #   neutral atoms fail for all of them; they are too low by 7 ... 66 %.
+    for  (Z, sh, sa, bE, accuracy)  in  [( 6., "1s", "1s^2 2s",                352.2, 0.05), (10., "1s", "1s^2 2s^2 2p^2",       987.3, 0.02),
+                                         (10., "2s", "1s^2 2s^2 2p^2",         141.5, 0.15), (18., "1s", "1s^2 2s^2 2p^4",      3523.0, 0.01),
+                                         (18., "2s", "1s^2 2s^2 2p^4",         599.2, 0.02), (18., "2p", "[Ne] 3s^2",            366.7, 0.07),
+                                         (18., "2s", "[Ne] 3s^2",              431.4, 0.03), (26., "1s", "1s^2 2s",             8638.0, 0.03),
+                                         (26., "2p", "[Ne] 3s",               1216.0, 0.10), (26., "3p", "[Ne] 3s^2 3p^6 3d^2",  178.3, 0.30)]
+        wa      = Defaults.convertUnits("energy: from atomic to eV", Empirical.ionizationThreshold(Z, Shell(sh), Configuration(sa), xBook))
+        wb      = Defaults.convertUnits("energy: from atomic to eV", Empirical.bindingEnergy(round(Int64, Z), Shell(sh), data=xBook))
+        success = success && abs(wa/bE - 1.0) < accuracy   &&   abs(wb/bE - 1.0) > accuracy
+    end
+    #   An inner shell is never bound more weakly than the outermost one, and neutral atoms keep their tabulated values.
+    for  Z = 6:30,  q = 1:Z-3
+        shells35 = Dict{Shell,Int64}();    ne = Z - q
+        for  sh in [Shell(1,0), Shell(2,0), Shell(2,1), Shell(3,0), Shell(3,1), Shell(3,2)]
+            occ = min(ne, 2*(2*sh.l + 1));    if  occ > 0    shells35[sh] = occ;    ne = ne - occ    end
+        end
+        conf35  = Configuration(shells35, Z - q);    outer35 = Empirical.outermostShell(conf35)
+        wb      = Empirical.ionizationThreshold(Float64(Z), outer35, conf35, xBook)
+        for  sh in keys(shells35)    success = success && Empirical.ionizationThreshold(Float64(Z), sh, conf35, xBook) >= wb    end
+    end
+    success = success && Empirical.ionizationThreshold(18., Shell("2p"), Configuration("[Ne] 3s^2 3p^6"), xBook) ==
+                         Empirical.scaledBindingEnergy(18., Shell("2p"), Configuration("[Ne] 3s^2 3p^6"), xBook)
+
     # Restore the global nuclear charge for all subsequent tests.
     Defaults.setDefaults("nuclear: charge", oldZ)
 

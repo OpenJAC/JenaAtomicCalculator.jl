@@ -675,7 +675,10 @@ function testModule_SuperConfigurationMixtureOpacity(; short::Bool=true)
     #     for this addition, mirroring check (4)'s "no Rosseland key" proof for the Rosseland mean itself.
     popsA = perform(waA; output=true)[ResultKeys.SuperConfigurationPopulations]
 
-    bfScheme = Plasma.SuperConfigurationMixtureOpacityScheme([nmC], [[stageA, stageB]], [1.0], omegas,
+    # These configurations have no 1s electrons, and the thresholds of such hollow ions are 2.76 Hartree. The photon energies must reach
+    # beyond them, since the bound-free opacity is zero for all energies in omegas.
+    omegasBF = vcat(omegas, [2.9, 3.3, 3.7, 4.1])
+    bfScheme = Plasma.SuperConfigurationMixtureOpacityScheme([nmC], [[stageA, stageB]], [1.0], omegasBF,
                                                                  Empirical.ScaledHydrogenic())
     waBF = Plasma.Computation(wa; scheme=bfScheme, settings=settingsIon)
     wbBF = perform(waBF; output=true)
@@ -684,13 +687,13 @@ function testModule_SuperConfigurationMixtureOpacity(; short::Bool=true)
     kappaTotalBF   = wbBF[ResultKeys.SuperConfigurationMixtureTotalOpacitySpectrum]
     popTwoStageBF  = wbBF[ResultKeys.SuperConfigurationMixtureStagePopulations][1]
 
-    if  maximum(abs.(kappaBound .- kappaTwoStage)) > 1.0e-10
+    if  maximum(abs.(kappaBound[1:length(omegas)] .- kappaTwoStage)) > 1.0e-10
         success = false
         println("  ** turning boundFreeApprox ON changed the BOUND-BOUND-only spectrum -- it must not")
     end
 
     zOld = Defaults.getDefaults("nuclear: charge");   Defaults.setDefaults("nuclear: charge", nmC.Z)
-    handBF = zeros(Float64, length(omegas))
+    handBF = zeros(Float64, length(omegasBF))
     try
         for  (g, iConf)  in  enumerate(stageA)
             popAbs = popTwoStageBF[1] * popsA[g]
@@ -698,7 +701,7 @@ function testModule_SuperConfigurationMixtureOpacity(; short::Bool=true)
             for  fConf  in  stageB
                 occDiff = Basics.extractFromConfigurations(Basics.OccupationDifference(), iConf, fConf)
                 ( length(occDiff) == 1  &&  occDiff[1][2] == 1 )   ||   continue
-                css = Empirical.photoionizationCrossSection(omegas, iConf, fConf, Empirical.ScaledHydrogenic())
+                css = Empirical.photoionizationCrossSection(omegasBF, iConf, fConf, Empirical.ScaledHydrogenic())
                 handBF .+= popAbs .* css
             end
         end

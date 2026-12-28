@@ -157,9 +157,9 @@ end
         Quantity: a field-ionization rate [1/s], cf. the direct (Z, Ip, l) method for the full description.
 
         Note: For the outermost shell, Ip is the ionization potential of the given charge state (NIST), or an estimate from Slater's
-              rules if the outer electron is excited. For the inner shells of ions, the tabulated value of the NEUTRAL atom is used, which
-              is too low; here, the direct (Z, Ip, l) method with an explicit Ip should be preferred, since the rate depends
-              exponentially on Ip.
+              rules if the outer electron is excited. For the inner shells of ions, it is estimated from the neutral atom and Slater's rules
+              and can be wrong by 20 % and more for n = 3; here, the direct (Z, Ip, l) method with an explicit Ip should be preferred,
+              since the rate depends exponentially on Ip.
 """
 function tunnelingIonizationRate(fields::Array{Float64,1}, iConf::Configuration, fConf::Configuration,
                                  approx::Empirical.ADK1986; m::Int64=0, printout::Bool=false,
@@ -189,7 +189,7 @@ function tunnelingIonizationRate(fields::Array{Float64,1}, iConf::Configuration,
              "\n    + Use the (quasiclassical) ADK formula (Ammosov, Delone & Krainov 1986) for a static field. " *
              "\n    + iConf = $iConf  -->  fConf = $fConf;  ionized shell $iShell (l = $(iShell.l)), m = $m " *
              "\n    + Binding energy of $iShell from Empirical.ionizationThreshold(): the ionization potential of the ion for its " *
-             "outermost shell, but the value of the *neutral* atom for an inner shell; use the direct (Z, Ip, l) method with " *
+             "outermost shell, but only an estimate for an inner shell; use the direct (Z, Ip, l) method with " *
              "an explicit Ip in that case. " *
              "\n    + Binding energy Ip [$unEnergy] = $Ipx;  residual ion charge Z = $Zres " *
              "\n    + Field strengths [a.u.]         = $fields " *
