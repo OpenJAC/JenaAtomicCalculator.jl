@@ -5,7 +5,7 @@ setDefaults("print summary: open", "zzz-ParticleScattering.sum")
 setDefaults("unit: energy", "eV")
 
 if  true
-    # Last visit:  27-Dec-2026 (RAISED -- the core-Hartree potential refuses this level without core subshells)
+    # Last visit:  28-Dec-2026
     # Last visit:      21-Aug-2026
     # Last successful:  unknown ... NOT VERIFIED; two checks fail, see the report below.
     #
@@ -35,6 +35,12 @@ if  true
     #       generated in the positron potential (reversed sign, no exchange) and the channels are built and summed.
     #
     #   WHAT FAILS, and why this branch carries no date.
+    #     * STATE OF 28-Dec-2026, after the static field was given all electrons of the target and the length form one sign for all orbital
+    #       pairs: 1.217e-21 (Coulomb) against 3.254e-21 (Babushkin) a.u., i.e. the gauges differ by a factor of 2.7 instead of 17.
+    #       THE SMALL MAGNITUDE IS NO ERROR BY ITSELF, as was claimed before: a positron of 2.72 keV is repelled by the nucleus, with
+    #       a barrier factor exp(-2 pi Z/v) of about 1e-18, and the "tens of millibarns" of the literature hold for fast positrons. Branch b
+    #       finds 0.05 ... 1.4 barn at 500 keV. What remains open is the gauge disagreement and the detailed balance. The two points below
+    #       were written on 21-Aug-2026, and their numbers belong to the code of that day.
     #     * GAUGE DISAGREEMENT BY A FACTOR OF ABOUT 17.  With multipoles [E1, M1, E2] the cross section is
     #       8.152e-22 (Coulomb) against 1.427e-20 (Babushkin) a.u.  Two gauges of the same amplitude must agree to
     #       several digits for a converged calculation; a factor of 17 means the calculation is not converged, or the
@@ -45,12 +51,9 @@ if  true
     #       in the amplitude itself or in the charge-conjugation convention, not in how many multipoles are kept.
     #       Worth noting that the insensitivity is itself odd: at q <r> ~ 3 the higher multipoles ought to matter
     #       more than this, which may be the same defect seen from another side.
-    #     * THE ABSOLUTE MAGNITUDE IS IMPLAUSIBLE.  8e-22 a.u. is 2e-38 cm^2, where the literature for K-shell
-    #       one-photon annihilation on a heavy element at these energies is of order tens of millibarns, i.e. ~1e-26
-    #       cm^2.  That is about twelve orders of magnitude, so this is a normalization defect rather than a small
-    #       inaccuracy.  ParticleScattering.annihilationCrossSection carries the prefactor and its docstring already
+    #     * DETAILED BALANCE IS VIOLATED.  ParticleScattering.annihilationCrossSection carries the prefactor, and its docstring already
     #       says it was written down rather than derived against a known case; that is where to look first.
-    #       UPDATE 21-Aug-2026: the crossing partner now CONSTRAINS it, though it does not yet localize it.  Bound-free pair
+    #       21-Aug-2026: the crossing partner constrains it, though it does not yet localize it.  Bound-free pair
     #       creation (example-Pa.jl branch b) is the time-reverse of this process, and detailed balance between the two
     #       requires sigma_ann / sigma_pc = 573.97 where JAC gives 3.1327e+05 (Coulomb) and 3.2065e+05 (Babushkin) --
     #       violation factors of 545.8 and 558.6.  A first reading of that as a constant 4c = 548.14 was WRONG and is
@@ -87,15 +90,17 @@ if  true
     wb = perform(wa; output=true)
     #
 elseif  false
-    # Last visit:  27-Dec-2026 (RAISED -- the core-Hartree potential refuses this level without core subshells, as on 08-Nov-2026)
-    # Last visit:      08-Nov-2026 (RAISED -- Basics.computePotential(::CHField,...) refuses: Configuration("1s^2")
-    #                    alone carries no coreSubshells, so the StaticField() interaction (which is CHField
-    #                    underneath) has no core to build a field from. Consistent with this branch already
-    #                    being "blocked on branch a" below, whose own gauge/normalization problems are
-    #                    unresolved -- not attempted here, and possibly the same root confusion about what a
-    #                    "static field without exchange" means for a bare 2-electron target.)
+    # Last visit:  28-Dec-2026 (first complete run, since the static field now holds all electrons of the target)
     # Last visit:      21-Aug-2026
-    # Last successful:  unknown ... not yet run; it is blocked on branch a, see below.
+    # Last successful:  unknown ... the Coulomb gauge follows the expected law, the Babushkin gauge does not:
+    #        Z                     54         70         79         92       exponent
+    #        Coulomb   [barn]    0.0510     0.191      0.360      0.820       5.2          positrons of 500 keV
+    #        Babushkin [barn]    0.230      0.540      0.804      1.360       3.3
+    #   The gauges differ by a factor of 4.5 for Xe and 1.7 for U. The multipoles beyond E4 and maxL = 8 have not been tested here.
+    #
+    #   THE ENERGY WAS CHANGED FROM 2.72 keV TO 500 keV ON 28-Dec-2026. The Z^5 law holds for fast positrons only. A slow one is repelled by
+    #   the nucleus and hardly reaches the K shell: at 2.72 keV, the cross section FALLS by a factor of 1e+05 from Xe to U, as
+    #   the barrier factor exp(-2 pi Z/v) requires in tendency (it alone gives 2e+07), and no exponent can be tested there.
     #
     # Branch b (the meaningful validation): the Z-dependence of K-shell one-photon annihilation along the
     #   helium-like sequence, Xe (54), Yb (70), Au (79), U (92), at one fixed positron energy.
@@ -110,24 +115,19 @@ elseif  false
     #   Fitting log sigma against log Z over these four points should give an exponent near 5.  A markedly different
     #   exponent would point at the amplitude or at the charge-conjugation convention rather than at the prefactor.
     #
-    #   BLOCKED ON BRANCH a, though no longer for the reason first written down.  The multipole series IS converged,
-    #   so the numbers are not merely truncated -- but the surviving factor of 17 between the gauges says the amplitude
-    #   or the charge-conjugation convention is wrong, and a Z-exponent fitted to a wrong amplitude measures that error
-    #   rather than the physics.  Branch a first.
-    #
     #   Note the box must be matched to each Z (Rule 12): a K-shell orbital has <r> ~ a_0/Z, so a box of 3 a.u. is
     #   already generous for uranium and far too small in nothing here -- but the multipole series length grows as
     #   274/Z falls, so the LIGHTER members of this scan are the expensive ones, not the heavier.
     #
     for  Z  in  [54., 70., 79., 92.]
-        grid = Radial.Grid(Radial.Grid(false), rnt=1.0e-7, h=5.0e-3, hp=1.0e-3, rbox=3.0)
+        grid = Radial.Grid(Radial.Grid(false), rnt=1.0e-7, h=5.0e-3, hp=5.0e-4, rbox=2.6)
         nm   = Nuclear.Model(Z)
 
         settings = ParticleScattering.Settings(ParticleScattering.Settings();
                         projectile     = ParticleScattering.Positron(),
                         process        = ParticleScattering.Annihilation1Photon(),
                         interaction    = ParticleScattering.StaticField(),
-                        impactEnergies = [100.0],
+                        impactEnergies = [18374.7],                  # 500 keV
                         multipoles     = [E1, M1, E2, M2, E3, M3, E4],
                         maxL           = 8 )
 

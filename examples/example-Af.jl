@@ -1,113 +1,79 @@
-using PyPlot: plot
-## pyplot()
-
+#
 println("Af) Generate, normalize & test for continuum orbitals in a local potential.")
 
-grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 20.0)
-nuclearZ = 2.0;   noPoints = grid.NoPoints - 100
+using Printf
+
+# REWRITTEN 28-Dec-2026. The three former branches needed the package PyPlot, which JAC does not depend on, and branches b and c needed
+# the potential of branch a; none of them could be run alone. They now print tables and build the potential themselves. The former target
+# was 1s^2 2s at Z = 2, i.e. He^-, whose field REPELS the electron at large distance; now it is neutral lithium and Be^+.
+
+grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 20.0)
+
+# The nuclear potential and the field of all electrons (without exchange) for 1s^2 2s at the given nuclear charge
+function  buildPotential(Z::Float64)
+    wa    = Atomic.Computation(Atomic.Computation(), name="1s^2 2s + 1s^2 2p", grid=grid, nuclearModel=Nuclear.Model(Z),
+                               configs=[Configuration("1s^2 2s"), Configuration("1s^2 2p")],
+                               asfSettings=AsfSettings(AsfSettings(), scField=Basics.DFSField()) )
+    level = perform(wa, output=true)[ResultKeys.Multiplet].levels[1]
+
+    return( Basics.add(Nuclear.nuclearPotential(Nuclear.Model(Z), grid), Basics.computePotential(Basics.DFSField(0.0), grid, level)) )
+end
+
+normalizations = ["pure sine", "pure Coulomb", "Ong-Russek", "Coulomb functions"]
+contSettings   = Continuum.Settings(false, grid.NoPoints - 100)
+
+orbitalQuietly(energy, sh, pot) = redirect_stdout(devnull) do
+    Continuum.generateOrbitalLocalPotential(energy, sh, pot, contSettings)
+end
+
 
 if  false
-    # Last visit:  27-Dec-2026 (NOT RUN -- the package PyPlot is not installed)
-    # Last successful:  unknown 
-    # Define a full nuclear + Dirac-Fock-Slater potential
-    wa   = Atomic.Computation(Atomic.Computation(), name="xx", grid=grid, nuclearModel=Nuclear.Model(nuclearZ), 
-                              configs=[Configuration("1s^2 2s"), Configuration("1s^2 2p")], 
-                              asfSettings=AsfSettings(AsfSettings(), scField=Basics.DFSField())  )
-
-    wb = perform(wa, output=true)
-
-    # Extract the ground level to generate a proper potential
-    multiplet = wb[ResultKeys.Multiplet]
-    ## grid      = wb["grid:"]
-    level     = multiplet.levels[1]
-    basis     = multiplet.levels[1].basis  
-
-    #
-    println("\n\n>> Compute the nuclear and Hartree potentials.")
-    w1  = JAC.Nuclear.pointNucleus(nuclearZ, grid)
-    w2  = compute("radial potential: Dirac-Fock-Slater", grid, level)     ## compute("radial potential: Hartree",grid, level)
-    ww = JAC.add(w1,w2)                                                   ## ww = Radial.Potential(" ", 0.95*ww.Zr, w2.grid)
-    ## ww  = JAC.Nuclear.pointNucleus(nuclearZ, grid)                         ## compute("radial potential: Hartree",grid, level)
-    ## plot(grid.r, ww.Zr)
+    # Last visit:  28-Dec-2026
+    # Last successful:  unknown
+    # Branch a: the effective charge Z(r) = -r V(r) of neutral lithium and of Be^+. It must fall from the nuclear charge to 0 and to 1.
+    potLi = buildPotential(3.0);    potBe = buildPotential(4.0)
+    println("\n      r [a.u.]        Z(r), Li        Z(r), Be^+")
+    for  r  in  [0.001, 0.01, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0]
+        i = findfirst(x -> x >= r, grid.r);    @printf("  %12.5f   %12.5f   %12.5f\n", grid.r[i], potLi.Zr[i], potBe.Zr[i])
+    end
     #
 elseif  true
-    # Last visit:  27-Dec-2026 (NOT RUN -- the package PyPlot is not installed)
-    # Last visit:  20-Oct-2026 (NEEDS PyPlot, WHICH IS NOT A JAC DEPENDENCY)
-    # Last successful:  unknown 
-    # Generate ...
-    phases1 = Float64[];   phases2 = Float64[];   phases3 = Float64[];   phases4 = Float64[];   
-    norms1  = Float64[];   norms2  = Float64[];   norms3  = Float64[];   norms4  = Float64[]
-    # Compute and normalize continuum orbitals for a range of energies
-    settings = Continuum.Settings(false, noPoints)
-    sh       = Subshell("1000s_1/2")
-    energies = [x  for  x = 1.001:2.0:50.0];   
-    #
-    @time for  energy in energies   
-        println("\n*** energy = $energy")
-        wavenb   = sqrt( 2energy + energy * Defaults.getDefaults("alpha")^2 );      wavelgth = 2pi / wavenb
-        println(">> Generate continuum orbital for kappa = $(sh.kappa) ($sh), energy = $energy a.u. and asympt. wavelength = $wavelgth; hp = $(grid.hp)")
-        ## setDefaults("method: continuum, spherical Bessel");    setDefaults("method: normalization, pure sine")
-        ## wc1      = Continuum.generateOrbitalLocalPotential(energy, sh, ww, settings)
-        ## push!(phases1, wc1[2]);   push!(norms1, abs(wc1[3]))
-        #
-        setDefaults("method: continuum, Galerkin");            setDefaults("method: normalization, pure sine")
-        wc2      = Continuum.generateOrbitalLocalPotential(energy, sh, ww, settings)
-        push!(phases2, wc2[2]);   push!(norms2, abs(wc2[3]))
-        setDefaults("method: continuum, Galerkin");            setDefaults("method: normalization, pure Coulomb")
-        wc3      = Continuum.generateOrbitalLocalPotential(energy, sh, ww, settings)
-        push!(phases3, wc3[2]);   push!(norms3, abs(wc3[3]))
-        #
-        setDefaults("method: continuum, Galerkin");            setDefaults("method: normalization, Ong-Russek")
-        wc4      = Continuum.generateOrbitalLocalPotential(energy, sh, ww, settings)
-        push!(phases4, wc4[2]);   push!(norms4, abs(wc4[3]))
+    # Last visit:  28-Dec-2026
+    # Last successful:  unknown
+    # Branch b: the largest amplitude and the phase of an s_1/2 orbital for the four normalizations, against the energy.
+    #   In the field of a neutral atom, all of them must agree. In the field of an ion, "pure sine" and "pure Coulomb" set the
+    #   amplitude of the outer region to its value at infinite distance, sqrt( 2/(pi k) ). This is 1.6 % too large at 1 a.u. for Be^+, since
+    #   the kinetic energy at the end of the box is still increased by the ion.
+    #   The phases refer to different asymptotic forms and are not to be compared with each other.
+    for  (Z, ion)  in  [(3.0, "neutral Li"), (4.0, "Be^+")]
+        pot = buildPotential(Z)
+        println("\n  $ion:   largest amplitude | phase")
+        println("   E [a.u.]" * join([@sprintf("%26s", n)  for n in normalizations]))
+        for  energy  in  [1.0, 5.0, 25.0, 49.0]
+            sa = @sprintf("  %8.2f ", energy)
+            for  n  in  normalizations
+                setDefaults("method: continuum, Galerkin");    setDefaults("method: normalization, " * n)
+                orbital, phase, _ = orbitalQuietly(energy, Subshell(1000, -1), pot)
+                sa = sa * @sprintf("     %10.5f |%9.4f", maximum(abs, orbital.P), phase)
+            end
+            println(sa)
+        end
     end
     #
-    ##x plot(energies, norms2);   plot(energies, 1.005*norms3);   plot(energies, norms4) ## ;   plot(energies, phases4)
-    ##x plot(energies, phases2);   plot(energies, phases3);   plot(energies, phases4);   plot(energies, norms2)
-    plot(energies, phases2);   plot(energies, 1.005*phases3);   plot(energies, 1.01*phases4)
-    #
-elseif true
-    # Last visit:  27-Dec-2026 (NOT RUN -- the package PyPlot is not installed)
-    # Last visit:  16-Oct-2026 (RAISED -- see the sweep record)
-    # Last successful:  unknown 
-    # Compute and display single continuum orbital
-    ##  "method: continuum, pure sine"  "method: continuum, asymptotic Coulomb"  "method: continuum, Galerkin"  "method: continuum, spherical Bessel"
-    ##  "method: normalization, pure sine"    "method: normalization, pure Coulomb"  "method: normalization, Ong-Russek"
-    @show Defaults.GBL_CONT_SOLUTION, Defaults.GBL_CONT_NORMALIZATION
-    settings = Continuum.Settings(false, noPoints)
-    sh       = Subshell("1000g_7/2")
-    energies = [0.5];   
-    for  energy in energies   
-        wavenb   = sqrt( 2energy + energy * Defaults.getDefaults("alpha")^2 );      wavelgth = 2pi / wavenb
-        println(">> Generate continuum orbital for kappa = $(sh.kappa) ($sh), energy = $energy a.u. and asympt. wavelength = $wavelgth; hp = $(grid.hp)")
-        @show " "
-        ## setDefaults("method: continuum, pure sine");           setDefaults("method: normalization, pure sine")
-        ## @show Defaults.GBL_CONT_SOLUTION, Defaults.GBL_CONT_NORMALIZATION
-        ## wc1      = Continuum.generateOrbitalLocalPotential(energy, sh, ww, settings)
-        ## plot(grid.r[1:noPoints], wc1[1].P[1:noPoints])
-        #
-        ## setDefaults("method: continuum, spherical Bessel");    setDefaults("method: normalization, pure sine")
-        ## @show " "
-        ## @show Defaults.GBL_CONT_SOLUTION, Defaults.GBL_CONT_NORMALIZATION
-        ## wc2      = Continuum.generateOrbitalLocalPotential(energy, sh, ww, settings)
-        ## plot(grid.r[1:noPoints], wc2[1].P[1:noPoints])
-        #
-        setDefaults("method: continuum, Galerkin");            setDefaults("method: normalization, pure sine")
-        @show " "
-        @show Defaults.GBL_CONT_SOLUTION, Defaults.GBL_CONT_NORMALIZATION
-        wc3      = Continuum.generateOrbitalLocalPotential(energy, sh, ww, settings)
-        plot(grid.r[1:noPoints], wc3[1].P[1:noPoints])
-        #
-        setDefaults("method: continuum, Galerkin");            setDefaults("method: normalization, pure Coulomb")
-        @show " "
-        @show Defaults.GBL_CONT_SOLUTION, Defaults.GBL_CONT_NORMALIZATION
-        wc4      = Continuum.generateOrbitalLocalPotential(energy, sh, ww, settings)
-        plot(grid.r[1:noPoints], wc4[1].P[1:noPoints])
-        #
-        setDefaults("method: continuum, Galerkin");            setDefaults("method: normalization, Ong-Russek")
-        @show " "
-        @show Defaults.GBL_CONT_SOLUTION, Defaults.GBL_CONT_NORMALIZATION
-        wc5      = Continuum.generateOrbitalLocalPotential(energy, sh, ww, settings)
-        plot(grid.r[1:noPoints], wc5[1].P[1:noPoints])
+elseif  false
+    # Last visit:  28-Dec-2026
+    # Last successful:  unknown
+    # Branch c: the large component of a single continuum orbital, eps g_7/2 at 0.5 a.u. in the field of Be^+, for the four normalizations.
+    pot = buildPotential(4.0);    orbitals = Radial.Orbital[]
+    for  n  in  normalizations
+        setDefaults("method: continuum, Galerkin");    setDefaults("method: normalization, " * n)
+        orbital, _, _ = orbitalQuietly(0.5, Subshell("1000g_7/2"), pot)
+        push!(orbitals, orbital)
     end
+    println("\n      r [a.u.] " * join([@sprintf("%19s", n)  for n in normalizations]))
+    for  r  in  2.0:2.0:18.0
+        i = findfirst(x -> x >= r, grid.r)
+        println(@sprintf("  %12.4f ", grid.r[i]) * join([@sprintf("%19.6f", o.P[i])  for o in orbitals]))
+    end
+    #
 end

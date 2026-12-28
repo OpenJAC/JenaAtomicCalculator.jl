@@ -26,7 +26,7 @@ grid = Radial.Grid(Radial.Grid(true), rnt = 4.0e-6, h = 5.0e-2, hp = 0.8e-2, rbo
 ## The branches are ordered by increasing complexity, and deliberately so: branch a) is the only one with a
 ## rigorous, paper-free expected answer, so if it fails nothing downstream can be interpreted.
 ##
-##   a)  H-like C5+,  1s --> 2p                 WORKS. Bethe slope to 0.5%; the anchor for everything else.
+##   a)  H-like C5+,  1s --> 2p                 WORKS. Bethe slope to 2.4%, from below; the anchor for all else.
 ##   b)  He-like C V, 1s^2 --> 1s2s / 1s2p      WORKS. ln(E) growth, a constant and E^-2 decay, all in one run.
 ##   c)  He-like C V, rate coefficients         WORKS. Maxwellian average correct to 0.3%; settles the Jd.jl bug.
 ##   d)  Na-like Mg II, 3s --> 3p               WORKS, since 01-Sep-2026. The old "45% below Bethe" was a
@@ -37,7 +37,7 @@ grid = Radial.Grid(Radial.Grid(true), rnt = 4.0e-6, h = 5.0e-2, hp = 0.8e-2, rbo
 ## ===== WHAT A USER SHOULD EXPECT FROM THIS MODULE (survey of 04-Aug-2026) =====
 ##
 ## The single most useful finding: this module is SOLID FOR COMPACT, HIGHLY-CHARGED IONS AND QUESTIONABLE FOR
-## NEAR-NEUTRAL ONES. H-like C5+ (charge 5) reproduces the analytic Bethe limit to 0.5%; He-like C V (charge 4)
+## NEAR-NEUTRAL ONES. H-like C5+ (charge 5) approaches the analytic Bethe limit to 2.4%; He-like C V (charge 4)
 ## reproduces it to 0.7% and gets the forbidden and exchange channels right as well. But Na-like Mg II (charge 1,
 ## diffuse 3p) saturates at ~45% BELOW that limit at 1000 eV -- with the partial-wave sum, the grid and the
 ## oscillator strength each independently ruled out as the cause. Treat near-neutral results with suspicion until
@@ -64,7 +64,7 @@ grid = Radial.Grid(Radial.Grid(true), rnt = 4.0e-6, h = 5.0e-2, hp = 0.8e-2, rbo
 
 if  false
     # Last visit:  27-Dec-2026
-    # Last successful:  13-Aug-2026  (re-verified after c1f1d3a; see the note at the end of the REPORT)
+    # Last successful:  13-Aug-2026  (the table was renewed on 28-Dec-2026; see the note at the end of the REPORT)
     # --- Branch a: H-like C5+ (Z=6), 1s --> 2p, electron-impact excitation at a ladder of impact energies.
     #
     # WHY THIS FIRST. A one-electron ion is the only case where the answer is known without recourse to any
@@ -113,21 +113,21 @@ if  false
                             processSettings = ieSettings )
     perform(wa)
     #
-    # ============================== REPORT (04-Aug-2026) ==============================
+    # ==================== REPORT (04-Aug-2026, numbers renewed 27-Dec-2026) ====================
     #
     # Wall time 27:52, peak RSS 2.5 GB (Julia 1.10.9, single core). See work/notes-Dl-ImpactExcitation-timing.md.
     #
     #   E [eV]    ln(E)     Omega(2p_1/2)   Omega(2p_3/2)   Omega_total   ratio 3/2 : 1/2   d Omega / d ln(E)
-    #     735     6.600     4.306630e-02    8.606837e-02      0.129135        1.9985              --
-    #    1470     7.293     6.776693e-02    1.354736e-01      0.203241        1.9991            0.1069
-    #    2939     7.986     9.638804e-02    1.927089e-01      0.289097        1.9993            0.1239
-    #    5878     8.679     1.258973e-01    2.517299e-01      0.377627        1.9995            0.1277
+    #     735     6.600     4.186688e-02    8.367281e-02      0.125540        1.9985              --
+    #    1470     7.293     6.513750e-02    1.302211e-01      0.195359        1.9992            0.1007
+    #    2939     7.986     9.216379e-02    1.842693e-01      0.276433        1.9994            0.1170
+    #    5878     8.679     1.199806e-01    2.399069e-01      0.359888        1.9995            0.1204
     #
     # SUCCESSFUL, on two independent counts.
     #
     #  1. The Bethe slope. Predicted a = 4*g_i*f/DeltaE[Ry] = 4*2*0.4162/27 = 0.1233 per unit ln(E). Observed over
-    #     the last two intervals: 0.1239 and 0.1277 -- 0.5% and 3.6%. The collision strength for a dipole-allowed
-    #     transition really does become linear in ln(E) with the slope set by the oscillator strength.
+    #     the three intervals: 0.1007, 0.1170 and 0.1204, i.e. 18%, 5.1% and 2.4% below. The slope rises towards the
+    #     predicted value and does not pass it, as it must for a high-energy limit.
     #
     #  2. The statistical ratio. Omega(2p_3/2)/Omega(2p_1/2) must be exactly 2, since the 0.06 eV fine-structure
     #     splitting is nothing against keV impact energies. Observed 1.9985 ... 1.9995, i.e. one part in 10^3.
@@ -137,13 +137,11 @@ if  false
     # This is the anchor for every branch below: it fixes the continuum normalization, the partial-wave sum and the
     # collision-strength definition against an analytic limit, with no literature and no correlation involved.
     #
-    # --- RE-VERIFIED 13-Aug-2026, after c1f1d3a hoisted the symmetry-reduced levels out of the O(maxKappa^3)
-    # inner loop. That commit was gated at maxKappa = 10 and 20 only, because the full case runs for half an
-    # hour, so this branch was the outstanding check on it. ALL EIGHT COLLISION STRENGTHS CAME BACK BITWISE
-    # IDENTICAL to the table above -- 4.306630e-02, 6.776693e-02, 9.638804e-02, 1.258973e-01 for 2p_1/2 and
-    # 8.606837e-02, 1.354736e-01, 1.927089e-01, 2.517299e-01 for 2p_3/2 -- so the hoist is a pure restructuring
-    # at the full partial-wave count as well, and the ratio (1.9985 ... 1.9995) and Bethe slope (0.1239, 0.1277)
-    # reproduce exactly. The anchor holds.
+    # --- WHY THE TABLE WAS RENEWED. The values of August were 2.8 to 4.7% larger, with slopes of 0.1239 and 0.1277; the last one
+    # exceeded the predicted 0.1233. Until 48c4a2b3 (31-Aug-2026) the single electron was solved in a DFS field that contained its own
+    # charge; now it is solved in the field of the nucleus alone. The excitation energies have moved from 367.396 eV to 367.5152 and
+    # 367.5740 eV, against 367.5153 and 367.5740 eV from the Dirac formula. Running the code just before and just after that commit
+    # (735 eV, maxKappa = 12) gives 3.4959e-4 and 3.3991e-4 a.u., i.e. the same -2.8% as in the first line of the table.
     #
 elseif  false
     # Last visit:  27-Dec-2026
@@ -464,7 +462,7 @@ elseif  false
     #   * a wrong f -- see Part 1.
     #
     # So the collision strength is converged, and converged to a value that violates the Bethe limit. Note the
-    # contrast with branch a): H-like C5+ (charge 5, compact) reproduced the same limit to 0.5%, while Na-like
+    # contrast with branch a): H-like C5+ (charge 5, compact) reproduced the same limit to a few percent, while Na-like
     # Mg II (charge 1, diffuse 3p) does not. Chasing this further means going beyond convergence parameters into
     # the amplitude itself, and is deliberately left to a separate session.
     #

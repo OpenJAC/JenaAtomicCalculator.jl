@@ -1,6 +1,8 @@
 #
 println("Ka) Train & apply a neural network for estimating missing energies in the NIST tables.")
 
+using Dates
+
 
 if  true
     # Last visit:  27-Dec-2026
@@ -25,17 +27,18 @@ if  true
     atomicModel = DeepLearning.generateAtomicModelForLE_Arn4()
     #
 elseif  true
-    # Last visit:  27-Dec-2026 (RAISED -- `today` is not defined, also after branch a)
+    # Last visit:  28-Dec-2026 (runs after branch a; the files are empty without the NIST data)
     # Last successful:  unknown ...
     # Generate the x- (and y-) feature vectors for the training of a neutral network (NN);
     # write them out in a format suitable for externals NN tools
+    if  !@isdefined(nistConfs)   error("Run branch a of this file first; it builds nistConfs, nistLevels and atomicModel.")   end
     testProbability   = 0.1  # Select how many test feature vectors should be separated from the whole set
     (trainXy, testXy) = DeepLearning.generateFeatureVectors(nistConfs, atomicModel, testProbability, nistLevels)
     DeepLearning.writeFeatureVectors(trainXy, "nn.training-data-$(today()).txt")
     DeepLearning.writeFeatureVectors(testXy,  "nn.test-data-$(today()).txt")
     #
 elseif  true
-    # Last visit:  27-Dec-2026 (NOT REACHED -- the branch before it raised)
+    # Last visit:  28-Dec-2026 (RAISED -- DeepLearning.run is not implemented; it needs a trained network)
     # Last visit:  16-Aug-2026
     # Last successful:  unknown ...
     # Run the network for one or several configurations and compared with predicted excitation energies
@@ -45,7 +48,7 @@ elseif  true
     if  !@isdefined(nistLevels)   error("Run branch a of this file first; it builds nistLevels and atomicModel.")   end
     requestConfs = [Configuration("[Ne] 3s^2 3p^3 4f")]
     request      = DeepLearning.LevelEstimationRequest(requestConfs, nistLevels)
-    application  = DeepLearning.Application(Application(), name="Ar-NN with nMax=4", atomicModel=atomicModel,
+    application  = DeepLearning.Application(DeepLearning.Application(), name="Ar-NN with nMax=4", atomicModel=atomicModel,
                                             request=request)
                                            
     Basics.run(application)

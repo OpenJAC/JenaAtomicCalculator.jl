@@ -4,7 +4,7 @@ println("Fh) Cascade.ImpactExcitationScheme: electron-impact excitation of hydro
 using JLD2, Printf
 #
 ## The settings below are those of example-Dl.jl, which is the VALIDATED electron-impact example (its branch a
-## reproduces the analytic Bethe limit to 0.5%). They are not interchangeable with the defaults used elsewhere
+## approaches the analytic Bethe limit to 2.4%). They are not interchangeable with the defaults used elsewhere
 ## in the F-series -- see the note on the continuum treatment further down.
 setDefaults("method: continuum, Galerkin")              ## NOT "asymptotic Coulomb"
 setDefaults("method: normalization, Coulomb functions")              ## NOT "pure sine"
@@ -75,7 +75,7 @@ grid = Radial.Grid(Radial.Grid(true); rnt = 4.0e-6, h = 5.0e-2, hp = 0.8e-2, rbo
 #     45% BELOW the Bethe limit even when converged). Combining that with low incident energies, which need a
 #     large box and hence many grid points per continuum orbital, made a maxKappa of 60 time out after ten
 #     minutes. The file now uses H-like C^5+ 1s -> 2p at 1470 and 5878 eV, i.e. the system and the energy
-#     regime of example-Dl.jl branch a, which is validated against the analytic Bethe limit to 0.5%.
+#     regime of example-Dl.jl branch a, which approaches the analytic Bethe limit to 2.4%.
 #   + PARTIAL WAVES. This is the expensive one. example-Dl.jl records that at maxKappa = 30 the collision
 #     strength came out FLAT and 19% low "while looking perfectly smooth and well-behaved", because the Bethe
 #     logarithm is built from large impact parameters, i.e. from high partial waves; it uses maxKappa = 120.
@@ -97,22 +97,26 @@ grid = Radial.Grid(Radial.Grid(true); rnt = 4.0e-6, h = 5.0e-2, hp = 0.8e-2, rbo
 
 if  true
     # Last visit:  27-Dec-2026
-    # Last successful: 07-Aug-2026 ... 1015 s at maxKappa = 40; 8 lines (4 energies x 2 final levels), written
+    # Last successful: 07-Aug-2026 ... 893 s at maxKappa = 40; 8 lines (4 energies x 2 final levels), written
     #                  to zzz-cascade-impact-excitation-computations-<date>.jld.  Collision strengths, summed
-    #                  over the two 2p levels:
+    #                  over the two 2p levels (values of 27-Dec-2026, see below):
     #                      E_in [eV]    735      1470     2939     5878
-    #                      Omega       0.1291   0.2032   0.2868   0.3417     (convergence 2.8e-7 .. 2.3e-3)
-    #                  Omega RISES with energy, as a dipole-allowed transition must.  The Bethe slope from these
-    #                  four points is (0.3417 - 0.1291)/ln(8) = 0.102 against the analytic 0.1233, i.e. ~17%
-    #                  low -- which is precisely what example-Dl.jl reports for an under-converged partial-wave
-    #                  sum (19% low at maxKappa = 30).  Branch b reaches 0.8% at maxKappa = 80.  Dated as a
-    #                  deliberately SEMI-CONVERGED reference: the trend and the magnitude are right and the
-    #                  residual is understood and quantified, which is what this scheme is for.
+    #                      Omega       0.1255   0.1954   0.2743   0.3263     (convergence 2.6e-7 .. 2.3e-3)
+    #                  Omega RISES with energy, as a dipole-allowed transition must.  The first two values agree with
+    #                  those of example-Dl.jl branch a (maxKappa = 120) to all digits; the last two are 0.8% and 9.3%
+    #                  lower, since the partial-wave sum is cut at maxKappa = 40.  The slope over the last interval
+    #                  is 0.075 against the analytic 0.1233 for this reason.  Dated as a deliberately SEMI-CONVERGED
+    #                  reference: the trend and the magnitude are right and the residual is understood and quantified.
+    #
+    #                  THE VALUES OF AUGUST WERE 2.8 TO 4.7% LARGER (0.1291, 0.2032, 0.2868, 0.3417).  Until 48c4a2b3
+    #                  (31-Aug-2026) the single electron was solved in a field that contained its own charge; the
+    #                  excitation energies now agree with the Dirac formula, see example-Dl.jl branch a.  The numbers
+    #                  of branches b, c and d below were renewed for the same reason.
     #
     # Branch a: REFERENCE CASE -- the 1s -> 2p excitation of H-like C^5+ by electron impact, in the energy
     #   regime of example-Dl.jl branch a. This is a strong dipole-allowed transition, so its collision strength
     #   must rise logarithmically with the incident energy in the Bethe fashion; Dl branch a reproduces that
-    #   slope to 0.5% for exactly this system, which is what makes it the right reference here.
+    #   slope to 2.4% for exactly this system, which is what makes it the right reference here.
     #   This branch WRITES ITS LINES TO A .jld FILE, which branches c and d then read; it is the computation
     #   half of the chain described above and has to be run before them.
     setDefaults("print summary: open", "zzz-Cascade-Fh-reference.sum")
@@ -131,19 +135,19 @@ elseif  false
     # Last visit:  27-Dec-2026
     # Last visit:  08-Nov-2026 (TIMED OUT at 500 s)
     # Last visit:  07-Nov-2026   (TIMED OUT at 500 s)
-    # Last successful: 07-Aug-2026 ... the Bethe slope reproduced to 0.8%; see below.
+    # Last successful: 07-Aug-2026 ... the Bethe slope reproduced to 5%; see below.
     #
     #   RESULT (maxKappa = 10, 20, 40, 80; two 2p levels listed separately; 2 energies):
     #       maxKappa   cost     Omega(1470 eV)      Omega(5878 eV)      convergence
-    #          10      180 s    0.0560  0.1121      0.0285  0.0572      3e-2 .. 1.3e-1
-    #          20      306 s    0.0672  0.1342      0.0769  0.1538      9e-4 .. 2.4e-2
-    #          40      590 s    0.0678  0.1355      0.1139  0.2278      1.6e-6 .. 2.3e-3
-    #          80      872 s    0.0678  0.1355      0.1252  0.2503      1.6e-6 .. 7.2e-5
+    #          10      180 s    0.0542  0.1083      0.0280  0.0560      3e-2 .. 1.3e-1
+    #          20      306 s    0.0646  0.1291      0.0741  0.1481      8e-4 .. 2.3e-2
+    #          40      590 s    0.0651  0.1302      0.1088  0.2175      1.5e-6 .. 2.3e-3
+    #          80      872 s    0.0651  0.1302      0.1193  0.2386      1.5e-6 .. 7.4e-5
     #   Two things to read off it. First, at maxKappa = 10 the collision strength FALLS with energy, which a
     #   dipole-allowed transition must never do -- truncation does not merely lower Omega, it inverts its
     #   energy dependence, and it does so without any error message. Second, convergence is reached at very
-    #   different maxKappa for the two energies: 1470 eV is converged by maxKappa = 40 (1.6e-6) and does not
-    #   move thereafter, whereas 5878 eV is still creeping at maxKappa = 80 (7.2e-5, just above the 1e-5
+    #   different maxKappa for the two energies: 1470 eV is converged by maxKappa = 40 (1.5e-6) and does not
+    #   move thereafter, whereas 5878 eV is still creeping at maxKappa = 80 (7.4e-5, just above the 1e-5
     #   criterion). The faster the electron, the more partial waves -- so maxKappa has to be chosen for the
     #   HIGHEST energy in the run, not the typical one.
     #
@@ -152,12 +156,12 @@ elseif  false
     #       a = 4 * g_i * f / DeltaE[Ry] = 4 * 2 * 0.4162 / 27 = 0.1233   per unit ln(E)
     #   using f(1s-2p) = 0.4162 and DeltaE = 367.5 eV = 27 Ry for H-like carbon.  Summing the two 2p levels at
     #   maxKappa = 80,
-    #       Omega(1470 eV) = 0.0678 + 0.1355 = 0.2033 ,   Omega(5878 eV) = 0.1252 + 0.2503 = 0.3755
-    #       slope = (0.3755 - 0.2033) / ln(5878/1470) = 0.1722 / 1.3859 = 0.1243
-    #   against the predicted 0.1233 -- agreement to 0.8%, on the same footing as example-Dl.jl branch a
-    #   (0.5% by the direct route).  The cascade route therefore reproduces the analytic high-energy limit,
-    #   which is the strongest statement available for this scheme.  NB the 5878 eV point is not yet fully
-    #   converged, so the true slope is marginally steeper still.
+    #       Omega(1470 eV) = 0.0651 + 0.1302 = 0.1954 ,   Omega(5878 eV) = 0.1193 + 0.2386 = 0.3579
+    #       slope = (0.3579 - 0.1954) / ln(5878/1470) = 0.1626 / 1.3859 = 0.1173
+    #   against the predicted 0.1233, i.e. 5% below.  example-Dl.jl branch a obtains 0.1187 from the same two
+    #   energies by the direct route with maxKappa = 120, and there the slope still rises with the energy, as it
+    #   must for a high-energy limit.  The cascade route therefore agrees with the direct one, and both approach
+    #   the analytic limit from below.  NB the 5878 eV point is 0.5% below its value for maxKappa = 120.
     #
     # Branch b: THE PARTIAL-WAVE SUM -- the branch that decides whether anything else in this file is worth
     #   quoting. The same transition is recomputed with a growing maxKappa, and BOTH the collision strength
@@ -189,12 +193,12 @@ elseif  false
     # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
     # Last successful: 07-Aug-2026 ... seconds, since no amplitude is recomputed.  For 1s -> 2p_1/2:
     #                      T [K]      5.0e5      1.0e6      2.0e6      5.0e6      1.0e7
-    #                      Upsilon   0.04307    0.04311    0.04374    0.04856    0.05795
-    #                      alpha     5.20e-14   2.62e-12   1.58e-11   3.99e-11   5.16e-11   cm^3/s
+    #                      Upsilon   0.04187    0.04191    0.04250    0.04704    0.05590
+    #                      alpha     5.05e-14   2.54e-12   1.54e-11   3.87e-11   4.98e-11   cm^3/s
     #                  THREE internal checks pass:
-    #                    (i)   the 2p_3/2 values are EXACTLY twice the 2p_1/2 ones (0.08607 against 0.04307),
-    #                          i.e. the (2J+1) statistical ratio, to all digits;
-    #                    (ii)  Upsilon is bracketed by the sampled Omega, 0.0431 .. 0.1139 -- a thermal average
+    #                    (i)   the 2p_3/2 values are twice the 2p_1/2 ones to 0.1% (0.08367 against 0.04187),
+    #                          i.e. the (2J+1) statistical ratio;
+    #                    (ii)  Upsilon is bracketed by the sampled Omega, 0.0419 .. 0.1088 -- a thermal average
     #                          cannot lie outside the range of what is averaged (the free check of Dl branch c);
     #                    (iii) alpha turns on as exp(-DeltaE/kT): at 5e5 K, kT = 43 eV against DeltaE = 367 eV,
     #                          and alpha is suppressed by ~1e-4 relative to its high-temperature value.
@@ -237,21 +241,21 @@ elseif  false
     # Last visit:      07-Aug-2026
     # Last successful: 07-Aug-2026 ... 1s -> 2p summed over both fine-structure components [cm^3/s]:
     #                      T [K]      kT [eV]    cascade      Van Regemorter    ratio
-    #                      5.0e+05      43.1     1.5593e-13   5.5414e-13        0.281
-    #                      1.0e+06      86.2     7.8459e-12   2.7829e-11        0.282
-    #                      2.0e+06     172.3     4.7454e-11   1.6636e-10        0.285
-    #                      5.0e+06     430.9     1.1975e-10   4.1234e-10        0.290
-    #                      1.0e+07     861.7     1.5480e-10   5.5935e-10        0.277
-    #                  The ratio is constant to +-2.3% over 1.3 decades in temperature, so the two agree on the
-    #                  SHAPE of alpha(T) and differ by a near-constant factor 3.5, the cascade being lower.
+    #                      5.0e+05      43.1     1.5117e-13   5.5414e-13        0.273
+    #                      1.0e+06      86.2     7.6167e-12   2.7829e-11        0.274
+    #                      2.0e+06     172.3     4.6079e-11   1.6636e-10        0.277
+    #                      5.0e+06     430.9     1.1599e-10   4.1234e-10        0.281
+    #                      1.0e+07     861.7     1.4931e-10   5.5935e-10        0.267
+    #                  The ratio is constant to +-2.6% over 1.3 decades in temperature, so the two agree on the
+    #                  SHAPE of alpha(T) and differ by a near-constant factor 3.6, the cascade being lower.
     #                  Two things to keep in mind before reading too much into either number.  The constancy is
     #                  partly structural: both expressions carry the same exp(-DeltaE/kT), so this confirms the
     #                  thermal averaging more strongly than it tests Omega itself.  And the offset has at least
     #                  two plausible sources that are not separated here -- the partial-wave sum of branch a is
-    #                  ~17% low at maxKappa = 40, and Van Regemorter's effective Gaunt factor is calibrated on
+    #                  up to 9% low at maxKappa = 40, and Van Regemorter's effective Gaunt factor is calibrated on
     #                  neutral and near-neutral atoms and is known to overestimate for highly charged ions
     #                  (JAC also warns that it falls back on Slater-screened hydrogenic binding energies here).
-    #                  A factor 3.5 is larger than Van Regemorter's own ~30-50% accuracy claim, so this is a
+    #                  A factor 3.6 is larger than Van Regemorter's own ~30-50% accuracy claim, so this is a
     #                  consistency check on the trend, not a validation of the absolute rate.
     #
     # Branch d: COMPARISON WITH VAN REGEMORTER -- the external check. Empirical.impactExcitationPlasmaAlpha

@@ -243,7 +243,7 @@ elseif  false
     perform(wd)
     #
 elseif  false
-    # Last visit:  27-Dec-2026 (RAISED -- the pure-sine normalization cannot be used for the fast electron in this box)
+    # Last visit:  28-Dec-2026
     # Last visit:  08-Nov-2026 (RAISED -- same guard, box too small for a 1449 Ha capture channel; see priority item 9, CLOSED)
     # Last visit:  07-Nov-2026   (RAISED -- see priority item 9)
     # Last visit:  20-Oct-2026
@@ -302,13 +302,16 @@ elseif  false
     # INTERMEDIATE configurations, which in JAC also generates the KLM/KLN resonance series and multiplies the
     # expensive continuum work; that is a separate, much larger computation.
     #
-    # STATUS vs Tu Table II (He-like W, FAC + Breit): three strong resonances matched by J^P,
-    #     He_1 (1/2+) 3.099 vs m1  2.950   ratio 0.952
-    #     He_3 (1/2-) 4.504 vs m4  4.879   ratio 1.083
-    #     He_4 (3/2-) 3.499 vs m9  3.461   ratio 0.989
-    # total strength 24.6 against Tu's 21.5 (14% high), energies systematically +0.6%. Dated "Last visit": the
-    # agreement is encouraging but the CI is demonstrably smaller than the reference's, so this is not a
-    # validation.
+    # STATUS vs Tu Table II (He-like W, FAC + Breit): three strong resonances matched by J^P, values of 28-Dec-2026,
+    #     He_1 (1/2+) 3.099 vs m1   3.097   ratio 0.999      (05-Aug-2026: 2.950)
+    #     He_3 (1/2-) 4.504 vs m4   5.290   ratio 1.175      (05-Aug-2026: 4.879)
+    #     He_4 (3/2-) 3.499 vs m10  3.488   ratio 0.997      (05-Aug-2026: 3.461)
+    # total strength 22.8 against Tu's 21.5 (6% high, formerly 14%), energies systematically +0.6%. Two of the three
+    # resonances and the total have come closer to the reference, the third one has moved away. Dated "Last visit": the
+    # CI is demonstrably smaller than the reference's, so this is not a validation.
+    # COULOMB FUNCTIONS ARE USED HERE since 28-Dec-2026: "pure sine" cannot normalize the fast electron (1449 Ha) in the
+    # field of a 72-fold charge within this box, and is refused.
+    setDefaults("method: normalization, Coulomb functions")
     grid74     = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 0.6e-2, rbox = 10.0)
     asfSet74   = AsfSettings(AsfSettings(), qedModel=QedPetersburg(), eeInteraction=CoulombBreit(1.0))
     drSettings = DielectronicRecombination.Settings(DielectronicRecombination.Settings();
@@ -817,8 +820,7 @@ elseif  true
     #
 
 elseif  false
-    # Last visit:  27-Dec-2026 (RAISED -- the box is too small for this continuum electron)
-    # Last visit:  18-Oct-2026
+    # Last visit:  28-Dec-2026
     # Last successful: unknown -- SEE THE WARNING AT THE END OF THIS HEADER. The mode runs and the machinery is
     #   cross-validated, but the NUMBER it produces has not been confirmed against anything outside JAC.
     #
@@ -858,7 +860,7 @@ elseif  false
     # 1s 10s the Rydberg electron cannot reach 1s by E1 (s -> s), so the final configuration must offer a p
     # shell. Hence 1s 2p below, and the explicit zero occupations that keep the three subshell lists equal,
     # which the angular coefficients require.
-    #   AND THE F-SUM RULE DOES NOT APPLY HERE, which the output says for itself: it comes out 0.838 against the
+    #   AND THE F-SUM RULE DOES NOT APPLY HERE, which the output says for itself: it comes out 0.415 against the
     # 1.0000000001 of branch (h). There the hyperfine amplitudes are RECOUPLED fine-structure ones and the
     # recoupling is unitary, so the rule is an identity; here each pair is evaluated at its own resonance energy
     # and the energetically closed pairs are absent, so neither premise holds. That is the mode working as
@@ -871,6 +873,8 @@ elseif  false
     #     exists exactly in the one channel where the continuum and Rydberg kappa agree. Until that is settled,
     #     USE THIS MODE TO SEE THAT THE CHANNEL EXISTS, NOT TO QUOTE A RATE.
     println("\nDf-i) Hyperfine-DRIVEN dielectronic capture in H-like Bi, as a declared mode.")
+    # The slowest electron (0.067 Ha) makes only a third of an oscillation in this box, so that no sine can be fitted to it.
+    setDefaults("method: normalization, Coulomb functions")
     dfGrid = Radial.Grid(Radial.Grid(false), rnt = 1.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 6.0)
     dfNm   = Nuclear.Model(Nuclear.Model(83.); spinI = AngularJ64(9//2), mu = 4.1106, Q = -0.516)
     dfSets = DielectronicRecombination.Settings(DielectronicRecombination.Settings();
