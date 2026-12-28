@@ -10,7 +10,11 @@ using LinearAlgebra: norm
 #       q = -0.93(10);  2p4s at 12.112 eV, i.e. 2.789 eV above the 2s threshold, Gamma = 0.174(10) eV, q = -0.52(10).
 #   [2] arXiv:1205.5590, Fig. 3, Breit-Pauli R-matrix, read from the figure: 0.85 Mb at threshold, a maximum of 3.55 Mb at 10.68 eV and a
 #       zero near 11.1 eV, i.e. 1.36 eV and 1.8 eV above the threshold at 9.32 eV. The experiment [1] is shown there as well.
-#   In [1], 2p3d is found at 11.840(6) eV. Measured thresholds: 9.3227 eV for Be^+ 2s, and 2p at 3.960 eV above it.
+#   Measured thresholds: 9.3227 eV for Be^+ 2s, and 2p at 3.959 eV above it.
+#   2p3d is listed at 11.840(6) eV in [1], but this is the highest point of a mesh with steps of 20 meV and not a fitted position. The two
+#   highest points, at 11.840 and 11.860 eV, and their neighbours are best described with 2p3d at 11.853 eV, if the profile of branch d is
+#   folded with 12 meV and laid on them. This is 1.424 eV below the 2p limit of 13.277 eV, to which the energies of [1] were shifted. The
+#   earlier experiments quoted in [1] have 2p3d at 11.862 eV (1969) and 11.855 eV (1972), i.e. 1.419 and 1.426 eV below the 2p limit.
 
 # Resonance parameters: sigma = c [ rho2 (q+e)^2/(1+e^2) + 1-rho2 ] with a linear background c, where e = 2 (E-Er)/Gamma. The model is
 # linear in all parameters but Er and Gamma, for which a grid is refined around the best point; `widths` lists the first values of Gamma.
@@ -95,7 +99,7 @@ if  true
     targets     = berylliumTargets(["2s", "2p", "3s", "3p", "3d"], nm, grid, settings)
     groundLevel = berylliumGroundLevel(targets, nm, grid, settings)
     println("\n  Ionization energy:  $(round((targets[1].energy - groundLevel.energy) * hartree_eV, digits=3)) eV  (measured: 9.323)")
-    println("  2p threshold:       $(round((targets[2].energy - targets[1].energy) * hartree_eV, digits=3)) eV above 2s  (measured: 3.960)")
+    println("  2p threshold:       $(round((targets[2].energy - targets[1].energy) * hartree_eV, digits=3)) eV above 2s  (measured: 3.959)")
 
     # Energies of the free electron in eV, i.e. above the 2s threshold.
     epsilons = collect(range(0.05, 2.35, length=70))
@@ -184,7 +188,7 @@ elseif  false
     groundLevel = berylliumGroundLevel(targets, nm, grid, settings)
     limit       = (targets[2].energy - targets[1].energy) * hartree_eV
     println("\n  Ionization energy:  $(round((targets[1].energy - groundLevel.energy) * hartree_eV, digits=3)) eV  (measured: 9.323)")
-    println("  2p threshold:       $(round(limit, digits=3)) eV above 2s  (measured: 3.960)")
+    println("  2p threshold:       $(round(limit, digits=3)) eV above 2s  (measured: 3.959)")
 
     epsilons = vcat( collect(range(0.90, 2.35, length=36)), collect(range(2.64, 3.08, length=36)) )
     results  = PhotoIonizationRmatrix.computeCrossSectionsResolved(groundLevel, targets, LevelSymmetry(AngularJ64(1), Basics.minus),
@@ -250,11 +254,16 @@ elseif  false
                 "$(round(1000*f.Gamma, digits=3))       $(round(f.q, digits=2))         $(round(maximum(sigma), digits=1))" *
                 "               $(round(folded, digits=2))")
     end
-    println("  measured [1]                         1.443                                                             4.6 [2]")
+    println("  measured, see above              1.419 ... 1.426                                                       4.6 [2]")
     #
     #   REPORT.  Run on 27-Dec-2026, 16 min and 5 GB of memory:  Gamma = 0.338 meV in both gauges, and q = -4.75 (Coulomb) and -4.85
     #   (Babushkin). The folded maximum of 4.66 / 4.73 Mb agrees with [2] within 3 %, as far as that figure can be read. The resonance lies
-    #   1.418 eV below the 2p limit, against the measured 1.443(6) eV. A mesh twice as coarse gives the same folded maximum.
+    #   1.418 eV below the 2p limit, against the measured 1.419 to 1.426 eV. A mesh twice as coarse gives the same folded maximum.
+    #
+    #   COMPARED WITH THE POINTS OF [1]:  the profile of this branch, folded with 12 meV, follows the eight points from 11.78 to 11.92 eV
+    #   with an rms deviation of 0.03 Mb, if only the position and a linear background are adjusted. With the strength adjusted as well, it
+    #   becomes 0.96 of the calculated one. Only two points lie on the resonance, however, and the strength depends on the resolution: a
+    #   width of 15 instead of 12 meV gives 0.68.
     #
     #   THE BOX:  the warnings about a closed channel at the box edge are strongest at the resonance itself, where the closed channel is
     #   large everywhere. With a cutoff of 2 Ha and without the compact orbitals, a box of 40 instead of 32 shifts the resonance by 0.7
@@ -269,6 +278,16 @@ elseif  false
     #     with free f waves and compact 4l orbitals      2.573        0.34         -4.7 / -4.9       4.66 / 4.72
     #   The f waves thus increase the width by a factor of ten, and the strength needs the compact orbitals as well. Without the exchange
     #   term, the last value is only 4.25 Mb in Coulomb gauge. A second set of compact orbitals gives 4.65 / 4.61 Mb.
+    #
+    #   CONVERGENCE, by scripts on 28-Dec-2026, one change at a time and with the exchange term (Coulomb / Babushkin):
+    #                                                   below the 2p limit [eV]    Gamma [meV]         q              folded [Mb]
+    #     this branch                                           1.418                 0.338        -4.75 / -4.85      4.66 / 4.73
+    #     cutoff 10 Ha                                          1.418                 0.333        -4.76 / -4.84      4.65 / 4.72
+    #     with free g waves                                     1.420                 0.373        -4.67 / -4.84      4.79 / 4.94
+    #     with a second, diffuse set 5s, 5p, 5d, 5f             1.419                 0.333        -4.79 / -4.84      4.66 / 4.68
+    #     with a polarization potential of the 1s^2 core        1.419                 0.388        -4.42 / -4.52      4.83 / 4.90
+    #   The position is thus converged within 2 meV, the width within about 15 % and the folded maximum within about 5 %. The polarization
+    #   potential shifts the ionization energy from 9.294 to 9.322 eV and the 2p threshold from 3.991 to 3.965 eV; it is not part of JAC.
 end
 
 setDefaults("print summary: close", "")
