@@ -222,14 +222,7 @@ function scaledBindingEnergy(Z::Float64, sh::Shell, conf::Configuration, data::P
     end
 
     # No tabulated value applies: screen the nuclear charge by all *other* electrons of conf with Slater's rules.
-    shells = deepcopy(conf.shells)
-    if      haskey(shells, sh)  &&  shells[sh] > 1    shells[sh] = shells[sh] - 1
-    elseif  haskey(shells, sh)                        delete!(shells, sh)
-    end
-    rConf = Configuration(shells, conf.NoElectrons - 1)
-    Zeff  = Semiempirical.estimateSlaterZeff(Z, rConf, Subshell(sh.n, -sh.l - 1))
-    # An electron of a neutral atom or positive ion sees at least a unit charge asymptotically.
-    if  Zeff < 1.0      Zeff = 1.0      end
+    bEnergy = Empirical.slaterBindingEnergy(Z, sh, conf)
     if  fewElectronIon
         # For a genuine few-electron ion this branch is exact for H-like ions; for He-like ions, Slater's 0.30
         # same-group screening constant overestimates the binding energy by ~31% at Z=3, shrinking to a few
@@ -248,6 +241,27 @@ function scaledBindingEnergy(Z::Float64, sh::Shell, conf::Configuration, data::P
              "direction; this warning is shown at most 5 times)."
     end
     @warn sa maxlog=5
+
+    return( bEnergy )
+end
+
+
+"""
+`Empirical.slaterBindingEnergy(Z::Float64, sh::Shell, conf::Configuration)`
+    ... estimates the binding energy of an electron in shell sh of the configuration conf as Z^(eff)^2 / (2 n^2), where Z^(eff) follows from
+        Slater's (1930) rules for the screening by all other electrons of conf. These rules end with the f shells; an electron with l > 3
+        hardly penetrates the core and is taken to be screened completely. An energy::Float64 > 0. [a.u.] is returned.
+"""
+function slaterBindingEnergy(Z::Float64, sh::Shell, conf::Configuration)
+    if  sh.l > 3    return( max(1.0, Z - conf.NoElectrons + 1)^2 / (2 * sh.n^2) )    end
+    #
+    shells = deepcopy(conf.shells)
+    if      haskey(shells, sh)  &&  shells[sh] > 1    shells[sh] = shells[sh] - 1
+    elseif  haskey(shells, sh)                        delete!(shells, sh)
+    end
+    rConf = Configuration(shells, conf.NoElectrons - 1)
+    # An electron of a neutral atom or positive ion sees at least a unit charge asymptotically.
+    Zeff  = max(1.0, Semiempirical.estimateSlaterZeff(Z, rConf, Subshell(sh.n, -sh.l - 1)) )
 
     return( Zeff^2 / (2 * sh.n^2) )
 end
@@ -584,50 +598,72 @@ end
 
 
 """
+`Empirical.deexciteConfiguration(conf::Configuration)`
+    ... moves electrons from the outermost shell of conf into lower shells with vacancies until no such shell is left; a tuple
+        (conf::Configuration, isExcited::Bool) is returned. A shell counts as lower only if it is lower in BOTH orders, by (n,l) and by
+        (n+l,n), since the order of the shells changes from the Madelung order of the neutral atoms to the hydrogenic order of
+        highly-charged ions. Therefore, neither Fe^+ [Ar] 3d^6 4s nor Sr^+ [Kr] 5s is taken as excited, in contrast to C^3+ 1s^2 2p or
+        1s^2 3p.
+"""
+function deexciteConfiguration(conf::Configuration)
+    shells = Dict{Shell,Int64}( sh => occ  for (sh, occ) in conf.shells  if occ > 0 );    isExcited = false
+    while  true
+        outer  = Empirical.outermostShell( Configuration(shells, conf.NoElectrons) );    lower = nothing
+        for  n = 1:outer.n,  l = 0:n-1
+            isLower = (n, l) < (outer.n, outer.l)   &&   (n + l, n) < (outer.n + outer.l, outer.n)
+            if  isLower   &&   get(shells, Shell(n,l), 0) < 2*(2l + 1)    lower = Shell(n,l);    break    end
+        end
+        isnothing(lower)   &&   break
+        isExcited     = true
+        shells[lower] = get(shells, lower, 0) + 1;    shells[outer] = shells[outer] - 1
+        if  shells[outer] == 0    delete!(shells, outer)    end
+    end
+
+    return( (Configuration(shells, conf.NoElectrons), isExcited) )
+end
+
+
+"""
 `Empirical.ionizationThreshold(Z::Float64, sh::Shell, conf::Configuration, data::PeriodicTable.AbstractEnergyData)`
-    ... returns the photoionization threshold of shell sh for the ion described by conf, i.e. the energy that has to be supplied to remove
-        one electron from that shell; an energy::Float64 > 0. [a.u.] is returned.
+    ... returns the threshold of shell sh for the ion described by conf, i.e. the energy that has to be supplied to remove one electron from
+        that shell, or that is set free if an electron is captured into it; an energy::Float64 > 0. [a.u.] is returned.
 
-        FOR THE OUTERMOST OCCUPIED SHELL OF AN ION this is E(q+1) - E(q), the (q+1)-th successive ionization potential of the element, and
-        it is taken
-        from PeriodicTable.ionizationPotentials_Nist2025. That is the quantity the threshold IS, and it is what an X-ray tabulation cannot
-        give: Empirical.bindingEnergy is indexed by Z alone and returns the NEUTRAL value whatever the charge state, so for Sr+ it yields
-        5.573 eV -- essentially the Sr I -> Sr II potential of 5.695 eV -- where the true edge is the Sr II -> Sr III potential of
-        11.030 eV, low by about a factor of two. An edge in the wrong place opens the continuum at photon energies at which the ion cannot
-        in fact be ionized at all.
+        FOR THE OUTERMOST OCCUPIED SHELL OF AN ION, the (q+1)-th successive ionization potential E(q+1) - E(q) of the element is used, cf.
+        PeriodicTable.ionizationPotentials_Nist2025. An X-ray tabulation cannot give this threshold: Empirical.bindingEnergy depends on Z
+        alone and returns the value of the NEUTRAL atom for every charge state. For Sr^+, it yields 5.573 eV instead of 11.030 eV, and
+        for 2s of C^3+ 19.4 eV instead of 64.5 eV.
 
-        The shell is identified as the outermost OCCUPIED one -- largest n, then largest l -- and deliberately not through
-        Basics.ValenceShells, which lists the OPEN shells only and would therefore return nothing for a closed-shell ion such as
-        Sr^2+ = [Kr], leaving every noble-gas-like stage on the neutral threshold.
+        THE IONIZATION POTENTIAL BELONGS TO THE GROUND CONFIGURATION. If the outer electron is excited, cf. Empirical.deexciteConfiguration,
+        + into a shell of larger n, the threshold is taken from Empirical.slaterBindingEnergy, which becomes exact for Rydberg electrons.
+          C^3+ 1s^2 3p has 24.2 eV, against 24.8 eV from the level energies;
+        + within the outermost n of the ground configuration, or if there is a hole in an inner shell, the ionization potential is
+          multiplied with the ratio of the Slater estimates of conf and of the ground configuration. Slater's rules do not distinguish ns
+          from np, and so C^3+ 1s^2 2p keeps the 64.5 eV of the ground state, 14 % too high.
 
-        Everything else falls through to Empirical.scaledBindingEnergy unchanged: inner shells, for which the X-ray value is the right
-        starting point and the charge-state shift is a small correction to a large number; neutral atoms, where the tabulation is already
-        the neutral value; and any case NIST does not cover. The first two are correct by construction and stay silent. The third is not:
-        the table holds every charge state up to Z = 90 and nothing above, so an ION of Z >= 91 falls back on a NEUTRAL threshold, and that
-        case now WARNS rather than degrading silently.
+        The outermost shell is the occupied one with the largest n, then the largest l, and not taken from Basics.ValenceShells, which lists
+        the OPEN shells only and nothing for closed-shell ions such as Sr^2+.
+
+        Everything else is left to Empirical.scaledBindingEnergy: neutral atoms, for which the tabulations are made, and inner shells, for
+        which the shift by the ionic charge is not considered. This shift is small for deep shells, but not for an inner shell with the
+        same n as the outermost one. The NIST table ends at Z = 90; for an ion beyond, a warning is issued.
 """
 function ionizationThreshold(Z::Float64, sh::Shell, conf::Configuration, data::PeriodicTable.AbstractEnergyData)
     Zint = round(Int64, Z);    q = Zint - conf.NoElectrons
-    # The OUTERMOST OCCUPIED shell, not the valence shell: Basics.ValenceShells returns the OPEN shells only,
-    # so a closed-shell ion such as Sr^2+ = [Kr] -- and every noble-gas-like stage, which is just what a plasma
-    # is full of -- would return an empty list and silently keep the neutral threshold.
-    outer = Shell(0,0)
-    for  (shell, occ)  in  conf.shells
-        occ < 1  &&  continue
-        if  shell.n > outer.n   ||   (shell.n == outer.n  &&  shell.l > outer.l)    outer = shell    end
-    end
 
-    if  q >= 1   &&   sh == outer
+    if  q >= 1   &&   conf.NoElectrons >= 1   &&   sh == Empirical.outermostShell(conf)
+        gConf, isExcited = Empirical.deexciteConfiguration(conf);    gShell = Empirical.outermostShell(gConf)
+        if  sh.n > gShell.n    return( Empirical.slaterBindingEnergy(Z, sh, conf) )    end
+        #
         ips = try   PeriodicTable.ionizationPotentials_Nist2025(Zint)   catch;   Float64[]   end
         if  length(ips) >= q + 1   &&   ips[q+1] > 0.
-            return( Defaults.convertUnits("energy: to atomic", ips[q+1]) )
+            bEnergy = Defaults.convertUnits("energy: from eV to atomic", ips[q+1])
+            if  isExcited
+                bEnergy = bEnergy * Empirical.slaterBindingEnergy(Z, sh, conf) / Empirical.slaterBindingEnergy(Z, gShell, gConf)
+            end
+            return( bEnergy )
         end
-        # Reaching here means the successive potential is not tabulated. The NIST 2025 table carries EVERY
-        # charge state of every element up to Z = 90 and nothing at all above it, so in practice this is the
-        # actinides from Pa upwards. The fall-through then hands back the NEUTRAL binding energy for an ION,
-        # which is precisely the error this function exists to remove -- about a factor two in the edge for
-        # Sr^+, and a factor of order 1e3 in a Planck mean built on it. Degrading silently is what made that
-        # error survive, so it is announced.
+        # The table holds all charge states up to Z = 90. Beyond, the value of the neutral atom is returned, which can be too low by a
+        # factor of two and more; this must not happen silently.
         sa = "Empirical.ionizationThreshold: no successive ionization potential for Z = $Zint at charge " *
              "state q = $q; the NIST 2025 table ends at Z = 90. Falling back on the NEUTRAL binding energy " *
              "of $sh, which UNDERESTIMATES the threshold of an ion, for Sr^+ by about a factor of two. " *
@@ -663,7 +699,7 @@ end
                                        approx::Empirical.ScaledHydrogenic; printout::Bool=false,
                                        data::PeriodicTable.AbstractEnergyData=PeriodicTable.XrayDataBooklet())`
     ... to estimate empirically the photoionization cross sections for a transition from iConf -> fConf by using the binding
-        energy (ionization potential) of the ionized shell, cf. Empirical.scaledBindingEnergy(), and Kramer's (1923)
+        energy (ionization potential) of the ionized shell, cf. Empirical.ionizationThreshold(), and Kramer's (1923)
         empirical formula. A css::Array{Float64,1} [a.u.] is returned.
         Quantity: a cross section [a.u.] -- a property of the ion alone, independent of the plasma; fold it with the
             photon/electron field, or pass the configurations to a *PlasmaRatePerIon / *PlasmaAlpha function, to obtain a rate.
@@ -875,7 +911,7 @@ function photoionizationPlasmaRatePerIon(dist::Distribution.AbstractPhotonDistri
         if      v == 1     iShell = k    end
     end
     if  diff != 1   error("Incompatible initial and final configurations for a photoionization plasma rate.")   end
-    bEnergy = Empirical.scaledBindingEnergy(Z, iShell, iConf, data)
+    bEnergy = Empirical.ionizationThreshold(Z, iShell, iConf, data)
     c       = Defaults.getDefaults("speed of light: c")
 
     # Perform a Gauss-Legendre integration of  R^(PI: per ion) = int d(omega) n(omega; T) c sigma^(PI)(omega).
@@ -938,7 +974,7 @@ end
                                           data::PeriodicTable.AbstractEnergyData=PeriodicTable.XrayDataBooklet())`
     ... to estimate empirically the (spontaneous) photorecombination cross section for a transition from iConf -> fConf
         by using the Einstein-Milne relation and the binding energy (ionization potential) of the captured electron,
-        cf. Empirical.scaledBindingEnergy(), together with Kramer's (1923) empirical formula.
+        cf. Empirical.ionizationThreshold(), together with Kramer's (1923) empirical formula.
         A css::Array{Float64,1} [a.u.] is returned.
         Quantity: a cross section [a.u.] -- a property of the ion alone, independent of the plasma; fold it with the
             photon/electron field, or pass the configurations to a *PlasmaRatePerIon / *PlasmaAlpha function, to obtain a rate.
@@ -960,7 +996,7 @@ function photorecombinationCrossSection(energies::Array{Float64,1}, iConf::Confi
 
     # Binding energy of the captured electron in fShell of the recombined ion fConf; this fixes the photon energies
     # omega = eps + bE and must be the same threshold as seen by the inverse (photoionization) process.
-    bEnergy = Empirical.scaledBindingEnergy(Z, fShell, fConf, data)
+    bEnergy = Empirical.ionizationThreshold(Z, fShell, fConf, data)
     omegas  = energies .+ bEnergy
 
     # Compute the PI cross sections of the inverse process directly from the same bEnergy; cf. Kramers' formula and
@@ -1131,7 +1167,7 @@ function photorecombinationPlasmaAlpha(eDist::Distribution.AbstractElectronDistr
     end
     if  diff != -1   error("Incompatible initial and final configurations for a photorecombination rate coefficient.")   end
     if  isVacuum   bEnergy = 0.
-    else           bEnergy = Empirical.scaledBindingEnergy(Z, fShell, fConf, data)
+    else           bEnergy = Empirical.ionizationThreshold(Z, fShell, fConf, data)
     end
     c       = Defaults.getDefaults("speed of light: c")
 

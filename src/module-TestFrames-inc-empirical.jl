@@ -546,6 +546,45 @@ function testModule_Empirical(; short::Bool=true)
     bEXe31  = Empirical.scaledBindingEnergy(54., Shell("5p"), Configuration("[Kr] 4d^10 5s^2 5p^6"), xBook)
     success = success && abs(Defaults.convertUnits("energy: from atomic", bEXe31) - 12.1) < 1.0e-8
 
+    # Test 32: the thresholds of IONS, as used for photoionization and for photorecombination.
+    # (a) excited and ground configurations
+    for  (sa, sb)  in  [("1s^2 3p", "1s^2 2s"), ("1s^2 2p", "1s^2 2s"), ("1s^2 2s 2p^2", "1s^2 2s^2 2p"),
+                        ("1s 2s^2 2p^6", "1s^2 2s^2 2p^5"), ("1s^2 2s", "1s^2 2s"), ("[Ar] 3d^6 4s", "[Ar] 3d^6 4s"),
+                        ("[Ar] 3d^6", "[Ar] 3d^6"), ("[Kr] 5s", "[Kr] 5s")]
+        success = success && Empirical.deexciteConfiguration(Configuration(sa)) == (Configuration(sb), sa != sb)
+    end
+    # (b) thresholds [eV]. Reference: NIST ionization potentials for the ground configurations; the level energies of C^3+ for 3p (24.8 eV);
+    #     and the 2p electron of Na^+ (47.3 eV) for Ne^+ with a hole in 1s, which acts as one more nuclear charge.
+    for  (Z, sh, sa, bE, accuracy)  in  [( 6., "2s", "1s^2 2s",  64.49, 1.0e-3), ( 6., "3p", "1s^2 3p", 24.8, 0.05),
+                                         ( 6., "5g", "1s^2 5g",   8.71, 1.0e-3),
+                                         ( 6., "2p", "1s^2 2p",  56.5,  0.15),   (38., "5s", "[Kr] 5s", 11.03, 1.0e-3),
+                                         (10., "2p", "1s 2s^2 2p^6", 47.3, 0.05), (6., "2p", "1s^2 2s^2 2p^2", 7.0, 1.0e-3)]
+        wa      = Empirical.ionizationThreshold(Z, Shell(sh), Configuration(sa), xBook)
+        success = success && abs(Defaults.convertUnits("energy: from atomic to eV", wa) / bE - 1.0) < accuracy
+    end
+    #     The threshold must not depend on the energy unit selected by the user.
+    oldUnit = Defaults.getDefaults("unit: energy");    wa = Empirical.ionizationThreshold(6., Shell("2s"), Configuration("1s^2 2s"), xBook)
+    Defaults.setDefaults("unit: energy", "Hartree")
+    success = success && Empirical.ionizationThreshold(6., Shell("2s"), Configuration("1s^2 2s"), xBook) == wa
+    Defaults.setDefaults("unit: energy", oldUnit)
+    # (c) photoionization and photorecombination fulfill the Einstein-Milne relation with the same threshold.
+    Defaults.setDefaults("nuclear: charge", 6.);    c32 = Defaults.getDefaults("speed of light: c");    iCore = Configuration("1s^2")
+    for  (sh, gf)  in  [("2s", 2), ("2p", 6), ("3p", 6)]
+        fConf   = Configuration("1s^2 " * sh);    eps = 1.5
+        omega   = eps + Empirical.ionizationThreshold(6., Shell(sh), fConf, xBook)
+        csPI    = Empirical.photoionizationCrossSection([omega], fConf, iCore, Empirical.ScaledHydrogenic())[1]
+        csPR    = Empirical.photorecombinationCrossSection([eps], iCore, fConf, Empirical.ScaledHydrogenic())[1]
+        success = success && csPI > 0.  &&  abs( csPR / (gf * omega^2 / (2*eps*c32^2) * csPI) - 1.0 ) < 1.0e-10
+    end
+    # (d) rate coefficients [cm^3/s] at 1.0e5 K against those from JAC's mean-field orbitals (approx = UsingJAC(), 28-Dec-2026).
+    eDist32  = Distribution.ElectronMaxwell( Defaults.convertUnits("temperature: from Kelvin to (Hartree) units", 1.0e5) )
+    factor32 = Defaults.convertUnits("length: from atomic to cm", 1.0)^3 / Defaults.convertUnits("time: from atomic to sec", 1.0)
+    for  (sa, sb, alpha)  in  [("1s^2", "1s^2 2s", 1.160e-13), ("1s^2", "1s^2 2p", 3.911e-13), ("1s^2 2s", "1s^2 2s^2", 3.948e-14),
+                               ("1s^2", "1s^2 3p", 1.386e-13)]
+        wa      = factor32 * Empirical.photorecombinationPlasmaAlpha(eDist32, Configuration(sa), Configuration(sb))
+        success = success && 0.5 < wa/alpha < 2.0
+    end
+
     # Restore the global nuclear charge for all subsequent tests.
     Defaults.setDefaults("nuclear: charge", oldZ)
 
