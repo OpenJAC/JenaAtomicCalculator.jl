@@ -86,7 +86,7 @@ settings   = PhotoIonizationRmatrix.Settings( PhotoIonizationRmatrix.Settings(),
 
 if  true
     # Last visit:  27-Dec-2026
-    # Last successful:  unknown ... see the report below.
+    # Last successful:  28-Dec-2026   0.84 / 0.86 Mb at 0.05 eV and 3.59 / 3.54 Mb at the maximum, 2p3s with q = -0.87 / -0.87
     #
     # Branch a (THE CROSS SECTION FROM THRESHOLD ACROSS 2p3s):  Be 1s^2 2s^2 ^1S_0 + photon -> Be^+ (1s^2 2s) + e^-(p1/2, p3/2), J = 1.
     #
@@ -142,7 +142,7 @@ if  true
 
 elseif  false
     # Last visit:  27-Dec-2026
-    # Last successful:  unknown ... see the report below.
+    # Last successful:  28-Dec-2026   2p4s with Gamma = 173.5 / 173.2 meV and q = -0.76 / -0.75 (Coulomb / Babushkin)
     #
     # Branch b (2p4s):  the same calculation in a larger box, as 2p4s reaches further out and is disturbed by the box of branch a.
     grid        = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 40.0)
@@ -175,7 +175,7 @@ elseif  false
 
 elseif  false
     # Last visit:  27-Dec-2026
-    # Last successful:  unknown ... see the report below.
+    # Last successful:  28-Dec-2026   2p3s and 2p4s 2.343 and 1.172 eV below the 2p limit, Gamma = 507 and 167 meV
     #
     # Branch c (COMPACT 4l ORBITALS):  2p3s and 2p4s as in the branches a and b, but with one more compact orbital 4s, 4p, 4d and 4f for
     #   each kappa and with free f waves, for the correlation of the two outer electrons.
@@ -221,7 +221,7 @@ elseif  false
 
 elseif  false
     # Last visit:  27-Dec-2026
-    # Last successful:  unknown ... see the report below.
+    # Last successful:  28-Dec-2026   2p3d 1.418 eV below the 2p limit, Gamma = 0.338 meV, folded maximum 4.66 / 4.73 Mb
     #
     # Branch d (THE NARROW RESONANCE 2p3d):  as branch c, but in a smaller box and with a mesh for a width below 1 meV.
     #
