@@ -183,6 +183,44 @@ end
 
 
 """
+`InteractionStrength.corePolarization(a::Orbital, b::Orbital, grid::Radial.Grid, cp::Basics.CorePolarization)`
+    ... computes the one-electron matrix element <a| V_p |b> of the core-polarization potential V_p(r) = - alpha_c W(r)^2 / (2 r^4) for two
+        valence orbitals a, b. The cutoff W(r) = 1 - exp(-(r/r_c)^3) removes the potential inside the core.
+
+        The potential is the one-electron part of the operator V = - alpha_c/2 |F|^2, where F = sum_i W(r_i) r_i / r_i^3 is the field of all
+        valence electrons at the core; the two-electron part is given by `XL_CorePolarization`, and the dipole moment that is induced in the
+        core by `MabCorePolarization`. All three need the same alpha_c and r_c, and the core cp.coreShells must be closed. This is an
+        ordinary matrix element, as the one-electron energies in `RadialIntegrals.GrantIab`, and it is zero if a or b belongs to the core or
+        if cp.doApply = false. A value::Float64 is returned.
+
+        See, for instance, Hameed, J. Phys. B 5, 746 (1972) and Norcross and Seaton, J. Phys. B 9, 2983 (1976). Different cutoffs are in
+        use, and the value of r_c depends on this choice.
+"""
+function corePolarization(a::Orbital, b::Orbital, grid::Radial.Grid, cp::Basics.CorePolarization)
+    a.subshell.kappa == b.subshell.kappa   ||   return( 0. )
+    InteractionStrength.isCorePolarized(cp, a.subshell, b.subshell)   ||   return( 0. )
+
+    wa = 0.
+    for  i = 2:min(length(a.P), length(b.P))
+        f  = InteractionStrength.corePolarizationField(grid.r[i], cp)
+        wa = wa + (a.P[i] * b.P[i] + a.Q[i] * b.Q[i]) * f^2 * grid.wr[i]
+    end
+
+    return( -0.5 * cp.coreAlpha * wa )
+end
+
+
+"""
+`InteractionStrength.corePolarizationField(r::Float64, cp::Basics.CorePolarization)`
+    ... computes the radial field W(r) / r^2 of one electron at the polarizable core, where W(r) = 1 - exp(-(r/r_c)^3) and r > 0. A
+        value::Float64 is returned.
+"""
+function corePolarizationField(r::Float64, cp::Basics.CorePolarization)
+    return( -expm1( -(r/cp.coreRadius)^3 ) / r^2 )
+end
+
+
+"""
 `InteractionStrength.dipole(a::Orbital, b::Orbital, grid::Radial.Grid)`  
     ... computes the <a|| d ||b> reduced matrix element of the dipole operator for orbital functions a, b.
         A value::Float64 is returned. 
@@ -345,6 +383,69 @@ function hfs_tM3(a::Orbital, b::Orbital, grid::Radial.Grid)
     wa =   wb * wc
 
     return( wa )
+end
+
+
+"""
+`InteractionStrength.isCorePolarized(cp::Basics.CorePolarization, subshells::Subshell...)`
+    ... determines whether core polarization applies to all the given subshells, i.e. if cp.doApply = true and if none of them belongs to
+        cp.coreShells. An error is raised if core polarization is requested without a core or with an unphysical polarizability or radius. A
+        value::Bool is returned.
+"""
+function isCorePolarized(cp::Basics.CorePolarization, subshells::Subshell...)
+    cp.doApply   ||   return( false )
+    if  length(cp.coreShells) == 0   ||   cp.coreAlpha < 0.   ||   cp.coreRadius <= 0.
+        error("InteractionStrength.isCorePolarized(): core polarization needs the closed shells of the core, a polarizability >= 0 and a " *
+              "core radius > 0; found $cp")
+    end
+    for  subsh in subshells,  shell in cp.coreShells
+        if  subsh.n == shell.n   &&   Basics.subshell_l(subsh) == shell.l    return( false )    end
+    end
+
+    return( true )
+end
+
+
+"""
+`InteractionStrength.MabCorePolarization(mp::EmMultipole, gauge::EmGauge, omega::Float64, a::Orbital, b::Orbital, grid::Radial.Grid,
+                                         cp::Basics.CorePolarization; orientation::Union{Nothing,Float64}=nothing)`
+    ... computes the contribution of the polarizable core to the transition strength `MabEmission` of two valence orbitals a, b. A valence
+        electron induces the dipole moment - alpha_c W(r) r / r^3 in the core, so that r is replaced by r + g(r) with
+        g(r) = - alpha_c W(r) / r^2; cf. `corePolarization`. The result has to be ADDED to MabEmission(mp, gauge, omega, a, b, grid) with
+        the same orientation.
+
+        Both electric gauges are supported. The Coulomb form follows from the commutator of the Dirac Hamiltonian with this dipole moment,
+        and for two eigenfunctions of one local potential it agrees with the Babushkin form if omega is the difference of their energies.
+        The long-wavelength limit j_1(qr) = qr/3 is applied, since g(r) is small outside the core. For multipoles other than E1, there is
+        no contribution. A value::Float64 is returned.
+"""
+function MabCorePolarization(mp::EmMultipole, gauge::EmGauge, omega::Float64, a::Orbital, b::Orbital, grid::Radial.Grid,
+                             cp::Basics.CorePolarization; orientation::Union{Nothing,Float64}=nothing)
+    mp == E1   ||   return( 0. )
+    InteractionStrength.isCorePolarized(cp, a.subshell, b.subshell)   ||   return( 0. )
+
+    kapa = a.subshell.kappa;    kapb = b.subshell.kappa;    q = omega / Defaults.getDefaults("speed of light: c")
+    JohnsonI = AngularMomentum.JohnsonI(kapa, kapb, AngularJ64(1))
+    mtp      = min(length(a.P), length(b.P));               wa = 0.
+
+    if      gauge == Basics.Babushkin
+        eps = !isnothing(orientation)   ?   orientation   :   ( a.energy <= b.energy   ?   1.0   :   -1.0 )
+        for  i = 2:mtp
+            g  = - cp.coreAlpha * InteractionStrength.corePolarizationField(grid.r[i], cp)
+            wa = wa + eps * q * g * (a.P[i] * b.P[i] + a.Q[i] * b.Q[i]) * grid.wr[i]
+        end
+    elseif  gauge == Basics.Coulomb
+        for  i = 2:mtp
+            r  = grid.r[i];    rc = cp.coreRadius
+            g  = - cp.coreAlpha * InteractionStrength.corePolarizationField(r, cp)
+            gp = - cp.coreAlpha * 3 * exp( -(r/rc)^3 ) / rc^3  -  2g / r                            # the derivative dg/dr
+            wa = wa + ( gp * (a.P[i] * b.Q[i] - a.Q[i] * b.P[i])  -  (kapa-kapb) * g/r * (a.P[i] * b.Q[i] + a.Q[i] * b.P[i]) ) * grid.wr[i]
+        end
+    else
+        error("InteractionStrength.MabCorePolarization(): the multipole $mp has the Coulomb and Babushkin forms only; found $gauge.")
+    end
+
+    return( JohnsonI * wa / 3 )
 end
 
 
@@ -1496,6 +1597,43 @@ function XL_BreitDamped(tau::Float64, L::Int64, a::Orbital, b::Orbital, c::Orbit
     if  quadrature == :swept    return( XL_Breit_densitiesSwept(xcList, factor, grid, tau=tau) )
     else                        return( XL_Breit_densities(     xcList, factor, grid, tau=tau) )
     end
+end
+
+
+"""
+`InteractionStrength.XL_CorePolarization(L::Int64, a::Orbital, b::Orbital, c::Orbital, d::Orbital, grid::Radial.Grid,
+                                         cp::Basics.CorePolarization)`
+    ... computes the effective interaction strength X^L (abcd) of the two-electron core-polarization operator - alpha_c F_1 . F_2, where
+        F_i = W(r_i) r_i / r_i^3 is the field of a valence electron at the core; cf. `corePolarization`. It describes that one valence
+        electron interacts with the dipole moment that the other one induces in the core, and it reduces their repulsion. Only L = 1
+        contributes. The result has to be ADDED to XL_Coulomb(L, a, b, c, d, grid), and it is zero if any of the orbitals belongs to the
+        core. A value::Float64 is returned.
+"""
+function XL_CorePolarization(L::Int64, a::Orbital, b::Orbital, c::Orbital, d::Orbital, grid::Radial.Grid, cp::Basics.CorePolarization)
+    L == 1   ||   return( 0. )
+    InteractionStrength.isCorePolarized(cp, a.subshell, b.subshell, c.subshell, d.subshell)   ||   return( 0. )
+
+    la = Basics.subshell_l(a.subshell);    ja2 = Basics.subshell_2j(a.subshell)
+    lb = Basics.subshell_l(b.subshell);    jb2 = Basics.subshell_2j(b.subshell)
+    lc = Basics.subshell_l(c.subshell);    jc2 = Basics.subshell_2j(c.subshell)
+    ld = Basics.subshell_l(d.subshell);    jd2 = Basics.subshell_2j(d.subshell)
+    if  AngularMomentum.triangularDelta(ja2+1,jc2+1,3) * AngularMomentum.triangularDelta(jb2+1,jd2+1,3) == 0   ||   iseven(la+lc)   ||
+        iseven(lb+ld)
+        return( 0. )
+    end
+
+    function fieldIntegral(x::Orbital, y::Orbital)
+        wa = 0.
+        for  i = 2:min(length(x.P), length(y.P))
+            wa = wa + (x.P[i] * y.P[i] + x.Q[i] * y.Q[i]) * InteractionStrength.corePolarizationField(grid.r[i], cp) * grid.wr[i]
+        end
+        return( wa )
+    end
+
+    # The phase (-1)^L of X^L and the sign of the operator cancel each other.
+    xc = AngularMomentum.CL_reduced_me(a.subshell, 1, c.subshell) * AngularMomentum.CL_reduced_me(b.subshell, 1, d.subshell)
+
+    return( cp.coreAlpha * xc * fieldIntegral(a, c) * fieldIntegral(b, d) )
 end
 
 
