@@ -152,20 +152,14 @@ end
     ... to estimate the tunneling ionization rate of an electron from iConf -> fConf at the given (quasi-static)
         electric field strengths [a.u.]; a convenience wrapper around the direct (Z, Ip, l) method above, which
         determines the residual ion charge Z = Z_nuclear - fConf.NoElectrons and the binding energy Ip of the
-        ionized shell via Empirical.scaledBindingEnergy(), then dispatches to the direct method. A
+        ionized shell via Empirical.ionizationThreshold(), then dispatches to the direct method. A
         rates::Array{Float64,1} [a.u.] is returned.
         Quantity: a field-ionization rate [1/s], cf. the direct (Z, Ip, l) method for the full description.
 
-        Note: Empirical.scaledBindingEnergy() recognizes a genuine H-like or He-like ion (iConf.NoElectrons <= 2 and
-              < Z_nuclear, e.g. He^+ = "1s^1") and then returns the exact (H-like) or approximate (He-like, Slater
-              screening; overestimates the binding energy by ~5-30%, decreasing with Z) hydrogenic binding energy
-              automatically, rather than the *neutral*-atom tabulated value. A residual gap remains for more highly
-              charged ions with 3 or more electrons (e.g. a Li-like O^5+): such an iConf is indistinguishable, from
-              the electron count alone, from the common "spectator-omitted shorthand" for a near-neutral atom (e.g.
-              Configuration("1s^1 2p^6") for Ne), so the *neutral*-element tabulated value is still used and may
-              differ substantially from the true one for a genuinely stripped few-electron ion in this range. For
-              such ions, prefer the direct (Z, Ip, l) method with an explicitly supplied (e.g. hydrogenic or
-              NIST-tabulated) Ip.
+        Note: For the outermost shell, Ip is the ionization potential of the given charge state (NIST), or an estimate from Slater's
+              rules if the outer electron is excited. For the inner shells of ions, the tabulated value of the NEUTRAL atom is used, which
+              is too low; here, the direct (Z, Ip, l) method with an explicit Ip should be preferred, since the rate depends
+              exponentially on Ip.
 """
 function tunnelingIonizationRate(fields::Array{Float64,1}, iConf::Configuration, fConf::Configuration,
                                  approx::Empirical.ADK1986; m::Int64=0, printout::Bool=false,
@@ -182,7 +176,7 @@ function tunnelingIonizationRate(fields::Array{Float64,1}, iConf::Configuration,
     if  diff != 1   error("Incompatible initial and final configurations for a tunneling ionization rate.")   end
 
     Zres  = Znuc - fConf.NoElectrons
-    Ip    = Empirical.scaledBindingEnergy(Znuc, iShell, iConf, data)
+    Ip    = Empirical.ionizationThreshold(Znuc, iShell, iConf, data)
     rates = Empirical.tunnelingIonizationRate(fields, Zres, Ip, iShell.l, approx; m=m, printout=false)
 
     # Report about these estimates
@@ -194,10 +188,9 @@ function tunnelingIonizationRate(fields::Array{Float64,1}, iConf::Configuration,
              "assumptions/simplifications: " *
              "\n    + Use the (quasiclassical) ADK formula (Ammosov, Delone & Krainov 1986) for a static field. " *
              "\n    + iConf = $iConf  -->  fConf = $fConf;  ionized shell $iShell (l = $(iShell.l)), m = $m " *
-             "\n    + Binding energy of $iShell from Empirical.scaledBindingEnergy() -- exact (H-like) or approximate " *
-             "(He-like, ~5-30% high) hydrogenic for a 1- or 2-electron ion, otherwise the *neutral*-element value from $data; a " *
-             "highly stripped ion with 3+ electrons may then differ substantially from the true binding energy -- " *
-             "use the direct (Z, Ip, l) method with an explicit Ip in that case. " *
+             "\n    + Binding energy of $iShell from Empirical.ionizationThreshold(): the ionization potential of the ion for its " *
+             "outermost shell, but the value of the *neutral* atom for an inner shell; use the direct (Z, Ip, l) method with " *
+             "an explicit Ip in that case. " *
              "\n    + Binding energy Ip [$unEnergy] = $Ipx;  residual ion charge Z = $Zres " *
              "\n    + Field strengths [a.u.]         = $fields " *
              "\n    + Tunneling ionization rates [$unRate] = $ratesx " *

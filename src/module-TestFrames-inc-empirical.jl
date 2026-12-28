@@ -606,6 +606,20 @@ function testModule_Empirical(; short::Bool=true)
     aEII33  = Empirical.impactIonizationPlasmaAlpha(eDist33, Configuration("1s^2 2s"), Configuration("1s^2"))
     success = success && abs( aTBR33 / (aEII33 * (2/1)/2 * (2pi/T33)^1.5 * exp(P33/T33)) - 1.0 ) < 1.0e-8
 
+    # Test 34: tunnel ionization of the argon IONS. Their rates must agree with those for the NIST ionization potentials, and each further
+    #   electron must be removed more slowly in the same field (sequential ionization). With the binding energy of the neutral
+    #   atom, Ar^+ and Ar^2+ would be ionized FASTER than Ar, because of the larger charge of the residual ion.
+    Defaults.setDefaults("nuclear: charge", 18.);    ips34 = PeriodicTable.ionizationPotentials_Nist2025(18);    rates34 = Float64[]
+    for  q = 0:4
+        wa      = Empirical.tunnelingIonizationRate([0.1], Configuration("[Ne] 3s^2 3p^$(6-q)"), Configuration("[Ne] 3s^2 3p^$(5-q)"),
+                                                    Empirical.ADK1986())[1]
+        Ip34    = Defaults.convertUnits("energy: from eV to atomic", ips34[q+1])
+        wb      = Empirical.tunnelingIonizationRate([0.1], q + 1.0, Ip34, 1, Empirical.ADK1986())[1]
+        if  q > 0    success = success && abs(wa/wb - 1.0) < 1.0e-8    end          # the neutral atom takes its value from the X-ray data
+        push!(rates34, wa)
+    end
+    success = success && all( rates34[1:4] .> 10*rates34[2:5] )
+
     # Restore the global nuclear charge for all subsequent tests.
     Defaults.setDefaults("nuclear: charge", oldZ)
 
