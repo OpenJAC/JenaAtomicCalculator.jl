@@ -585,6 +585,27 @@ function testModule_Empirical(; short::Bool=true)
         success = success && 0.5 < wa/alpha < 2.0
     end
 
+    # Test 33: electron-impact ionization and three-body recombination of IONS use the same thresholds.
+    # (a) Lotz rate coefficients at T_e = P against the fits by Voronov, ADNDT 65, 1 (1997), i.e. the parameters (P [eV], P', A, X, K) of
+    #     alpha = A (1 + P' sqrt(U)) U^K exp(-U) / (X + U),  U = P/T_e. The simplified Lotz formula is good to a factor of two.
+    for  (Z, sa, sb, (P, Pp, A, X, K))  in  [( 6., "1s^2 2s^2", "1s^2 2s", ( 47.9, 1., 6.35e-9,  0.4270, 0.21)),
+                                             ( 6., "1s^2 2s",   "1s^2",    ( 64.5, 1., 1.50e-9,  0.4160, 0.13)),
+                                             ( 8., "1s^2 2s",   "1s^2",    (138.1, 0., 1.95e-9,  0.3600, 0.54)),
+                                             (18., "[Ne] 3s",   "[Ne]",    (143.5, 1., 7.25e-10, 0.2070, 0.15)),
+                                             (26., "[Ne] 3s",   "[Ne]",    (489.3, 1., 1.18e-10, 0.2110, 0.15))]
+        Defaults.setDefaults("nuclear: charge", Z)
+        eDist33 = Distribution.ElectronMaxwell( Defaults.convertUnits("energy: from eV to atomic", P) )
+        wa      = factor32 * Empirical.impactIonizationPlasmaAlpha(eDist33, Configuration(sa), Configuration(sb))
+        success = success && 0.5 < wa / (A * (1 + Pp) * exp(-1.0) / (X + 1.0)) < 2.0
+    end
+    # (b) the Saha relation between both processes for C^3+ 1s^2 2s at T_e = 20 eV, with the NIST ionization potential.
+    Defaults.setDefaults("nuclear: charge", 6.)
+    T33     = Defaults.convertUnits("energy: from eV to atomic", 20.0);     eDist33 = Distribution.ElectronMaxwell(T33)
+    P33     = Defaults.convertUnits("energy: from eV to atomic", PeriodicTable.ionizationPotentials_Nist2025(6)[4])
+    aTBR33  = Empirical.threeBodyRecombinationPlasmaAlpha(eDist33, Configuration("1s^2"), Configuration("1s^2 2s"))
+    aEII33  = Empirical.impactIonizationPlasmaAlpha(eDist33, Configuration("1s^2 2s"), Configuration("1s^2"))
+    success = success && abs( aTBR33 / (aEII33 * (2/1)/2 * (2pi/T33)^1.5 * exp(P33/T33)) - 1.0 ) < 1.0e-8
+
     # Restore the global nuclear charge for all subsequent tests.
     Defaults.setDefaults("nuclear: charge", oldZ)
 

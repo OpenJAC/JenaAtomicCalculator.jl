@@ -1952,19 +1952,18 @@ end
 `Empirical.impactIonizationBindingEnergy(iConf::Configuration, iShell::Shell,
                                          pSource::Empirical.AbstractEmpiricalApproximation;
                                          data::PeriodicTable.AbstractEnergyData=PeriodicTable.XrayDataBooklet())`
-    ... the binding energy P of iShell in iConf that enters the Lotz (1967) EII/TBR formula, from either tabulated
-        data (pSource = ScaledHydrogenic()) or a JAC mean-field calculation (pSource = UsingJAC()). The mean-field
-        orbital is generated with Basics.ALField(), not the DFS field used elsewhere in this module for PI/PR/PE:
-        cf. the note in Basics.perform(::Empirical.Computation) on why an AL-Field eigenvalue, not a DFS one, is
-        the binding energy in the Koopmans sense that this formula's 1/P^2 scaling needs. A P::Float64 [a.u.] is
-        returned.
+    ... the binding energy P of iShell in iConf that enters the Lotz (1967) EII/TBR formula, from either tabulated data
+        (pSource = ScaledHydrogenic(), cf. Empirical.ionizationThreshold()) or a JAC mean-field calculation (pSource = UsingJAC()).
+        The mean-field orbital is generated with Basics.ALField(), not the DFS field used elsewhere in this module for PI/PR/PE:
+        cf. the note in Basics.perform(::Empirical.Computation) on why an AL-Field eigenvalue, not a DFS one, is the binding energy
+        in the Koopmans sense that this formula's 1/P^2 scaling needs. A P::Float64 [a.u.] is returned.
 """
 function impactIonizationBindingEnergy(iConf::Configuration, iShell::Shell, pSource::Empirical.AbstractEmpiricalApproximation;
                                        data::PeriodicTable.AbstractEnergyData=PeriodicTable.XrayDataBooklet())
     Z = Defaults.getDefaults("nuclear: charge")
 
     if      typeof(pSource) == Empirical.ScaledHydrogenic
-        return( Empirical.scaledBindingEnergy(Z, iShell, iConf, data) )
+        return( Empirical.ionizationThreshold(Z, iShell, iConf, data) )
     elseif  typeof(pSource) == Empirical.UsingJAC
         grid       = Radial.Grid(Radial.Grid(true), rnt = 4.0e-6, h = 5.0e-2, rbox = 10.0)
         mfSettings = AtomicState.MeanFieldSettings(Basics.ALField())
@@ -1990,7 +1989,7 @@ end
             sigma^(EII) (eps) = A xi ln(eps/P) / (eps P),        A = 4.5e-14 cm^2 eV^2,
         where P is the binding energy of the ionized shell and xi the number of its equivalent electrons. The
         pSource keyword fixes how P itself is obtained: ScaledHydrogenic() (the default) takes it from tabulated
-        data, cf. Empirical.scaledBindingEnergy(); UsingJAC() takes it from a JAC mean-field calculation instead,
+        data, cf. Empirical.ionizationThreshold(); UsingJAC() takes it from a JAC mean-field calculation instead,
         cf. Empirical.impactIonizationBindingEnergy() -- the same Lotz formula, a real rather than a tabulated
         input. Lotz's full formula carries subshell constants a_i = 2.9 ... 4.5e-14 cm^2 eV^2 and two further
         parameters (b_i, c_i) that lower the near-threshold cross section of neutral atoms; the simplified form
