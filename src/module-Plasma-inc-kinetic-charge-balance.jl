@@ -176,7 +176,7 @@ function computeKineticChargeBalance(scheme::Plasma.KineticChargeBalanceScheme, 
                     sh          = ThreeBodyRecombination.capturedSubshell(levelHi, levelLo)
                     eiiSettings = ThreeBodyRecombination.Settings(ThreeBodyRecombination.Settings(); eiiModel=scheme.eiiTreatment.eiiModel,
                                                                   electronTemperature=TeK, printBefore=false)
-                    eiiRate     = ThreeBodyRecombination.eiiRateCoefficient(sh, levelLo, nm, grid, eiiSettings)
+                    eiiRate     = coeffFactor * ThreeBodyRecombination.eiiRateCoefficient(sh, levelLo, nm, grid, eiiSettings)
                 else
                     eDist    = Distribution.ElectronMaxwell(Te_au)
                     pSource  = scheme.eiiTreatment isa Plasma.SemiEmpiricalTreatment ? Empirical.UsingJAC() : Empirical.ScaledHydrogenic()

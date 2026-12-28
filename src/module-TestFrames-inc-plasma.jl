@@ -216,7 +216,8 @@ end
         would silently corrupt whatever the caller computes next in the same session). The ratio of the C^4+ and
         C^3+ ground populations is compared with its two limits at T_e = 1e6 K: the ratio of the ionization and the
         radiative recombination coefficients at low density, and the Saha equation at high density, where three-body
-        recombination dominates. A SECOND, minimal case
+        recombination dominates. Moreover, the ionization rates from computed levels are compared with those of the
+        Lotz formula. A SECOND, minimal case
         then exercises the part of the scheme the carbon chain above never touches: a GENERAL (non-classic)
         `Plasma.ChargeStage` -- one carrying a single configuration with 2 retained CI levels -- paired with
         `Plasma.StructureBasedTreatment` on every leg, checking it completes with non-negative, sum-to-1
@@ -286,6 +287,16 @@ function testModule_KineticChargeBalance(; short::Bool=true)
     end
     if  !(abs(limits[2]/saha - 1.0) < 1.0e-4)
         success = false;   println("  ** at high density, C^4+/C^3+ = $(limits[2]) but the Saha equation gives $saha")
+    end
+
+    # The ionization rates from computed levels (binary-encounter-Bethe model) and from the Lotz formula agree within a factor of two at
+    # T_e = 1e6 K, and hence also the populations.
+    beb       = Plasma.StructureBasedTreatment(ImpactIonization.BEBmodel())
+    bebScheme = Plasma.KineticChargeBalanceScheme(scheme; electronTemperatures=[1.0e6], eiiTreatment=beb, tbrTreatment=beb)
+    wc        = redirect_stdout(devnull) do;   perform(Plasma.Computation(comp; scheme=bebScheme); output=true)   end
+    ratio     = wc["populations:"][1.0e6].Coulomb[3] / wc["populations:"][1.0e6].Coulomb[1]
+    if  !(0.5 < ratio/limits[1] < 2.0)
+        success = false;   println("  ** C^4+/C^3+ = $ratio with computed ionization rates, but $(limits[1]) with the Lotz formula")
     end
 
     oneStageScheme = Plasma.KineticChargeBalanceScheme(scheme; chargeStages=[stages[1]])
