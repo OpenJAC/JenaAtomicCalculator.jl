@@ -164,7 +164,9 @@ function computeEnergyNormalizedMixing(energy::Float64, openIdx::Array{Int64,1},
 
     # computeKmatrix refers to energy-normalized functions n_i F_i, n_i G_i; so do the brackets here.
     brackets = LinearAlgebra.Diagonal(ex.norm .* ex.bF)  +  LinearAlgebra.Diagonal(ex.norm .* ex.bG) * K
-    ortho    = inv( sqrt( LinearAlgebra.Symmetric(LinearAlgebra.I + K*K) ) )
+    # (1+K^2)^(-1/2) from the eigenvalues of K; near a pole of K, rounding would remove the small eigenvalues of 1+K^2.
+    eigenK   = LinearAlgebra.eigen( LinearAlgebra.Symmetric(K) )
+    ortho    = eigenK.vectors * LinearAlgebra.Diagonal( 1 ./ sqrt.(1 .+ eigenK.values.^2) ) * eigenK.vectors'
     A        = ( W ./ (2a .* (poleEnergies .- energy)) ) * brackets * ortho
     A[near,:] = nearMixing * ortho
 
