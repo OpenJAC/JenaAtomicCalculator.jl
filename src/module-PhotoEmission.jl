@@ -701,14 +701,14 @@ end
         direction.**
 """
 function  lineQualitySummary(line::PhotoEmission.Line, qualities::Array{PhotoEmission.LineQuality,1})
-    worst = Inf;   worstMp = nothing;   ratio = NaN;   worstDev = -1.0
+    worst = Inf;   worstMp = nothing;   worstCf = EmProperty(NaN);   ratio = NaN;   worstDev = -1.0
     totalRatio = line.photonRate.Coulomb != 0. ? line.photonRate.Babushkin / line.photonRate.Coulomb : NaN
     cancellations = Tuple{EmMultipole,Float64,Float64}[]
     gaugeRatios   = Tuple{EmMultipole,Float64}[]
     for  lq  in  qualities
         push!(cancellations, (lq.multipole, lq.cancellation.Coulomb, lq.cancellation.Babushkin))
         cf = min(lq.cancellation.Coulomb, lq.cancellation.Babushkin)
-        if  cf < worst    worst = cf;    worstMp = lq.multipole    end
+        if  cf < worst    worst = cf;    worstMp = lq.multipole;    worstCf = lq.cancellation    end
         # The line's gauge ratio is the worst of those its multipoles individually define; a magnetic multipole and
         # a structurally zero velocity form each define none, and must not be allowed to stand in for one.
         mpRatio = PhotoEmission.multipoleGaugeRatio(line, lq.multipole)
@@ -720,7 +720,7 @@ function  lineQualitySummary(line::PhotoEmission.Line, qualities::Array{PhotoEmi
     return( (initialLevel = line.initialLevel.index, finalLevel = line.finalLevel.index, omega = line.omega,
              worstCancellation = worst, worstMultipole = worstMp, gaugeRatio = ratio,
              gaugeDeviation = isnan(ratio) ? NaN : abs(ratio - 1.0),
-             verdict = PhotoEmission.qualityVerdict(worst, ratio), cancellations = cancellations,
+             verdict = PhotoEmission.qualityVerdict(worstCf, ratio), cancellations = cancellations,
              gaugeRatios = gaugeRatios, totalRateRatio = totalRatio) )
 end
 
@@ -765,8 +765,8 @@ end
 
 
 """
-`PhotoEmission.qualityVerdict(cf::Float64, ratio::Float64)`
-    ... turns a cancellation factor and a Babushkin/Coulomb rate ratio into the one-word verdict used in the quality
+`PhotoEmission.qualityVerdict(cancellation::EmProperty, ratio::Float64)`
+    ... turns the cancellation factors of the two gauges and a Babushkin/Coulomb rate ratio into the short verdict used in the quality
         table; a `verdict::String` is returned.  It exists so that the printed table and the value handed back by
         `PhotoEmission.lastQualityFlags()` cannot drift apart -- the thresholds live here and nowhere else.
 
@@ -777,11 +777,19 @@ end
         A `NaN` ratio now reads `gauge n/a` rather than `no rate`: it means the question does not apply to this row, which
         is the case for every magnetic multipole and for an electric one whose velocity form is structurally zero
         (`PhotoEmission.multipoleGaugeRatio`).
+
+        **THE SMALLER CANCELLATION FACTOR DECIDES, AND `(Cou)` IS ADDED IF ONLY THE COULOMB GAUGE IS POOR** (28-Dec-2026). The Babushkin
+        rate is then not affected by the cancellation, as for 1S_0 - 1D_2 of C I 2p^2, whose E2 rate has the factors 0.002 (Coulomb) and
+        1.000 (Babushkin). The opposite case is NOT marked, since a Coulomb factor of 1 can mislead: for the spin-forbidden line
+        1D_2 - 3P_0 of the same configuration, it is 1.000 only because a single pair of orbitals contributes, while the Babushkin factor
+        of 0.0005 shows the cancellation. There, the plain verdict says that neither rate should be used.
 """
-function  qualityVerdict(cf::Float64, ratio::Float64)
+function  qualityVerdict(cancellation::EmProperty, ratio::Float64)
+    cf  = min(cancellation.Coulomb, cancellation.Babushkin)
+    sa  = cancellation.Babushkin >= 0.10  ?  " (Cou)"  :  ""
     dev = isnan(ratio) ? NaN : abs(ratio - 1.0)
-    if      cf < 0.05        return( "CF critical" )
-    elseif  cf < 0.10        return( "CF low" )
+    if      cf < 0.05        return( "CF critical" * sa )
+    elseif  cf < 0.10        return( "CF low" * sa )
     elseif  isnan(ratio)     return( "gauge n/a" )
     elseif  dev > 1.0e3      return( "gauges x1000+" )
     elseif  dev > 1.0e2      return( "gauges x100+" )
@@ -828,12 +836,13 @@ const GBL_PHOTOEMISSION_QUALITY = Ref{Union{Nothing, Vector{Any}}}(nothing)
           is then no defect, and the cancellation factor of the BABUSHKIN gauge alone is to be read. For any other line,
           an enormous ratio needs an explanation (see `PhotoEmission.multipoleGaugeRatio` for a case of each kind).
 
-        The verdict column flags whichever is worse. Neither test can prove a number right; both can show one that
+        The verdict column flags whichever is worse, and `(Cou)` says that only the Coulomb gauge suffers from cancellation (see
+        `PhotoEmission.qualityVerdict`). Neither test can prove a number right; both can show one that
         should not be quoted without saying so.
 """
 function  displayQualityFlags(stream::IO, lines::Array{PhotoEmission.Line,1}, qualities::Array{Array{PhotoEmission.LineQuality,1},1},
                               settings::PhotoEmission.Settings)
-    nx = 130
+    nx = 134
     println(stream, " ")
     println(stream, "  Quality indicators:  Cowan cancellation factor per gauge, and the Babushkin/Coulomb rate ratio")
     println(stream, "  of THAT multipole;  n/a where no gauge ratio exists (a magnetic multipole, or a velocity form")
@@ -854,12 +863,11 @@ function  displayQualityFlags(stream::IO, lines::Array{PhotoEmission.Line,1}, qu
 
     for  (i, line)  in  enumerate(lines)
         for  lq in qualities[i]
-            cf = min(lq.cancellation.Coulomb, lq.cancellation.Babushkin)
             # ONE ROW, ONE MULTIPOLE, so the ratio is that multipole's own and not the line's total -- a magnetic
             # multipole has a single form and gets no ratio at all.  See PhotoEmission.multipoleGaugeRatio.
             ratio   = PhotoEmission.multipoleGaugeRatio(line, lq.multipole)
             # The verdict names whichever indicator is worse; a line can be sound in one and not the other.
-            verdict = PhotoEmission.qualityVerdict(cf, ratio)
+            verdict = PhotoEmission.qualityVerdict(lq.cancellation, ratio)
             sa = "  "
             sa = sa * TableStrings.center(18, TableStrings.levels_if(line.initialLevel.index, line.finalLevel.index); na=2)
             sa = sa * TableStrings.center(18, TableStrings.symmetries_if(LevelSymmetry(line.initialLevel.J, line.initialLevel.parity),

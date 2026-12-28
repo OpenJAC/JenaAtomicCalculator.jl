@@ -1297,6 +1297,22 @@ function testModule_PhotoEmission(; short::Bool=true)
     # Make the comparison with approved data
     success = testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-PhotoEmission-approved.sum"),
                                 joinpath(@__DIR__, "..", "test", "test-PhotoEmission-new.sum"), "Einstein coefficients, t", 100)
+    # The comparison above does not reach the quality table. Test the verdicts for all combinations of sound and poor gauges, and that
+    # those of the lines computed above follow from their worst multipole.
+    for  (cfC, cfB, ratio, verdict)  in  [(1.000, 1.000, 1.05, "ok"),                   (1.0, 1.0, NaN, "gauge n/a"),
+                                          (0.002, 1.000, 3.0e10, "CF critical (Cou)"),  (0.052, 0.709, 3.6e4, "CF low (Cou)"),
+                                          (1.000, 0.004, 0.86, "CF critical"),          (0.170, 0.083, 0.55, "CF low"),
+                                          (0.026, 0.080, 1.60, "CF critical"),          (0.002, 0.002, NaN, "CF critical"),
+                                          (0.115, 0.228, 21.3, "gauges x10+"),          (0.100, 0.100, 1.05, "ok")]
+        success = success  &&  PhotoEmission.qualityVerdict(EmProperty(cfC, cfB), ratio) == verdict
+    end
+    flags   = PhotoEmission.lastQualityFlags()
+    success = success  &&  any(fl -> endswith(fl.verdict, " (Cou)"), flags)  &&  any(fl -> fl.verdict == "CF critical", flags)
+    for  fl in flags,  (mp, cfC, cfB) in fl.cancellations
+        if  mp == fl.worstMultipole  &&  fl.worstCancellation < 0.10
+            success = success  &&  endswith(fl.verdict, " (Cou)") == (cfB >= 0.10)
+        end
+    end
     testPrint("testModule_PhotoEmission()::", success)
     return(success)
 end
