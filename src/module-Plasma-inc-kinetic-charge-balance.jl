@@ -41,7 +41,10 @@ function computeKineticChargeBalance(scheme::Plasma.KineticChargeBalanceScheme, 
     N             = sum(levelCounts)
     temperatures  = scheme.electronTemperatures
     rateFactor    = Defaults.convertUnits("rate: from atomic to 1/s", 1.0)
+    # Two-body rate coefficients (EIE, EII, RR) are converted to cm^3/s and multiplied with Ne; the three-body coefficient (TBR) is
+    # converted to cm^6/s and multiplied with Ne^2.
     coeffFactor   = Defaults.convertUnits("length: from atomic to cm", 1.0)^3 / Defaults.convertUnits("time: from atomic to sec", 1.0)
+    coeffFactor3b = Defaults.convertUnits("length: from atomic to cm", 1.0)^6 / Defaults.convertUnits("time: from atomic to sec", 1.0)
 
     # -------------------------------------------------------------------------------------------------------
     # (1) Within-stage PhotoEmission: temperature-independent, computed once. peTransitions[k] lists every
@@ -212,11 +215,11 @@ function computeKineticChargeBalance(scheme::Plasma.KineticChargeBalanceScheme, 
                 else
                     eDist    = Distribution.ElectronMaxwell(Te_au)
                     pSource  = scheme.tbrTreatment isa Plasma.SemiEmpiricalTreatment ? Empirical.UsingJAC() : Empirical.ScaledHydrogenic()
-                    tbrRate = coeffFactor * Empirical.threeBodyRecombinationPlasmaAlpha(eDist, stageHi.configs[1], stageLo.configs[1];
+                    tbrRate = coeffFactor3b * Empirical.threeBodyRecombinationPlasmaAlpha(eDist, stageHi.configs[1], stageLo.configs[1];
                                                 approx=scheme.tbrTreatment.approx, pSource=pSource, printout=false)
                 end
 
-                downTermC = (rrRateC + tbrRate) * Ne;   downTermB = (rrRateB + tbrRate) * Ne
+                downTermC = rrRateC * Ne + tbrRate * Ne^2;   downTermB = rrRateB * Ne + tbrRate * Ne^2
                 if  isfinite(downTermC)   cMatrix[gHi,gLo] += downTermC;   cMatrix[gHi,gHi] -= downTermC   end
                 if  isfinite(downTermB)   bMatrix[gHi,gLo] += downTermB;   bMatrix[gHi,gHi] -= downTermB   end
             end

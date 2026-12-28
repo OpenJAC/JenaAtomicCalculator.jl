@@ -213,7 +213,10 @@ end
         and -- the regression this test exists for -- the global "nuclear: charge" default is restored to
         whatever it was BEFORE the call, not left at the scheme's own nuclearModel.Z (Empirical's plasma-rate
         functions read that global default rather than taking Z as an argument; a run that leaves it changed
-        would silently corrupt whatever the caller computes next in the same session). A SECOND, minimal case
+        would silently corrupt whatever the caller computes next in the same session). The ratio of the C^4+ and
+        C^3+ ground populations is compared with its two limits at T_e = 1e6 K: the ratio of the ionization and the
+        radiative recombination coefficients at low density, and the Saha equation at high density, where three-body
+        recombination dominates. A SECOND, minimal case
         then exercises the part of the scheme the carbon chain above never touches: a GENERAL (non-classic)
         `Plasma.ChargeStage` -- one carrying a single configuration with 2 retained CI levels -- paired with
         `Plasma.StructureBasedTreatment` on every leg, checking it completes with non-negative, sum-to-1
@@ -260,6 +263,29 @@ function testModule_KineticChargeBalance(; short::Bool=true)
             println("  ** at T_e = 1e4 K the lowest-charge stage's ground slot should hold essentially all the " *
                      "population, got $label = $(pop[1])")
         end
+    end
+
+    # The density limits of the charge balance: EII/RR at 1.0e10 cm^-3 and the Saha equation at 1.0e26 cm^-3, where RR contributes
+    # less than 1e-6. The latter tests the unit and the density dependence (Ne^2) of the three-body recombination.
+    Te      = Defaults.convertUnits("temperature: from Kelvin to (Hartree) units", 1.0e6);   eDist = Distribution.ElectronMaxwell(Te)
+    limits  = Float64[];   lowConf = Configuration("1s^2 2s");   highConf = Configuration("1s^2")
+    for  Ne  in  [1.0e10, 1.0e26]
+        limitComp = Plasma.Computation(comp; scheme=Plasma.KineticChargeBalanceScheme(scheme; electronTemperatures=[1.0e6]),
+                                             settings=Plasma.Settings(0., Ne, true))
+        wc        = redirect_stdout(devnull) do;   perform(limitComp; output=true)   end
+        push!(limits, wc["populations:"][1.0e6].Coulomb[3] / wc["populations:"][1.0e6].Coulomb[1])
+    end
+    Defaults.setDefaults("nuclear: charge", 6.0)
+    coronal = Empirical.impactIonizationPlasmaAlpha(eDist, lowConf, highConf) /
+              Empirical.photorecombinationPlasmaAlpha(eDist, highConf, lowConf)
+    P       = Empirical.ionizationThreshold(6.0, Shell("2s"), lowConf, PeriodicTable.XrayDataBooklet())
+    Defaults.setDefaults("nuclear: charge", oldZ)
+    saha    = 2 * (1/2) * (Te/(2pi))^1.5 * exp(-P/Te) / (1.0e26 * Defaults.convertUnits("length: from atomic to cm", 1.0)^3)
+    if  !(abs(limits[1]/coronal - 1.0) < 1.0e-6)
+        success = false;   println("  ** at low density, C^4+/C^3+ = $(limits[1]) but EII/RR = $coronal")
+    end
+    if  !(abs(limits[2]/saha - 1.0) < 1.0e-4)
+        success = false;   println("  ** at high density, C^4+/C^3+ = $(limits[2]) but the Saha equation gives $saha")
     end
 
     oneStageScheme = Plasma.KineticChargeBalanceScheme(scheme; chargeStages=[stages[1]])
