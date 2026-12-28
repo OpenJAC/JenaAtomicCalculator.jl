@@ -247,44 +247,53 @@ elseif  false
     println(">>> -- not a configuration-space gap, since adding further shells had already stopped helping.")
     #
 elseif  false
-    # Last visit:  27-Dec-2026
-    # Last successful:  19-Oct-2026   ## at omega = 1.2 Ha: bound-bound 1.5e-15, bound-free 4.1e-7 [a0^2];
-    #                                    Rosseland (bound-bound+bound-free) 9.1e-6 [a0^2]
+    # Last visit:  28-Dec-2026
+    # Last successful:  unknown ... to be judged again, since the configurations were replaced.
     #
-    # Branch d: BOUND-FREE, on branch b's own C2+/C3+ two-stage mixture, now with
-    #   boundFreeApprox = Empirical.ScaledHydrogenic() turned on. CHECK, NEEDING NO EXTERNAL REFERENCE: far
-    #   out on the line's own exponential tail (the LARGEST omega on this grid, 1.2 Hartree), bound-bound
-    #   has decayed to a literal float64 near-zero while bound-free -- a smooth Kramers-type cross section
-    #   with no line shape to decay -- remains eight orders of magnitude larger there. Without bound-free,
-    #   the Rosseland mean is not even well-defined (Plasma.rosselandMeanOpacity's own docstring: it moved
-    #   by more than eleven orders of magnitude under an arbitrary numerical floor for a line-only
-    #   spectrum); with it on, that same mean is a single stable number.
+    # Branch d: BOUND-FREE opacity of a mixture of C^+ and C^2+ at 3 eV, with boundFreeApprox = Empirical.ScaledHydrogenic().
+    #   Up to 28-Dec-2026, this branch had configurations without 1s electrons and thresholds of the neutral atom.
+    # Results (28-Dec-2026): 73.5 % of the ions are C^+ and 26.5 % C^2+.
+    #   - The 2s-2p lines form one broad maximum near 11 eV. The bound-free opacity starts at 24.4 eV (2p) with 0.063 a0^2 and rises
+    #     again near 34 eV (2s). Above 24.4 eV it is larger than the bound-bound opacity by more than four orders of magnitude.
+    #   - Edges: 2p agrees with the published 24.38 eV; 2s lies at 34.0 instead of 30.5 eV.
+    #   - Cross sections of C^+ against the published fits: for 2p too small by a factor of 1.9 at 24.5 eV and 3.7 at 82 eV, for 2s
+    #     larger by a factor of 1.5 at 35 eV and smaller by 2.6 at 82 eV. Kramers' formula falls off too fast for these shells.
+    #   - The Rosseland mean (8.4e-4 a0^2) is not reliable here: it is determined by the gap between the lines and the 2p edge,
+    #     where only the free-free contribution is left, cf. branch e.
     nmC    = Nuclear.Model(6.)
-    stageA = [Configuration("2s^2 2p^2"), Configuration("2s 2p^3")]   # 4 electrons (C2+), E1 pair
-    stageB = [Configuration("2s^2 2p"),   Configuration("2s 2p^2")]   # 3 electrons (C3+), E1 pair
-    omegas = collect(0.05:0.05:1.2)
-    kT     = Defaults.convertUnits("energy: from eV to atomic", 15.0)
+    stageA = [Configuration("1s^2 2s^2 2p"), Configuration("1s^2 2s 2p^2"), Configuration("1s^2 2p^3")]    # C^+
+    stageB = [Configuration("1s^2 2s^2"),    Configuration("1s^2 2s 2p"),   Configuration("1s^2 2p^2")]    # C^2+
+    omegas = collect(0.05:0.05:3.0)
+    kT     = Defaults.convertUnits("energy: from eV to atomic", 3.0)
 
-    schemeBB = Plasma.SuperConfigurationMixtureOpacityScheme([nmC], [[stageA, stageB]], [1.0], omegas)
-    settings = Plasma.Settings(kT, 1.0e-8, true)
-    compBB   = Plasma.Computation(Plasma.Computation(); scheme=schemeBB, nuclearModel=nmC, grid=Radial.Grid(true),
-                                     asfSettings=AsfSettings(), settings=settings)
-    wbBB     = perform(compBB; output=true)
-    kappaBB  = wbBB[ResultKeys.SuperConfigurationMixtureOpacitySpectrum]
+    scheme   = Plasma.SuperConfigurationMixtureOpacityScheme([nmC], [[stageA, stageB]], [1.0], omegas, Empirical.ScaledHydrogenic())
+    settings = Plasma.Settings(kT, 1.0e-6, true)
+    comp     = Plasma.Computation(Plasma.Computation(); scheme=scheme, nuclearModel=nmC, grid=Radial.Grid(true),
+                                  asfSettings=AsfSettings(), settings=settings)
+    wb       = perform(comp; output=true)
+    kappaBB  = wb[ResultKeys.SuperConfigurationMixtureOpacitySpectrum]
+    kappaBF  = wb[ResultKeys.SuperConfigurationMixtureBoundFreeOpacity]
+    pop      = wb[ResultKeys.SuperConfigurationMixtureStagePopulations][1]
+    @printf("\n>>> stage populations (C^+, C^2+) = %.4f, %.4f\n", pop[1], pop[2])
 
-    schemeBF = Plasma.SuperConfigurationMixtureOpacityScheme([nmC], [[stageA, stageB]], [1.0], omegas,
-                                                                 Empirical.ScaledHydrogenic())
-    compBF   = Plasma.Computation(compBB; scheme=schemeBF)
-    wbBF     = perform(compBF; output=true)
-    kappaBF  = wbBF[ResultKeys.SuperConfigurationMixtureBoundFreeOpacity]
-    kappaR   = wbBF[ResultKeys.SuperConfigurationMixtureRosselandOpacity]
-
-    @printf("\n>>> far out on the tail, omega = %.2f Ha: bound-bound = %.3e, bound-free = %.3e [a0^2] (ratio %.2e)\n",
-            omegas[end], kappaBB[end], kappaBF[end], kappaBF[end]/kappaBB[end])
-    @printf(">>> Rosseland mean opacity (bound-bound + bound-free) = %.6e [a0^2]\n", kappaR)
-    println(">>> without bound-free this mean is not even well-defined -- see Plasma.rosselandMeanOpacity's")
-    println(">>> own docstring: it moved by more than eleven orders of magnitude under an arbitrary floor for")
-    println(">>> a line-only spectrum. Bound-free supplies the physical floor that makes it meaningful.")
+    # Photoionization of the ground configuration of C^+ against the fits by Verner & Yakovlev, A&AS 109, 125 (1995), for 2p and 2s:
+    #   sigma = sigma_0 F(y),  y = E/E_0,  F(y) = [(y-1)^2 + y_w^2] y^(-Q) (1 + sqrt(y/y_a))^(-P),  Q = 5.5 + l - P/2.
+    function verner(E, l, Eth, E0, sigma0, ya, P, yw)
+        E < Eth   &&   return( 0. )
+        y = E/E0;   Q = 5.5 + l - P/2
+        return( sigma0 * ((y-1)^2 + yw^2) * y^(-Q) * (1 + sqrt(y/ya))^(-P) )
+    end
+    setDefaults("nuclear: charge", 6.)
+    toMb  = Defaults.convertUnits("cross section: from atomic to barn", 1.0) * 1.0e-6
+    css2p = toMb * Empirical.photoionizationCrossSection(omegas, stageA[1], stageB[1], Empirical.ScaledHydrogenic())
+    css2s = toMb * Empirical.photoionizationCrossSection(omegas, stageA[1], stageB[2], Empirical.ScaledHydrogenic())
+    println("\n  omega [eV]   bound-bound [a0^2]   bound-free [a0^2]    2p: JAC, fit [Mb]      2s: JAC, fit [Mb]")
+    for  k = 1:length(omegas)
+        E = Defaults.convertUnits("energy: from atomic to eV", omegas[k])
+        @printf("  %8.2f     %12.4e         %12.4e       %8.3f %8.3f      %8.3f %8.3f\n", E, kappaBB[k], kappaBF[k],
+                css2p[k], verner(E, 1, 24.38, 10.94, 179.2, 33.08, 4.150, 0.5276),
+                css2s[k], verner(E, 0, 30.47, 2.991, 1184.0, 3.085, 14.80, 0.0))
+    end
     #
 elseif  false
     # Last visit:  27-Dec-2026
@@ -303,7 +312,7 @@ elseif  false
     #   free-free now 9.4e-9 (was 8.6e-9). This is a corrected claim, not a verified one -- the maintainer's
     #   own physical judgement of these new numbers still needs to set a fresh `Last successful` date.
     #
-    # Branch e: FREE-FREE, on the SAME C2+/C3+ two-stage mixture, now with freeFreeIncluded = true
+    # Branch e: FREE-FREE, on the C2+/C3+ two-stage mixture of branch b, now with freeFreeIncluded = true
     #   (boundFreeApprox left at nothing, to isolate free-free alone). CHECK, NEEDING NO EXTERNAL
     #   REFERENCE: unlike bound-free, free-free has NO threshold -- it is present at every omega down to
     #   omega -> 0, via Empirical.freeFreeAbsorptionCoefficient (Karzas & Latter 1961's classical cross
