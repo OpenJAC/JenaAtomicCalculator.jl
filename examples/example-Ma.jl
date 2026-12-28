@@ -7,7 +7,7 @@ setDefaults("print summary: open", "zzz-ForPedestrians.sum")
 
 if  false
     # Last visit:  27-Dec-2026
-    # Last successful:  26Jun2026
+    # Last successful:  26-Jun-2026
     # Level energies for neon ground configuration and the first excited 2p^5 3s configuration.
     # Simple demo; also used in demos/A4-Pluto-for-pedestrians.jl.
     setDefaults("nuclear: charge", 10.0)
@@ -16,7 +16,7 @@ if  false
     #
 elseif  false
     # Last visit:  27-Dec-2026
-    # Last successful:  26Jun2026
+    # Last successful:  26-Jun-2026
     # Level energies for the argon ground configuration and the K-hole configuration;
     # corresponds to Figure 3(a) of the pedestrian review article.
     setDefaults("nuclear: charge", 18.0)
@@ -25,7 +25,7 @@ elseif  false
     #
 elseif  false
     # Last visit:  27-Dec-2026
-    # Last successful:  26Jun2026
+    # Last successful:  26-Jun-2026
     # Level energies for several low-lying configurations of neutral oxygen (open-shell case).
     setDefaults("nuclear: charge", 8.0)
     configs = [Configuration("1s^2 2s^2 2p^4"), Configuration("1s^2 2s 2p^5"), Configuration("1s^2 2p^6")]
@@ -33,7 +33,7 @@ elseif  false
     #
 elseif  false
     # Last visit:  25-Dec-2026
-    # Last successful:  27Jun2026
+    # Last successful:  27-Jun-2026
     # He-like isoelectronic sequence Z=4..10: configuration-averaged energies of 1s^2 (ground)
     # and 1s 2p (first excited).  Shows Z^2 scaling and the 1s->2p gap across Be^2+ ... Ne^8+.
     using Plots
@@ -44,7 +44,7 @@ elseif  false
     #
 elseif  true
     # Last visit:  25-Dec-2026
-    # Last successful:  27Jun2026
+    # Last successful:  27-Jun-2026
     # Li-like isoelectronic sequence Z=6..14: configuration-averaged energies of 1s^2 2s and 1s 2p^2.
     # Shows the 2s-2p energy splitting and its Z-dependence across C^3+ ... Si^11+.
     using Plots

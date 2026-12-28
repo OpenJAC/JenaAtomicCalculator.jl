@@ -18,7 +18,7 @@ if  false
     #
 elseif  true
     # Last visit:  27-Dec-2026
-    # Last successful:  18Aug2026
+    # Last successful:  18-Aug-2026
     # 1H 1s: the hyperfine splitting is the 21 cm line, A = 1420.405751 MHz.  JAC gives 1421.22 MHz, i.e.
     # 0.057 % -- and this is the case that shows why the field matters: with a screened (DFS) potential the
     # same calculation gives 1464.20 MHz, 3.1 % high, because a lone electron would be screening against
@@ -41,7 +41,7 @@ elseif  false
 elseif  false
     # Last visit:  27-Dec-2026
     # Last reproduced:  27-Dec-2026 (3 of 3 numbers on the claim line)
-    # Last successful:  18Aug2026
+    # Last successful:  18-Aug-2026
     # Ge II (Z=32) 4s^2 4f: the Lande g_J factors of the (2)F_5/2,7/2 pair, against Andersson & Jonsson,
     # CPC 178 (2008) 156.  JAC gives 1.14318192 and 0.856804697 against their 1.143182 and 0.856804 -- six
     # decimals on both, and with NO grid given: the box is matched by Basics.recommendedGrid.
@@ -55,7 +55,7 @@ elseif  false
     #
 elseif  false
     # Last visit:  27-Dec-2026
-    # Last successful:  18Aug2026
+    # Last successful:  18-Aug-2026
     # He 1s2p, the SECOND independent test case of Andersson & Jonsson (2008), CPC 178, 156 -- a two-electron
     # LS-coupled multiplet rather than a single f electron, so it probes different angular machinery.
     # Neither a grid nor a nuclear model is supplied; both are defaulted by the pedestrian path.

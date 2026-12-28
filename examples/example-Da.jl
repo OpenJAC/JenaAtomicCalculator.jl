@@ -69,7 +69,7 @@ if  false
     #
 elseif false
     # Last visit:  27-Dec-2026
-    # Last successful:  1-Aug-2026
+    # Last successful:  01-Aug-2026
     # Branch 1: Fe X (Ne-like) [Ne]3s 3p^6 -> [Ne]3s^2 3p^5 ONLY (the simplest possible subset of the
     #   user's 20-year-old test case below) -- WITHOUT vs. WITH the bi-orthogonal transformation
     #   (calcBiorthogonal), explored in full detail per explicit request. This restricted config was chosen
@@ -117,7 +117,7 @@ elseif false
     #
 elseif false
     # Last visit:  25-Dec-2026
-    # Last successful:  1-Aug-2026
+    # Last successful:  01-Aug-2026
     # Branch 2: Fe X (Ne-like) [Ne]3s 3p^6 / [Ne]3s^2 3p^4 3d -> [Ne]3s^2 3p^5 / [Ne]3s^2 3p^4 3d -- the
     #   user's own long-standing test case, basis for a paper roughly 20 years ago. finalConfigs EXPANDED
     #   this session (per explicit user request) to also include "[Ne] 3s^2 3p^4 3d", closing the orbital
@@ -162,7 +162,7 @@ elseif false
     #
 elseif false
     # Last visit:  27-Dec-2026
-    # Last successful:  1-Aug-2026
+    # Last successful:  01-Aug-2026
     # Compute transition probabilities among low-lying levels of He-like Si^12+ ions
     # Test: Lifetimes of various helium- and lithium-like ions; cf. Figure 8.1 in section 8.1.a
     #
@@ -187,7 +187,7 @@ elseif false
     #
 elseif false
     # Last visit:  25-Dec-2026
-    # Last successful:  1-Aug-2026
+    # Last successful:  01-Aug-2026
     # Compute transition probabilities among low-lying levels of Li-like Mg^9+ ions
     # Test: Lifetimes for lithium-like ions; cf. Figure 8.1 in section 8.1.a
     #

@@ -8,7 +8,7 @@ setDefaults("print summary: open", "zzz-ForPedestrians.sum")
 
 if  false
     # Last visit:  27-Dec-2026
-    # Last successful:  27Jun2026
+    # Last successful:  27-Jun-2026
     # DR resonance strengths for H-like Ne^9+ with 1s --> 2p core excitation (KL3 series).
     # Initial: 1s^1 (H-like Ne^9+);  core excited 1s --> 2p only;  captured into n=3 only;
     # final (He-like) states decay via radiative stabilization in n=1..2 shells.
@@ -24,7 +24,7 @@ if  false
     #
 elseif  true
     # Last visit:  25-Dec-2026
-    # Last successful:  27Jun2026
+    # Last successful:  27-Jun-2026
     # DR resonance strengths for Li-like Sc^18+ with 2s --> 2p core excitation.
     # Initial: 1s^2 2s (Li-like Sc^18+);  core excited 2s --> 2p;  captured into n=12 only.
     # n >= 12 needed: 2s-2p gap (~38 eV) > Rydberg binding at n=12 (~30 eV).

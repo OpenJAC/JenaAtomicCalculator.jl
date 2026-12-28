@@ -170,7 +170,7 @@ elseif  false
     #
 elseif  false
     # Last visit:  27-Dec-2026
-    # Last successful:  2-Aug-2026
+    # Last successful:  02-Aug-2026
     # Resonant M_45 - N_23 N_23 Auger spectrum of krypton (4d-hole with a 5p Rydberg spectator): Comparison
     # with Chen (PRA, 1991)
     # NOTE (2-Aug-2026): same stale-positional-call issue as the two branches above; rewritten with keywords.

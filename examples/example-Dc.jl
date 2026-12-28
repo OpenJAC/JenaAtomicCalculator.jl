@@ -32,7 +32,7 @@ setDefaults("method: normalization, pure sine")      ## setDefaults("method: nor
 
 if  true
     # Last visit:  25-Dec-2026
-    # Last successful:  2-Aug-2026
+    # Last successful:  02-Aug-2026
     # Branch A: Ne 2s and 2p photoionization; cf. Kennedy & Manson, Phys. Rev. A 5, 227 (1972).
     #   finalConfigs EXPANDED (2-Aug-2026) to include BOTH the 2s-hole and 2p-hole final configurations --
     #   the branch's own long-standing name promised "2s and 2p" but only ever computed the 2s-hole; this
@@ -62,7 +62,7 @@ if  true
     #
 elseif false
     # Last visit:  27-Dec-2026
-    # Last successful:  2-Aug-2026
+    # Last successful:  02-Aug-2026
     # Branch B: Aluminium 3p (valence) subshell photoionization near threshold.
     #
     #   REPORT: threshold at 5.44 eV (3p_1/2) / 5.43 eV (3p_3/2), consistent with Al's known first
@@ -90,7 +90,7 @@ elseif false
     #
 elseif false
     # Last visit:  25-Dec-2026
-    # Last successful:  2-Aug-2026
+    # Last successful:  02-Aug-2026
     # Branch C: Argon 3p (valence) subshell photoionization; cf. Kennedy & Manson, Phys. Rev. A 5, 227
     #   (1972) (renamed from the original "2s..3p" title, which overclaimed -- only 3p was ever computed).
     #
@@ -115,7 +115,7 @@ elseif false
     #
 elseif false
     # Last visit:  27-Dec-2026
-    # Last successful:  2-Aug-2026
+    # Last successful:  02-Aug-2026
     # Branch D: Xenon 4d subshell photoionization, 70-150 eV -- the classic "4d giant resonance" test case.
     #
     #   REPORT: threshold ~66.3 eV (4d_5/2) / 68.4 eV (4d_3/2), matching the known Xe 4d binding energies
@@ -146,7 +146,7 @@ elseif false
     #
 elseif false
     # Last visit:  27-Dec-2026
-    # Last successful:  2-Aug-2026
+    # Last successful:  02-Aug-2026
     #   CAUTION, 07-Nov-2026 (priority list item 9): this branch now raises `Continuum.normalizeOrbitalPureSine():
     #   STOP` under the file's own "pure sine" default (line 6) at e_p = 19.8 eV, the exact point quoted two lines
     #   below. Switching this branch alone to `setDefaults("method: normalization, Coulomb functions")` clears the

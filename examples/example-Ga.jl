@@ -5,7 +5,7 @@ using SymEngine
 
 if      false   
     # Last visit:  27-Dec-2026
-    # Last successful:  13May2024
+    # Last successful:  13-May-2024
     # Use recursion relations for Wigner 3j symbols
     ja  = Basic(:ja);    jb = Basic(:jb);    jc = Basic(:jc);    ma = Basic(:ma);    mb = Basic(:mb);    mc = Basic(:mc)
     w3j = W3j(ja, jb, jc, ma, mb, mc)
@@ -18,7 +18,7 @@ elseif  false
     # Last visit:  25-Dec-2026
     # Last successful:  21-Dec-2026   -- the special value of selectW3j(8) reproduces the symbol on 12 informative assignments, worst
     #                                    1.388e-17
-    # Last successful:  13May2024
+    # Last successful:  13-May-2024
     # Look for special value for Wigner 3j symbol 
     j   = Basic(:j);     m = Basic(:m)
     w3j = W3j(j+3//2, j, 3//2, m, -m-3//2, 3//2)
@@ -30,7 +30,7 @@ elseif  false
     # Last visit:  27-Dec-2026
     # Last successful:  21-Dec-2026   -- the special value of selectW6j(14) reproduces the symbol on 55 informative assignments, worst
     #                                    5.551e-17
-    # Last successful:  13May2024
+    # Last successful:  13-May-2024
     # Look for special value for Wigner 6j symbol
     a   = Basic(:a);     b  = Basic(:b);    c  = Basic(:c)
     w6j = W6j( a, b, c, 2, c-2, b-2)

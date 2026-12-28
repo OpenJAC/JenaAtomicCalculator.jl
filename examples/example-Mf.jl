@@ -8,7 +8,7 @@ setDefaults("print summary: open", "zzz-ForPedestrians.sum")
 
 if  false
     # Last visit:  27-Dec-2026
-    # Last successful:  26Jun2026
+    # Last successful:  26-Jun-2026
     # BEB electron impact-ionization cross sections for all subshells of neutral neon (Z=10).
     # Energy grid covers all shells: 2p (~21 eV), 2s (~48 eV), 1s (~870 eV).
     setDefaults("nuclear: charge", 10.0)
@@ -18,7 +18,7 @@ if  false
     #
 elseif  true
     # Last visit:  27-Dec-2026
-    # Last successful:  26Jun2026
+    # Last successful:  26-Jun-2026
     # BEB electron impact-ionization cross sections for all subshells of neutral argon (Z=18).
     # Energy grid covers all shells: 3p (~16 eV), 3s (~33 eV), 2p/2s (~250-330 eV), 1s (~3200 eV).
     setDefaults("nuclear: charge", 18.0)

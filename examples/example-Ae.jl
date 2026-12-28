@@ -46,19 +46,15 @@ if  true
 
 elseif  false
     # Last visit:  27-Dec-2026
-    # Last visit:  19-Dec-2026   ## AFTER THE coeff.T FIX (the one-particle QED term in the CI matrix now
-    #                          ## carries the subshell-occupation coefficient, as the Coulomb term does -- a closed
-    #                          ## 1s^2 shell was previously counted once): E1(Coulomb) -3363.9056762 (drifts -0.0069 Ha
-    #                          ## from the 29-Jul claim against the 06-Nov Bsplines numeric commits; the QED shift
-    #                          ## itself is exact), Delta E(Breit) 2.365959 (unchanged), Delta E(QED, Petersburg)
-    #                          ## 3.3594025 = 2 x 1s amplitude (1.5954521) + 1 x 2s amplitude (0.1684983), combined
-    #                          ## 5.7253617, EXACTLY additive (residual 0.0 Ha). Last successful for these numbers: PENDING.
-    # Last successful:  29-Jul-2026: E1(Coulomb) = -3363.898765 Ha. Delta E(Breit) = 2.365959 Ha,
-    # Delta E(QED, Petersburg) = 1.763950 Ha, Delta E(Breit+QED combined) = 4.129909 Ha -- EXACTLY additive
-    # (residual = 0.0 Ha). Caveat: this [He] 2s system is a single-CSF case (no CI mixing), so exact
-    # additivity here is largely structural -- both corrections are simply added into the same trivial 1x1
-    # Hamiltonian "matrix" before diagonalization. A genuinely multi-CSF system could show a nonzero
-    # residual from CI-mixing cross-terms; not tested here.
+    # Last successful:  28-Dec-2026   Breit shift 2.365959 Ha, QED shift 3.427030 Ha, both together 5.792989 Ha
+    #
+    # RESULT, 27-Dec-2026:  E1(Coulomb) = -3363.905676 Ha, Delta E(Breit) = 2.365959 Ha, Delta E(QED, Petersburg) = 3.427030 Ha and
+    # Delta E(Breit+QED combined) = 5.792989 Ha, i.e. exactly additive (residual = 0.0 Ha). The two 1s electrons contribute 2 x 1.595452 Ha
+    # to the QED shift and the 2s electron 0.236126 Ha.
+    # On 29-Jul-2026, the QED shift was 1.763950 Ha, since the closed 1s^2 shell was counted only once; the 2s part was 0.168498 Ha before
+    # the form factor of the 2s orbitals was corrected. The Breit shift has not changed.
+    # This [He] 2s system has a single CSF (no CI mixing), so that both corrections are simply added in a 1x1 matrix. The additivity thus
+    # says nothing about systems with several CSF.
     # Branch 2 (medium, Breit+QED combined): Li-like Xe (Z=54, [He] 2s valence -- n=2, kappa=-1, well
     # within QedPetersburg's documented n<=4 validity range). Four-way comparison: Coulomb-only,
     # Coulomb+Breit, Coulomb+QED(Petersburg), Coulomb+Breit+QED(Petersburg) together -- answers whether
@@ -153,22 +149,17 @@ elseif  false
 
 elseif  false
     # Last visit:  27-Dec-2026
-    # Last visit:  02-Dec-2026   ## AFTER THE coeff.T FIX: per-level QED shifts are now +0.284 to +0.314 Ha
-    #                          ## (the 1s^2 core counts twice; dominant 2s^2 component = 2 x 0.1420699 + 2 x
-    #                          ## 0.0150916 = 0.3143231 Ha), the J=1 single-CSF control level shows EXACTLY ZERO
-    #                          ## mc shift, mixed levels O(1e-4). Last successful for these numbers: PENDING.
-    # Last successful:  29-Jul-2026: Be-like Fe (Z=26), 6-CSF basis spanning J=0(x3)/1/2(x2), even parity.
-    # QED (Petersburg) shifts EVERY level's energy by ~0.14-0.16 Ha (self-energy-dominated, matches the 1s
-    # weight in each CSF), AND shifts the CSF-mixing coefficients in every block that has real mixing:
-    # Level 1 (J=0): mc shift up to 4.03e-4;  Level 2 (J=0): up to 2.89e-4;  Level 4/5 (J=2): up to 2.25e-4;
-    # Level 6 (J=0): up to 4.06e-4. Level 3 (J=1) shows EXACTLY ZERO mc shift -- this is a clean built-in
-    # control, not a null result: that CSF block has only ONE contributing CSF (mc=[0,0,0,1,0,0]), so there
-    # is nothing to mix, and QED (a diagonal, per-orbital correction) cannot create mixing where there is
-    # no partner CSF to mix with. CONFIRMS: QED enters the CI matrix as a genuine additive diagonal term
-    # (same architecture as Breit), which measurably reshapes the eigenvectors (CSF mixing / "representation")
-    # in any block with real near-degenerate mixing, not merely a rigid post-hoc shift of level energies --
-    # directly answering whether QED "affects level energies + representation in a good sense" (it does,
-    # and the zero-shift control case confirms the effect isn't a numerical artifact).
+    # Last successful:  28-Dec-2026   QED shifts of the six levels 0.31778, 0.28384, 0.28454, 0.28475, 0.28556 and 0.28674 Ha
+    #
+    # RESULT, 27-Dec-2026:  Be-like Fe (Z=26), 6 CSF with J = 0 (x3), 1 and 2 (x2) of even parity. The QED corrections (Petersburg) raise
+    # all levels by 0.284 to 0.318 Ha, mostly due to the closed 1s^2 shell, and also change the CSF mixing where there is one:
+    #     Level        1 (J=0)     2 (J=0)     3 (J=1)     4 (J=2)     5 (J=2)     6 (J=0)
+    #     shift [Ha]   0.31778     0.28384     0.28454     0.28475     0.28556     0.28674
+    #     max |d mc|   9.36e-4     6.57e-4     0           6.67e-4     6.67e-4     9.57e-4
+    # Level 3 is a built-in control: its J=1 block has only one CSF, and a diagonal one-electron correction cannot mix anything there. QED
+    # thus enters the CI matrix as an additive diagonal term, but still reshapes the eigenvectors in blocks with several CSF.
+    # On 29-Jul-2026, the shifts were 0.14 to 0.16 Ha and the changes of the mixing about half as large, since the closed 1s^2 shell was
+    # counted only once.
     # Branch 4 (multi-CSF representation check): every branch above uses a single-orbital/single-CSF system,
     # so QED's effect on CSF MIXING (not just a scalar energy shift) had never actually been demonstrated --
     # Branch 2's own comment already flagged this gap. Be-like Fe (Z=26), 2s^2/2p^2 CSFs mixing within the
