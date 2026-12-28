@@ -410,7 +410,7 @@ end
 function getDefaults(sa::String)
     global GBL_FRAMEWORK, GBL_CONTINUUM, GBL_ENERGY_UNIT, GBL_CROSS_SECTION_UNIT, GBL_RATE_UNIT, GBL_STRENGTH_UNIT, GBL_TIME_UNIT
     global ELECTRON_MASS_SI, ELECTRON_MASS_U, FINE_STRUCTURE_CONSTANT, GBL_STANDARD_GRID, 
-            GBL_DATA_IOSTREAM, GBL_DATAX_IOSTREAM, GBL_DATAY_IOSTREAM, GBL_SUMMARY_IOSTREAM, GBL_PRINT_SUMMARY, GBL_TEST_IOSTREAM, GBL_TEST_SUMMARY
+            GBL_DATA_IOSTREAM, GBL_DATAX_IOSTREAM, GBL_DATAY_IOSTREAM, GBL_SUMMARY_IOSTREAM, GBL_PRINT_SUMMARY, GBL_PRINT_TEST
 
     if        sa in ["alpha", "fine-structure constant alpha"]          return (FINE_STRUCTURE_CONSTANT)   
     elseif    sa == "electron mass: kg"                                 return (ELECTRON_MASS_SI)   
@@ -655,7 +655,9 @@ function setDefaults(sa::String, sb::String)
                                                         "============================================  \n")
     elseif    sa == "print test: close"
         global GBL_PRINT_TEST    = false
-        close(GBL_TEST_IOSTREAM)
+        # Without a report file, the test stream is stdout, which must stay open
+        if  JenaAtomicCalculator.JAC_TEST_IOSTREAM !== stdout    close(JenaAtomicCalculator.JAC_TEST_IOSTREAM)    end
+        JenaAtomicCalculator.JAC_TEST_IOSTREAM = stdout
     else      error("Unsupported keystring:: $sa")
     end
 

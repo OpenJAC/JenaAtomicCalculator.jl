@@ -2694,6 +2694,37 @@ end
 
 
 """
+`TestFrames.testMethod_TestReportFile(; short::Bool=true)`
+    ... tests that the report file of the tests can be opened, written and closed; that the test stream is stdout afterwards; and that
+        a second close does no harm. An already open report file is kept. A success::Bool is returned.
+"""
+function testMethod_TestReportFile(; short::Bool=true)
+    printstyled("\n\nTest the opening and closing of the test report file  ... \n", color=:cyan)
+    success = true;    oldFlag, oldStream = Defaults.getDefaults("test flag/stream")
+    JenaAtomicCalculator.JAC_TEST_IOSTREAM = stdout
+    try
+        mktempdir() do dir
+            fn = joinpath(dir, "test.report")
+            Defaults.setDefaults("print test: open", fn)
+            printTest, iostream = Defaults.getDefaults("test flag/stream")
+            success = success  &&  printTest  &&  iostream !== stdout
+            println(iostream, "one line of the report")
+            for  i = 1:2
+                Defaults.setDefaults("print test: close", "")
+                success = success  &&  !isopen(iostream)  &&  isopen(stdout)  &&
+                          Defaults.getDefaults("test flag/stream") == (false, stdout)
+            end
+            success = success  &&  occursin("one line of the report", read(fn, String))
+        end
+    finally
+        Defaults.GBL_PRINT_TEST = oldFlag;    JenaAtomicCalculator.JAC_TEST_IOSTREAM = oldStream
+    end
+    testPrint("testMethod_TestReportFile()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testMethod_ThomasReicheKuhn(; short::Bool=true)`  ... tests the Thomas-Reiche-Kuhn sum rule for the
     dipole oscillator strengths of hydrogen; a success::Bool is returned.
 """

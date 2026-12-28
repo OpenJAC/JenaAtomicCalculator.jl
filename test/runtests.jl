@@ -127,6 +127,7 @@ end
         @test TestFrames.testStructConstructors()
         @test TestFrames.testMethod_SettingsCopyConstructors()
         @test TestFrames.testMethod_newDataFilename()       # added 27-Dec-2026; no result file is overwritten
+        @test TestFrames.testMethod_TestReportFile()        # added 28-Dec-2026; the report file can be closed
         @test TestFrames.testMethod_ZeroArgConstructors()   # added 08-Dec-2026 (item 3, clause d); typeof(T()) === T
                                                             # over every type in the module tree, exported and internal
                                                             # alike -- WIDENED 10-Dec-2026, once Cascade.Block() no longer
