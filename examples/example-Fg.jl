@@ -79,7 +79,8 @@ grid = Radial.Grid(Radial.Grid(false); rnt = 4.0e-6, h = 5.0e-2, hp = 0.6e-2, rb
 # A non-relativistic hydrogenic calculation for Z = 4 without JAC gives 4.11e-13 and 7.98e-14 cm^3/s at 1e5 and 1e6 K for the capture into
 # 2s + 2p; branches b and c give 4.69e-13 and 9.74e-14 in Coulomb gauge. The 1s^2 core is not a point charge, so that some excess is
 # expected.
-# The factor 22-37 against the empirical estimate in branch d is thus NOT a problem of the cascade; the empirical value is too small.
+# The factor 22-37 against the empirical estimate, found earlier in branch d, was NOT a problem of the cascade: the empirical value was
+# computed with the binding energy of the neutral atom, and only for the capture into 2s.
 
 
 if  true
@@ -176,16 +177,19 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  27-Dec-2026
-    # Last successful:  unknown ... Ratios 21.8, 27.8 and 36.5 at 1e6, 3e6 and 1e7 K. The empirical value is for 2s only, but even for 2s
-    #                  alone it is a factor 7 below the hydrogenic result for Z = 4 (3.16e-14 cm^3/s at 1e6 K):
-    #                  the empirical formula needs a check.
+    # Last visit:  28-Dec-2026
+    # Last successful:  28-Dec-2026 ... two independent methods agree within 2 to 19 % for the same capture channels, and both decrease
+    #                  with the temperature in the same way:
+    #
+    #     T [K]       cascade       empirical     ratio       (28-Dec-2026, capture into 2s + 2p, cm^3/s, Coulomb gauge)
+    #    1.0e+06     9.7432e-14     9.8990e-14     0.984
+    #    3.0e+06     3.8026e-14     3.6133e-14     1.052
+    #    1.0e+07     1.1798e-14     9.9536e-15     1.185
     #
     # Branch d: COMPARISON WITH AN EMPIRICAL RATE COEFFICIENT -- the counterpart of branch e of example-Ff.jl.
     #   Empirical.photorecombinationPlasmaAlpha with a ScaledHydrogenic() approximation gives the RR rate
     #   coefficient for capture into a given shell, so it can be compared shell by shell with the cascade.
-    #   As in Ff the cascade here is truncated -- capture into n = 2 only -- so it must come out below any
-    #   total, and the comparison tests the shape and the magnitude rather than an equality.
+    #   Both columns contain the capture into 2s and 2p only, and hence lie below the total RR coefficient.
     setDefaults("print summary: open", "zzz-Cascade-Fg-empirical.sum")
     setDefaults("nuclear: charge", 6.)
 
@@ -207,9 +211,8 @@ elseif  false
     println("      T [K]         cascade         empirical        ratio")
     for  (i, T)  in  enumerate(temps)
         Tau  = Defaults.convertUnits("temperature: from Kelvin to (Hartree) units", T)
-        aEmp = Empirical.photorecombinationPlasmaAlpha(Distribution.ElectronMaxwell(Tau),
-                                                       Distribution.PhotonVacuumField(0.),
-                                                       Configuration("1s^2"), Configuration("1s^2 2s")) * fac
+        aEmp = fac * sum( Empirical.photorecombinationPlasmaAlpha(Distribution.ElectronMaxwell(Tau), Distribution.PhotonVacuumField(0.),
+                                                                  Configuration("1s^2"), Configuration("1s^2 " * sh))  for sh in ("2s", "2p") )
         aCas = wd[ResultKeys.SimulationData][i].Coulomb
         println("   ", @sprintf("%9.1e     %12.4e     %12.4e     %7.3f", T, aCas, aEmp, aCas/aEmp))
     end

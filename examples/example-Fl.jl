@@ -133,10 +133,13 @@ elseif  false
     #   All in cm^3/s, Babushkin:
     #
     #       T [K]     kT [eV]    alpha^res      alpha^EA      res/EA     alpha^DI (Lotz)   indirect/total
-    #       1.0e+06     86.17   2.09908e-13   2.46119e-11   0.008528      1.88454e-08         0.0013
-    #       3.0e+06    258.52   4.74611e-13   2.04088e-10   0.002326      2.01413e-08         0.0101
-    #       1.0e+07    861.73   1.84744e-13   3.55579e-10   0.000520      1.71275e-08         0.0203
-    #       3.0e+07   2585.20   4.54890e-14   2.25738e-10   0.000201      1.31974e-08         0.0168
+    #       1.0e+06     86.17   2.09908e-13   2.46119e-11   0.008528      1.71703e-09         0.0143
+    #       3.0e+06    258.52   4.74611e-13   2.04088e-10   0.002326      3.03761e-09         0.0631
+    #       1.0e+07    861.73   1.84744e-13   3.55579e-10   0.000520      3.32240e-09         0.0967
+    #       3.0e+07   2585.20   4.54890e-14   2.25738e-10   0.000201      2.88245e-09         0.0726
+    #
+    #   The last two columns are from 28-Dec-2026. Before, alpha^DI was 4.6 to 11 times too large, since it was computed with
+    #   the 2s binding energy of the neutral atom (19.4 eV) instead of the one of C^3+ (64.5 eV).
     #
     #   THE CONCLUSION THIS BRANCH USED TO DRAW IS WRONG, and the reason is worth more than the numbers.  It
     #   argued that the resonances "lie between 275 and 324 eV, i.e. far below the 1000 eV at which the
@@ -154,9 +157,9 @@ elseif  false
     #     passes 2E/3, while the EA channel keeps integrating a cross section that extends to high energy -- so
     #     the resonant channel is the one that dies away, and it dies from its own T^(-3/2), not from a threshold.
     #
-    #   AND THE DIRECT CHANNEL DWARFS BOTH.  Empirical's Lotz rate is added above purely to give the two
+    #   AND THE DIRECT CHANNEL DOMINATES.  Empirical's Lotz rate is added above purely to give the two
     #   indirect channels a scale, and it settles what "the total is a lower bound" is worth for this ion: the
-    #   indirect channels together are 0.13% of the total ionization rate at 1e6 K and at most 2% anywhere in
+    #   indirect channels together are 1.4% of the total ionization rate at 1e6 K and at most 10% anywhere in
     #   this range.  For Li-like CARBON the indirect contributions are a correction, not a rival.  That is a
     #   statement about Z and not about the method: the EA share of the Li-like sequence grows with nuclear
     #   charge, which is why Arnaud & Rothenflug fit it at all, and carbon sits at the bottom of that sequence.
@@ -313,20 +316,22 @@ elseif  false
     #   semi-empirical Lotz estimate summed over the occupied subshells of 1s^2 2s at Z = 6.  The resonant column is
     #   unchanged to every digit, so nothing about the computed channel moved:
     #        T [K]      kT [eV]     alpha(res)     alpha(direct)    alpha(TOTAL)     res/total
-    #       1.0e+05        8.617   2.498263e-26    1.835123e-09    1.835123e-09      1.4e-17
-    #       3.0e+05       25.852   2.307238e-16    1.038287e-08    1.038287e-08      2.2e-08
-    #       1.0e+06       86.173   2.099078e-13    1.886584e-08    1.886605e-08      1.1e-05
-    #       2.5e+06      215.434   4.876418e-13    2.047767e-08    2.047815e-08      2.4e-05
-    #       5.0e+06      430.867   3.610688e-13    1.961617e-08    1.961653e-08      1.8e-05
-    #       1.0e+07      861.734   1.847436e-13    1.773149e-08    1.773167e-08      1.0e-05
-    #       3.0e+07     2585.203   4.548903e-14    1.392171e-08    1.392176e-08      3.3e-06
-    #       1.0e+08     8617.344   8.147902e-15    9.888258e-09    9.888266e-09      8.2e-07
-    #   WHY A FIT SITS BESIDE COMPUTED COLUMNS.  Without it the TOTAL read 2.1e-13 where the answer is 1.9e-08 --
-    #   wrong by a factor of ninety thousand, not by ninety per cent.  An estimate good to tens of per cent is a
+    #       1.0e+05        8.617   2.498263e-26    1.065935e-12    1.065935e-12      2.3e-14
+    #       3.0e+05       25.852   2.307238e-16    2.304222e-10    2.304224e-10      1.0e-06
+    #       1.0e+06       86.173   2.099078e-13    1.737492e-09    1.737702e-09      1.2e-04
+    #       2.5e+06      215.434   4.876418e-13    3.076187e-09    3.076675e-09      1.6e-04
+    #       5.0e+06      430.867   3.610688e-13    3.710934e-09    3.711295e-09      9.7e-05
+    #       1.0e+07      861.734   1.847436e-13    3.926347e-09    3.926532e-09      4.7e-05
+    #       3.0e+07     2585.203   4.548903e-14    3.606744e-09    3.606789e-09      1.3e-05
+    #       1.0e+08     8617.344   8.147902e-15    2.830344e-09    2.830352e-09      2.9e-06
+    #   The columns alpha(direct), alpha(TOTAL) and res/total are from 28-Dec-2026, with the 2s binding energy of C^3+ instead
+    #   of the one of the neutral atom; at 1e6 K, alpha(direct) was 11 times larger before.
+    #   WHY A FIT SITS BESIDE COMPUTED COLUMNS.  Without it the TOTAL read 2.1e-13 where the answer is 1.7e-09 --
+    #   wrong by a factor of eight thousand, not by eighty per cent.  An estimate good to tens of per cent is a
     #   strictly better thing to publish than a total that omits the dominant channel, and the printout says at
     #   length which column is which so that nobody mistakes the Lotz number for cascade output.  Its own shape is
-    #   right: it peaks near kT = 215 eV, and the 1s subshell contributes 0.1% of it at kT = 86 eV rising to 5.5% at
-    #   2585 eV, as kT approaches the ~490 eV K-shell binding energy.
+    #   right: it peaks near kT = 860 eV, and the 1s subshell contributes 1.2% of it at kT = 86 eV rising to 20% at
+    #   2585 eV. The 1s contribution is an upper estimate, since it still uses the 1s binding energy of neutral carbon (284 eV).
     #
     # REPORT (24-Aug-2026, first visit).  alpha in cm^3/s, Babushkin, WITHOUT the direct channel:
     #        T [K]      kT [eV]     alpha(res)      alpha^DR      ratio
@@ -368,7 +373,7 @@ elseif  false
     temperatures = [1.0e5, 3.0e5, 1.0e6, 2.5e6, 5.0e6, 1.0e7, 3.0e7, 1.0e8]
     ## directCharge = 6 and directConfig = 1s^2 2s add the SEMI-EMPIRICAL Lotz estimate of the direct channel.  It is
     ## not of the same kind as the two computed channels and the printout says so at length -- but without it the
-    ## TOTAL column omits 98% or more of the ionization rate for this ion, and a total wrong by a factor of 100 is a
+    ## TOTAL column omits 90% or more of the ionization rate for this ion, and a total wrong by a factor of 100 is a
     ## worse thing to publish than an estimate wrong by 30%.
     sim = Cascade.Simulation(Cascade.Simulation(); name="EII rate coefficients, Li-like C",
                              property=Cascade.EiiRateCoefficients(1, temperatures, 0., 0., 6., Configuration("1s^2 2s")),

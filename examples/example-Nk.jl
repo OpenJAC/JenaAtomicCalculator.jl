@@ -6,7 +6,7 @@ setDefaults("unit: energy", "eV")
 setDefaults("print summary: open", "zzz-Empirical.sum")
 
 if  false
-    # Last visit:  27-Dec-2026
+    # Last visit:  28-Dec-2026
     #
     # Last successful:  24-Jul-2026
     # Branch 1: Na-like sequence E-A/D-I ratio vs. Z (cf. Fig. 5 of Arnaud & Rothenflug 1985, though not
@@ -19,9 +19,11 @@ if  false
     #     transcribed piece of exponentialIntegralF1 was wrong throughout its range, not just at an isolated
     #     point, giving Inf/negative ratios here at y=1 -- fixed by using SpecialFunctions.expint exactly
     #     instead of the scanned-paper approximation; see that function's docstring).
-    #   - Low-Z range (Z<=16): ratio grows monotonically with (Z-10), from ~0.08 to ~0.66 -- matches the
+    #   - Low-Z range (Z<=16): ratio grows monotonically with (Z-10), from 0.077 to 0.84 -- matches the
     #     expected qualitative trend.
-    #   - High-Z range (18<=Z<=28): ratio instead DECREASES mildly (0.139 -> 0.097) at fixed y=1. Verified
+    #   - High-Z range (18<=Z<=28): E-A is the LARGER contribution, and the ratio decreases mildly (2.39 -> 2.20) at fixed y=1.
+    #     Before 28-Dec-2026, 0.139 -> 0.097 was quoted here, because D-I was computed with the 3s binding energy of the
+    #     neutral atom and came out more than 20 times too large for Fe15+. Verified
     #     analytically that this is a genuine, self-consistent feature of the fitted a*I_EA Z-scaling in that
     #     sub-range (~(Z-10)^-2.98 at fixed y), not a transcription error -- my initial expectation of continued
     #     growth was an imprecise recollection of Fig. 5's shape, not a hard requirement; not corrected further.
@@ -88,7 +90,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  28-Dec-2026
     #
     # Last successful:  24-Jul-2026
     # Branch 3: total ionization rate alpha^(EII: total) = alpha^(DI) + alpha^(EA) -- the actual physical payoff.
@@ -96,12 +98,12 @@ elseif  false
     # Checks:
     #   - alpha^(total) > alpha^(DI) (E-A is a genuine addition, not a correction that could go either way).
     #   - E-A/total is consistent with branch 1's independently-computed E-A/DI ratio for this same ion
-    #     (0.097 -> 0.097/1.097 = 8.9% of the total), a cross-check between the two branches.
+    #     (2.196 -> 2.196/3.196 = 68.7% of the total), a cross-check between the two branches.
     #   Note: the paper's own statement that their Na-like total rate can exceed Lotz's by up to ~2.8x for iron
     #   is a DIFFERENT comparison (their own choice of comparison temperature/energy across the whole ionization
     #   equilibrium, not the single-point kT=I_EA rate-coefficient ratio used here) -- not reproduced by this
-    #   branch, and no attempt is made to match it quantitatively.
-    #   Verified: alpha^(DI)=1.978e-9, alpha^(EA)=1.922e-10 cm^3/s, E-A is 8.9% of the total (total/DI=1.1).
+    #   branch, and no attempt is made to match it quantitatively. The factor found here, 3.2, is of the same size.
+    #   Values of 28-Dec-2026: alpha^(DI)=8.752e-11, alpha^(EA)=1.922e-10 cm^3/s, E-A is 68.7% of the total (total/DI=3.2).
     #
     println("\n  Total ionization rate (D-I + E-A) for Na-like Fe15+ at kT = I_EA:\n")
     fac3 = Defaults.convertUnits("length: from atomic to cm", 1.0)^3 / Defaults.convertUnits("time: from atomic to sec", 1.0)

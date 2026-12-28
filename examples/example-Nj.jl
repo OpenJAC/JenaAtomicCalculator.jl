@@ -87,7 +87,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  27-Dec-2026
+    # Last visit:  28-Dec-2026
     #
     # Last successful:  24-Jul-2026
     # Branch 3: DR vs. RR -- the physical motivation for implementing DR at all. Same capture channel,
@@ -98,8 +98,10 @@ elseif  false
     #   - Both coefficients positive.
     #   - DR/RR grows strongly with T and crosses 1 within the tested range -- the textbook reason DR cannot be
     #     neglected in astrophysical ionization-balance modeling once the plasma is hot enough.
-    #   Verified: T_e=3e6K: DR/RR=4.13e-9 (RR dominates); T_e=1e7K: DR/RR=0.0867; T_e=3e7K: DR/RR=7.08
-    #   (DR now dominates by 7x) -- a clean, physically meaningful crossover between 1e7 and 3e7 K.
+    #   Values of 28-Dec-2026: T_e=3e6K: DR/RR=1.54e-9 (RR dominates); T_e=1e7K: DR/RR=0.0289; T_e=3e7K: DR/RR=2.06
+    #   (DR now dominates by 2x) -- a clean, physically meaningful crossover between 1e7 and 3e7 K. Until then, the ratios
+    #   were about three times larger, since the RR coefficient was computed with the 2s binding energy of neutral iron
+    #   (844.6 eV) instead of the one of Fe XXIV (2045.8 eV).
     #
     println("\n  DR vs. RR for the same channel, Fe XXV + e -> Fe XXIV(2s):\n")
     fac3 = Defaults.convertUnits("length: from atomic to cm", 1.0)^3 / Defaults.convertUnits("time: from atomic to sec", 1.0)
