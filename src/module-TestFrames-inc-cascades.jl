@@ -123,6 +123,9 @@ function testModule_Cascade_EiiRateCoefficients(; short::Bool=true)
                             property=property, settings=Cascade.SimulationSettings(false, false, 0.) )
     wd = perform(wc; output=true)
     Defaults.setDefaults("print summary: close", "")
+    # Restore the standard methods, as they apply to the whole session and all tests that follow
+    Defaults.setDefaults("method: continuum, Galerkin")
+    Defaults.setDefaults("method: normalization, Coulomb functions")
     # Make the comparison with approved data
     success = testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-Cascade-EiiRateCoefficients-approved.sum"),
                                 joinpath(@__DIR__, "..", "test", "test-Cascade-EiiRateCoefficients-new.sum"),
@@ -219,6 +222,10 @@ function testModule_Cascade_PhotoAbsorption(; short::Bool=true)
                             property=property, settings=Cascade.SimulationSettings(false, false, 0.) )
     wd = perform(wc; output=true)
     Defaults.setDefaults("print summary: close", "")
+    # Restore the standard methods and unit, as they apply to the whole session and all tests that follow
+    Defaults.setDefaults("method: continuum, Galerkin")
+    Defaults.setDefaults("method: normalization, Coulomb functions")
+    Defaults.setDefaults("unit: cross section", "barn")
     # Make the comparison with approved data
     success = testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-Cascade-PhotoAbsorption-approved.sum"),
                                 joinpath(@__DIR__, "..", "test", "test-Cascade-PhotoAbsorption-new.sum"),
@@ -261,6 +268,9 @@ function testModule_Cascade_PhotonExcitation(; short::Bool=true)
     println(wa)     # printing the computation is part of the test: a broken Base.show for a scheme is a real defect
     wb = perform(wa; output=true, outputToFile=false)
     Defaults.setDefaults("print summary: close", "")
+    # Restore the standard methods, as they apply to the whole session and all tests that follow
+    Defaults.setDefaults("method: continuum, Galerkin")
+    Defaults.setDefaults("method: normalization, Coulomb functions")
     # Make the comparison with approved data
     success = testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-Cascade-PhotonExcitation-approved.sum"),
                                 joinpath(@__DIR__, "..", "test", "test-Cascade-PhotonExcitation-new.sum"),
@@ -307,6 +317,9 @@ function testModule_Cascade_PhotonIonization(; short::Bool=true)
     println(wa)     # printing the computation is part of the test, see above
     wb = perform(wa; output=true, outputToFile=false)
     Defaults.setDefaults("print summary: close", "")
+    # Restore the standard methods, as they apply to the whole session and all tests that follow
+    Defaults.setDefaults("method: continuum, Galerkin")
+    Defaults.setDefaults("method: normalization, Coulomb functions")
     # Make the comparison with approved data; anchored on the SUMMED cross sections, so that the total table
     # is exercised on the cascade path as well as in testModule_PhotoIonization.
     success = testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-Cascade-PhotonIonization-approved.sum"),
@@ -442,6 +455,9 @@ function testModule_Cascade_ResonantIonization(; short::Bool=true)
                             property=property, settings=Cascade.SimulationSettings(false, false, 0.) )
     wd = perform(wc; output=true)
     Defaults.setDefaults("print summary: close", "")
+    # Restore the standard methods, as they apply to the whole session and all tests that follow
+    Defaults.setDefaults("method: continuum, Galerkin")
+    Defaults.setDefaults("method: normalization, Coulomb functions")
     # Make the comparison with approved data
     success = testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-Cascade-ResonantIonization-approved.sum"),
                                 joinpath(@__DIR__, "..", "test", "test-Cascade-ResonantIonization-new.sum"),
@@ -526,6 +542,9 @@ function testModule_Cascade_StepwiseDecay(; short::Bool=true)
     println(wa)
     wb = perform(wa; output=true)
     Defaults.setDefaults("print summary: close", "")
+    # Restore the standard methods, as they apply to the whole session and all tests that follow
+    Defaults.setDefaults("method: continuum, Galerkin")
+    Defaults.setDefaults("method: normalization, Coulomb functions")
     # Make the comparison with approved data
     success = testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-Cascade-StepwiseDecay-approved.sum"),
                                 joinpath(@__DIR__, "..", "test", "test-Cascade-StepwiseDecay-new.sum"), "Steps that are defined for the curren", 20)
