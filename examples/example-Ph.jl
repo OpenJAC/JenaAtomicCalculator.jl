@@ -149,7 +149,7 @@ elseif  false
 elseif  false
     # Last visit:  29-Dec-2026
     # Last successful:  29-Dec-2026 ... P1 = -1.0000, 0.3337 and -0.0788 at 90 degrees and 100 eV
-    #                   The date rests on the physics: the formulas for E1 radiation at 100 eV and the scattering on free electrons at 4 keV.
+    #                   The date rests on the physics: the formulas for E1 radiation at 100 eV and scattering on free electrons at 4 keV.
     #                   It does not cover the line to ^3P_1 at 1 and 4 keV, for which no independent comparison is available.
     #
     # Branch c (POLARIZATION OF THE SCATTERED PHOTON): the lines from ^3P_0 to ^3P_0, ^3P_1 and ^3P_2 for unpolarized photons with 100 eV,
