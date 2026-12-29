@@ -269,6 +269,7 @@ elseif  char == 'P'
     println("Pe) TWISTED (Bessel) beams: the vortex node on axis, and the plane-wave limit, at finite impact parameter.")
     println("Pf) COMPTON scattering with an ejected electron, second order, for hydrogen-like ions: energy sharings and the Compton peak.")
     println("Pg) RAYLEIGH scattering of X-rays on neon and xenon with the complete spectrum, compared with tabulated scattering factors.")
+    println("Ph) RAYLEIGH and RAMAN scattering on an open-shell atom, carbon ^3P, compared with tabulated data and free electrons.")
     #
 elseif  char == 'Q'
     # Q is the QUIT key and no longer a branch letter.  Muonic atoms were example-Qa.jl, which this menu
