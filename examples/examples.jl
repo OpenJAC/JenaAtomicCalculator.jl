@@ -268,6 +268,7 @@ elseif  char == 'P'
     println("Pd) FORM-FACTOR approximation for Rayleigh and Compton: the cheap limit, and the Thomson absolute check.")
     println("Pe) TWISTED (Bessel) beams: the vortex node on axis, and the plane-wave limit, at finite impact parameter.")
     println("Pf) COMPTON scattering with an ejected electron, second order, for hydrogen-like ions: energy sharings and the Compton peak.")
+    println("Pg) RAYLEIGH scattering of X-rays on neon and xenon with the complete spectrum, compared with tabulated scattering factors.")
     #
 elseif  char == 'Q'
     # Q is the QUIT key and no longer a branch letter.  Muonic atoms were example-Qa.jl, which this menu
