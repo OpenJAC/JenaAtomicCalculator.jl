@@ -39,6 +39,11 @@
     the response of the electrons to each other is missing, which is large for light atoms and outer shells below and near their first
     resonances. See KramersHeisenberg.closedShellAmplitude().
 
+    ATOMS AND IONS WITH OPEN SHELLS, and the Raman scattering into other levels, are treated in the same model. The terms with two different
+    electrons cancel here as well, and the rank-K amplitudes of the atom follow directly from those of a single electron and the
+    spin-angular coefficients of a one-particle operator of rank K. No many-electron intermediate level occurs. The transitions between
+    occupied orbitals cancel only in part for open shells and are kept. See KramersHeisenberg.independentElectronAmplitudes().
+
     ABOVE THE IONIZATION THRESHOLD, the energy E = E_i + omega_in of the AbsorbThenEmit ordering lies in the continuum. For case (b), the
     amplitude is then continued to the real axis from complex energies, for which the sum over the box states equals the exact one; see
     KramersHeisenberg.continuedSum(). It becomes complex, and its imaginary part describes the photoionization (optical theorem).
@@ -51,7 +56,8 @@
 module KramersHeisenberg
 
 
-using  ..AngularMomentum, ..AtomicState, ..Basics, ..Bsplines, ..Continuum, ..Defaults, ..ManyElectron, ..Nuclear, ..PhotoEmission, ..Radial
+using  ..AngularMomentum, ..AtomicState, ..Basics, ..Bsplines, ..Continuum, ..Defaults, ..ManyElectron, ..Nuclear, ..PhotoEmission,
+       ..Radial, ..SpinAngular
 
 
 """
@@ -363,7 +369,8 @@ function closedSubshells(level::Level)
         elseif  occupations == [Basics.subshell_2j(subshell) + 1]    push!(subshells, subshell)
         else
             error("KramersHeisenberg.closedSubshells(): subshell $subshell of level $(level.index) is not closed. For more than one " *
-                  "electron, the complete spectrum of a local potential can be used only for levels with closed subshells.")
+                  "electron, the channel amplitudes for the complete spectrum of a local potential are defined only for levels with " *
+                  "closed subshells; use KramersHeisenberg.independentElectronAmplitudes() for open shells.")
         end
     end
 
@@ -549,6 +556,124 @@ end
 
 
 """
+`KramersHeisenberg.independentElectronAmplitudes(finalLevel::Level, initialLevel::Level, inOmega::Float64, multipoles::Array{EmMultipole,1},
+                                                 gauges::Array{UseGauge,1}, spectrum::Multiplet, grid::Radial.Grid; width::Float64=0.,
+                                                 selfTolerance::Float64=1.0e-6, printout::Bool=false)`
+    ... to compute the rank-K amplitudes U^(K) for the elastic (Rayleigh) or inelastic (Raman) scattering on a level with any number of
+        electrons and with open or closed shells. All electrons move independently in the local potential of the given spectrum, and
+
+            U^(K)(i -> f)  =  (-1)^(N+1)  SUM_rs  c_r(f) c_s(i)  SUM_ab  T^(K)_ab(r,s)  sqrt( (2J_f+1) / (2j_a+1) )  U^(K)(b -> a) ,
+
+        where T^(K)_ab are the spin-angular coefficients of a one-particle operator of rank K, and where U^(K)(b -> a) is the amplitude of
+        a single electron that is scattered from orbital b into orbital a. This is identical to the explicit sum over all many-electron
+        levels in the given potential if each electron conserves the energy, omega_out = omega_in - (e_a - e_b). The photon energy of the
+        one-electron amplitudes is therefore taken from the orbital energies; the energy omega_in - (E_f - E_i) of the observed photon
+        differs from it if the final and initial level are split by the interaction of the electrons, and it enters the cross section only.
+
+        The levels merely provide the occupation and the mixing of the CSF; the orbitals are taken from the spectrum, so that they belong to
+        the same potential as all intermediate states. For multipoles up to rank L, all symmetries are covered by maxJ = j + L with j the
+        largest angular momentum of the occupied subshells.
+
+        The sum over the intermediate states includes the occupied orbitals. Those transitions which the Pauli principle forbids cancel
+        between the amplitudes of different subshells, and they are omitted from the beginning between two closed subshells. For width > 0.,
+        the denominators e_b + omega_in - e_nu become e_b + omega_in - e_nu + i*width/2, and the denominators of occupied orbitals in the
+        EmitThenAbsorb ordering obtain -i*width/2, so that this cancellation is maintained. For width = 0., states with
+        |denominator| < selfTolerance are skipped.
+
+        The response of the electrons to each other and to an inner-shell hole is missing, so that the position and strength of resonances
+        near an inner-shell threshold are only approximate. The order of the amplitudes is that of KramersHeisenberg.reducedAmplitudes(). A
+        reduced::Array{KramersHeisenberg.ReducedAmplitude,1} is returned.
+"""
+function independentElectronAmplitudes(finalLevel::Level, initialLevel::Level, inOmega::Float64, multipoles::Array{EmMultipole,1},
+                                       gauges::Array{UseGauge,1}, spectrum::Multiplet, grid::Radial.Grid; width::Float64=0.,
+                                       selfTolerance::Float64=1.0e-6, printout::Bool=false)
+    NoElectrons = initialLevel.basis.NoElectrons
+    if  finalLevel.basis.NoElectrons != NoElectrons
+        error("KramersHeisenberg.independentElectronAmplitudes(): the initial and final level differ in their number of electrons.")
+    elseif  !KramersHeisenberg.isOneElectronSpectrum(spectrum)
+        error("KramersHeisenberg.independentElectronAmplitudes(): the spectrum of a single electron is required; use " *
+              "KramersHeisenberg.oneElectronSpectrum().")
+    elseif  inOmega <= 0.  ||  width < 0.
+        error("KramersHeisenberg.independentElectronAmplitudes(): inOmega = $inOmega must be positive, and width = $width not negative.")
+    end
+
+    # Both levels are brought to a common list of subshells, as it is needed for the spin-angular coefficients.
+    subshells = initialLevel.basis.subshells;    iLevel = initialLevel;    fLevel = finalLevel
+    if  finalLevel.basis.subshells != subshells
+        subshells = Basics.merge(subshells, finalLevel.basis.subshells)
+        iLevel    = Level(initialLevel, subshells);    fLevel = Level(finalLevel, subshells)
+    end
+
+    # The occupied orbitals are taken from the spectrum; a subshell is closed if it is filled in all CSF of both levels.
+    orbitals = Dict{Subshell,Level}();    closed = Subshell[]
+    for  (is, subshell) in enumerate(subshells)
+        occupations = [csf.occupation[is]  for csf in vcat(iLevel.basis.csfs, fLevel.basis.csfs)]
+        if  all(occupations .== 0)    continue    end
+        position = findfirst(level -> level.basis.subshells[1] == subshell, spectrum.levels)
+        if  isnothing(position)  ||  spectrum.levels[position].energy >= 0.
+            error("KramersHeisenberg.independentElectronAmplitudes(): the occupied subshell $subshell is not bound in the given spectrum.")
+        end
+        orbitals[subshell] = spectrum.levels[position]
+        if  all(occupations .== Basics.subshell_2j(subshell) + 1)    push!(closed, subshell)    end
+    end
+    unoccupied = Multiplet("unoccupied orbitals", filter(level -> !haskey(orbitals, level.basis.subshells[1]), spectrum.levels))
+
+    # All amplitudes that are allowed for the two levels, and the weights of the one-electron amplitudes for each rank and parity.
+    channels = KramersHeisenberg.determineChannels(finalLevel, initialLevel, multipoles, gauges)
+    allowed  = KramersHeisenberg.reducedAmplitudes(channels, finalLevel, initialLevel)
+    parity   = finalLevel.parity == initialLevel.parity  ?  Basics.plus  :  Basics.minus
+    weights  = Dict{Tuple{Subshell,Subshell}, Dict{AngularJ64,Float64}}()
+    for  K in unique( [reduced.K  for reduced in allowed] )
+        operator = SpinAngular.OneParticleOperator(div(Basics.twice(K), 2), parity)
+        for  (r, csfr) in enumerate(fLevel.basis.csfs),  (s, csfs) in enumerate(iLevel.basis.csfs)
+            if  csfr.J != fLevel.J  ||  csfr.parity != fLevel.parity    continue    end
+            if  csfs.J != iLevel.J  ||  csfs.parity != iLevel.parity    continue    end
+            mixing = fLevel.mc[r] * iLevel.mc[s]
+            if  abs(mixing) < 1.0e-12    continue    end
+            for  coeff in SpinAngular.computeCoefficients(operator, csfr, csfs, subshells)
+                pair   = get!(weights, (coeff.a, coeff.b), Dict{AngularJ64,Float64}())
+                weight = mixing * coeff.T * sqrt( (Basics.twice(fLevel.J) + 1) / (Basics.subshell_2j(coeff.a) + 1) )
+                pair[K] = get(pair, K, 0.) + weight
+            end
+        end
+    end
+
+    # Add up the one-electron amplitudes. Their recoupling (-1)^(J_nu - J) differs by (-1)^(N+1) from the one for N electrons.
+    amplitudes = zeros(ComplexF64, length(allowed));    phase = isodd(NoElectrons)  ?  1.0  :  -1.0
+    for  ((a, b), pair) in weights
+        if  all(abs(weight) < 1.0e-10  for weight in values(pair))    continue    end
+        final    = orbitals[a];    initial = orbitals[b];    outOmega = inOmega - (final.energy - initial.energy)
+        if  outOmega <= 0.
+            error("KramersHeisenberg.independentElectronAmplitudes(): inOmega = $inOmega is too small to excite an electron " *
+                  "from subshell $b to $a.")
+        end
+        occupied = [level  for (subshell, level) in orbitals  if !(a == b  &&  a in closed  &&  subshell in closed)]
+        channels = KramersHeisenberg.determineChannels(final, initial, multipoles, gauges)
+        missing  = KramersHeisenberg.missingSymmetries(channels, spectrum)
+        if  !isempty(missing)
+            error("KramersHeisenberg.independentElectronAmplitudes(): the spectrum has no orbitals of symmetry $(join(missing, ", ")), " *
+                  "which are needed for subshell $b; enlarge maxJ.")
+        end
+        for  (i, ch) in enumerate(channels)
+            U = KramersHeisenberg.amplitude(ch, final, initial, inOmega, outOmega, unoccupied, grid; velocityAsLength=false,
+                                            width=width, selfTolerance=selfTolerance, printout=printout) +
+                KramersHeisenberg.occupiedOrbitalSum(ch, final, initial, inOmega, outOmega, occupied, grid; width=width,
+                                                     selfTolerance=selfTolerance, printout=printout)
+            channels[i] = Channel(ch.inMultipole, ch.outMultipole, ch.gauge, ch.timeOrdering, ch.symmetry, U)
+        end
+        oneElectron = Dict( (red.K, red.inMultipole, red.outMultipole, red.gauge) => red.amplitude
+                            for red in KramersHeisenberg.reducedAmplitudes(channels, final, initial) )
+        for  (i, red) in enumerate(allowed)
+            key = (red.K, red.inMultipole, red.outMultipole, red.gauge)
+            amplitudes[i] = amplitudes[i] + phase * get(pair, red.K, 0.) * get(oneElectron, key, ComplexF64(0.))
+        end
+    end
+
+    return( [ReducedAmplitude(red.K, red.inMultipole, red.outMultipole, red.gauge, U)  for (red, U) in zip(allowed, amplitudes)] )
+end
+
+
+"""
 `KramersHeisenberg.intermediateLevels(multiplet::Multiplet, symmetry::LevelSymmetry)`
     ... to select all levels of the multiplet with the given symmetry; a levels::Array{Level,1} is returned, empty if there is none.
 """
@@ -598,6 +723,44 @@ function missingSymmetries(channels::Array{KramersHeisenberg.Channel,1}, interme
     end
 
     return( symmetries )
+end
+
+
+"""
+`KramersHeisenberg.occupiedOrbitalSum(channel::KramersHeisenberg.Channel, finalLevel::Level, initialLevel::Level, inOmega::Float64,
+                                      outOmega::Float64, occupied::Array{Level,1}, grid::Radial.Grid; width::Float64=0.,
+                                      selfTolerance::Float64=1.0e-6, printout::Bool=false)`
+    ... to compute the part of a one-electron amplitude for which the intermediate states are the given occupied orbitals. In contrast to
+        KramersHeisenberg.amplitude(), the denominator of the EmitThenAbsorb ordering carries the width as well, with the opposite sign:
+
+            AbsorbThenEmit :  E_i + omega_in - E_nu + i*width/2           EmitThenAbsorb :  E_i - omega_out - E_nu - i*width/2 .
+
+        The absorption from orbital nu to i, which is forbidden if i is occupied, is then removed also close to its resonance. A
+        value::ComplexF64 is returned.
+"""
+function occupiedOrbitalSum(channel::KramersHeisenberg.Channel, finalLevel::Level, initialLevel::Level, inOmega::Float64,
+                            outOmega::Float64, occupied::Array{Level,1}, grid::Radial.Grid; width::Float64=0.,
+                            selfTolerance::Float64=1.0e-6, printout::Bool=false)
+    inGauge  = channel.inMultipole.electric   ?  channel.gauge  :  Basics.Magnetic
+    outGauge = channel.outMultipole.electric  ?  channel.gauge  :  Basics.Magnetic
+    U        = ComplexF64(0.)
+    for  nuLevel in occupied
+        if  LevelSymmetry(nuLevel.J, nuLevel.parity) != channel.symmetry    continue    end
+        absorbFirst = channel.timeOrdering == AbsorbThenEmit()
+        denominator = absorbFirst  ?  ComplexF64(initialLevel.energy + inOmega  - nuLevel.energy,  0.5 * width)  :
+                                      ComplexF64(initialLevel.energy - outOmega - nuLevel.energy, -0.5 * width)
+        if  width == 0.  &&  abs(denominator) < selfTolerance    continue    end
+        if  absorbFirst
+            wa = emissionVertex(  channel.outMultipole, outGauge, outOmega, finalLevel, nuLevel,      grid, false, printout)
+            wb = absorptionVertex(channel.inMultipole,  inGauge,  inOmega,  nuLevel,    initialLevel, grid, false, printout)
+        else
+            wa = absorptionVertex(channel.inMultipole,  inGauge,  inOmega,  finalLevel, nuLevel,      grid, false, printout)
+            wb = emissionVertex(  channel.outMultipole, outGauge, outOmega, nuLevel,    initialLevel, grid, false, printout)
+        end
+        U = U + wa * wb / denominator
+    end
+
+    return( U )
 end
 
 
