@@ -291,7 +291,7 @@ elseif  char == 'S'
     println("Sc) Apply & test PhotoIonizationRmatrix: the photoionization of beryllium with its 2pns ^1P^o resonances, compared")
     println("    with experiment and with a published R-matrix calculation.")
     println("Sd) Apply & test PhotoIonizationRmatrix: the photoionization of magnesium from threshold across the 3p4s ^1P^o")
-    println("    resonance, compared with experiment; the missing polarization of the core is discussed.")
+    println("    resonance, compared with experiment, for a frozen and for a polarized core.")
     #
 elseif  char == 'V'
     println("V)  Examples, tests & development of Mie scattering (module MieScattering)")
