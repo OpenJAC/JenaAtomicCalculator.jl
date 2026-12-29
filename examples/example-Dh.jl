@@ -1258,8 +1258,11 @@ elseif  false
 ##  TWO-PHOTON EMISSION, A SELECTION RULE  (an EXACT check that needs no reference number at all)
 ## =====================================================================================================
 elseif  false
-    # Last visit:  27-Dec-2026
-    # Last successful:  01-Nov-2026   ## the midpoint row (omega1 = omega2) of this branch's own printed table:
+    # Last visit:  28-Dec-2026
+    # Last successful:  28-Dec-2026 ... pure E1E1 is exactly zero as before; [E1, M2] gives Cou/Bab 3.17414e-09/3.38305e-09,
+    #   3.33244e+00/3.37901e+00 and 2.24052e+02/2.26253e+02 [1/s]. The Coulomb values are unchanged; the Babushkin values were too
+    #   large by a factor of 1.7, which was repaired together with the Babushkin gauge of the higher electric multipoles.
+    # Previously:  01-Nov-2026   ## the midpoint row (omega1 = omega2) of this branch's own printed table:
     #                                 ## pure E1E1 gives 0.00000e+00 in BOTH gauges at Z = 2, 18 AND 30, while
     #                                 ## [E1, M2] gives Cou/Bab 3.17414e-09/5.70324e-09, 3.33244e+00/5.85296e+00
     #                                 ## and 2.24052e+02/3.87136e+02 [1/s] at those same three Z.
@@ -1297,42 +1300,25 @@ elseif  false
     # Basics.determineEnergySharings places Gauss-Legendre nodes symmetrically and an odd count puts one node
     # exactly on omega1 = omega2.  An EVEN count never samples the midpoint and this branch would show nothing.
     #
-    # MEASURED 01-Nov-2026 -- the MIDPOINT ROW of the differential table this branch prints, in [1/s]:
+    # MEASURED 28-Dec-2026 -- the MIDPOINT ROW of the differential table this branch prints, in [1/s]:
     #
     #     Z     pure E1E1, Cou / Bab        with [E1, M2], Cou / Bab          Bab/Cou of the mixed midpoint
-    #     2     0.00000e+00  0.00000e+00    3.17414e-09   5.70324e-09                   1.80
-    #     18    0.00000e+00  0.00000e+00    3.33244e+00   5.85296e+00                   1.76
-    #     30    0.00000e+00  0.00000e+00    2.24052e+02   3.87136e+02                   1.73
+    #     2     0.00000e+00  0.00000e+00    3.17414e-09   3.38305e-09                   1.066
+    #     18    0.00000e+00  0.00000e+00    3.33244e+00   3.37901e+00                   1.014
+    #     30    0.00000e+00  0.00000e+00    2.24052e+02   2.26253e+02                   1.010
     #
     # The zero is EXACT and not merely small -- it is printed as 0.00000e+00 because the two orderings cancel
     # term by term before any radial integral is weighed.  Every mirror pair of sharings also agrees to all
     # printed digits, which is the photon-exchange symmetry branch d tests and is forced for the same reason.
     #
-    # WHAT IS *NOT* CLAIMED, and the last column is why.  The MAGNITUDE of the mixed channel is NOT a result of
-    # this branch:  the mixed midpoint's two GAUGES disagree by 1.73 to 1.80 at every Z, where a converged
-    # amplitude would have them agree, and the pure channel is no better away from the midpoint -- at Z = 2 its
-    # totals differ between the gauges by more than an order of magnitude.  A mixed-multipole RATE from this
-    # route must not be quoted on these settings.
-    #
-    # AND THE INTERMEDIATE BASIS HERE IS DELIBERATELY SMALL -- nmax = 10, i.e. NINE 1snp configurations, against
-    # the NINETY-EIGHT that branch b needs before H 2s -> 1s converges.  So the gauge disagreement above is most
-    # probably ordinary incompleteness and NOT a wall.  The cure branch b demonstrates is not "more
-    # configurations" in the usual sense but a PSEUDO-CONTINUUM: push nmax far up with gridStopper = false and
-    # hold the box FIXED, so the high-n members stand in for the true continuum as box-confined pseudostates --
-    # which took that branch from 9.7702 to 8.22902 /s against an exact 8.22906 and closed its gauges from 6:1
-    # to 4e-5.  Whether the same works HERE is an open and cheap question: watch the mixed midpoint's Bab/Cou
-    # ratio against nmax at one Z.  Two things make it less certain than for branch b.  First, for J = 1 -> 0
-    # the selection rule suppresses the pure channel itself, so near the midpoint the pure part is a small
-    # residual and residuals of truncated sums converge slowly;  the MIXED midpoint, however, is a full 2U and
-    # carries no such cancellation, so it may converge much better than the pure one.  Second, the literature
-    # requires the NEGATIVE-ENERGY (Dirac-sea) intermediates for mixed channels and finds a positive-spectrum
-    # sum high by a factor ~2;  whether a B-spline pseudo-spectrum generated this way carries that branch at all
-    # has NOT been checked.  Nothing here is settled, and none of it affects the date below, which rests only on
-    # the exact zero.
+    # WHAT IS *NOT* CLAIMED.  The two gauges of the mixed channel agree within 1 to 7 % at the midpoint, but the pure channel does not
+    # away from it: at Z = 30, its Coulomb and Babushkin values differ by a factor of 1.4 to 3.5.  A total rate must therefore not be
+    # quoted on these settings.  The intermediate basis is deliberately small, nmax = 10, i.e. nine 1snp configurations against the 98
+    # that branch b needs before H 2s -> 1s converges, and this is the most probable reason.
     #
     # So this branch is dated for the SELECTION RULE and the exchange symmetry, which are exact angular algebra
-    # and therefore INDEPENDENT of nmax, of the prefactor and of the gauge -- and for nothing else.  The three
-    # mixed-midpoint numbers on the claim line reproduce at THESE settings and are not converged values.
+    # and therefore INDEPENDENT of nmax, of the prefactor and of the gauge -- and for nothing else.  The
+    # mixed-midpoint numbers hold at THESE settings and are not converged values.
     # Separately, the literature requires the NEGATIVE-ENERGY (Dirac-sea) intermediates for mixed channels and
     # finds a positive-spectrum-only sum high by a factor ~2;  the set below is positive-energy BOUND states.
     #

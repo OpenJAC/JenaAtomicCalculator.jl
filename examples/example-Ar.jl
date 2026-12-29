@@ -172,11 +172,17 @@ elseif  false
     println(">> step 3 : $(length(ls)) levels, lowest = $(ls[1].energy) Ha  -- EXPECTED -459.93426153 Ha")
 
 elseif  true
-    # Last visit:  27-Dec-2026
+    # Last visit:  28-Dec-2026
+    # Last successful:  28-Dec-2026 ... against NIST ASD 5.12, for AL / 1-layer / 1-layer+PT in cm^-1:
+    #                   3P*_0 233235 / 233381 / 234399,  3P*_1 239101 / 239227 / 240165,
+    #                   3P*_2 253163 / 253277 / 254322,  1P*_1 357408 / 356063 / 354662.
+    #                   Intervals 0-1: 5865 / 5846 / 5766 against NIST 5818;  1-2: 14062 / 14050 / 14156 against 14160.
+    #   AL is as below. The other two have moved since 06-Oct-2026: 3s, 3p and 3d, which step 1 optimizes for the levels of interest, are
+    #   now kept fixed in the later steps; before, each later step optimized them again for the average of the configurations.
     # Last visit:  08-Nov-2026 (TIMED OUT at 500 s)
     # Last visit:  07-Nov-2026   (TIMED OUT at 500 s)
     # Last visit:  20-Oct-2026 (TIMED OUT at 500 s)
-    # Last successful:  13-Sep-2026 -- the table this branch prints, against NIST ASD 5.12.  Coulomb+Breit(0.):
+    # Previously:  13-Sep-2026 -- the table this branch prints, against NIST ASD 5.12.  Coulomb+Breit(0.):
     #                   3P*_0 233235 / 233406 / 235209,  3P*_1 239101 / 239246 / 240884,
     #                   3P*_2 253163 / 253269 / 254777,  1P*_1 357408 / 356254 / 354891 cm^-1
     #                   for AL / 1-layer / 1-layer+PT.  Intervals 0-1: 5865 / 5840 / 5674 against NIST 5818;
@@ -202,16 +208,17 @@ elseif  true
     #    is strongly J-dependent and moves the 0-1 interval by -190 and 1-2 by -415 cm^-1.  A Coulomb-only
     #    version of this same ladder misses both.  `CoulombBreit(0.)` is the exact omega -> 0 limit.
     #
-    #    WHAT THE THREE MODELS SAY.  AL already reaches -0.26 / -0.23 / -0.26 % on the triplet; the n=4 layer
-    #    improves every level and takes the 0-1 interval to +0.4 %; and the PERTURBATIVE step then OVERSHOOTS,
-    #    carrying the intervals past NIST to -2.5 % and -1.9 %.  That is worth stating plainly because the same
-    #    step looks like a success in a Coulomb-only calculation, where its -165 cm^-1 on 0-1 substitutes for
-    #    the -190 cm^-1 that Breit supplies: the folded core and the magnetic interaction are independent and
-    #    of similar size here, and applying both double-counts what only one of them should provide.
-    #    1P*_1 is the exception and behaves oppositely -- it improves monotonically, 1.56 / 1.23 / 0.85 %,
+    #    WHAT THE THREE MODELS SAY.  AL already reaches -0.26 / -0.23 / -0.26 % on the triplet. The n=4 layer improves every level, to
+    #    -0.20 / -0.18 / -0.21 %. The PERTURBATIVE step, which adds the excitations of the 2s and 2p core, raises the triplet as a whole
+    #    by about 1000 cm^-1, to +0.24 / +0.21 / +0.20 %, so that its error changes sign but not its size. The fine structure agrees
+    #    with NIST in all three models: the interval 0-1 to +0.8 / +0.5 / -0.9 % and 1-2 to -0.7 / -0.8 / -0.03 %.
+    #    In September, this step carried the intervals to -2.5 % and -1.9 %, and this was read as a double counting of the Breit
+    #    interaction by the folded core. That conclusion is WITHDRAWN: the cause was the repeated optimization of 3s, 3p and 3d.
+    #    NOT CONVERGED YET: the optimization of the n=4 layer still changes by 31 % when its number of iterations is doubled.
+    #    1P*_1 is the exception and behaves oppositely -- it improves monotonically, 1.56 / 1.18 / 0.78 %,
     #    being a correlation problem that Breit barely touches.
     #
-    #    MEASURED SEPARATELY, not by this branch: a second layer (n=5, 86 min) with the Breit shift of the
+    #    MEASURED SEPARATELY in September, with 3s, 3p and 3d optimized again: a second layer (n=5, 86 min) with the Breit shift of the
     #    n=4 layer added gives the triplet to 0.07 / 0.06 / 0.10 % and intervals 5840 / 14052, i.e. +0.4 % and
     #    -0.8 %.  Layers move the term as a whole; Breit sets its internal structure.
     #

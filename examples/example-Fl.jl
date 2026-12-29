@@ -43,7 +43,7 @@ if  true
     # Last successful:  23-Aug-2026
     #   [PROVENANCE: produced on Julia 1.10.9, with a Manifest re-resolved for 1.10 because the checkout's Manifest had
     #    been resolved under 1.12.6 on the maintainer machine.  Re-run there to confirm.]
-    #   72 s (87.6 s re-measured 24-Aug-2026).  79 resonances, 8 steps, written to
+    #   72 s (87.6 s re-measured 24-Aug-2026).  82 resonances (79 in August), written to
     #   zzz-cascade-electron-ionization-computations-<date>.jld, which branches b to d read back.
     #
     # Branch a: THE COMPUTATION.  An incident electron is CAPTURED by Li-like carbon into a doubly-excited
@@ -77,8 +77,11 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  25-Dec-2026 (run after the earlier branch it needs)
-    # Last reproduced:  25-Dec-2026 (2 of 2 numbers on the claim line)
+    # Last visit:  28-Dec-2026 (run after the earlier branch it needs)
+    # Values of 28-Dec-2026: 82 resonances, S(sequential) = 5.577475e-04, S(recombination) = 1.876022e-04, all branching sums 1.00000000.
+    #   The ionization strength is 34 % larger than below, because since 13-Dec-2026 the Auger steps contain the Breit
+    #   interaction and the intermediate levels can also decay radiatively. The Breit interaction opens or enhances the Auger
+    #   decay of levels whose Coulomb rate is zero or very small.
     # Last visit:  07-Nov-2026   (NEEDS AN EARLIER BRANCH OF THIS FILE)
     # Last visit:  20-Oct-2026 (NEEDS AN EARLIER BRANCH OF THIS FILE)
     # Last reproduced:  07-Nov-2026 (2 of 2 totals on the claim line, plus 79 of 79 branching sums at 1.00000000)
@@ -110,14 +113,14 @@ elseif  false
                              property=Cascade.ResonantIonizationStrengths(1, 0., 0.),
                              method=Cascade.ProbPropagation(), computationData=[dat] )
     perform(sim; output=false)
-    println("\n     CORRECTED 24-Aug-2026.  The two totals differ by a factor of about two, and reading that as")
+    println("\n     The two totals differ by a factor of about three, and reading that as")
     println("     the competition between the two fates of a resonance is WRONG: they are sums over almost")
-    println("     entirely DIFFERENT resonances.  The 79 fall into two disjoint groups --")
-    println("        31 resonances at 313.2 - 324.0 eV carry ALL the ionization strength, 4.164e-04, and almost")
+    println("     entirely DIFFERENT resonances.  The 82 fall into two disjoint groups --")
+    println("        32 resonances at 312.7 - 324.0 eV carry ALL the ionization strength, 5.577e-04, and almost")
     println("           no recombination strength, 3.21e-07;")
-    println("        48 resonances at 275.4 - 286.8 eV cannot ionize at all -- their sequential route is closed --")
+    println("        50 resonances at 274.2 - 286.8 eV cannot ionize at all -- their sequential route is closed --")
     println("           and carry 99.8% of the recombination strength, 1.873e-04.")
-    println("     For the resonances that DO ionize, ionization beats recombination by a factor of 1300, not 2.")
+    println("     For the resonances that DO ionize, ionization beats recombination by a factor of 1700, not 3.")
     println("     The Auger-over-radiative ordering expected for a K hole in a light ion is therefore confirmed")
     println("     far more strongly than the ratio of totals suggests; what the ratio of totals measures is which")
     println("     THRESHOLD the strength sits on, not which decay wins.  See branch e, where the two are folded")
@@ -133,11 +136,12 @@ elseif  false
     #   All in cm^3/s, Babushkin:
     #
     #       T [K]     kT [eV]    alpha^res      alpha^EA      res/EA     alpha^DI (Lotz)   indirect/total
-    #       1.0e+06     86.17   2.09908e-13   2.46119e-11   0.008528      1.71703e-09         0.0143
-    #       3.0e+06    258.52   4.74611e-13   2.04088e-10   0.002326      3.03761e-09         0.0631
-    #       1.0e+07    861.73   1.84744e-13   3.55579e-10   0.000520      3.32240e-09         0.0967
-    #       3.0e+07   2585.20   4.54890e-14   2.25738e-10   0.000201      2.88245e-09         0.0726
+    #       1.0e+06     86.17   2.82346e-13   2.46119e-11   0.011472      1.71703e-09         0.0143
+    #       3.0e+06    258.52   6.35953e-13   2.04088e-10   0.003116      3.03761e-09         0.0631
+    #       1.0e+07    861.73   2.47210e-13   3.55579e-10   0.000695      3.32240e-09         0.0967
+    #       3.0e+07   2585.20   6.08463e-14   2.25738e-10   0.000270      2.88245e-09         0.0726
     #
+    #   alpha^res is from 27-Dec-2026 and 34 % larger than in August, see branch b.
     #   The last two columns are from 28-Dec-2026. Before, alpha^DI was 4.6 to 11 times too large, since it was computed with
     #   the 2s binding energy of the neutral atom (19.4 eV) instead of the one of C^3+ (64.5 eV).
     #
@@ -149,8 +153,8 @@ elseif  false
     #   was merely the lowest impact energy example-Fi.jl branch a used to carry; the EA channel's threshold is
     #   the 1s -> 2p excitation energy, 297.3 eV, which is INSIDE the resonance band of 275-324 eV.  The two
     #   channels therefore switch on at essentially the same temperature and there is no window in which only
-    #   the resonant one contributes.  Once folded, the resonant channel is 0.85% of the EA channel at
-    #   kT = 86 eV and falls to 0.02% by kT = 2585 eV.
+    #   the resonant one contributes.  Once folded, the resonant channel is 1.1% of the EA channel at
+    #   kT = 86 eV and falls to 0.03% by kT = 2585 eV.
     #     What survives of the old intuition is only the TREND: the ratio does fall with temperature by a factor
     #     of 42 across this range, so the resonant channel is relatively more important in a cool plasma.  It is
     #     never the dominant one.  Isolated resonances give alpha ~ T^(-3/2) exp(-E/T), which decays once kT
@@ -233,12 +237,12 @@ elseif  false
     #
 
 elseif  false
-    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
+    # Last visit:  28-Dec-2026 (run after the earlier branch it needs)
     # Last successful:  23-Aug-2026
     #   [PROVENANCE: as branch a.]
     #   P(double Auger) = 0.06245 for neon with 2s and 2p passive, and the self-projection limit came out at
-    #   exactly 0.0.  At that probability the simultaneous route contributes S = 3.043629e-04 against the
-    #   sequential 4.164005e-04, i.e. about three quarters of it.
+    #   exactly 0.0.  At that probability the simultaneous route contributes S = 3.042300e-04 against the
+    #   sequential 5.577475e-04, i.e. about 55 % of it (28-Dec-2026; in August 3.043629e-04 against 4.164005e-04, see branch b).
     #
     # Branch d: THE SIMULTANEOUS ROUTE, AND WHY ITS NUMBER IS THE WEAKEST THING IN THIS FILE.  A double-Auger
     #   width cannot be had without amplitudes, which this module deliberately does not compute.  What it offers
@@ -281,7 +285,7 @@ elseif  false
                                  method=Cascade.ProbPropagation(), computationData=[dat] )
         perform(sim; output=false)
     end
-    println("\n     At P = 0.062 the simultaneous route reaches about three quarters of the sequential one.")
+    println("\n     At P = 0.062 the simultaneous route reaches about 55 % of the sequential one.")
     println("     The neon probability is used here for want of a carbon one computed for the actual")
     println("     transition; it is an ORDER OF MAGNITUDE standing in for a number, which is all this route")
     println("     supports.  Read it as: the simultaneous channel is not negligible beside the sequential one,")
@@ -290,7 +294,7 @@ elseif  false
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
+    # Last visit:  28-Dec-2026 (run after the earlier branch it needs)
     # Last successful:  24-Aug-2026
     #   Seconds on top of branch a; no amplitude is recomputed.
     #
@@ -313,41 +317,40 @@ elseif  false
     #                              capture and one computation gives both.
     #
     # REPORT (24-Aug-2026, second visit): the DIRECT channel is now IN the table rather than named as absent -- a
-    #   semi-empirical Lotz estimate summed over the occupied subshells of 1s^2 2s at Z = 6.  The resonant column is
-    #   unchanged to every digit, so nothing about the computed channel moved:
+    #   semi-empirical Lotz estimate summed over the occupied subshells of 1s^2 2s at Z = 6 (values of 28-Dec-2026):
     #        T [K]      kT [eV]     alpha(res)     alpha(direct)    alpha(TOTAL)     res/total
-    #       1.0e+05        8.617   2.498263e-26    1.065935e-12    1.065935e-12      2.3e-14
-    #       3.0e+05       25.852   2.307238e-16    2.304167e-10    2.304170e-10      1.0e-06
-    #       1.0e+06       86.173   2.099078e-13    1.724495e-09    1.724705e-09      1.2e-04
-    #       2.5e+06      215.434   4.876418e-13    2.991917e-09    2.992405e-09      1.6e-04
-    #       5.0e+06      430.867   3.610688e-13    3.565305e-09    3.565666e-09      1.0e-04
-    #       1.0e+07      861.734   1.847436e-13    3.747242e-09    3.747427e-09      4.9e-05
-    #       3.0e+07     2585.203   4.548903e-14    3.427801e-09    3.427846e-09      1.3e-05
-    #       1.0e+08     8617.344   8.147902e-15    2.686079e-09    2.686087e-09      3.0e-06
-    #   The columns alpha(direct), alpha(TOTAL) and res/total are from 28-Dec-2026, with the 2s and 1s binding energies of C^3+ instead
-    #   of those of the neutral atom; at 1e6 K, alpha(direct) was 11 times larger before.
-    #   WHY A FIT SITS BESIDE COMPUTED COLUMNS.  Without it the TOTAL read 2.1e-13 where the answer is 1.7e-09 --
-    #   wrong by a factor of eight thousand, not by eighty per cent.  An estimate good to tens of per cent is a
+    #       1.0e+05        8.617   3.512383e-26    1.065935e-12    1.065935e-12      3.3e-14
+    #       3.0e+05       25.852   3.143571e-16    2.304167e-10    2.304171e-10      1.4e-06
+    #       1.0e+06       86.173   2.823456e-13    1.724495e-09    1.724778e-09      1.6e-04
+    #       2.5e+06      215.434   6.536657e-13    2.991917e-09    2.992571e-09      2.2e-04
+    #       5.0e+06      430.867   4.834370e-13    3.565305e-09    3.565788e-09      1.4e-04
+    #       1.0e+07      861.734   2.472100e-13    3.747242e-09    3.747489e-09      6.6e-05
+    #       3.0e+07     2585.203   6.084627e-14    3.427801e-09    3.427862e-09      1.8e-05
+    #       1.0e+08     8617.344   1.089717e-14    2.686079e-09    2.686090e-09      4.1e-06
+    #   The resonant column is 34 to 41 % larger than in August, see branch b. The direct column is formed with the 2s and 1s binding
+    #   energies of C^3+; with those of the neutral atom, it was 11 times larger at 1e6 K.
+    #   WHY A FIT SITS BESIDE COMPUTED COLUMNS.  Without it the TOTAL read 2.8e-13 where the answer is 1.7e-09 --
+    #   wrong by a factor of six thousand, not by eighty per cent.  An estimate good to tens of per cent is a
     #   strictly better thing to publish than a total that omits the dominant channel, and the printout says at
     #   length which column is which so that nobody mistakes the Lotz number for cascade output.  Its own shape is
     #   right: it peaks near kT = 860 eV, and the 1s subshell contributes 0.4% of it at kT = 86 eV rising to 16% at
     #   2585 eV.
     #
-    # REPORT (24-Aug-2026, first visit).  alpha in cm^3/s, Babushkin, WITHOUT the direct channel:
+    # RESONANT CHANNEL AND RECOMBINATION (28-Dec-2026).  alpha in cm^3/s, Babushkin, WITHOUT the direct channel:
     #        T [K]      kT [eV]     alpha(res)      alpha^DR      ratio
-    #       1.0e+05        8.617    2.498e-26      6.539e-25      0.0382
-    #       3.0e+05       25.852    2.307e-16      3.724e-16      0.6195
-    #       1.0e+06       86.173    2.099e-13      1.275e-13      1.6463
-    #       2.5e+06      215.434    4.876e-13      2.303e-13      2.1171
-    #       5.0e+06      430.867    3.611e-13      1.568e-13      2.3022
-    #       1.0e+07      861.734    1.847e-13      7.695e-14      2.4008
-    #       3.0e+07     2585.203    4.549e-14      1.843e-14      2.4688
-    #       1.0e+08     8617.344    8.148e-15      3.268e-15      2.4931
+    #       1.0e+05        8.617    3.512e-26      6.538e-25      0.0537
+    #       3.0e+05       25.852    3.144e-16      3.724e-16      0.8441
+    #       1.0e+06       86.173    2.823e-13      1.275e-13      2.2145
+    #       2.5e+06      215.434    6.537e-13      2.303e-13      2.8378
+    #       5.0e+06      430.867    4.834e-13      1.568e-13      3.0825
+    #       1.0e+07      861.734    2.472e-13      7.695e-14      3.2125
+    #       3.0e+07     2585.203    6.085e-14      1.843e-14      3.3023
+    #       1.0e+08     8617.344    1.090e-14      3.268e-15      3.3343
     #
     #   THE SHAPE CHECK PASSES, and it is worth being exact about what it does and does not establish, because the
     #   first version of this note overclaimed it.  alpha ~ T^(-3/2) E exp(-E/T) has d(ln alpha)/dT = 0 at kT = 2E/3
-    #   EXACTLY; with a strength-weighted mean resonance energy of 318.503 eV the maximum is predicted at
-    #   kT = 212.336 eV, and the tabulated maximum falls at 215.434 eV, one of the two grid points bracketing it.
+    #   EXACTLY; with a strength-weighted mean resonance energy of 318.002 eV the maximum is predicted at
+    #   kT = 212.002 eV, and the tabulated maximum falls at 215.434 eV, one of the two grid points bracketing it.
     #     + It DOES test the fold.  A T^(-1/2) in place of T^(-3/2) puts the true maximum at kT = 2E = 637 eV, two
     #       grid points away, and the bracket test fails; so do a sign error in the exponential and a wrong
     #       Kelvin-to-Hartree conversion.
@@ -358,13 +361,13 @@ elseif  false
     #       "mean resonance energy 24 eV" printed beside a threshold he knows to be 320.  The property prints E in
     #       eV for exactly that reason, and it is a reporting virtue rather than an automatic check.
     #
-    #   THE RATIO COLUMN IS THE PHYSICS, and it is what corrected branch b.  It runs from 0.038 at kT = 8.6 eV to a
-    #   plateau of 2.49 at high temperature -- a factor of 65 across the range -- which no single "S(ion)/S(rec) is
-    #   about two" can express.  The cause is the two-group structure named in branch b: 48 resonances at 275-287 eV
-    #   hold 99.8% of the recombination strength and CANNOT ionize, while the 31 at 313-324 eV hold all of the
+    #   THE RATIO COLUMN IS THE PHYSICS, and it is what corrected branch b.  It runs from 0.054 at kT = 8.6 eV to a
+    #   plateau of 3.33 at high temperature -- a factor of 62 across the range -- which no single "S(ion)/S(rec) is
+    #   about three" can express.  The cause is the two-group structure named in branch b: 50 resonances at 274-287 eV
+    #   hold 99.8% of the recombination strength and CANNOT ionize, while the 32 at 313-324 eV hold all of the
     #   ionization strength.  A cool plasma populates the lower group preferentially -- at kT = 8.6 eV the Boltzmann
-    #   factor favours it by exp(43/8.6) ~ 150 -- so recombination wins by 26 to 1; a hot plasma populates both, the
-    #   exponentials cancel, and the ratio saturates at the energy-weighted ratio of the strengths, 2.50.  The
+    #   factor favours it by exp(43/8.6) ~ 150 -- so recombination wins by 19 to 1; a hot plasma populates both, the
+    #   exponentials cancel, and the ratio saturates at the energy-weighted ratio of the strengths, 3.3.  The
     #   competition between recombination and ionization is therefore a function of TEMPERATURE, not a number.
     #
     setDefaults("print summary: open", "zzz-Cascade-Fl-rateCoefficients.sum")

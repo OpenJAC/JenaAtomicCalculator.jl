@@ -69,10 +69,13 @@ if  true
     println(">>> a wrong wiring of it could not pass this check by accident.")
     #
 elseif  false
-    # Last visit:  27-Dec-2026
-    # Last successful:  20-Oct-2026   ## measured/target = 1.007217 -- within the ~0.4% finite-window
-    #                                    truncation plus a small real tail from the NEXT E1-allowed
-    #                                    resonance, 32 eV away
+    # Last visit:  28-Dec-2026
+    # Last successful:  28-Dec-2026 ... measured/target = 0.995756, against 0.995443 expected for a window of +-5 eV;
+    #   BR_auger = 0.667823.
+    # Previously:  20-Oct-2026 ... measured/target = 1.007217
+    #
+    #   This number of October was formed with a branching ratio that was typed in, and it lay on the WRONG side of one: a finite window
+    #   can only lose strength. The widths are now taken from the same computation.
     #
     # Branch b: THE NORMALIZATION MEASUREMENT. PhotoIonizationInterference.photoionizationNormalization
     #   argues STRUCTURALLY that no degeneracy-ratio constant is needed here -- but that argument is not trusted
@@ -80,8 +83,8 @@ elseif  false
     #   interference both switched off), integrated over a +-5 eV window around the d=2 resonance
     #   (J=1-, E1-allowed, at 6605.767 eV), is compared against the INDEPENDENTLY computed sum rule
     #   2 pi^2 alpha f_exc BR_auger -- f_exc from PhotoExcitation.computeLines (i->d2, 5.723108e-02), BR_auger
-    #   from this module's own computeTotalWidths breakdown (Gamma_a/Gamma_d = 1.681525e-3/2.555264e-3 =
-    #   0.658063).
+    #   = 1 - Gamma_r/Gamma_d with Gamma_d from this module's own computeTotalWidths and Gamma_r from the photon rate of PhotoEmission.
+    #   A window of +-W contains the fraction 1 - Gamma_d/(pi W) of a Lorentzian, and this is what measured/target should be.
     grid     = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 4.0)
     nModel   = Nuclear.Model(26.)
     iConfigs = [Configuration("1s^2 2s^2")];   mConfigs = [Configuration("1s 2s^2 2p")]
@@ -109,18 +112,23 @@ elseif  false
     dOmega   = priiPaths[2].photonEnergy - priiPaths[1].photonEnergy
     integral = sum( p.crossSectionResonant.Coulomb  for  p  in  priiPaths ) * dOmega
     alpha    = Defaults.getDefaults("alpha")
-    BR       = 1.681525e-03 / 2.555264e-03
+    widths   = PhotoIonizationInterference.computeTotalWidths(mMult, iMult, SelfConsistent.performSCF(fConfigs, nModel, grid, AsfSettings();
+                                                              printout=false), nModel, grid, priiSet)
+    peSet    = PhotoEmission.Settings(PhotoEmission.Settings(); multipoles=[E1], gauges=[UseCoulomb, UseBabushkin], printBefore=false)
+    peLines  = PhotoEmission.computeLines(iMult, mMult, grid, peSet; output=true)
+    gammaR   = sum( l.photonRate.Coulomb  for  l  in  peLines  if  l.initialLevel.index == 2 )
+    BR       = 1.0 - gammaR / widths[2]
+    window   = 1.0 - widths[2] / (pi * Defaults.convertUnits("energy: from eV to atomic", 5.0))
     target   = 2*pi^2*alpha*fExc*BR
 
     @printf("\n>>> f_exc(i->d2) = %.6e,  BR_auger = %.6f,  target = 2 pi^2 alpha f_exc BR = %.6e\n", fExc, BR, target)
     @printf(">>> numeric integral of sigma_resonant over +-5 eV = %.6e\n", integral)
-    @printf(">>> measured / target = %.6f\n", integral/target)
-    println(">>> within the expected ~0.4% finite-window truncation (2W/Gamma ~ 144 at W = 5 eV) plus a small")
-    println(">>> real contribution from the d=4 resonance's own distant tail -- confirms photoionizationNormalization")
-    println(">>> = 1 to the precision this measurement can resolve; no degeneracy-ratio correction is needed.")
+    @printf(">>> measured / target = %.6f,  expected for a window of +-5 eV: %.6f\n", integral/target, window)
+    println(">>> the normalization factor is therefore 1; no degeneracy-ratio correction is needed.")
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  28-Dec-2026
+    # Values of 28-Dec-2026: the sign changes between the same two energies; -8.186e-06 just below and +2.032e-04 just above.
     # Last successful:  20-Oct-2026   ## interference changes sign between omega = 6605.767 and 6605.787 eV,
     #                                    exactly at the resonance peak (sigma_resonant = 1.336798 there);
     #                                    -7.587e-06 just below, +2.265e-04 just above

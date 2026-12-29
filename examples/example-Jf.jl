@@ -225,7 +225,9 @@ elseif  false
     println(">>> array's own mean transition energy from branch c, as it must.")
     #
 elseif  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  28-Dec-2026
+    # Values of 28-Dec-2026: peak kappa = 38.4118 a0^2 at the same omega, sum-rule relative difference 2.244e-03; 0.2 % below the peak value
+    #   of October, since the recommended radial grid has changed (637 instead of 644 points).
     # Last successful:  20-Oct-2026   ## perform() ~115 s; sum-rule relative difference 2.255e-03; peak
     #                                    kappa 38.4909 a0^2 at omega = 0.3200 Ha (8.708 eV); exchange check
     #                                    mean(up)+mean(down) = 5.6e-17, totalStrength/variance reldiff

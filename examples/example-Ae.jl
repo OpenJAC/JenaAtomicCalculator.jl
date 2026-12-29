@@ -2,7 +2,8 @@
 println("Ae) Apply & test the QED model corrections to the level structure of atoms and ions.")
 
 if  true
-    # Last visit:  27-Dec-2026
+    # Last visit:  28-Dec-2026
+    # Values of 28-Dec-2026: E1(Coulomb) = -1519.359275 Ha, Delta E = 1.614682 (Petersburg) and 1.246559 Ha (Sydney), ratio 0.772.
     # Last successful:  29-Jul-2026: E1(Coulomb) = -1519.352175 Ha. Delta E(Petersburg) = +1.609769 Ha
     # (~43.8 eV -- a physically plausible 1s Lamb-shift magnitude for Z=54, correct sign: self-energy
     # dominates and RAISES the energy). Delta E(Sydney) = +1.241483 Ha -- SAME SIGN as Petersburg, ratio
@@ -86,7 +87,10 @@ elseif  false
             "non-additive residual = $(dCombined-(dBreit+dQed)) Ha")
 
 elseif  false
-    # Last visit:  27-Dec-2026
+    # Last visit:  28-Dec-2026
+    # Values of 28-Dec-2026, Petersburg/Sydney/ratio = Z=30: 0.231787/0.207209/0.894;  Z=54: 1.614682/1.246559/0.772;
+    #   Z=74: 4.581197/2.906882/0.635;  Z=92: 9.654123/4.627023/0.479;  Z=100: 12.929648/5.198593/0.402;  Xe 5s -0.002382 Ha.
+    #   They are 0.1 to 0.7 % larger than below (5s: 2 %); the ratios and conclusions stand.
     # Last successful:  29-Jul-2026: widened Z-scan (1s), AFTER the second round of QedSydney fixes (see
     # Branch 1 comment -- alpha^3 damping + Rci-Q Table I coefficient in qedElectricFormFactor):
     # Delta E(Petersburg)/Delta E(Sydney)/ratio = Z=30: +0.230363/+0.205793/+0.893;

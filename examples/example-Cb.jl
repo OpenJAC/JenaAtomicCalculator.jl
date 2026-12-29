@@ -206,7 +206,9 @@ elseif  false
     wb = perform(wa)
     #
 elseif  true
-    # Last visit:  25-Dec-2026
+    # Last visit:  28-Dec-2026
+    # Values of 28-Dec-2026: Ho I A = 895.75 MHz (as below) and B = -843.07 MHz; Pr I A = 930.14 MHz (as below) and B = -6.0763 MHz. The B
+    #   values changed on 17-Dec-2026, when the hyperfine matrix elements for kappa <= -3 (here 4f_7/2) were repaired.
     # Last reproduced:  20-Oct-2026 (5 of 5 numbers on the claim line)
     # Last successful:  28-Aug-2026 -- REPRODUCES EXACTLY, and being dated 18-Aug it is the tighter of this file's
     # two checks: Ho I A = 8.957463e+02 MHz and B = -9.516364e+02 MHz against the recorded 895.75 and -951.6;
@@ -238,9 +240,9 @@ elseif  true
     #   RESULT, ground level of each:
     #                        JAC            measured        deviation
     #       Ho I  A       895.75 MHz       800.583 MHz       +11.9 %
-    #       Ho I  B      -951.6  MHz     -1668     MHz       43 % low in magnitude
+    #       Ho I  B      -843.1  MHz     -1668     MHz       49 % low in magnitude
     #       Pr I  A       930.14 MHz     (see caveat)
-    #       Pr I  B        -5.85 MHz     (see caveat)
+    #       Pr I  B        -6.08 MHz     (see caveat)
     #
     #   The Ho I values are Dankwort et al. (1974), the ABMR ground-state measurement.  THE Pr I COMPARISON
     #   IS DELIBERATELY NOT QUOTED and this branch is not dated on it: the value ~926 MHz that comes to mind
@@ -252,7 +254,7 @@ elseif  true
     #
     #   WHY A IS GOOD AND B IS NOT, which is the physics of this branch rather than a defect.  A and B are
     #   built from the SAME 4f orbital, so a simple error in its radial extent would move both the same way
-    #   by a similar factor.  Instead A is ~12 % HIGH and B is ~43 % LOW -- opposite directions -- so this is
+    #   by a similar factor.  Instead A is ~12 % HIGH and B is ~49 % LOW -- opposite directions -- so this is
     #   not a bad <r^-3>.  It is a many-body contribution missing from B specifically: a single-configuration
     #   calculation has no core polarization at all, and for an f electron the polarized core ANTISHIELDS the
     #   field gradient, enhancing |B|.  Leaving it out must make |B| too small, which is the sign obtained.

@@ -118,7 +118,9 @@ if  true
     setDefaults("print summary: close", "")
     #
 elseif  false
-    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
+    # Last visit:  28-Dec-2026 (run after the earlier branch it needs)
+    # Values of 28-Dec-2026: peak 95.9 Mb (Coulomb) and 100.0 Mb (Babushkin) at 287.6 eV on the paper's mesh; 122.2 and 127.4 Mb at
+    #                  287.49 eV on a mesh of 0.01 eV.
     # Last successful: 06-Aug-2026 ... ~3 s.  Peak 93.2 Mb at 287.6 eV on the paper's mesh, 122.5 Mb at
     #                  287.49 eV converged; the resonance position agrees with the measurement of Mueller et
     #                  al. and the height is of the measured order.  See the assessment above, including the

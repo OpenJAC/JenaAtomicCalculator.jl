@@ -346,7 +346,9 @@ elseif  false
     println(">>> bound-free-only) opacity most understates the true continuum.")
     #
 elseif  true
-    # Last visit:  27-Dec-2026
+    # Last visit:  28-Dec-2026
+    # Values of 28-Dec-2026: width 0.2577380 eV, as in example-De.jl; peaks 2.613578e-05 and 6.905155e-06 a0^2, ratio 0.264203. The width
+    #   is 0.1 % larger than below, since the continuum amplitude is taken from a fit since 03-Nov-2026.
     # Last reproduced:  20-Oct-2026 (7 of 7 numbers on the claim line)
     # Last successful:  20-Oct-2026   ## resonance width 0.2574689438 eV (example-De.jl's own validated
     #                                    0.2574689437887644 eV, from 9.461809e-03 a.u.); peak kappa_gaussian
@@ -399,7 +401,7 @@ elseif  true
     corrections   = wbRes[ResultKeys.SuperConfigurationMixtureResonanceCorrections]
 
     widthEv = corrections[1][6]
-    @printf("\n>>> resonance width = %.10f eV  (example-De.jl branch a: 0.2574689437887644 eV)\n", widthEv)
+    @printf("\n>>> resonance width = %.10f eV  (example-De.jl branch a: 0.2577380 eV)\n", widthEv)
     @printf(">>> peak kappa_gaussian = %.6e, peak kappa_voigt = %.6e [a0^2]  (ratio %.6f)\n",
             maximum(kappaNoRes), maximum(kappaRes), maximum(kappaRes)/maximum(kappaNoRes))
     @printf(">>> max |kappa_voigt - kappa_gaussian| = %.6e [a0^2]\n", maximum(abs.(kappaRes .- kappaNoRes)))

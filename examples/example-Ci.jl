@@ -41,7 +41,8 @@ elseif true
     setDefaults("print summary: close", "")
     #
 elseif true
-    # Last visit:  27-Dec-2026
+    # Last visit:  28-Dec-2026
+    # Values of 28-Dec-2026: Q = 1.1242, 1.0166, 0.1041 and 0.0456; only the last digits have changed.
     # Last successful:  21-Jul-2026 -- 3P1 Q=1.1240, 3P2 Q=1.0166, 1D2 Q=0.1039, 1S0 Q=0.0454 (vs literature above)
     # Si IX -- highest Z of the three, clearly enhanced relativistic sensitivity; still a single configuration.
     setDefaults("print summary: open", "zzz-AlphaVariation.sum")
@@ -52,7 +53,8 @@ elseif true
     setDefaults("print summary: close", "")
     #
 elseif true
-    # Last visit:  27-Dec-2026
+    # Last visit:  28-Dec-2026
+    # Values of 28-Dec-2026: q(5s-4f5/2) = 105941 cm^-1 (0.06 % from the literature) and an excitation energy of 6.188 eV (15 % low).
     # Last successful:  21-Jul-2026 -- q(5s-4f5/2) = 105889 cm^-1 (0.10% from literature 106000 cm^-1); excitation
     # 6.256 eV vs literature 7.302 eV (~14% low, expected for a bare single-configuration calculation without
     # core-valence correlation -- q itself is far more robust, being dominated by near-nucleus one-electron

@@ -33,7 +33,9 @@ grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.0e-2, rb
 ## (added 17-Aug-2026) is the one that supplies a real gMultiplet and exercises the path.
 
 if  false
-    # Last visit:  27-Dec-2026
+    # Last visit:  28-Dec-2026
+    # Values of 28-Dec-2026: rate 9.471697e-03 a.u., lifetime 2.553802e-15 s and width 0.2577380 eV; 0.1 % larger than below, since
+    #   the continuum amplitude is taken from a fit since 03-Nov-2026.
     # Last successful:  28-Aug-2026 -- REPRODUCES. Total K-shell Auger rate 9.461809e-03 a.u. against the recorded
     # 9.464e-3 (0.02 %), lifetime 2.556471e-15 s and total width 2.574689e-01 eV, i.e. 2.556 fs and 0.2575 eV
     # exactly as recorded, still matching the tabulated Ne K-shell width of ~0.24-0.27 eV.
@@ -59,7 +61,9 @@ if  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  28-Dec-2026
+    # Values of 28-Dec-2026: widths 0.0801975, 0.0800253, 0.0797082 and 0.0463253 eV; 0.4 % larger than below, since
+    #   the continuum amplitude is taken from a fit since 03-Nov-2026.
     # Last reproduced:  18-Oct-2026 (4 of 4 to 1e-5)
     # Last successful:  28-Aug-2026 -- REPRODUCES ALL FOUR WIDTHS EXACTLY: 7.987094e-02, 7.970066e-02,
     # 7.938559e-02 and 4.612132e-02 eV, against the recorded 0.0799, 0.0797, 0.0794, 0.0461 eV.
@@ -84,7 +88,9 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  27-Dec-2026
+    # Last visit:  28-Dec-2026
+    # Values of 28-Dec-2026: widths 8.329404e-02, 1.901399e-06, 5.164055e-06 and exactly 0 eV for the levels 1 to 4; 0.1 to 0.2 % larger
+    #   than below, since the continuum amplitude is taken from a fit since 03-Nov-2026.
     # Last reproduced:  20-Oct-2026 (3 of 3 numbers on the claim line)
     # Last successful:  28-Aug-2026 -- REPRODUCES, INCLUDING THE EXACT ZERO. Level 1 width 8.322900e-02 eV against
     # the recorded 0.0833; levels 2 and 3 at 1.898168e-06 and 5.153823e-06 eV, i.e. the small p_1/2-coupled widths
@@ -123,7 +129,9 @@ elseif  false
     wb = perform(wa)
     #
 elseif  false
-    # Last visit:  25-Dec-2026
+    # Last visit:  28-Dec-2026
+    # Values of 28-Dec-2026: widths 0.1020643 and 0.1016645 eV; 0.05 % larger than below, since
+    #   the continuum amplitude is taken from a fit since 03-Nov-2026.
     # Last reproduced:  20-Oct-2026 (2 of 2 numbers on the claim line)
     # Last successful:  17-Oct-2026  ## widths 0.102017 and 0.101619 eV, box 33.1 a.u., 4s_1/2 at 0.797
     # Resonant L_23 - M_23 M_23 Auger spectrum of argon (2p-hole with a 4s Rydberg spectator, decaying via a

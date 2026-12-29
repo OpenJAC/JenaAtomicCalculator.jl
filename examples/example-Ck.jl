@@ -8,8 +8,10 @@ println("    complementary (non-CSF, ab-initio point-charge + Dirac-DFT determin
 using Printf
 
 if  true
-    # Last visit:  27-Dec-2026
-    # Last successful:  28-Aug-2026 -- RE-RUN, AND BOTH GROUP-THEORY PREDICTIONS HOLD EXACTLY. J = 3/2 (Gamma8) does
+    # Last visit:  28-Dec-2026
+    # Last successful:  28-Dec-2026 ... the splitting of J = 5/2 is 0.035073 cm^-1, against 0.0350 cm^-1 from the analytic formula;
+    #   the 0.065832 below are outdated. J = 3/2 does not split, and J = 5/2 splits into groups of 2 and 4, as below.
+    # Previously:  28-Aug-2026 -- RE-RUN, AND BOTH GROUP-THEORY PREDICTIONS HOLD EXACTLY. J = 3/2 (Gamma8) does
     # NOT split: all four sublevels sit at 0.000000 cm^-1 and the CXS is 0.000000 exactly. J = 5/2 splits into
     # exactly two groups of 2 and 4: sublevels 1-2 at 0.000000 cm^-1 and sublevels 3-6 at 0.065832 cm^-1, giving
     # CXS = 0.065832 cm^-1. These are structural checks with no tolerance to argue about, which is what makes them
