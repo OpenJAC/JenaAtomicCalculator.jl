@@ -146,6 +146,99 @@ elseif  false
                 join( [@sprintf("%.5f", sigma[(i,f)] / sigma[(f,i)])  for (i,f) in [(1,2), (1,3), (2,3)]], ",  " ))
     end
     #
+elseif  false
+    # Last visit:  29-Dec-2026
+    # Last successful:  29-Dec-2026 ... P1 = -1.0000, 0.3337 and -0.0788 at 90 degrees and 100 eV
+    #                   The date rests on the physics: the formulas for E1 radiation at 100 eV and the scattering on free electrons at 4 keV.
+    #                   It does not cover the line to ^3P_1 at 1 and 4 keV, for which no independent comparison is available.
+    #
+    # Branch c (POLARIZATION OF THE SCATTERED PHOTON): the lines from ^3P_0 to ^3P_0, ^3P_1 and ^3P_2 for unpolarized photons with 100 eV,
+    #   1 keV and 4 keV, and for photons with 100 eV that are linearly polarized. The run takes about 4 minutes.
+    #
+    #   WHAT TO EXPECT. P1 = (I_parallel - I_perpendicular) / I describes the linear polarization with respect to the scattering plane. For
+    #   E1 radiation and unpolarized incident light, it depends only on the rank K = 0, 1, 2 of the amplitude, i.e. here on J of the final
+    #   level, and not on the electronic structure:
+    #
+    #       ^3P_0:  - sin^2 / (2 - sin^2) ,       ^3P_1:  sin^2 / (2 + sin^2) ,       ^3P_2:  - sin^2 / (14 - sin^2) ,
+    #
+    #   with sin = sin(theta), or -1, 1/3 and -1/13 at 90 degrees. At all energies, free electrons polarize light as in the first formula.
+    #   P2 and P3 vanish for unpolarized light. If the incident light is polarized in the scattering plane (phi = 0) or perpendicular to it
+    #   (phi = 90 degrees), the two cross sections at theta = 90 degrees have the ratios 0, 2 and 6/7 for E1 radiation.
+    #
+    #   REPORT, 29-Dec-2026 (P1 for unpolarized incident light):
+    #
+    #       theta [degrees]             30        60        90       120       150
+    #       ^3P_0,  E1 radiation   -0.1429   -0.6000   -1.0000   -0.6000   -0.1429
+    #               100 eV         -0.1429   -0.6000   -1.0000   -0.6000   -0.1428
+    #               1 keV          -0.1429   -0.6002   -1.0000   -0.5998   -0.1428
+    #               4 keV          -0.1427   -0.6005   -1.0000   -0.5999   -0.1418
+    #       ^3P_1,  E1 radiation    0.1111    0.2727    0.3333    0.2727    0.1111
+    #               100 eV          0.1114    0.2731    0.3337    0.2730    0.1113
+    #               1 keV          -0.2401   -0.4017   -0.1424    0.0386    0.0349
+    #               4 keV          -0.1551   -0.6659   -0.4864    0.2247    0.4294
+    #       ^3P_2,  E1 radiation   -0.0182   -0.0566   -0.0769   -0.0566   -0.0182
+    #               100 eV         -0.0189   -0.0585   -0.0788   -0.0574   -0.0183
+    #               1 keV           0.3602   -0.3825   -0.9832   -0.6222   -0.1475
+    #               4 keV          -0.1472   -0.5924   -0.9999   -0.6069   -0.1334
+    #
+    #   At 100 eV, all three lines follow the formulas for E1 radiation to 0.002, and P1 distinguishes the final levels. The elastic line is
+    #   polarized as by free electrons at all energies. The line to ^3P_2 changes from the third formula at 100 eV to that of free electrons
+    #   at 4 keV, since the photons are then scattered by the quadrupole part of the 2p^2 density; see branch a. At 1 keV, this holds only
+    #   for large angles. The line to ^3P_1 follows neither formula at 1 and 4 keV, where it is very weak.
+    #
+    #   For light with 100 eV that is polarized in the scattering plane, the elastic line vanishes at 90 degrees but the Raman lines remain.
+    #   The ratios of the cross sections in the plane and perpendicular to it are 0.0000, 2.0009 and 0.8593, and 0, 2 and 0.8571 for E1:
+    #
+    #       d sigma/d Omega [r_e^2]         ^3P_0         ^3P_1         ^3P_2
+    #       in the plane                  1.28e-08      5.35e-02      1.10e-02
+    #       perpendicular                16.228         2.68e-02      1.29e-02
+    #
+    #   Both gauges agree to 1e-5 in P1. A larger box (18 a.u.) with a coarser mesh changes P1 by 2e-4 or less. With L = 8 at 4 keV, P1
+    #   changes by up to 1e-3 for the elastic line, 2.4e-3 for ^3P_1 and 9e-3 for ^3P_2. It then deviates from the formula for free
+    #   electrons by 6e-4 or less for the elastic line, and by 4e-3 or less for ^3P_2. For the limits of the model, see branch a.
+    #
+    grid       = Radial.Grid(Radial.Grid(true), rnt = 6.0e-7, h = 5.0e-2, hp = 1.5e-2, rbox = 12.0)
+    nm         = Nuclear.Model(6.)
+    configs    = [Configuration("1s^2 2s^2 2p^2")]
+    level      = SelfConsistent.performSCF(configs, nm, grid, AsfSettings()).levels[1]
+    potential  = Basics.add( Nuclear.nuclearPotential(nm, grid), Basics.computePotential(Basics.DFSField(1.0), grid, level) )
+    gMultiplet = KramersHeisenberg.oneElectronSpectrum(potential, AngularJ64(15//2), grid)
+    scattering = PhotonScattering.Settings(PhotonScattering.Settings();
+                    process         = PhotonScattering.RamanScattering(),      approximation  = PhotonScattering.SecondOrderGreen(),
+                    photonEnergies  = [100., 1000., 4000.],                    polarThetas    = [30., 60., 90., 120., 150.] * pi/180,
+                    multipoles      = [EmMultipole(L, electric)  for L in 1:6  for electric in (true, false)],
+                    gauges          = [UseCoulomb, UseBabushkin],              gMultiplet     = gMultiplet,
+                    lineSelection   = LineSelection(true, indexPairs=[(1,1), (1,2), (1,3)]) )
+    atom       = Atomic.Computation(Atomic.Computation(), name="Polarization of the photons scattered on carbon", grid=grid,
+                                    nuclearModel=nm, initialConfigs=configs, finalConfigs=configs, processSettings=scattering )
+    lines      = perform(atom; output=true)[PhotonScattering.Settings]
+
+    # The same lines at 100 eV, but for light that is polarized along the x axis, from which the angle phi is counted.
+    polarized  = PhotonScattering.Settings(scattering; photonEnergies=[100.], multipoles=[E1, M1, E2, M2], polarThetas=[pi/2],
+                                           polarPhis=[0., pi/2], incidentStokes=ExpStokes(1., 0., 0.) )
+    atom       = Atomic.Computation(atom; name="Scattering of linearly polarized photons on carbon", processSettings=polarized)
+    linesX     = perform(atom; output=true)[PhotonScattering.Settings]
+
+    # Compare with the formulas for E1 radiation.
+    dipole = [s2 -> -s2/(2 - s2),  s2 -> s2/(2 + s2),  s2 -> -s2/(14 - s2)]
+    println("\n  P1 for unpolarized incident light, at theta =          30        60        90       120       150 degrees")
+    for  f = 1:3
+        println( "    ^3P_0 -> ^3P_$(f-1),   E1 radiation" * " "^20 *
+                 join( [@sprintf("%10.4f", dipole[f](sin(theta)^2))  for theta in scattering.polarThetas] ) )
+        for  line in lines
+            if  line.finalLevel.index != f    continue    end
+            println( @sprintf("%30.1f eV", Defaults.convertUnits("energy: from atomic to eV", line.inPhotonEnergy)) * " "^20 *
+                     join( [@sprintf("%10.4f", obs.P1.Babushkin)  for obs in line.observables] ) )
+        end
+    end
+    println("\n  Linearly polarized light with 100 eV, theta = 90 degrees, d sigma/d Omega in units of r_e^2:\n\n" *
+            "                         in the plane    perpendicular        ratio     E1 radiation")
+    for  (line, ratio) in zip(linesX, [0., 2., 6/7])
+        inPlane, perpendicular = [obs.dcs.Babushkin / Defaults.getDefaults("alpha")^4  for obs in line.observables]
+        @printf("    ^3P_0 -> ^3P_%d        %.4e       %.4e     %8.4f         %8.4f\n", line.finalLevel.index - 1, inPlane, perpendicular,
+                inPlane / perpendicular, ratio)
+    end
+    #
 end
 #
 setDefaults("print summary: close", "")
