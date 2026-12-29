@@ -1059,6 +1059,47 @@ function testModule_PhotonScattering(; short::Bool=true)
                catch err   err isa ErrorException   end
     if  !refused   success = false;   println("** PhotonScattering, resonant scattering of independent electrons is not refused.")   end
 
+    # Test 12: the polarization of the scattered photon. (a) E1 scattering of unpolarized light with a pure rank K = 0, 1 or 2; P1 follows
+    # in closed form from the scalar, vector and tensor product of the two polarization vectors. For K = 0, circularly polarized light keeps
+    # P3 = 2 cos(theta) / (1 + cos^2 theta). (b) Polarized light and several interfering multipoles, 1s -> 2s in the field of Z = 60 via the
+    # levels 2p_1/2, 3p_3/2 and 3d_5/2 at 1500 a.u. The references are from a direct three-dimensional integration of alpha.e exp(ikr) with
+    # Dirac spinors, i.e. without a multipole expansion. (c) Polarized light is refused if it has no effect.
+    theta    = 1.1;    s2 = sin(theta)^2
+    for  (K, reference) in [(0, -s2/(2 - s2)), (1, s2/(2 + s2)), (2, -s2/(14 - s2))],  P3 in [0., 1.]
+        settings = PhotonScattering.Settings(PhotonScattering.Settings(); polarThetas=[theta], incidentStokes=ExpStokes(0., 0., P3))
+        reduced  = [KramersHeisenberg.ReducedAmplitude(AngularJ64(K), E1, E1, gauge, ComplexF64(0.3, 0.4))
+                    for gauge in [Basics.Coulomb, Basics.Babushkin]]
+        obs      = PhotonScattering.secondOrderObservables(reduced, aLevel(0//1), 1., 1., settings)[1]
+        check("polarization P1 for K = $K, P3 = $P3 of the incident light", obs.P1.Babushkin, reference, 1.0e-12)
+        if  K == 0  &&  P3 == 1.
+            check("circular polarization for K = 0", obs.P3.Coulomb, 2 * cos(theta) / (1 + cos(theta)^2), 1.0e-12)
+        end
+    end
+    nm       = Nuclear.Model(60., Nuclear.PointNucleus())
+    grid     = Radial.Grid(Radial.Grid(true), rnt = 4.0e-6 / 60, h = 5.0e-2, hp = 1.0e-2, rbox = 25 / 60)
+    spectrum = KramersHeisenberg.oneElectronSpectrum(nm, AngularJ64(5//2), grid)
+    orbital(sh) = spectrum.levels[ findfirst(lev -> lev.basis.subshells[1] == Subshell(sh), spectrum.levels) ]
+    s1, s2   = orbital("1s_1/2"), orbital("2s_1/2");    omega = 1500.;    omegaOut = omega - (s2.energy - s1.energy)
+    single   = Multiplet("three levels", orbital.(["2p_1/2", "3p_3/2", "3d_5/2"]))
+    channels = [KramersHeisenberg.Channel(ch.inMultipole, ch.outMultipole, ch.gauge, ch.timeOrdering, ch.symmetry,
+                                          KramersHeisenberg.amplitude(ch, s2, s1, omega, omegaOut, single, grid; velocityAsLength=false))
+                for ch in KramersHeisenberg.determineChannels(s2, s1, [E1, M1, E2, M2, E3, M3], [UseCoulomb])]
+    reduced  = KramersHeisenberg.reducedAmplitudes(channels, s2, s1);    dcs = Float64[]
+    for  (theta, phi, P1, P2, P3) in [(1.1, 0.7, -0.498880645, -0.227209575, 0.358226779),
+                                      (1.9, 2.3, -0.403262507, -0.201502001, -0.324298461)]
+        settings = PhotonScattering.Settings(PhotonScattering.Settings(); polarThetas=[theta], polarPhis=[phi],
+                                             incidentStokes=ExpStokes(0.5, -0.3, 0.6))
+        obs      = PhotonScattering.secondOrderObservables(reduced, s1, omega, omegaOut, settings)[1];    push!(dcs, obs.dcs.Coulomb)
+        check("polarization P1 at theta = $theta", obs.P1.Coulomb, P1, 1.0e-6)
+        check("polarization P2 at theta = $theta", obs.P2.Coulomb, P2, 1.0e-6)
+        check("polarization P3 at theta = $theta", obs.P3.Coulomb, P3, 1.0e-6)
+    end
+    check("cross section for polarized light", dcs[2] / dcs[1], 0.777440528, 1.0e-6)
+    settings = PhotonScattering.Settings(PhotonScattering.Settings(); process=PhotonScattering.RayleighScattering(),
+                                         approximation=PhotonScattering.FormFactorApproximation(), incidentStokes=ExpStokes(1., 0., 0.))
+    refused  = try   PhotonScattering.checkCombination(settings);    false   catch err   err isa ErrorException   end
+    if  !refused   success = false;   println("** PhotonScattering, polarized light is not refused for form factors.")   end
+
     testPrint("testModule_PhotonScattering()::", success)
 
     return( success )

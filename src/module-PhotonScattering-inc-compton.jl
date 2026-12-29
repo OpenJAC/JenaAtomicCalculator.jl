@@ -214,15 +214,15 @@ function computeComptonAmplitudesProperties(line::PhotonScattering.ComptonLine, 
         end
         differentialCs = PhotonScattering.comptonCrossSection(newChannels, initialLevel, inOmega, outOmega)
         observables    = [PhotonScattering.Observables(theta, phi,
-                              PhotonScattering.comptonDifferentialCrossSection(newChannels, initialLevel, inOmega, outOmega, theta),
-                              NaN, NaN, NaN)   for theta in settings.polarThetas]
+                              PhotonScattering.comptonDifferentialCrossSection(newChannels, initialLevel, inOmega, outOmega, theta))
+                          for theta in settings.polarThetas]
         push!( newSharings, PhotonScattering.Sharing(outOmega, sharing.electronEnergy, sharing.weight, differentialCs, newChannels,
                                                      observables) )
     end
     integrate(property) = EmProperty( sum(sh.weight * property(sh).Coulomb    for sh in newSharings),
                                       sum(sh.weight * property(sh).Babushkin  for sh in newSharings) )
     crossSection = integrate(sh -> sh.differentialCs)
-    observables  = [PhotonScattering.Observables(theta, phi, integrate(sh -> sh.observables[i].dcs), NaN, NaN, NaN)
+    observables  = [PhotonScattering.Observables(theta, phi, integrate(sh -> sh.observables[i].dcs))
                     for (i, theta) in enumerate(settings.polarThetas)]
 
     return( PhotonScattering.ComptonLine(initialLevel, inOmega, line.minPhotonEnergy, crossSection, observables, newSharings) )

@@ -87,10 +87,12 @@ function computeResonantLines(finalMultiplet::Multiplet, initialMultiplet::Multi
     end
     PhotonScattering.displayResonantResults(stdout, newLines, settings)
     PhotonScattering.displayDifferentialCrossSections(stdout, newLines)
+    PhotonScattering.displayStokesParameters(stdout, newLines)
     printSummary, iostream = Defaults.getDefaults("summary flag/stream")
     if  printSummary
         PhotonScattering.displayResonantResults(iostream, newLines, settings)
         PhotonScattering.displayDifferentialCrossSections(iostream, newLines)
+        PhotonScattering.displayStokesParameters(iostream, newLines)
     end
 
     if    output    return( newLines )

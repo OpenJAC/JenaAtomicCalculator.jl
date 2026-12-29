@@ -185,7 +185,7 @@ function formFactorObservables(process::PhotonScattering.AbstractPhotonProcess, 
     for  theta in settings.polarThetas
         phi = length(settings.polarPhis) > 0 ? settings.polarPhis[1] : 0.
         d   = dcsAt(theta)
-        push!( obs, PhotonScattering.Observables(theta, phi, EmProperty(d, d), NaN, NaN, NaN) )
+        push!( obs, PhotonScattering.Observables(theta, phi, EmProperty(d, d)) )
     end
 
     # angle-integrated total:  sigma = 2 pi Int_0^pi (d sigma / d Omega) sin(theta) d theta

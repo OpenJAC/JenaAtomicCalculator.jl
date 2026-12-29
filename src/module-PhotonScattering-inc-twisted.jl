@@ -207,7 +207,7 @@ function twistedObservables(inOmega::Float64, bImpact::Float64, phiB::Float64, l
     for  theta in settings.polarThetas
         phi = length(settings.polarPhis) > 0 ? settings.polarPhis[1] : 0.
         d   = dcsAt(theta, phi)
-        push!( obs, PhotonScattering.Observables(theta, phi, EmProperty(d, d), NaN, NaN, NaN) )
+        push!( obs, PhotonScattering.Observables(theta, phi, EmProperty(d, d)) )
     end
 
     # angle-integrated total, over both polar and azimuthal angles: a twisted beam breaks the azimuthal symmetry that the

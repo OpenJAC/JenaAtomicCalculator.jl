@@ -123,17 +123,30 @@ end
     + theta           ::Float64    ... polar angle of the outgoing photon or positron [rad].
     + phi             ::Float64    ... azimuthal angle [rad].
     + dcs             ::EmProperty ... differential cross section d sigma / d Omega [a.u.], in both gauges.
-    + P1              ::Float64    ... Stokes parameter P1, linear polarization along the reaction plane.
-    + P2              ::Float64    ... Stokes parameter P2, linear polarization at 45 degrees to it.
-    + P3              ::Float64    ... Stokes parameter P3, circular polarization.
+    + P1              ::EmProperty ... Stokes parameter P1 = (I_par - I_perp) / I, linear polarization with respect to the scattering plane.
+    + P2              ::EmProperty ... Stokes parameter P2 = (I_45 - I_135) / I, linear polarization at 45 degrees to it.
+    + P3              ::EmProperty ... Stokes parameter P3 = (I_+ - I_-) / I, circular polarization with positive or negative helicity.
+
+        The angles 45 and 135 degrees are counted from the direction of increasing theta towards that of increasing phi. All three
+        parameters are given in both gauges, and they are NaN for those processes and approximations for which they are not computed.
 """
 struct  Observables
     theta             ::Float64
     phi               ::Float64
     dcs               ::EmProperty
-    P1                ::Float64
-    P2                ::Float64
-    P3                ::Float64
+    P1                ::EmProperty
+    P2                ::EmProperty
+    P3                ::EmProperty
+end
+
+
+"""
+`PhotonScattering.Observables(theta::Float64, phi::Float64, dcs::EmProperty)`
+    ... constructor for the observables in one direction if the Stokes parameters are not computed; these are NaN.
+        A `observables::PhotonScattering.Observables` is returned.
+"""
+function Observables(theta::Float64, phi::Float64, dcs::EmProperty)
+    Observables(theta, phi, dcs, EmProperty(NaN, NaN), EmProperty(NaN, NaN), EmProperty(NaN, NaN))
 end
 
 
@@ -142,7 +155,7 @@ end
         A `observables::PhotonScattering.Observables` is returned.
 """
 function Observables()
-    Observables(0., 0., EmProperty(0., 0.), 0., 0., 0.)
+    Observables(0., 0., EmProperty(0., 0.), EmProperty(0., 0.), EmProperty(0., 0.), EmProperty(0., 0.))
 end
 
 

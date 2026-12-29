@@ -47,8 +47,12 @@
                                   for isolated resonances. The total width is an input and not computed.
       ANGULAR DISTRIBUTION        for Rayleigh, Raman and RIXS with all multipoles interfering: equal to the explicit sum over all
                                   magnetic quantum numbers, with the multipole phases of the plane wave alpha.e exp(ikz), and equal
-                                  on resonance to the anisotropy functions of PhotoEmission. Unpolarized light only, no Stokes
-                                  parameters.
+                                  on resonance to the anisotropy functions of PhotoEmission.
+      POLARIZATION                for the same processes, 29-Dec-2026: the cross section for polarized incident light and the Stokes
+                                  parameters of the scattered photon agree to 1.0e-13 with a direct three-dimensional integration of
+                                  alpha.e exp(ikr) for Z = 60, i.e. without any multipole expansion. For carbon and neon at 4 keV,
+                                  elastic photons are polarized as by free electrons. Not for Compton scattering, form factors and
+                                  twisted beams.
       COMPLETE SPECTRUM           for ions with one electron, with gMultiplet = KramersHeisenberg.oneElectronSpectrum(): both gauges agree
                                   to six digits from hydrogen to U^91+ for all multipoles; the exact polarizability and Raman
                                   amplitudes of hydrogen, the Thomson amplitude of the negative-energy states and the diamagnetic
@@ -115,6 +119,9 @@ include("module-PhotonScattering-inc-structs.jl")
             minPhotonEnergy is about 10 % of the largest energy, and 12 if it is only 2 %.
     + polarThetas         ::Array{Float64,1}    ... polar angles at which the differential observables are wanted [rad].
     + polarPhis           ::Array{Float64,1}    ... azimuthal angles [rad].
+    + incidentStokes      ::ExpStokes
+        ... Stokes parameters of the incident light with respect to the x axis, from which the azimuthal angles are counted; it is
+            unpolarized by default. Only Rayleigh, Raman and resonant scattering with SecondOrderGreen() support polarized light.
     + maxKappa            ::Int64
         ... largest |kappa| of the continuum particle to be included. For Compton scattering, J_i + 1/2 + 2L is needed for multipoles
             up to order L.
@@ -153,6 +160,7 @@ struct Settings  <:  AbstractProcessSettings
     NoEnergySharings      ::Int64
     polarThetas           ::Array{Float64,1}
     polarPhis             ::Array{Float64,1}
+    incidentStokes        ::ExpStokes
     maxKappa              ::Int64
     gMultiplet            ::Union{Multiplet, Array{AtomicState.GreenChannel,1}}
     impactVectors         ::Array{Tuple{Float64,Float64},1}
@@ -170,7 +178,7 @@ end
 function Settings()
     Settings( PhotonScattering.BoundFreePairCreation(), PhotonScattering.FirstOrderVertex(), Beam.PlaneWave(),
               Float64[], EmMultipole[E1], UseGauge[Basics.UseCoulomb, Basics.UseBabushkin], 0., 0, Float64[], Float64[],
-              4, Multiplet(), [(0., 0.)], 0., 1.0e-8, false, LineSelection() )
+              ExpStokes(0., 0., 0.), 4, Multiplet(), [(0., 0.)], 0., 1.0e-8, false, LineSelection() )
 end
 
 
@@ -214,17 +222,7 @@ function Settings(set::PhotonScattering.Settings;
     if  isnothing(NoEnergySharings) NoEnergySharingsx = set.NoEnergySharings else NoEnergySharingsx = NoEnergySharings end
     if  isnothing(polarThetas)      polarThetasx    = set.polarThetas     else  polarThetasx    = polarThetas     end
     if  isnothing(polarPhis)        polarPhisx      = set.polarPhis       else  polarPhisx      = polarPhis       end
-    # incidentStokes was REMOVED as a field:  NOTHING in src/ read it.  This module declares P1, P2 and P3 on its
-    # PhotonScattering.Observables, and EVERY path -- the form-factor one and the twisted one alike -- pushes them as
-    # NaN, NaN, NaN;  so there is no outgoing Stokes parameter for an incident one to influence.  The Stokes observable
-    # itself is unbuilt, which is a capability question and not a setting:  wiring this field up would mean deriving
-    # the polarization transfer, not reading a value.
-    if  !isnothing(incidentStokes)
-        error("PhotonScattering.Settings no longer carries incidentStokes, and setting it never had an effect:  the "  *
-              "Stokes parameters P1, P2 and P3 of PhotonScattering.Observables are returned as NaN on every path of "  *
-              "this module, so no polarization transfer is computed that an incident polarization could enter.  "      *
-              "Remove the keyword to keep the previous behaviour;  the differential cross section is unaffected.")
-    end
+    if  isnothing(incidentStokes)   incidentStokesx = set.incidentStokes  else  incidentStokesx = incidentStokes  end
     if  isnothing(maxKappa)         maxKappax       = set.maxKappa        else  maxKappax       = maxKappa        end
     if  isnothing(gMultiplet)       gMultipletx     = set.gMultiplet      else  gMultipletx     = gMultiplet      end
     if  isnothing(impactVectors)    impactVectorsx    = set.impactVectors    else impactVectorsx    = impactVectors    end
@@ -234,7 +232,7 @@ function Settings(set::PhotonScattering.Settings;
     if  isnothing(lineSelection)    lineSelectionx  = set.lineSelection   else  lineSelectionx  = lineSelection   end
 
     Settings( processx, approximationx, beamTypex, photonEnergiesx, multipolesx, gaugesx, minPhotonEnergyx,
-              NoEnergySharingsx, polarThetasx, polarPhisx, maxKappax, gMultipletx, impactVectorsx, widthx,
+              NoEnergySharingsx, polarThetasx, polarPhisx, incidentStokesx, maxKappax, gMultipletx, impactVectorsx, widthx,
               selfTolerancex, printBeforex, lineSelectionx )
 end
 
@@ -250,6 +248,7 @@ function Base.show(io::IO, settings::PhotonScattering.Settings)
     println(io, "NoEnergySharings:      $(settings.NoEnergySharings)  ")
     println(io, "polarThetas:           $(settings.polarThetas)  ")
     println(io, "polarPhis:             $(settings.polarPhis)  ")
+    println(io, "incidentStokes:        $(settings.incidentStokes)  ")
     println(io, "maxKappa:              $(settings.maxKappa)  ")
     println(io, "gMultiplet:            $(typeof(settings.gMultiplet))  ")
     println(io, "impactVectors:         $(settings.impactVectors)  ")
@@ -328,6 +327,17 @@ function checkCombination(settings::PhotonScattering.Settings)
     elseif  settings.minPhotonEnergy != 0.  ||  settings.NoEnergySharings != 0
         error("PhotonScattering: minPhotonEnergy and NoEnergySharings apply only to ComptonScattering() with SecondOrderGreen(); for " *
               "all other processes, they have no effect and must not be set.")
+    end
+
+    # (d) polarized incident light
+    stokes = settings.incidentStokes;    degree = sqrt(stokes.P1^2 + stokes.P2^2 + stokes.P3^2)
+    if  !(degree <= 1. + 1.0e-10)
+        error("PhotonScattering: the degree of polarization sqrt(P1^2 + P2^2 + P3^2) = $degree of incidentStokes must not exceed 1.")
+    elseif  degree > 0.  &&  !(settings.approximation == PhotonScattering.SecondOrderGreen()  &&
+                               settings.process in [PhotonScattering.RayleighScattering(), PhotonScattering.RamanScattering(),
+                                                    PhotonScattering.ResonantScattering()])
+        error("PhotonScattering: polarized incident light is supported only for Rayleigh, Raman and resonant scattering with " *
+              "SecondOrderGreen(); for all other processes and approximations, incidentStokes has no effect and must not be set.")
     end
 
     return( nothing )

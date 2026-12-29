@@ -207,10 +207,12 @@ function computeRayleighLines(finalMultiplet::Multiplet, initialMultiplet::Multi
     end
     PhotonScattering.displayRayleighResults(stdout, newLines)
     PhotonScattering.displayDifferentialCrossSections(stdout, newLines)
+    PhotonScattering.displayStokesParameters(stdout, newLines)
     printSummary, iostream = Defaults.getDefaults("summary flag/stream")
     if  printSummary
         PhotonScattering.displayRayleighResults(iostream, newLines)
         PhotonScattering.displayDifferentialCrossSections(iostream, newLines)
+        PhotonScattering.displayStokesParameters(iostream, newLines)
     end
 
     if    output    return( newLines )
@@ -265,7 +267,8 @@ end
 
 """
 `PhotonScattering.differentialCrossSection(allReduced::Array{KramersHeisenberg.ReducedAmplitude,1}, initialLevel::Level,
-                                           inOmega::Float64, outOmega::Float64, theta::Float64)`
+                                           inOmega::Float64, outOmega::Float64, theta::Float64; phi::Float64=0.,
+                                           incidentStokes::ExpStokes=ExpStokes(0., 0., 0.))`
     ... to compute the angle-differential cross section d sigma / d Omega of a Rayleigh, Raman or resonant inelastic line, with theta the
         angle between the incoming and outgoing photon, for unpolarized light and an unpolarized target and summed over the polarizations
         of the outgoing photon,
@@ -282,32 +285,17 @@ end
         multipoles INTERFERE. The integral over all directions returns PhotonScattering.rayleighCrossSection(). The phases of the
         multipoles are those of the plane wave  alpha . e_lambda exp(i k z)  for the amplitudes of PhotoEmission.
 
-        A dcs::EmProperty [a.u.] is returned.
+        For polarized incident light, described by its Stokes parameters, the cross section also depends on the azimuth phi. It is the trace
+        of the density matrix of the scattered photon; see PhotonScattering.photonDensityMatrix(). A dcs::EmProperty [a.u.] is returned.
 """
 function differentialCrossSection(allReduced::Array{KramersHeisenberg.ReducedAmplitude,1}, initialLevel::Level,
-                                  inOmega::Float64, outOmega::Float64, theta::Float64)
-    dcs = zeros(2)
-    for  (ig, gauge) in enumerate([Basics.Coulomb, Basics.Babushkin])
-        reduced = filter(red -> red.gauge in [gauge, Basics.Magnetic], allReduced)
-        for  K in unique([red.K  for red in reduced])
-            Kx = div(Basics.twice(K), 2)
-            for  q = -Kx:Kx,  lambdaIn in [-1, 1],  lambdaOut in [-1, 1]
-                T = ComplexF64(0.);    m = lambdaIn - q
-                for  red in reduced
-                    Lin = red.inMultipole.L;    Lout = red.outMultipole.L
-                    if  red.K != K  ||  abs(m) > Lout    continue    end
-                    pIn = Basics.multipole_p(red.inMultipole);    pOut = Basics.multipole_p(red.outMultipole)
-                    T   = T + (1.0im)^(Lin + pIn - Lout - pOut) * lambdaIn^pIn * lambdaOut^pOut * sqrt( (2Lin+1) * (2Lout+1) ) *
-                              AngularMomentum.Wigner_3j(Lin, Lout, Kx, lambdaIn, -m, -q) *
-                              AngularMomentum.Wigner_dmatrix(Lout, m, lambdaOut, theta) * red.amplitude
-                end
-                dcs[ig] = dcs[ig] + (2Kx + 1) * abs2(T)
-            end
-        end
-    end
-    factor = 2 * pi^2 * outOmega / inOmega / (Basics.twice(initialLevel.J) + 1)
+                                  inOmega::Float64, outOmega::Float64, theta::Float64; phi::Float64=0.,
+                                  incidentStokes::ExpStokes=ExpStokes(0., 0., 0.))
+    dcs = [real( sum( PhotonScattering.photonDensityMatrix(allReduced, gauge, initialLevel, inOmega, outOmega, theta, phi,
+                                                           incidentStokes)[i,i]  for i = 1:2 ) )
+           for gauge in [Basics.Coulomb, Basics.Babushkin]]
 
-    return( EmProperty(factor * dcs[1], factor * dcs[2]) )
+    return( EmProperty(dcs[1], dcs[2]) )
 end
 
 
@@ -327,19 +315,19 @@ end
 
 """
 `PhotonScattering.displayDifferentialCrossSections(stream::IO, lines::Array{PhotonScattering.Line,1})`
-    ... to print the angle-differential cross sections of the given second-order lines, one row per line and angle, together with the ratio
-        to the mean value sigma / (4 pi), which shows the shape of the angular distribution. Nothing is printed if no angles were requested.
-        A neat table is printed but nothing is returned otherwise.
+    ... to print the angle-differential cross sections of the given second-order lines, one row per line and direction, together with the
+        ratio to the mean value sigma / (4 pi), which shows the shape of the angular distribution. Nothing is printed if no angles were
+        requested. A neat table is printed but nothing is returned otherwise.
 """
 function displayDifferentialCrossSections(stream::IO, lines::Array{PhotonScattering.Line,1})
     if  all( isempty(line.observables)  for line in lines )    return( nothing )    end
-    nx = 142
+    nx = 150
     println(stream, " ")
-    println(stream, "  Angle-differential cross sections  d sigma / d Omega  [a.u.]  for unpolarized light:")
+    println(stream, "  Angle-differential cross sections  d sigma / d Omega  [a.u.]:")
     println(stream, " ")
     println(stream, "  ", TableStrings.hLine(nx))
     sa = "  " * TableStrings.center(18, "i-level-f"; na=2) * TableStrings.center(18, "i--J^P--f"; na=4) *
-                TableStrings.center(16, "Energy in"; na=2) * TableStrings.center(12, "theta [deg]"; na=4) *
+                TableStrings.center(16, "Energy in"; na=2) * TableStrings.center(20, "theta     phi [deg]"; na=4) *
                 TableStrings.center(30, "Cou--d sigma/d Omega--Bab"; na=4) * TableStrings.center(26, "Cou--4pi/sigma * dcs--Bab"; na=0)
     println(stream, sa)
     println(stream, "  ", TableStrings.hLine(nx))
@@ -349,7 +337,7 @@ function displayDifferentialCrossSections(stream::IO, lines::Array{PhotonScatter
         sa = sa * TableStrings.symmetries_if(LevelSymmetry(line.initialLevel.J, line.initialLevel.parity),
                                              LevelSymmetry(line.finalLevel.J,   line.finalLevel.parity)) * "    "
         sa = sa * @sprintf("%.6e", Defaults.convertUnits("energy: from atomic", line.inPhotonEnergy)) * "    "
-        sa = sa * @sprintf("%8.3f", obs.theta * 180 / pi) * "        "
+        sa = sa * @sprintf("%8.3f  %8.3f", obs.theta * 180 / pi, obs.phi * 180 / pi) * "       "
         sa = sa * @sprintf("%.6e", obs.dcs.Coulomb) * "  " * @sprintf("%.6e", obs.dcs.Babushkin) * "        "
         sa = sa * @sprintf("%8.5f", ratio(obs.dcs.Coulomb,   line.crossSection.Coulomb)) * "    "
         sa = sa * @sprintf("%8.5f", ratio(obs.dcs.Babushkin, line.crossSection.Babushkin))
@@ -422,6 +410,42 @@ end
 
 
 """
+`PhotonScattering.displayStokesParameters(stream::IO, lines::Array{PhotonScattering.Line,1})`
+    ... to print the Stokes parameters of the scattered photon for the given second-order lines, one row per line and direction. Nothing is
+        printed if no angles were requested. A neat table is printed but nothing is returned otherwise.
+"""
+function displayStokesParameters(stream::IO, lines::Array{PhotonScattering.Line,1})
+    if  all( isempty(line.observables)  for line in lines )    return( nothing )    end
+    nx = 146
+    println(stream, " ")
+    println(stream, "  Stokes parameters of the scattered photon, with P1 and P2 with respect to the scattering plane:")
+    println(stream, " ")
+    println(stream, "  ", TableStrings.hLine(nx))
+    sa = "  " * TableStrings.center(18, "i-level-f"; na=2) * TableStrings.center(18, "i--J^P--f"; na=4) *
+                TableStrings.center(16, "Energy in"; na=2) * TableStrings.center(20, "theta     phi [deg]"; na=4) *
+                TableStrings.center(18, "Cou---P1---Bab"; na=3) * TableStrings.center(18, "Cou---P2---Bab"; na=3) *
+                TableStrings.center(18, "Cou---P3---Bab"; na=0)
+    println(stream, sa)
+    println(stream, "  ", TableStrings.hLine(nx))
+    for  line in lines,  obs in line.observables
+        sa = "  " * TableStrings.levels_if(line.initialLevel.index, line.finalLevel.index) * "    "
+        sa = sa * TableStrings.symmetries_if(LevelSymmetry(line.initialLevel.J, line.initialLevel.parity),
+                                             LevelSymmetry(line.finalLevel.J,   line.finalLevel.parity)) * "    "
+        sa = sa * @sprintf("%.6e", Defaults.convertUnits("energy: from atomic", line.inPhotonEnergy)) * "    "
+        sa = sa * @sprintf("%8.3f  %8.3f", obs.theta * 180 / pi, obs.phi * 180 / pi) * "     "
+        for  P in [obs.P1, obs.P2, obs.P3]
+            # Rounding avoids that a tiny negative value is printed as -0.00000.
+            sa = sa * @sprintf("%8.5f  %8.5f", round(P.Coulomb, digits=5) + 0., round(P.Babushkin, digits=5) + 0.) * "   "
+        end
+        println(stream, sa)
+    end
+    println(stream, "  ", TableStrings.hLine(nx))
+
+    return( nothing )
+end
+
+
+"""
 `PhotonScattering.occupiedOrbitalLevels(line::PhotonScattering.Line, settings::PhotonScattering.Settings)`
     ... to determine the occupied orbitals of the initial and final level, each as the level of a single electron in the complete
         one-electron spectrum settings.gMultiplet. An error is raised if an occupied orbital is not bound in this spectrum, and for the
@@ -465,6 +489,57 @@ end
 
 
 """
+`PhotonScattering.photonDensityMatrix(allReduced::Array{KramersHeisenberg.ReducedAmplitude,1}, gauge::EmGauge, initialLevel::Level,
+                                      inOmega::Float64, outOmega::Float64, theta::Float64, phi::Float64, incidentStokes::ExpStokes)`
+    ... to compute the density matrix of the photon that is scattered into the direction (theta, phi), for an unpolarized target and summed
+        over all final substates,
+
+            <l'_1 | rho_out | l'_2>  =  4 pi^2/(2 J_i + 1)  omega_out/omega_in  SUM_{K, q}  (2K+1)
+                                        SUM_{l_1, l_2}  T^(K)_q (l_1, l'_1)  <l_1 | rho_in | l_2>  T^(K)_q (l_2, l'_2)^* ,
+
+        with the amplitudes T^(K)_q of PhotonScattering.differentialCrossSection(), but multiplied by l l' for the helicities l and l' of
+        the incoming and outgoing photon. This factor does not affect the cross section for unpolarized light. It arises since the electric
+        (magnetic) multipoles of a plane wave with helicity l carry the factor l^0 (l^1), if the polarization vectors are
+        e_(+-1) = -+ (e_x +- i e_y) / sqrt(2). The density matrix agrees with a direct three-dimensional integration of the plane waves.
+
+        The Stokes parameters of the incident light refer to the x axis, from which phi is counted, with P2 > 0 for a linear polarization
+        between the x and y axis, and P3 > 0 for positive helicity. The rows and columns of the density matrix refer to the linear
+        polarization of the scattered photon along the directions of increasing theta (in the scattering plane) and increasing phi. Its
+        trace is the angle-differential cross section. A rho::Array{ComplexF64,2} [a.u.] is returned.
+"""
+function photonDensityMatrix(allReduced::Array{KramersHeisenberg.ReducedAmplitude,1}, gauge::EmGauge, initialLevel::Level,
+                             inOmega::Float64, outOmega::Float64, theta::Float64, phi::Float64, incidentStokes::ExpStokes)
+    helicities = [1, -1]
+    # The columns are the helicity states +1 and -1 in the basis of the linear polarizations.
+    transform  = ComplexF64[-1. 1.;  -1.0im -1.0im] / sqrt(2)
+    # The incident light with respect to the scattering plane, i.e. after a rotation by phi, and for the helicity states.
+    P1         =  incidentStokes.P1 * cos(2phi) + incidentStokes.P2 * sin(2phi)
+    P2         = -incidentStokes.P1 * sin(2phi) + incidentStokes.P2 * cos(2phi);    P3 = incidentStokes.P3
+    rhoIn      = transform' * (0.5 * ComplexF64[1+P1  P2-im*P3;  P2+im*P3  1-P1]) * transform
+    rhoOut     = zeros(ComplexF64, 2, 2)
+    reduced    = filter(red -> red.gauge in [gauge, Basics.Magnetic], allReduced)
+    for  K in unique([red.K  for red in reduced])
+        Kx = div(Basics.twice(K), 2)
+        for  q = -Kx:Kx
+            T = zeros(ComplexF64, 2, 2)
+            for  (i, lambdaIn) in enumerate(helicities),  (j, lambdaOut) in enumerate(helicities),  red in reduced
+                Lin = red.inMultipole.L;    Lout = red.outMultipole.L;    m = lambdaIn - q
+                if  red.K != K  ||  abs(m) > Lout    continue    end
+                pIn    = Basics.multipole_p(red.inMultipole);    pOut = Basics.multipole_p(red.outMultipole)
+                T[j,i] = T[j,i] + (1.0im)^(Lin + pIn - Lout - pOut) * lambdaIn^(pIn+1) * lambdaOut^(pOut+1) * sqrt( (2Lin+1) * (2Lout+1) ) *
+                                  AngularMomentum.Wigner_3j(Lin, Lout, Kx, lambdaIn, -m, -q) *
+                                  AngularMomentum.Wigner_dmatrix(Lout, m, lambdaOut, theta) * red.amplitude
+            end
+            rhoOut = rhoOut + (2Kx + 1) * T * rhoIn * T'
+        end
+    end
+    factor = 4 * pi^2 * outOmega / inOmega / (Basics.twice(initialLevel.J) + 1)
+
+    return( factor * transform * rhoOut * transform' )
+end
+
+
+"""
 `PhotonScattering.rayleighAmplitude(channel::PhotonScattering.Channel, finalLevel::Level, initialLevel::Level,
                                     inOmega::Float64, outOmega::Float64, grid::Radial.Grid,
                                     settings::PhotonScattering.Settings; printout::Bool=true)`
@@ -489,8 +564,8 @@ end
 """
 `PhotonScattering.rayleighCrossSection(allReduced::Array{KramersHeisenberg.ReducedAmplitude,1}, initialLevel::Level,
                                        inOmega::Float64, outOmega::Float64)`
-    ... to compute the total cross section of a Rayleigh, Raman or resonant inelastic line for unpolarized light and an unpolarized target,
-        summed over all directions and polarizations of the outgoing photon,
+    ... to compute the total cross section of a Rayleigh, Raman or resonant inelastic line for an unpolarized target, for which it does not
+        depend on the polarization of the incident light, summed over all directions and polarizations of the outgoing photon,
 
             sigma  =  32 pi^3  (omega_out / omega_in)  /  (2 J_i + 1)   SUM_{mp_in, mp_out}  SUM_K  (2K+1)  | U^(K)(mp_in, mp_out) |^2 .
 
@@ -550,17 +625,23 @@ end
 """
 `PhotonScattering.secondOrderObservables(reduced::Array{KramersHeisenberg.ReducedAmplitude,1}, initialLevel::Level, inOmega::Float64,
                                          outOmega::Float64, settings::PhotonScattering.Settings)`
-    ... to compute the angle-differential cross sections of one second-order line at all angles settings.polarThetas. The incident light is
-        unpolarized, so that nothing depends on the azimuth, and the Stokes parameters of the outgoing photon are NaN since they are not
-        computed. An observables::Array{PhotonScattering.Observables,1} is returned.
+    ... to compute the angle-differential cross sections of one second-order line and the Stokes parameters of the scattered photon, for the
+        incident light with settings.incidentStokes and for all directions given by settings.polarThetas and settings.polarPhis, with
+        phi = 0 if there is no azimuth. If no photon is scattered into some direction, the Stokes parameters are NaN. An
+        observables::Array{PhotonScattering.Observables,1} is returned.
 """
 function secondOrderObservables(reduced::Array{KramersHeisenberg.ReducedAmplitude,1}, initialLevel::Level, inOmega::Float64,
                                 outOmega::Float64, settings::PhotonScattering.Settings)
     observables = PhotonScattering.Observables[]
-    phi         = length(settings.polarPhis) > 0  ?  settings.polarPhis[1]  :  0.
-    for  theta in settings.polarThetas
-        dcs = PhotonScattering.differentialCrossSection(reduced, initialLevel, inOmega, outOmega, theta)
-        push!( observables, PhotonScattering.Observables(theta, phi, dcs, NaN, NaN, NaN) )
+    for  theta in settings.polarThetas,  phi in (isempty(settings.polarPhis)  ?  [0.]  :  settings.polarPhis)
+        # The rows are the cross section and the Stokes parameters P1, P2 and P3 for the two gauges.
+        values = zeros(4, 2)
+        for  (ig, gauge) in enumerate([Basics.Coulomb, Basics.Babushkin])
+            rho = PhotonScattering.photonDensityMatrix(reduced, gauge, initialLevel, inOmega, outOmega, theta, phi, settings.incidentStokes)
+            dcs = real(rho[1,1] + rho[2,2])
+            values[:,ig] = [dcs, real(rho[1,1] - rho[2,2]) / dcs, 2 * real(rho[1,2]) / dcs, -2 * imag(rho[1,2]) / dcs]
+        end
+        push!( observables, PhotonScattering.Observables(theta, phi, [EmProperty(values[i,1], values[i,2])  for i = 1:4]...) )
     end
 
     return( observables )
