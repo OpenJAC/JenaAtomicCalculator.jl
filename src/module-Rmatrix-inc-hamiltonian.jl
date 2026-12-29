@@ -16,7 +16,7 @@
         function assembles it a `ManyElectron.Basis` from `csfs`/`subshells` and the union of every channel's
         own target orbitals with `continuumOrbitals`, together with a Coulomb-only, no-QED default
         `ManyElectron.AsfSettings()` -- matching `Rmatrix.Settings`, which carries no interaction-type field of
-        its own.
+        its own -- and with `settings.corePolarization`. The latter is negligible outside of the box.
 
         `RadialIntegrals.GrantIab`, which `Hamiltonian.setupMatrix` calls for the one-electron part, is a pure
         volume quadrature with NO boundary term -- its Hermiticity relies entirely on every orbital vanishing at
@@ -75,7 +75,7 @@ function setupHamiltonianMatrix(symmetry::Basics.LevelSymmetry, channels::Array{
     basis    = ManyElectron.Basis(true, sum(csfs[1].occupation), subshells, csfs, Subshell[], orbitals)
 
     # (2) The ordinary volume-term matrix, via JAC's own CI machinery.
-    asfSettings = ManyElectron.AsfSettings()
+    asfSettings = ManyElectron.AsfSettings(ManyElectron.AsfSettings(), corePolarization=settings.corePolarization)
     xlc         = InteractionStrength.XLCache()
     matrix      = Hamiltonian.setupMatrix(symmetry, basis, nm, grid, asfSettings, xlc)
 

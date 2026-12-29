@@ -126,6 +126,9 @@ end
                                                               be kept; 0. (the default) means NO cutoff -- every state on
                                                               the positive branch (`Bsplines.findPositiveBranchStart`,
                                                               i.e. everything but the unphysical Dirac sea) is kept.
+    + corePolarization        ::CorePolarization         ... Polarization of the closed core by the valence electrons in the
+                                                              Hamiltonian matrix, see InteractionStrength.corePolarization; the
+                                                              target levels must be generated with the same values.
     + printBefore              ::Bool                     ... True, if a summary is to be printed before the computation starts.
 """
 struct  Settings
@@ -133,6 +136,7 @@ struct  Settings
     kappaList                 ::Array{Int64,1}
     blochConstant              ::Float64
     continuumEnergyCutoff      ::Float64
+    corePolarization           ::CorePolarization
     printBefore                ::Bool
 end
 
@@ -142,7 +146,7 @@ end
     ... constructor for an `empty` instance of Rmatrix.Settings; a settings::Settings is returned.
 """
 function Settings()
-    Settings( nothing, Int64[-1, 1], 0., 0., false )
+    Settings( nothing, Int64[-1, 1], 0., 0., CorePolarization(), false )
 end
 
 
@@ -150,7 +154,7 @@ end
 `Rmatrix.Settings(set::Rmatrix.Settings;
                    boundaryRadius::Union{Nothing,Float64}=nothing,          kappaList::Union{Nothing,Array{Int64,1}}=nothing,
                    blochConstant::Union{Nothing,Float64}=nothing,           continuumEnergyCutoff::Union{Nothing,Float64}=nothing,
-                   printBefore::Union{Nothing,Bool}=nothing)`
+                   corePolarization::Union{Nothing,CorePolarization}=nothing,   printBefore::Union{Nothing,Bool}=nothing)`
 
     ... keyword copy-constructor for re-defining selected values of a settings::Rmatrix.Settings; a settings::Settings
         is returned.
@@ -158,15 +162,16 @@ end
 function Settings(set::Rmatrix.Settings;
     boundaryRadius::Union{Nothing,Float64}=nothing,              kappaList::Union{Nothing,Array{Int64,1}}=nothing,
     blochConstant::Union{Nothing,Float64}=nothing,                continuumEnergyCutoff::Union{Nothing,Float64}=nothing,
-    printBefore::Union{Nothing,Bool}=nothing)
+    corePolarization::Union{Nothing,CorePolarization}=nothing,    printBefore::Union{Nothing,Bool}=nothing)
 
     if  isnothing(boundaryRadius)          boundaryRadiusx         = set.boundaryRadius          else   boundaryRadiusx         = boundaryRadius          end
     if  isnothing(kappaList)               kappaListx              = set.kappaList               else   kappaListx              = kappaList               end
     if  isnothing(blochConstant)           blochConstantx          = set.blochConstant           else   blochConstantx          = blochConstant           end
     if  isnothing(continuumEnergyCutoff)   continuumEnergyCutoffx  = set.continuumEnergyCutoff   else   continuumEnergyCutoffx  = continuumEnergyCutoff   end
+    if  isnothing(corePolarization)        corePolarizationx       = set.corePolarization        else   corePolarizationx       = corePolarization        end
     if  isnothing(printBefore)             printBeforex            = set.printBefore             else   printBeforex            = printBefore             end
 
-    Settings( boundaryRadiusx, kappaListx, blochConstantx, continuumEnergyCutoffx, printBeforex )
+    Settings( boundaryRadiusx, kappaListx, blochConstantx, continuumEnergyCutoffx, corePolarizationx, printBeforex )
 end
 
 
@@ -176,6 +181,7 @@ function Base.show(io::IO, settings::Rmatrix.Settings)
     println(io, "kappaList:               $(settings.kappaList)  ")
     println(io, "blochConstant:           $(settings.blochConstant)  ")
     println(io, "continuumEnergyCutoff:   $(settings.continuumEnergyCutoff)  ")
+    println(io, "corePolarization:        $(settings.corePolarization)  ")
     println(io, "printBefore:             $(settings.printBefore)  ")
 end
 

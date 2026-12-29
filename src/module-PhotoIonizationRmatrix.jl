@@ -57,8 +57,8 @@
 module PhotoIonizationRmatrix
 
 
-using  ..AngularMomentum, ..Basics, ..Bsplines, ..Defaults, ..ManyElectron, ..Nuclear, ..PhotoEmission, ..Radial, ..RadialIntegrals,
-       ..Rmatrix
+using  ..AngularMomentum, ..Basics, ..Bsplines, ..Defaults, ..Hamiltonian, ..InteractionStrength, ..ManyElectron, ..Nuclear,
+       ..PhotoEmission, ..Radial, ..RadialIntegrals, ..Rmatrix, ..SpinAngular
 
 
 """
@@ -79,6 +79,10 @@ using  ..AngularMomentum, ..Basics, ..Bsplines, ..Defaults, ..ManyElectron, ..Nu
     + correlationMaxL         ::Int64                    ... Largest orbital angular momentum l in these pairs.
     + coreExchange            ::Bool                     ... True, if the exchange with the closed subshells is to be included in the
                                                               Coulomb-gauge amplitude; see `computeCoreExchangeAmplitude`.
+    + corePolarization        ::CorePolarization         ... Polarization of the closed core by the valence electrons, in the
+                                                              Hamiltonian and, for E1, in the amplitudes of both gauges
+                                                              (`computeCorePolarizationAmplitude`). The target levels must be
+                                                              generated with the same AsfSettings.corePolarization.
     + multipole                ::Basics.EmMultipole       ... The radiation multipole, `Basics.E1` by default.
     + printBefore              ::Bool                     ... True, if a summary is to be printed before the computation starts.
 """
@@ -90,6 +94,7 @@ struct  Settings
     correlationCutoff          ::Float64
     correlationMaxL            ::Int64
     coreExchange               ::Bool
+    corePolarization           ::CorePolarization
     multipole                  ::Basics.EmMultipole
     printBefore                ::Bool
 end
@@ -100,7 +105,7 @@ end
     ... constructor for an `empty` instance of PhotoIonizationRmatrix.Settings; a settings::Settings is returned.
 """
 function Settings()
-    Settings( nothing, Int64[-1, 1], 0., 0., 0., 2, false, Basics.E1, false )
+    Settings( nothing, Int64[-1, 1], 0., 0., 0., 2, false, CorePolarization(), Basics.E1, false )
 end
 
 
@@ -109,8 +114,8 @@ end
                    boundaryRadius::Union{Nothing,Float64}=nothing,          kappaList::Union{Nothing,Array{Int64,1}}=nothing,
                    blochConstant::Union{Nothing,Float64}=nothing,           continuumEnergyCutoff::Union{Nothing,Float64}=nothing,
                    correlationCutoff::Union{Nothing,Float64}=nothing,       correlationMaxL::Union{Nothing,Int64}=nothing,
-                   coreExchange::Union{Nothing,Bool}=nothing,               multipole::Union{Nothing,Basics.EmMultipole}=nothing,
-                   printBefore::Union{Nothing,Bool}=nothing)`
+                   coreExchange::Union{Nothing,Bool}=nothing,               corePolarization::Union{Nothing,CorePolarization}=nothing,
+                   multipole::Union{Nothing,Basics.EmMultipole}=nothing,    printBefore::Union{Nothing,Bool}=nothing)`
 
     ... keyword copy-constructor for re-defining selected values of a settings::PhotoIonizationRmatrix.Settings;
         a settings::Settings is returned.
@@ -119,8 +124,8 @@ function Settings(set::PhotoIonizationRmatrix.Settings;
     boundaryRadius::Union{Nothing,Float64}=nothing,              kappaList::Union{Nothing,Array{Int64,1}}=nothing,
     blochConstant::Union{Nothing,Float64}=nothing,                continuumEnergyCutoff::Union{Nothing,Float64}=nothing,
     correlationCutoff::Union{Nothing,Float64}=nothing,            correlationMaxL::Union{Nothing,Int64}=nothing,
-    coreExchange::Union{Nothing,Bool}=nothing,                    multipole::Union{Nothing,Basics.EmMultipole}=nothing,
-    printBefore::Union{Nothing,Bool}=nothing)
+    coreExchange::Union{Nothing,Bool}=nothing,                    corePolarization::Union{Nothing,CorePolarization}=nothing,
+    multipole::Union{Nothing,Basics.EmMultipole}=nothing,         printBefore::Union{Nothing,Bool}=nothing)
 
     if  isnothing(boundaryRadius)          boundaryRadiusx         = set.boundaryRadius          else   boundaryRadiusx         = boundaryRadius          end
     if  isnothing(kappaList)               kappaListx              = set.kappaList               else   kappaListx              = kappaList               end
@@ -129,11 +134,12 @@ function Settings(set::PhotoIonizationRmatrix.Settings;
     if  isnothing(correlationCutoff)       correlationCutoffx      = set.correlationCutoff       else   correlationCutoffx      = correlationCutoff       end
     if  isnothing(correlationMaxL)         correlationMaxLx        = set.correlationMaxL         else   correlationMaxLx        = correlationMaxL         end
     if  isnothing(coreExchange)            coreExchangex           = set.coreExchange            else   coreExchangex           = coreExchange            end
+    if  isnothing(corePolarization)        corePolarizationx       = set.corePolarization        else   corePolarizationx       = corePolarization        end
     if  isnothing(multipole)               multipolex              = set.multipole               else   multipolex              = multipole               end
     if  isnothing(printBefore)             printBeforex            = set.printBefore             else   printBeforex            = printBefore             end
 
     Settings( boundaryRadiusx, kappaListx, blochConstantx, continuumEnergyCutoffx, correlationCutoffx, correlationMaxLx,
-              coreExchangex, multipolex, printBeforex )
+              coreExchangex, corePolarizationx, multipolex, printBeforex )
 end
 
 
@@ -146,6 +152,7 @@ function Base.show(io::IO, settings::PhotoIonizationRmatrix.Settings)
     println(io, "correlationCutoff:       $(settings.correlationCutoff)  ")
     println(io, "correlationMaxL:         $(settings.correlationMaxL)  ")
     println(io, "coreExchange:            $(settings.coreExchange)  ")
+    println(io, "corePolarization:        $(settings.corePolarization)  ")
     println(io, "multipole:               $(settings.multipole)  ")
     println(io, "printBefore:             $(settings.printBefore)  ")
 end
@@ -211,6 +218,12 @@ function computeCrossSections(initialLevel::Level, targetLevels::Array{Level,1},
         ampBabushkin = PhotoEmission.amplitude(Absorption(), settings.multipole, Babushkin, omega, poleLevel, initialLevel, grid)
         if  settings.coreExchange
             ampCoulomb = ampCoulomb + computeCoreExchangeAmplitude(poleLevel, initialLevel, exchanged, settings.multipole, omega, grid)
+        end
+        if  settings.corePolarization.doApply
+            cp           = settings.corePolarization
+            mp           = settings.multipole
+            ampCoulomb   = ampCoulomb   + computeCorePolarizationAmplitude(poleLevel, initialLevel, mp, Coulomb,   omega, cp, grid)
+            ampBabushkin = ampBabushkin + computeCorePolarizationAmplitude(poleLevel, initialLevel, mp, Babushkin, omega, cp, grid)
         end
 
         if      ii == 1                  deltaE = eigen.values[openIdx[2]]     - eigen.values[k]
@@ -287,7 +300,7 @@ function computeCrossSectionsResolved(initialLevel::Level, targetLevels::Array{L
     any(photonEnergies .<= 0.)   &&   error("PhotoIonizationRmatrix.computeCrossSectionsResolved(): photon energies must be positive.")
     checkSharedOrbitals(initialLevel, inner.basis, grid)
     dipole    = computePoleAmplitudes(initialLevel, finalSymmetry, inner, photonEnergies, settings.multipole, grid;
-                                      coreExchange=settings.coreExchange)
+                                      coreExchange=settings.coreExchange, corePolarization=settings.corePolarization)
 
     gi      = Basics.twice(initialLevel.J) + 1.0
     results = ResolvedCrossSection[]
@@ -351,6 +364,40 @@ end
 
 
 """
+`PhotoIonizationRmatrix.checkCorePolarization(targetLevels::Array{Level,1}, nm::Nuclear.Model, grid::Radial.Grid,
+                                              cp::Basics.CorePolarization)`
+    ... checks that the target levels are consistent with the given core polarization: the core must be closed in all their CSF, and their
+        energies must be those of the Hamiltonian with this core polarization. Otherwise, the thresholds and the poles of the inner region
+        would not belong together. An error is raised if they are inconsistent; nothing is returned.
+"""
+function checkCorePolarization(targetLevels::Array{Level,1}, nm::Nuclear.Model, grid::Radial.Grid, cp::Basics.CorePolarization)
+    cp.doApply   ||   return( nothing )
+    asfSettings = AsfSettings(AsfSettings(), corePolarization=cp)
+    for  tl in targetLevels
+        basis = tl.basis;    symmetry = LevelSymmetry(tl.J, tl.parity)
+        for  shell in cp.coreShells
+            idx = findall( sh -> sh.n == shell.n   &&   Basics.subshell_l(sh) == shell.l, basis.subshells )
+            all( csf -> sum(csf.occupation[idx]; init=0) == 4*shell.l + 2, basis.csfs )   ||
+                error("PhotoIonizationRmatrix.checkCorePolarization(): the shell $shell of the polarizable core is not closed in all CSF " *
+                      "of the target levels.")
+        end
+        idx    = findall( csf -> LevelSymmetry(csf.J, csf.parity) == symmetry, basis.csfs )
+        matrix = Hamiltonian.setupMatrix(symmetry, basis, nm, grid, asfSettings, InteractionStrength.XLCache())
+        energy = 0.
+        for  (r, i) in enumerate(idx),  (s, j) in enumerate(idx)
+            energy = energy + tl.mc[i] * tl.mc[j] * matrix[min(r,s), max(r,s)]
+        end
+        abs(energy - tl.energy) > 1.0e-3   &&
+            error("PhotoIonizationRmatrix.checkCorePolarization(): a target level of symmetry $symmetry has the energy $(tl.energy) " *
+                  "Hartree, but the Hamiltonian with settings.corePolarization gives $energy Hartree. Generate the target levels with the " *
+                  "same AsfSettings.corePolarization.")
+    end
+
+    return( nothing )
+end
+
+
+"""
 `PhotoIonizationRmatrix.checkSharedOrbitals(initialLevel::Level, basis::Basis, grid::Radial.Grid)`
     ... compares the orbitals of the initial level with those of the final states in `basis`. Orbitals with the same label are taken as
         equal in the dipole amplitudes, so that different functions, or functions of opposite sign, would give wrong amplitudes
@@ -406,18 +453,49 @@ end
 
 
 """
+`PhotoIonizationRmatrix.computeCorePolarizationAmplitude(finalLevel::Level, initialLevel::Level, multipole::Basics.EmMultipole,
+                                                         gauge::EmGauge, omega::Float64, cp::Basics.CorePolarization, grid::Radial.Grid)`
+    ... computes the part of the absorption amplitude that is due to the dipole moment which the valence electrons induce in the core; see
+        `InteractionStrength.MabCorePolarization`. It has the phase and normalization of `PhotoEmission.amplitude(Absorption(), ...)` and
+        contributes to E1 only. An amplitude::ComplexF64 is returned, which is to be added to the amplitude of the same gauge.
+"""
+function computeCorePolarizationAmplitude(finalLevel::Level, initialLevel::Level, multipole::Basics.EmMultipole, gauge::EmGauge,
+                                          omega::Float64, cp::Basics.CorePolarization, grid::Radial.Grid)
+    subshells = Basics.merge(finalLevel.basis.subshells, initialLevel.basis.subshells)
+    fLevel    = finalLevel.basis.subshells   == subshells   ?   finalLevel     :   Level(finalLevel, subshells)
+    iLevel    = initialLevel.basis.subshells == subshells   ?   initialLevel   :   Level(initialLevel, subshells)
+    operator  = SpinAngular.OneParticleOperator(multipole.L, Basics.multipoleParity(multipole));    amplitude = ComplexF64(0.)
+    # As in PhotoEmission.amplitude, the absorption amplitude is that of the emission with exchanged levels, so that coeff.a belongs to the
+    # initial level.
+    for  (r, csfi) in enumerate(iLevel.basis.csfs),  (s, csff) in enumerate(fLevel.basis.csfs)
+        LevelSymmetry(csfi.J, csfi.parity) == LevelSymmetry(iLevel.J, iLevel.parity)   ||   continue
+        LevelSymmetry(csff.J, csff.parity) == LevelSymmetry(fLevel.J, fLevel.parity)   ||   continue
+        for  coeff in SpinAngular.computeCoefficients(operator, csfi, csff, subshells)
+            strength  = InteractionStrength.MabCorePolarization(multipole, gauge, omega, fLevel.basis.orbitals[coeff.b],
+                                                                iLevel.basis.orbitals[coeff.a], grid, cp; orientation=-1.0)
+            amplitude = amplitude + iLevel.mc[r] * fLevel.mc[s] * coeff.T * strength *
+                                    sqrt( (Basics.twice(iLevel.J) + 1) / (Basics.subshell_2j(coeff.a) + 1) )
+        end
+    end
+
+    return( amplitude )
+end
+
+
+"""
 `PhotoIonizationRmatrix.computePoleAmplitudes(initialLevel::Level, finalSymmetry::Basics.LevelSymmetry, inner::NamedTuple,
                                               photonEnergies::Array{Float64,1}, multipole::Basics.EmMultipole, grid::Radial.Grid;
-                                              coreExchange::Bool=false)`
+                                              coreExchange::Bool=false, corePolarization::CorePolarization=CorePolarization())`
     ... computes the absorption amplitudes from `initialLevel` to all poles of the inner region (`generateInnerRegion`) as a function of
         the photon energy. They are calculated for the individual CSF at the lowest, middle and highest of the given photon energies,
         and by quadratic interpolation in between; for a single photon energy, there is no interpolation. With `coreExchange`, the
-        exchange with the closed subshells is included in the Coulomb gauge (`computeCoreExchangeAmplitude`). A function
+        exchange with the closed subshells is included in the Coulomb gauge (`computeCoreExchangeAmplitude`), and with
+        `corePolarization` the dipole moment of the core in both gauges (`computeCorePolarizationAmplitude`). A function
         `(gauge::EmGauge, omega::Float64) -> amplitudes::Vector{ComplexF64}` is returned, with one amplitude per pole.
 """
 function computePoleAmplitudes(initialLevel::Level, finalSymmetry::Basics.LevelSymmetry, inner::NamedTuple,
                                photonEnergies::Array{Float64,1}, multipole::Basics.EmMultipole, grid::Radial.Grid;
-                               coreExchange::Bool=false)
+                               coreExchange::Bool=false, corePolarization::CorePolarization=CorePolarization())
     low, high = extrema(photonEnergies)
     nodes     = high - low < 1.0e-6 * high   ?   [low]   :   [low, (low + high)/2, high]
     vectors   = reduce(hcat, inner.eigen.vectors)
@@ -433,6 +511,10 @@ function computePoleAmplitudes(initialLevel::Level, finalSymmetry::Basics.LevelS
             ampCsf[r] = PhotoEmission.amplitude(Absorption(), multipole, gauge, omega, level, initialLevel, grid)
             if  coreExchange   &&   gauge == Coulomb
                 ampCsf[r] = ampCsf[r] + computeCoreExchangeAmplitude(level, initialLevel, exchanged, multipole, omega, grid)
+            end
+            if  corePolarization.doApply
+                ampCsf[r] = ampCsf[r] + computeCorePolarizationAmplitude(level, initialLevel, multipole, gauge, omega, corePolarization,
+                                                                         grid)
             end
         end
         amplitudes[(gauge, n)] = transpose(vectors) * ampCsf
@@ -604,6 +686,7 @@ function generateInnerRegion(targetLevels::Array{Level,1}, finalSymmetry::Basics
     channels   = Rmatrix.determineChannels(targetLevels, finalSymmetry, rSettings)
     length(channels) == 0   &&   error("PhotoIonizationRmatrix.generateInnerRegion(): no channel reaches symmetry $finalSymmetry from " *
                                         "the given target levels with settings.kappaList = $(settings.kappaList).")
+    checkCorePolarization(targetLevels, nm, grid, settings.corePolarization)
     primitives = Bsplines.generatePrimitives(grid)
 
     if  all( tl.basis.NoElectrons == 1   for  tl in targetLevels )
@@ -667,7 +750,8 @@ end
 """
 function innerRegionSettings(settings::PhotoIonizationRmatrix.Settings)
     return( Rmatrix.Settings( Rmatrix.Settings(); boundaryRadius=settings.boundaryRadius, kappaList=settings.kappaList,
-                              blochConstant=settings.blochConstant, continuumEnergyCutoff=settings.continuumEnergyCutoff ) )
+                              blochConstant=settings.blochConstant, continuumEnergyCutoff=settings.continuumEnergyCutoff,
+                              corePolarization=settings.corePolarization ) )
 end
 
 end # module
