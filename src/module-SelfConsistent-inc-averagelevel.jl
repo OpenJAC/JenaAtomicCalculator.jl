@@ -68,14 +68,14 @@ end
 
 
 """
-`SelfConsistent.corePolarizedPotential(potential::Radial.Potential, cp::Basics.CorePolarization)`
-    ... adds the core-polarization potential V_p(r) of a valence electron, cf. InteractionStrength.corePolarization, to the given nuclear
-        potential. A potential::Radial.Potential is returned.
+`SelfConsistent.corePolarizedPotential(potential::Radial.Potential, cp::Basics.CorePolarization, l::Int64)`
+    ... adds the core-polarization potential V_p(r) of a valence electron with orbital angular momentum l, cf.
+        InteractionStrength.corePolarization, to the given nuclear potential. A potential::Radial.Potential is returned.
 """
-function corePolarizedPotential(potential::Radial.Potential, cp::Basics.CorePolarization)
-    Zr = copy(potential.Zr);    grid = potential.grid
+function corePolarizedPotential(potential::Radial.Potential, cp::Basics.CorePolarization, l::Int64)
+    Zr = copy(potential.Zr);    grid = potential.grid;    rc = Basics.extractCoreRadius(cp, l)
     for  i = 2:length(Zr)
-        Zr[i] = Zr[i] + 0.5 * cp.coreAlpha * InteractionStrength.corePolarizationField(grid.r[i], cp)^2 * grid.r[i]
+        Zr[i] = Zr[i] + 0.5 * cp.coreAlpha * InteractionStrength.corePolarizationField(grid.r[i], rc)^2 * grid.r[i]
     end
 
     return( Radial.Potential(potential.name * " with core polarization", Zr, grid) )
@@ -275,7 +275,12 @@ function solveAverageLevelField(basis::Basis, nuclearModel::Nuclear.Model, primi
     nucPot  = Nuclear.nuclearPotential(nuclearModel, primitives.grid)
     meanOcc = Basics.extractMeanOccupation(basis)
     corePol = settings.corePolarization
-    valencePot = corePol.doApply   ?   SelfConsistent.corePolarizedPotential(nucPot, corePol)   :   nucPot
+    valencePots = Dict{Int64,Radial.Potential}()        # the nuclear potential with the core polarization, for each l
+    if  corePol.doApply
+        for  l in unique( [Basics.subshell_l(sh)   for  sh in basis.subshells] )
+            valencePots[l] = SelfConsistent.corePolarizedPotential(nucPot, corePol, l)
+        end
+    end
 
     # bVectors is the SOLE canonical orbital state from here on; initialized once from the starting
     # (hydrogenic) guess, then updated ONLY from diagonalization, never re-fit from a tabulated form.
@@ -373,7 +378,7 @@ function solveAverageLevelField(basis::Basis, nuclearModel::Nuclear.Model, primi
             end
             print(">> Refine $subshell orbital with mean occ = $occ ... ")
 
-            orbitalPot = InteractionStrength.isCorePolarized(corePol, subshell)   ?   valencePot   :   nucPot
+            orbitalPot = InteractionStrength.isCorePolarized(corePol, subshell)   ?   valencePots[Basics.subshell_l(subshell)]   :   nucPot
             matrix = SelfConsistent.computeFockMatrix(subshell, coeffs2p, bVectors, primitives, orbitalPot,
                                                               storage, occ, tensorCaches;
                                                               directKernels=directKernels,

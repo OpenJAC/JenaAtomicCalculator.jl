@@ -185,7 +185,8 @@ end
 """
 `InteractionStrength.corePolarization(a::Orbital, b::Orbital, grid::Radial.Grid, cp::Basics.CorePolarization)`
     ... computes the one-electron matrix element <a| V_p |b> of the core-polarization potential V_p(r) = - alpha_c W(r)^2 / (2 r^4) for two
-        valence orbitals a, b. The cutoff W(r) = 1 - exp(-(r/r_c)^3) removes the potential inside the core.
+        valence orbitals a, b. The cutoff W(r) = 1 - exp(-(r/r_c)^3) removes the potential inside the core, where r_c may depend on the
+        orbital angular momentum of the valence electron (cp.coreRadii).
 
         The potential is the one-electron part of the operator V = - alpha_c/2 |F|^2, where F = sum_i W(r_i) r_i / r_i^3 is the field of all
         valence electrons at the core; the two-electron part is given by `XL_CorePolarization`, and the dipole moment that is induced in the
@@ -200,9 +201,9 @@ function corePolarization(a::Orbital, b::Orbital, grid::Radial.Grid, cp::Basics.
     a.subshell.kappa == b.subshell.kappa   ||   return( 0. )
     InteractionStrength.isCorePolarized(cp, a.subshell, b.subshell)   ||   return( 0. )
 
-    wa = 0.
+    rc = InteractionStrength.corePolarizationRadius(cp, a.subshell, b.subshell);    wa = 0.
     for  i = 2:min(length(a.P), length(b.P))
-        f  = InteractionStrength.corePolarizationField(grid.r[i], cp)
+        f  = InteractionStrength.corePolarizationField(grid.r[i], rc)
         wa = wa + (a.P[i] * b.P[i] + a.Q[i] * b.Q[i]) * f^2 * grid.wr[i]
     end
 
@@ -211,12 +212,34 @@ end
 
 
 """
-`InteractionStrength.corePolarizationField(r::Float64, cp::Basics.CorePolarization)`
+`InteractionStrength.corePolarizationField(r::Float64, rc::Float64)`
     ... computes the radial field W(r) / r^2 of one electron at the polarizable core, where W(r) = 1 - exp(-(r/r_c)^3) and r > 0. A
         value::Float64 is returned.
 """
+function corePolarizationField(r::Float64, rc::Float64)
+    return( -expm1( -(r/rc)^3 ) / r^2 )
+end
+
+
+"""
+`InteractionStrength.corePolarizationField(r::Float64, cp::Basics.CorePolarization)`
+    ... computes this field for a core polarization with one radius for all valence electrons. An error is raised if cp has individual
+        radii, since the field then depends on the orbital. A value::Float64 is returned.
+"""
 function corePolarizationField(r::Float64, cp::Basics.CorePolarization)
-    return( -expm1( -(r/cp.coreRadius)^3 ) / r^2 )
+    length(cp.coreRadii) == 0   ||   error("InteractionStrength.corePolarizationField(): the core polarization has individual radii for " *
+                                           "the valence electrons, so that the radius must be given explicitly.")
+    return( InteractionStrength.corePolarizationField(r, cp.coreRadius) )
+end
+
+
+"""
+`InteractionStrength.corePolarizationRadius(cp::Basics.CorePolarization, a::Subshell, b::Subshell)`
+    ... determines the core radius for a matrix element between the valence subshells a and b, i.e. the mean value of their individual radii
+        (`Basics.extractCoreRadius`). A radius::Float64 is returned.
+"""
+function corePolarizationRadius(cp::Basics.CorePolarization, a::Subshell, b::Subshell)
+    return( (Basics.extractCoreRadius(cp, Basics.subshell_l(a)) + Basics.extractCoreRadius(cp, Basics.subshell_l(b))) / 2 )
 end
 
 
@@ -394,7 +417,7 @@ end
 """
 function isCorePolarized(cp::Basics.CorePolarization, subshells::Subshell...)
     cp.doApply   ||   return( false )
-    if  length(cp.coreShells) == 0   ||   cp.coreAlpha < 0.   ||   cp.coreRadius <= 0.
+    if  length(cp.coreShells) == 0   ||   cp.coreAlpha < 0.   ||   cp.coreRadius <= 0.   ||   any(cp.coreRadii .<= 0.)
         error("InteractionStrength.isCorePolarized(): core polarization needs the closed shells of the core, a polarizability >= 0 and a " *
               "core radius > 0; found $cp")
     end
@@ -416,6 +439,8 @@ end
 
         Both electric gauges are supported. The Coulomb form follows from the commutator of the Dirac Hamiltonian with this dipole moment,
         and for two eigenfunctions of one local potential it agrees with the Babushkin form if omega is the difference of their energies.
+        If the core radii of a and b differ, the polarization potential does not commute with r, and the Coulomb form contains this
+        commutator as well, i.e. the potential difference V_b - V_a times r + g(r).
         The long-wavelength limit j_1(qr) = qr/3 is applied, since g(r) is small outside the core. For multipoles other than E1, there is
         no contribution. A value::Float64 is returned.
 """
@@ -427,19 +452,30 @@ function MabCorePolarization(mp::EmMultipole, gauge::EmGauge, omega::Float64, a:
     kapa = a.subshell.kappa;    kapb = b.subshell.kappa;    q = omega / Defaults.getDefaults("speed of light: c")
     JohnsonI = AngularMomentum.JohnsonI(kapa, kapb, AngularJ64(1))
     mtp      = min(length(a.P), length(b.P));               wa = 0.
+    rc       = InteractionStrength.corePolarizationRadius(cp, a.subshell, b.subshell)
 
     if      gauge == Basics.Babushkin
         eps = !isnothing(orientation)   ?   orientation   :   ( a.energy <= b.energy   ?   1.0   :   -1.0 )
         for  i = 2:mtp
-            g  = - cp.coreAlpha * InteractionStrength.corePolarizationField(grid.r[i], cp)
+            g  = - cp.coreAlpha * InteractionStrength.corePolarizationField(grid.r[i], rc)
             wa = wa + eps * q * g * (a.P[i] * b.P[i] + a.Q[i] * b.Q[i]) * grid.wr[i]
         end
     elseif  gauge == Basics.Coulomb
         for  i = 2:mtp
-            r  = grid.r[i];    rc = cp.coreRadius
-            g  = - cp.coreAlpha * InteractionStrength.corePolarizationField(r, cp)
+            r  = grid.r[i]
+            g  = - cp.coreAlpha * InteractionStrength.corePolarizationField(r, rc)
             gp = - cp.coreAlpha * 3 * exp( -(r/rc)^3 ) / rc^3  -  2g / r                            # the derivative dg/dr
             wa = wa + ( gp * (a.P[i] * b.Q[i] - a.Q[i] * b.P[i])  -  (kapa-kapb) * g/r * (a.P[i] * b.Q[i] + a.Q[i] * b.P[i]) ) * grid.wr[i]
+        end
+        rca = InteractionStrength.corePolarizationRadius(cp, a.subshell, a.subshell)
+        rcb = InteractionStrength.corePolarizationRadius(cp, b.subshell, b.subshell)
+        if  rca != rcb
+            for  i = 2:mtp
+                r  = grid.r[i];    g = - cp.coreAlpha * InteractionStrength.corePolarizationField(r, rc)
+                fa = InteractionStrength.corePolarizationField(r, rca);    fb = InteractionStrength.corePolarizationField(r, rcb)
+                dV = - 0.5 * cp.coreAlpha * (fb^2 - fa^2)
+                wa = wa + dV * (r + g) * (a.P[i] * b.P[i] + a.Q[i] * b.Q[i]) * grid.wr[i] / Defaults.getDefaults("speed of light: c")
+            end
         end
     else
         error("InteractionStrength.MabCorePolarization(): the multipole $mp has the Coulomb and Babushkin forms only; found $gauge.")
@@ -1623,9 +1659,9 @@ function XL_CorePolarization(L::Int64, a::Orbital, b::Orbital, c::Orbital, d::Or
     end
 
     function fieldIntegral(x::Orbital, y::Orbital)
-        wa = 0.
+        rc = InteractionStrength.corePolarizationRadius(cp, x.subshell, y.subshell);    wa = 0.
         for  i = 2:min(length(x.P), length(y.P))
-            wa = wa + (x.P[i] * y.P[i] + x.Q[i] * y.Q[i]) * InteractionStrength.corePolarizationField(grid.r[i], cp) * grid.wr[i]
+            wa = wa + (x.P[i] * y.P[i] + x.Q[i] * y.Q[i]) * InteractionStrength.corePolarizationField(grid.r[i], rc) * grid.wr[i]
         end
         return( wa )
     end

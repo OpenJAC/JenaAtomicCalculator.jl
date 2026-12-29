@@ -342,7 +342,7 @@ function  Base.:(==)(seta::AsfSettings, setb::AsfSettings)
     #   qedModel
     cpa = seta.corePolarization;    cpb = setb.corePolarization
     if  (cpa.doApply, cpa.coreAlpha, cpa.coreRadius)  !=  (cpb.doApply, cpb.coreAlpha, cpb.coreRadius)   ||
-        cpa.coreShells        !=  cpb.coreShells                  return( false )    end
+        cpa.coreShells        !=  cpb.coreShells   ||   cpa.coreRadii  !=  cpb.coreRadii                     return( false )    end
     #   jjLS
     
         return( true )

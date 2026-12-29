@@ -921,12 +921,15 @@ end
     + coreAlpha        ::Float64             ... Polarizibility of the ionic core.
     + coreRadius       ::Float64             ... Radius of the ionic core.
     + coreShells       ::Array{Shell,1}      ... Shells of the ionic core
+    + coreRadii        ::Array{Float64,1}    ... Individual radii for the valence electrons with l = 0, 1, 2, ...; coreRadius applies to all
+                                                 l beyond this list, and thus to all electrons if the list is empty (default).
 """
 struct  CorePolarization
     doApply            ::Bool     
     coreAlpha          ::Float64 
     coreRadius         ::Float64
     coreShells         ::Array{Shell,1} 
+    coreRadii          ::Array{Float64,1}
 end 
 
 export  CorePolarization
@@ -937,7 +940,17 @@ export  CorePolarization
         A `corePolarization::Basics.CorePolarization` is returned.
 """
 function CorePolarization()
-    CorePolarization(false, 0., 0., Shell[])
+    CorePolarization(false, 0., 0., Shell[], Float64[])
+end
+
+
+"""
+`Basics.CorePolarization(doApply::Bool, coreAlpha::Float64, coreRadius::Float64, coreShells::Array{Shell,1})`
+    ... constructor for a core polarization with the same radius for all valence electrons. A `corePolarization::Basics.CorePolarization` is
+        returned.
+"""
+function CorePolarization(doApply::Bool, coreAlpha::Float64, coreRadius::Float64, coreShells::Array{Shell,1})
+    CorePolarization(doApply, coreAlpha, coreRadius, coreShells, Float64[])
 end
 
 
@@ -952,7 +965,18 @@ function Base.string(cp::CorePolarization)
     if  cp.doApply  sa = "Apply "   else    sa = "Do not apply "     end
     sa = sa * "core-polarization with alpha_c = $(cp.coreAlpha) a.u., r_c = $(cp.coreRadius) a.u. " *
                 "core shells = $(cp.coreShells)."
+    if  length(cp.coreRadii) > 0    sa = sa * " Individual r_c = $(cp.coreRadii) a.u. for l = 0, 1, ..."    end
     return( sa )
+end
+
+
+"""
+`Basics.extractCoreRadius(cp::CorePolarization, l::Int64)`
+    ... extracts the core radius for a valence electron with orbital angular momentum l: cp.coreRadii[l+1] if it is given, and cp.coreRadius
+        otherwise. A radius::Float64 is returned.
+"""
+function extractCoreRadius(cp::CorePolarization, l::Int64)
+    return( l < length(cp.coreRadii)   ?   cp.coreRadii[l+1]   :   cp.coreRadius )
 end
 
 
