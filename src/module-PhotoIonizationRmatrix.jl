@@ -36,7 +36,8 @@
         (`ALField`); in one common local potential, they agree within 0.04 %. The agreement of about 1 % near 2.4 Ha with the 2s orbital
         of the default `DFSField` is therefore accidental and no measure of the accuracy. The Babushkin gauge is not affected.
         With `settings.coreExchange = true`, the missing term is added to the Coulomb amplitude (`computeCoreExchangeAmplitude`), and
-        the two gauges then agree for orbitals with exact exchange. It is not added by default.
+        the two gauges then agree for orbitals with exact exchange. It is not added by default. Since 29-Dec-2026, this term also
+        contains the orthogonality of the active electrons to the core and, with core polarization, the dipole moment of the core.
 
         TWO-ELECTRON SYSTEMS, 24-Dec-2026.  If all targets have one electron, the target orbitals, the free electron and the initial
         level use ONE set of orbitals, the eigenfunctions of the bare nucleus in the box, with one label `nl_j` per function
@@ -77,8 +78,9 @@ using  ..AngularMomentum, ..Basics, ..Bsplines, ..Defaults, ..Hamiltonian, ..Int
                                                               describe the correlation of the two electrons; 0. (the default) means
                                                               NO such CSF. Their number grows with the square of the box size.
     + correlationMaxL         ::Int64                    ... Largest orbital angular momentum l in these pairs.
-    + coreExchange            ::Bool                     ... True, if the exchange with the closed subshells is to be included in the
-                                                              Coulomb-gauge amplitude; see `computeCoreExchangeAmplitude`.
+    + coreExchange            ::Bool                     ... True, if the exchange with the closed subshells and the orthogonality to them
+                                                              are to be included in the Coulomb-gauge amplitude; see
+                                                              `computeCoreExchangeAmplitude`.
     + corePolarization        ::CorePolarization         ... Polarization of the closed core by the valence electrons, in the
                                                               Hamiltonian and, for E1, in the amplitudes of both gauges
                                                               (`computeCorePolarizationAmplitude`). The target levels must be
@@ -205,7 +207,8 @@ function computeCrossSections(initialLevel::Level, targetLevels::Array{Level,1},
                                       "least 3 are needed to estimate a local pole density. Enlarge settings." *
                                       "continuumEnergyCutoff or the boundary radius.")
 
-    exchanged = settings.coreExchange  ?  generateExchangeOrbitals(initialLevel, poleBasis, settings.multipole, grid)  :  nothing
+    exchanged = settings.coreExchange  ?  generateExchangeOrbitals(initialLevel, poleBasis, settings.multipole, nm, grid,
+                                                                   settings.corePolarization)  :  nothing
 
     gi      = Basics.twice(initialLevel.J) + 1.0
     results = CrossSection[]
@@ -217,7 +220,8 @@ function computeCrossSections(initialLevel::Level, targetLevels::Array{Level,1},
         ampCoulomb   = PhotoEmission.amplitude(Absorption(), settings.multipole, Coulomb,   omega, poleLevel, initialLevel, grid)
         ampBabushkin = PhotoEmission.amplitude(Absorption(), settings.multipole, Babushkin, omega, poleLevel, initialLevel, grid)
         if  settings.coreExchange
-            ampCoulomb = ampCoulomb + computeCoreExchangeAmplitude(poleLevel, initialLevel, exchanged, settings.multipole, omega, grid)
+            ampCoulomb = ampCoulomb + computeCoreExchangeAmplitude(poleLevel, initialLevel, exchanged, settings.multipole, omega,
+                                                                   settings.corePolarization, grid)
         end
         if  settings.corePolarization.doApply
             cp           = settings.corePolarization
@@ -299,7 +303,7 @@ function computeCrossSectionsResolved(initialLevel::Level, targetLevels::Array{L
     channels  = inner.channels
     any(photonEnergies .<= 0.)   &&   error("PhotoIonizationRmatrix.computeCrossSectionsResolved(): photon energies must be positive.")
     checkSharedOrbitals(initialLevel, inner.basis, grid)
-    dipole    = computePoleAmplitudes(initialLevel, finalSymmetry, inner, photonEnergies, settings.multipole, grid;
+    dipole    = computePoleAmplitudes(initialLevel, finalSymmetry, inner, photonEnergies, settings.multipole, nm, grid;
                                       coreExchange=settings.coreExchange, corePolarization=settings.corePolarization)
 
     gi      = Basics.twice(initialLevel.J) + 1.0
@@ -364,6 +368,55 @@ end
 
 
 """
+`PhotoIonizationRmatrix.applyCoreOperator(orbital::Orbital, coreOrbitals::Array{Orbital,1}, nm::Nuclear.Model, grid::Radial.Grid,
+                                          cp::Basics.CorePolarization)`
+    ... applies the nonlocal part of the one-electron Hamiltonian h of an active electron to an orbital that is orthogonal to the core:
+
+            X |a>  =  K |a>  -  sum_c |c> <c| h |a> ,
+
+        where K is the exchange with the closed subshells c (`applyCoreExchange`). The second term arises since an active electron cannot
+        occupy the core, so that h acts between the projectors 1 - sum_c |c><c| only. It would vanish if the core orbitals were
+        eigenfunctions of the same h, but these do not feel the polarization of the core. h contains the nucleus, the direct and the
+        exchange potential of the core and, if cp.doApply = true, the polarization potential; the interaction of the active electrons with
+        each other is not included. The result is not normalized; an xOrbital::Orbital with the label of the given orbital is returned.
+"""
+function applyCoreOperator(orbital::Orbital, coreOrbitals::Array{Orbital,1}, nm::Nuclear.Model, grid::Radial.Grid,
+                           cp::Basics.CorePolarization)
+    xOrbital = applyCoreExchange(orbital, coreOrbitals, grid);    P = copy(xOrbital.P);    Q = copy(xOrbital.Q)
+    any( core -> core.subshell.kappa == orbital.subshell.kappa, coreOrbitals )   ||   return( xOrbital )
+
+    # The local potential of h apart from the nucleus.
+    localV = zeros(length(orbital.P))
+    for  core in coreOrbitals
+        mtp = min( length(orbital.P), length(core.P) )
+        rho = (Basics.subshell_2j(core.subshell) + 1.0) .* (core.P[1:mtp].^2 .+ core.Q[1:mtp].^2)
+        localV .+= Bsplines.ykOnGrid(0, rho, 1, mtp, length(orbital.P), grid)[1:length(orbital.P)]
+    end
+    if  cp.doApply
+        rc = Basics.extractCoreRadius(cp, Basics.subshell_l(orbital.subshell))
+        for  i = 2:length(localV)
+            localV[i] = localV[i] - 0.5 * cp.coreAlpha * InteractionStrength.corePolarizationField(grid.r[i], rc)^2
+        end
+    end
+
+    potential = Nuclear.nuclearPotential(nm, grid)
+    for  core in coreOrbitals
+        core.subshell.kappa == orbital.subshell.kappa   ||   continue
+        mtp = min( length(orbital.P), length(core.P) );    wa = RadialIntegrals.GrantIab(core, orbital, grid, potential)
+        for  i = 2:mtp
+            wa = wa + ( core.P[i] * (localV[i] * orbital.P[i] + xOrbital.P[i]) +
+                        core.Q[i] * (localV[i] * orbital.Q[i] + xOrbital.Q[i]) ) * grid.wr[i]
+        end
+        P[1:mtp] .-= wa .* core.P[1:mtp]
+        Q[1:mtp] .-= wa .* core.Q[1:mtp]
+    end
+
+    return( Orbital(orbital.subshell, orbital.isBound, orbital.useStandardGrid, orbital.energy, P, Q, zeros(length(P)), zeros(length(Q)),
+                    orbital.grid) )
+end
+
+
+"""
 `PhotoIonizationRmatrix.checkCorePolarization(targetLevels::Array{Level,1}, nm::Nuclear.Model, grid::Radial.Grid,
                                               cp::Basics.CorePolarization)`
     ... checks that the target levels are consistent with the given core polarization: the core must be closed in all their CSF, and their
@@ -419,17 +472,22 @@ end
 
 """
 `PhotoIonizationRmatrix.computeCoreExchangeAmplitude(finalLevel::Level, initialLevel::Level, exchanged::NamedTuple,
-                                                     multipole::Basics.EmMultipole, omega::Float64, grid::Radial.Grid)`
-    ... computes the part of the Coulomb-gauge absorption amplitude that is due to the exchange with the closed subshells:
+                                                     multipole::Basics.EmMultipole, omega::Float64, cp::Basics.CorePolarization,
+                                                     grid::Radial.Grid)`
+    ... computes the part of the Coulomb-gauge absorption amplitude that is due to the closed subshells of the core:
 
             [ A_B(X f, i) - A_B(f, X i) ] / omega ,
 
-        where A_B is the Babushkin amplitude and X the exchange operator, applied to the active orbitals of the final (f) or the initial
-        level (i). A nonlocal potential does not commute with the position r, and the operator of the Coulomb gauge must then include
-        this commutator in order to be equivalent to the Babushkin gauge. X itself is taken from `generateExchangeOrbitals`.
+        where A_B is the Babushkin amplitude and X the nonlocal part of the one-electron Hamiltonian, applied to the active orbitals of
+        the final (f) or the initial level (i): the exchange with the core and the orthogonality to it; cf. `applyCoreOperator`. X does
+        not commute with the position r, and the operator of the Coulomb gauge must then include this commutator in order to be
+        equivalent to the Babushkin gauge. The orbitals X f and X i are taken from `generateExchangeOrbitals`. With core polarization,
+        A_B includes the dipole moment of the core (`computeCorePolarizationAmplitude`).
 
         ITS EFFECT:  For Be^+ (1s^2 2s) with `ALField` orbitals, the ratio of the Coulomb to the Babushkin cross section changes from
         0.88-0.94 to 1.003 for E1 at electron energies up to 5 Ha, and from 0.97-1.02 to 1.000-1.009 for E2.
+        For calcium with core polarization, the gauges differ by up to 6 % instead of 22 % between the threshold and 0.7 eV, apart from
+        12 % just below the 3d5p resonance, where the cross section is small.
 
         ITS LIMITS:  A_B/omega represents r (or its analogue for higher electric multipoles) up to relativistic corrections. The orbitals
         of the initial level must be generated with exact exchange as well, such as by `ALField`; with the default `DFSField`, the term
@@ -439,14 +497,17 @@ end
         An amplitude::ComplexF64 is returned, which is to be added to the Coulomb amplitude.
 """
 function computeCoreExchangeAmplitude(finalLevel::Level, initialLevel::Level, exchanged::NamedTuple,
-                                      multipole::Basics.EmMultipole, omega::Float64, grid::Radial.Grid)
+                                      multipole::Basics.EmMultipole, omega::Float64, cp::Basics.CorePolarization, grid::Radial.Grid)
     replaceOrbitals(level, orbitals) = Level(level.J, level.M, level.parity, level.index, level.energy, level.relativeOcc, true,
             ManyElectron.Basis(true, level.basis.NoElectrons, level.basis.subshells, level.basis.csfs, level.basis.coreSubshells, orbitals),
             level.mc)
-    xFinal   = PhotoEmission.amplitude(Absorption(), multipole, Babushkin, omega, replaceOrbitals(finalLevel, exchanged.final),
-                                       initialLevel, grid)
-    xInitial = PhotoEmission.amplitude(Absorption(), multipole, Babushkin, omega, finalLevel,
-                                       replaceOrbitals(initialLevel, exchanged.initial), grid)
+    xFinalLevel   = replaceOrbitals(finalLevel, exchanged.final);    xInitialLevel = replaceOrbitals(initialLevel, exchanged.initial)
+    xFinal   = PhotoEmission.amplitude(Absorption(), multipole, Babushkin, omega, xFinalLevel, initialLevel, grid)
+    xInitial = PhotoEmission.amplitude(Absorption(), multipole, Babushkin, omega, finalLevel, xInitialLevel, grid)
+    if  cp.doApply
+        xFinal   = xFinal   + computeCorePolarizationAmplitude(xFinalLevel, initialLevel, multipole, Babushkin, omega, cp, grid)
+        xInitial = xInitial + computeCorePolarizationAmplitude(finalLevel, xInitialLevel, multipole, Babushkin, omega, cp, grid)
+    end
 
     return( (xFinal - xInitial) / omega )
 end
@@ -484,8 +545,9 @@ end
 
 """
 `PhotoIonizationRmatrix.computePoleAmplitudes(initialLevel::Level, finalSymmetry::Basics.LevelSymmetry, inner::NamedTuple,
-                                              photonEnergies::Array{Float64,1}, multipole::Basics.EmMultipole, grid::Radial.Grid;
-                                              coreExchange::Bool=false, corePolarization::CorePolarization=CorePolarization())`
+                                              photonEnergies::Array{Float64,1}, multipole::Basics.EmMultipole, nm::Nuclear.Model,
+                                              grid::Radial.Grid; coreExchange::Bool=false,
+                                              corePolarization::CorePolarization=CorePolarization())`
     ... computes the absorption amplitudes from `initialLevel` to all poles of the inner region (`generateInnerRegion`) as a function of
         the photon energy. They are calculated for the individual CSF at the lowest, middle and highest of the given photon energies,
         and by quadratic interpolation in between; for a single photon energy, there is no interpolation. With `coreExchange`, the
@@ -494,13 +556,13 @@ end
         `(gauge::EmGauge, omega::Float64) -> amplitudes::Vector{ComplexF64}` is returned, with one amplitude per pole.
 """
 function computePoleAmplitudes(initialLevel::Level, finalSymmetry::Basics.LevelSymmetry, inner::NamedTuple,
-                               photonEnergies::Array{Float64,1}, multipole::Basics.EmMultipole, grid::Radial.Grid;
+                               photonEnergies::Array{Float64,1}, multipole::Basics.EmMultipole, nm::Nuclear.Model, grid::Radial.Grid;
                                coreExchange::Bool=false, corePolarization::CorePolarization=CorePolarization())
     low, high = extrema(photonEnergies)
     nodes     = high - low < 1.0e-6 * high   ?   [low]   :   [low, (low + high)/2, high]
     vectors   = reduce(hcat, inner.eigen.vectors)
     basis     = inner.basis;    M = AngularM64(finalSymmetry.J.num//finalSymmetry.J.den)
-    exchanged = coreExchange  ?  generateExchangeOrbitals(initialLevel, basis, multipole, grid)  :  nothing
+    exchanged = coreExchange  ?  generateExchangeOrbitals(initialLevel, basis, multipole, nm, grid, corePolarization)  :  nothing
 
     amplitudes = Dict{Tuple{EmGauge,Int64},Vector{ComplexF64}}()
     for  gauge in (Coulomb, Babushkin),  (n, omega) in enumerate(nodes)
@@ -510,7 +572,8 @@ function computePoleAmplitudes(initialLevel::Level, finalSymmetry::Basics.LevelS
             level     = Level(finalSymmetry.J, M, finalSymmetry.parity, r, initialLevel.energy + omega, 0., true, csfBasis, [1.0])
             ampCsf[r] = PhotoEmission.amplitude(Absorption(), multipole, gauge, omega, level, initialLevel, grid)
             if  coreExchange   &&   gauge == Coulomb
-                ampCsf[r] = ampCsf[r] + computeCoreExchangeAmplitude(level, initialLevel, exchanged, multipole, omega, grid)
+                ampCsf[r] = ampCsf[r] + computeCoreExchangeAmplitude(level, initialLevel, exchanged, multipole, omega, corePolarization,
+                                                                     grid)
             end
             if  corePolarization.doApply
                 ampCsf[r] = ampCsf[r] + computeCorePolarizationAmplitude(level, initialLevel, multipole, gauge, omega, corePolarization,
@@ -641,15 +704,17 @@ end
 
 
 """
-`PhotoIonizationRmatrix.generateExchangeOrbitals(initialLevel::Level, basis::Basis, multipole::Basics.EmMultipole, grid::Radial.Grid)`
-    ... applies the exchange operator (`applyCoreExchange`) of the common core to the orbitals of the initial level and to those of the
+`PhotoIonizationRmatrix.generateExchangeOrbitals(initialLevel::Level, basis::Basis, multipole::Basics.EmMultipole, nm::Nuclear.Model,
+                                                 grid::Radial.Grid, cp::Basics.CorePolarization)`
+    ... applies the nonlocal operator (`applyCoreOperator`) of the common core to the orbitals of the initial level and to those of the
         final states in `basis`. The core comprises the subshells that are fully occupied in all CSF of both; their own orbitals are
         kept, as they are never active.
 
         Raises an error if there is no such subshell or if the multipole is not electric, since `settings.coreExchange` would then have
         no meaning. An `(initial::Dict{Subshell,Orbital}, final::Dict{Subshell,Orbital})::NamedTuple` is returned.
 """
-function generateExchangeOrbitals(initialLevel::Level, basis::Basis, multipole::Basics.EmMultipole, grid::Radial.Grid)
+function generateExchangeOrbitals(initialLevel::Level, basis::Basis, multipole::Basics.EmMultipole, nm::Nuclear.Model,
+                                  grid::Radial.Grid, cp::Basics.CorePolarization)
     multipole.electric   ||   error("PhotoIonizationRmatrix.generateExchangeOrbitals(): settings.coreExchange applies to electric " *
                                     "multipoles only, not to $multipole.")
     closed(b) = [ sh   for  (i, sh) in enumerate(b.subshells)
@@ -658,7 +723,7 @@ function generateExchangeOrbitals(initialLevel::Level, basis::Basis, multipole::
     length(core) == 0   &&   error("PhotoIonizationRmatrix.generateExchangeOrbitals(): settings.coreExchange needs a subshell that is " *
                                    "fully occupied in the initial level and in all final states, but there is none.")
     exchange(orbitals) = ( coreOrbitals = Orbital[ orbitals[sh]   for  sh in core ];
-                           Dict{Subshell,Orbital}( sh => sh in core  ?  orb  :  applyCoreExchange(orb, coreOrbitals, grid)
+                           Dict{Subshell,Orbital}( sh => sh in core  ?  orb  :  applyCoreOperator(orb, coreOrbitals, nm, grid, cp)
                                                    for  (sh, orb) in orbitals ) )
 
     return( (initial=exchange(initialLevel.basis.orbitals), final=exchange(basis.orbitals)) )
