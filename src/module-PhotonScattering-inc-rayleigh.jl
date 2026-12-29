@@ -2,11 +2,11 @@
 `PhotonScattering.checkCompleteSpectrum(lines::Array{PhotonScattering.Line,1}, nm::Nuclear.Model, grid::Radial.Grid,
                                         settings::PhotonScattering.Settings)`
     ... to check, BEFORE any amplitude is evaluated, the complete one-electron spectrum in settings.gMultiplet for the given lines. It is
-        supported for ions with one electron as well as for the elastic (Rayleigh) scattering on closed-shell atoms and ions. For the
-        latter, all checks apply to each occupied orbital of the spectrum, whose energies determine the ionization thresholds.
+        supported for ions with one electron as well as for the Rayleigh and Raman scattering on atoms and ions with several electrons. For
+        the latter, all checks apply to each occupied orbital of the spectrum, whose energies determine the ionization thresholds.
 
-        An error is raised for open shells and inelastic scattering of several electrons, if the spectrum has no negative-energy states, if
-        a symmetry is missing, and for photon energies that suffice for pair creation. Warnings are given if the orbitals of the initial
+        An error is raised for the resonant scattering on several electrons, if the spectrum has no negative-energy states, if a symmetry is
+        missing, and for photon energies that suffice for pair creation. Warnings are given if the orbitals of the initial
         level do not belong to this spectrum, if E = E_orbital + omega_in lies so close to the ionization threshold that the box cannot hold
         the Rydberg states nearby, and if box or mesh do not represent the continuum at the energy E. Nothing is returned.
 """
@@ -36,6 +36,8 @@ function checkCompleteSpectrum(lines::Array{PhotonScattering.Line,1}, nm::Nuclea
 
         for  electron in electrons
             subshell = electron.basis.subshells[1];    energy = electron.energy + line.inPhotonEnergy
+            # A subshell that is occupied only in the final level cannot absorb the incoming photon.
+            if  level.basis.NoElectrons > 1  &&  !(subshell in PhotonScattering.occupiedSubshells(level))    continue    end
             if  level.basis.NoElectrons == 1    reference = level.energy
             else                                reference = level.basis.orbitals[subshell].energy
             end
@@ -146,27 +148,35 @@ end
 """
 `PhotonScattering.computeRayleighAmplitudesProperties(line::PhotonScattering.Line, nm::Nuclear.Model, grid::Radial.Grid,
                                                       settings::PhotonScattering.Settings; printout::Bool=true)`
-    ... to compute all channel amplitudes of one Rayleigh/Raman line and, from them, its total cross section. Each channel is one
-        combination of incoming multipole, outgoing multipole, intermediate symmetry, gauge and time ordering, and is evaluated by
-        PhotonScattering.rayleighAmplitude. A newLine::PhotonScattering.Line is returned with its channels and cross section
-        evaluated.
+    ... to compute all amplitudes of one Rayleigh/Raman line and, from them, its total and angle-differential cross sections. Each channel
+        is one combination of incoming multipole, outgoing multipole, intermediate symmetry, gauge and time ordering, and is evaluated by
+        PhotonScattering.rayleighAmplitude.
+
+        For several electrons and the complete spectrum of a single one in settings.gMultiplet, the rank-K amplitudes are obtained directly
+        from KramersHeisenberg.independentElectronAmplitudes(), for open and closed shells, and there are no channels. A
+        newLine::PhotonScattering.Line is returned with its amplitudes and cross sections evaluated.
 """
 function computeRayleighAmplitudesProperties(line::PhotonScattering.Line, nm::Nuclear.Model, grid::Radial.Grid,
                                              settings::PhotonScattering.Settings; printout::Bool=true)
     newChannels = PhotonScattering.Channel[]
-    for  channel in PhotonScattering.determineSecondOrderChannels(line.finalLevel, line.initialLevel, settings)
-        amplitude = PhotonScattering.rayleighAmplitude(channel, line.finalLevel, line.initialLevel, line.inPhotonEnergy,
-                                                        line.outPhotonEnergy, grid, settings; printout=printout)
-        push!( newChannels, PhotonScattering.Channel(channel.kappa, channel.inMultipole, channel.outMultipole, channel.gauge,
-                                                      channel.timeOrdering, channel.totalSymmetry, amplitude) )
+    if  line.initialLevel.basis.NoElectrons > 1  &&  KramersHeisenberg.isOneElectronSpectrum(settings.gMultiplet)
+        reduced = KramersHeisenberg.independentElectronAmplitudes(line.finalLevel, line.initialLevel, line.inPhotonEnergy,
+                                                                  settings.multipoles, settings.gauges, settings.gMultiplet, grid;
+                                                                  selfTolerance=settings.selfTolerance, printout=printout)
+    else
+        for  channel in PhotonScattering.determineSecondOrderChannels(line.finalLevel, line.initialLevel, settings)
+            amplitude = PhotonScattering.rayleighAmplitude(channel, line.finalLevel, line.initialLevel, line.inPhotonEnergy,
+                                                            line.outPhotonEnergy, grid, settings; printout=printout)
+            push!( newChannels, PhotonScattering.Channel(channel.kappa, channel.inMultipole, channel.outMultipole, channel.gauge,
+                                                          channel.timeOrdering, channel.totalSymmetry, amplitude) )
+        end
+        reduced = PhotonScattering.reducedAmplitudes(newChannels, line.finalLevel, line.initialLevel)
     end
 
-    crossSection = PhotonScattering.rayleighCrossSection(newChannels, line.finalLevel, line.initialLevel, line.inPhotonEnergy,
-                                                         line.outPhotonEnergy)
-    observables  = PhotonScattering.secondOrderObservables(newChannels, line.finalLevel, line.initialLevel, line.inPhotonEnergy,
-                                                           line.outPhotonEnergy, settings)
+    crossSection = PhotonScattering.rayleighCrossSection(reduced, line.initialLevel, line.inPhotonEnergy, line.outPhotonEnergy)
+    observables  = PhotonScattering.secondOrderObservables(reduced, line.initialLevel, line.inPhotonEnergy, line.outPhotonEnergy, settings)
     newLine      = PhotonScattering.Line( line.initialLevel, line.finalLevel, line.inPhotonEnergy, line.outPhotonEnergy,
-                                          0., crossSection, newChannels, observables )
+                                          0., crossSection, newChannels, observables, reduced )
 
     return( newLine )
 end
@@ -254,7 +264,7 @@ end
 
 
 """
-`PhotonScattering.differentialCrossSection(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
+`PhotonScattering.differentialCrossSection(allReduced::Array{KramersHeisenberg.ReducedAmplitude,1}, initialLevel::Level,
                                            inOmega::Float64, outOmega::Float64, theta::Float64)`
     ... to compute the angle-differential cross section d sigma / d Omega of a Rayleigh, Raman or resonant inelastic line, with theta the
         angle between the incoming and outgoing photon, for unpolarized light and an unpolarized target and summed over the polarizations
@@ -274,12 +284,9 @@ end
 
         A dcs::EmProperty [a.u.] is returned.
 """
-function differentialCrossSection(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
+function differentialCrossSection(allReduced::Array{KramersHeisenberg.ReducedAmplitude,1}, initialLevel::Level,
                                   inOmega::Float64, outOmega::Float64, theta::Float64)
-    khChannels = [KramersHeisenberg.Channel(ch.inMultipole, ch.outMultipole, ch.gauge, ch.timeOrdering, ch.totalSymmetry, ch.amplitude)
-                  for ch in channels]
-    allReduced = KramersHeisenberg.reducedAmplitudes(khChannels, finalLevel, initialLevel)
-    dcs        = zeros(2)
+    dcs = zeros(2)
     for  (ig, gauge) in enumerate([Basics.Coulomb, Basics.Babushkin])
         reduced = filter(red -> red.gauge in [gauge, Basics.Magnetic], allReduced)
         for  K in unique([red.K  for red in reduced])
@@ -301,6 +308,20 @@ function differentialCrossSection(channels::Array{PhotonScattering.Channel,1}, f
     factor = 2 * pi^2 * outOmega / inOmega / (Basics.twice(initialLevel.J) + 1)
 
     return( EmProperty(factor * dcs[1], factor * dcs[2]) )
+end
+
+
+"""
+`PhotonScattering.differentialCrossSection(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
+                                           inOmega::Float64, outOmega::Float64, theta::Float64)`
+    ... to compute the same for the given channel amplitudes, which are first recoupled to the rank-K amplitudes. A dcs::EmProperty [a.u.]
+        is returned.
+"""
+function differentialCrossSection(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
+                                  inOmega::Float64, outOmega::Float64, theta::Float64)
+    reduced = PhotonScattering.reducedAmplitudes(channels, finalLevel, initialLevel)
+
+    return( PhotonScattering.differentialCrossSection(reduced, initialLevel, inOmega, outOmega, theta) )
 end
 
 
@@ -402,9 +423,10 @@ end
 
 """
 `PhotonScattering.occupiedOrbitalLevels(line::PhotonScattering.Line, settings::PhotonScattering.Settings)`
-    ... to determine the occupied orbitals of the initial level, each as the level of a single electron in the complete one-electron
-        spectrum settings.gMultiplet. An error is raised if a line of several electrons is not elastic or its level not a closed-shell one,
-        and for resonant scattering, whose widths and detunings refer to levels of the whole ion. A levels::Array{Level,1} is returned.
+    ... to determine the occupied orbitals of the initial and final level, each as the level of a single electron in the complete
+        one-electron spectrum settings.gMultiplet. An error is raised if an occupied orbital is not bound in this spectrum, and for the
+        resonant scattering on several electrons, whose widths and detunings refer to levels of the whole ion. A levels::Array{Level,1} is
+        returned.
 """
 function occupiedOrbitalLevels(line::PhotonScattering.Line, settings::PhotonScattering.Settings)
     level  = line.initialLevel
@@ -415,13 +437,12 @@ function occupiedOrbitalLevels(line::PhotonScattering.Line, settings::PhotonScat
         end
         return( [nuLevels[ argmin([abs(nuLevel.energy - level.energy)  for nuLevel in nuLevels]) ]] )
     end
-    subshells = KramersHeisenberg.closedSubshells(level)
-    if  settings.process == PhotonScattering.ResonantScattering()  ||  KramersHeisenberg.closedSubshells(line.finalLevel) != subshells
-        error("PhotonScattering: for several electrons, the complete one-electron spectrum in settings.gMultiplet supports only the " *
-              "elastic scattering on closed shells, RayleighScattering(). Provide many-electron levels for all other processes.")
+    if  settings.process == PhotonScattering.ResonantScattering()
+        error("PhotonScattering: for several electrons, the complete one-electron spectrum in settings.gMultiplet supports only " *
+              "RayleighScattering() and RamanScattering(). Provide many-electron levels for ResonantScattering().")
     end
     levels = Level[]
-    for  subshell in subshells
+    for  subshell in union( PhotonScattering.occupiedSubshells(level), PhotonScattering.occupiedSubshells(line.finalLevel) )
         position = findfirst(nuLevel -> nuLevel.basis.subshells[1] == subshell, settings.gMultiplet.levels)
         if  isnothing(position)  ||  settings.gMultiplet.levels[position].energy >= 0.
             error("PhotonScattering: the occupied subshell $subshell is not bound in the one-electron spectrum in settings.gMultiplet.")
@@ -430,6 +451,16 @@ function occupiedOrbitalLevels(line::PhotonScattering.Line, settings::PhotonScat
     end
 
     return( levels )
+end
+
+
+"""
+`PhotonScattering.occupiedSubshells(level::Level)`
+    ... to determine all subshells that are occupied in at least one CSF of the given level. A subshells::Array{Subshell,1} is returned.
+"""
+function occupiedSubshells(level::Level)
+    return( [subshell  for (is, subshell) in enumerate(level.basis.subshells)
+                       if  any(csf.occupation[is] > 0  for csf in level.basis.csfs)] )
 end
 
 
@@ -456,15 +487,15 @@ end
 
 
 """
-`PhotonScattering.rayleighCrossSection(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
+`PhotonScattering.rayleighCrossSection(allReduced::Array{KramersHeisenberg.ReducedAmplitude,1}, initialLevel::Level,
                                        inOmega::Float64, outOmega::Float64)`
     ... to compute the total cross section of a Rayleigh, Raman or resonant inelastic line for unpolarized light and an unpolarized target,
         summed over all directions and polarizations of the outgoing photon,
 
             sigma  =  32 pi^3  (omega_out / omega_in)  /  (2 J_i + 1)   SUM_{mp_in, mp_out}  SUM_K  (2K+1)  | U^(K)(mp_in, mp_out) |^2 .
 
-        The U^(K) are the rank-K amplitudes of KramersHeisenberg.reducedAmplitudes(), in which all intermediate symmetries and both time
-        orderings interfere; different pairs of multipoles do not interfere in the total cross section.
+        The U^(K) are the rank-K amplitudes, as from KramersHeisenberg.reducedAmplitudes(), in which all intermediate symmetries and both
+        time orderings interfere; different pairs of multipoles do not interfere in the total cross section.
 
         The prefactor follows from the emission rate 8 pi alpha omega |A|^2 / (2J+1) of PhotoEmission: a single vertex for photon states
         normalized per unit energy is 2 sqrt(alpha omega) A, the second-order T-matrix is 4 alpha sqrt(omega_in omega_out) times the sum
@@ -475,12 +506,10 @@ end
 
         Magnetic amplitudes contribute alike to both gauges. A crossSection::EmProperty [a.u.] is returned.
 """
-function rayleighCrossSection(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
+function rayleighCrossSection(allReduced::Array{KramersHeisenberg.ReducedAmplitude,1}, initialLevel::Level,
                               inOmega::Float64, outOmega::Float64)
-    khChannels = [KramersHeisenberg.Channel(ch.inMultipole, ch.outMultipole, ch.gauge, ch.timeOrdering, ch.totalSymmetry, ch.amplitude)
-                  for ch in channels]
     wCo = 0.;   wBa = 0.
-    for  reduced in KramersHeisenberg.reducedAmplitudes(khChannels, finalLevel, initialLevel)
+    for  reduced in allReduced
         wa = (Basics.twice(reduced.K) + 1) * abs2(reduced.amplitude)
         if  reduced.gauge in [Basics.Coulomb,   Basics.Magnetic]    wCo = wCo + wa    end
         if  reduced.gauge in [Basics.Babushkin, Basics.Magnetic]    wBa = wBa + wa    end
@@ -492,18 +521,45 @@ end
 
 
 """
-`PhotonScattering.secondOrderObservables(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
-                                         inOmega::Float64, outOmega::Float64, settings::PhotonScattering.Settings)`
+`PhotonScattering.rayleighCrossSection(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
+                                       inOmega::Float64, outOmega::Float64)`
+    ... to compute the same for the given channel amplitudes, which are first recoupled to the rank-K amplitudes. A
+        crossSection::EmProperty [a.u.] is returned.
+"""
+function rayleighCrossSection(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
+                              inOmega::Float64, outOmega::Float64)
+    reduced = PhotonScattering.reducedAmplitudes(channels, finalLevel, initialLevel)
+
+    return( PhotonScattering.rayleighCrossSection(reduced, initialLevel, inOmega, outOmega) )
+end
+
+
+"""
+`PhotonScattering.reducedAmplitudes(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level)`
+    ... to recouple the channel amplitudes of a second-order line to its rank-K amplitudes by means of
+        KramersHeisenberg.reducedAmplitudes(). A reduced::Array{KramersHeisenberg.ReducedAmplitude,1} is returned.
+"""
+function reducedAmplitudes(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level)
+    khChannels = [KramersHeisenberg.Channel(ch.inMultipole, ch.outMultipole, ch.gauge, ch.timeOrdering, ch.totalSymmetry, ch.amplitude)
+                  for ch in channels]
+
+    return( KramersHeisenberg.reducedAmplitudes(khChannels, finalLevel, initialLevel) )
+end
+
+
+"""
+`PhotonScattering.secondOrderObservables(reduced::Array{KramersHeisenberg.ReducedAmplitude,1}, initialLevel::Level, inOmega::Float64,
+                                         outOmega::Float64, settings::PhotonScattering.Settings)`
     ... to compute the angle-differential cross sections of one second-order line at all angles settings.polarThetas. The incident light is
         unpolarized, so that nothing depends on the azimuth, and the Stokes parameters of the outgoing photon are NaN since they are not
         computed. An observables::Array{PhotonScattering.Observables,1} is returned.
 """
-function secondOrderObservables(channels::Array{PhotonScattering.Channel,1}, finalLevel::Level, initialLevel::Level,
-                                inOmega::Float64, outOmega::Float64, settings::PhotonScattering.Settings)
+function secondOrderObservables(reduced::Array{KramersHeisenberg.ReducedAmplitude,1}, initialLevel::Level, inOmega::Float64,
+                                outOmega::Float64, settings::PhotonScattering.Settings)
     observables = PhotonScattering.Observables[]
     phi         = length(settings.polarPhis) > 0  ?  settings.polarPhis[1]  :  0.
     for  theta in settings.polarThetas
-        dcs = PhotonScattering.differentialCrossSection(channels, finalLevel, initialLevel, inOmega, outOmega, theta)
+        dcs = PhotonScattering.differentialCrossSection(reduced, initialLevel, inOmega, outOmega, theta)
         push!( observables, PhotonScattering.Observables(theta, phi, dcs, NaN, NaN, NaN) )
     end
 

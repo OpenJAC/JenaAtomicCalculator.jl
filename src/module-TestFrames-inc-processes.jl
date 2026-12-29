@@ -997,7 +997,10 @@ function testModule_PhotonScattering(; short::Bool=true)
     # Test 11: Rayleigh scattering on closed shells. (a) Two independent electrons 1s^2 in the Coulomb field of Z = 1 scatter with exactly
     # twice the amplitude of hydrogen; the references are those of the tests 8 and 9. (b) For neon in its Dirac-Fock-Slater potential, the
     # forward scattering factor |f1 + i f2| at 2025.2 eV is compared with the tabulated X-ray data f1 = 10.3926 and f2 = 1.1641 of Henke
-    # et al. (1993); all four occupied subshells contribute, and both gauges must agree. (c) An open shell must be refused.
+    # et al. (1993); all four occupied subshells contribute, and both gauges must agree. (c) The open shell 2p^5 with J = 3/2 -> 1/2: the
+    # hole in 2p_3/2 is filled by a 2p_1/2 electron, so that SUM_K (2K+1) |U^K|^2 must be equal to that of a single electron 2p_1/2 ->
+    # 2p_3/2, which is obtained from the channel amplitudes. The integral over all angles must return the total cross section, and resonant
+    # scattering be refused.
     function closedShellLevel(config, nm, grid)
         return( redirect_stdout(() -> SelfConsistent.performSCF([Configuration(config)], nm, grid, AsfSettings()), devnull).levels[1] )
     end
@@ -1030,9 +1033,31 @@ function testModule_PhotonScattering(; short::Bool=true)
     check("forward scattering factor of neon", sqrt(dcs.Babushkin) / alpha^2, sqrt(10.3926^2 + 1.1641^2), 1.0e-2)
     check("gauge agreement for neon, forward", dcs.Coulomb, dcs.Babushkin, 1.0e-5)
     check("gauge agreement for neon, total", line.crossSection.Coulomb, line.crossSection.Babushkin, 1.0e-5)
-    openShell = closedShellLevel("1s^2 2s^2 2p^5", nm, grid)
-    refused  = try   rayleigh(openShell, omega, [E1], complete, nm, grid);   false   catch err   err isa ErrorException   end
-    if  !refused   success = false;   println("** PhotonScattering, Rayleigh scattering on an open shell is not refused.")   end
+    fluorine = redirect_stdout(() -> SelfConsistent.performSCF([Configuration("1s^2 2s^2 2p^5")], nm, grid, AsfSettings()), devnull).levels
+    p12, p32 = [complete.levels[ findfirst(lev -> lev.basis.subshells[1] == Subshell(sh), complete.levels) ]
+                for sh in ["2p_1/2", "2p_3/2"]]
+    settings = PhotonScattering.Settings(PhotonScattering.Settings(); process=PhotonScattering.RamanScattering(),
+                                         approximation=PhotonScattering.SecondOrderGreen(), multipoles=[E1, M1],
+                                         gauges=[UseCoulomb, UseBabushkin], gMultiplet=complete,
+                                         polarThetas=acos.([-sqrt(0.6), 0., sqrt(0.6)]))
+    raman(final, initial, settings) = PhotonScattering.computeRayleighAmplitudesProperties(
+            PhotonScattering.Line(initial, final, omega, omega - final.energy + initial.energy, 0., EmProperty(0., 0.),
+                                  PhotonScattering.Channel[], PhotonScattering.Observables[]), nm, grid, settings; printout=false)
+    strength(line, gauge) = sum( (Basics.twice(red.K) + 1) * abs2(red.amplitude)  for red in line.reducedAmplitudes
+                                 if red.gauge in [gauge, Basics.Magnetic] )
+    line     = raman(fluorine[2], fluorine[1], settings);    electron = raman(p32, p12, settings)
+    for  gauge in [Basics.Coulomb, Basics.Babushkin]
+        check("Raman scattering on 2p^5 in $gauge gauge", strength(line, gauge), strength(electron, gauge), 1.0e-6)
+    end
+    check("gauge agreement of Raman scattering on 2p^5", line.crossSection.Coulomb, line.crossSection.Babushkin, 1.0e-4)
+    integral = 2pi * sum( wt * obs.dcs.Babushkin  for (wt, obs) in zip([5/9, 8/9, 5/9], line.observables) )
+    check("integral over the angular distribution for 2p^5", integral, line.crossSection.Babushkin, 1.0e-10)
+    resonant = PhotonScattering.Settings(settings; process=PhotonScattering.ResonantScattering(), width=0.01,
+                                         photonEnergies=[inUnit(omega)])
+    refused  = try   redirect_stdout(() -> PhotonScattering.computeLines(Multiplet("2p^5", fluorine), Multiplet("2p^5", fluorine), nm, grid,
+                                                                         resonant), devnull);    false
+               catch err   err isa ErrorException   end
+    if  !refused   success = false;   println("** PhotonScattering, resonant scattering of independent electrons is not refused.")   end
 
     testPrint("testModule_PhotonScattering()::", success)
 

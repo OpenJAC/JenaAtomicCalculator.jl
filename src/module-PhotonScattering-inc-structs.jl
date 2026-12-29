@@ -163,8 +163,12 @@ end
     + outPhotonEnergy ::Float64          ... energy of the outgoing photon [a.u.]; zero for a process that emits none.
     + particleEnergy  ::Float64          ... kinetic energy of the outgoing continuum particle [a.u.]; zero where there is none.
     + crossSection    ::EmProperty       ... total cross section [a.u.], in both gauges.
-    + channels        ::Array{PhotonScattering.Channel,1}      ... the reduced amplitudes; the primary result.
+    + channels        ::Array{PhotonScattering.Channel,1}
+        ... the amplitudes for each intermediate symmetry and time ordering. They are empty for the scattering on several electrons with the
+            complete one-electron spectrum, for which no many-electron intermediate symmetry occurs.
     + observables     ::Array{PhotonScattering.Observables,1}  ... derived, one per requested (theta, phi).
+    + reducedAmplitudes ::Array{KramersHeisenberg.ReducedAmplitude,1}
+        ... the rank-K amplitudes of a second-order line, from which the cross sections are formed; empty for all other processes.
 """
 struct  Line
     initialLevel      ::Level
@@ -175,6 +179,21 @@ struct  Line
     crossSection      ::EmProperty
     channels          ::Array{PhotonScattering.Channel,1}
     observables       ::Array{PhotonScattering.Observables,1}
+    reducedAmplitudes ::Array{KramersHeisenberg.ReducedAmplitude,1}
+end
+
+
+"""
+`PhotonScattering.Line(initialLevel::Level, finalLevel::Level, inPhotonEnergy::Float64, outPhotonEnergy::Float64, particleEnergy::Float64,
+                       crossSection::EmProperty, channels::Array{PhotonScattering.Channel,1},
+                       observables::Array{PhotonScattering.Observables,1})`
+    ... constructor for a line without rank-K amplitudes, i.e. for a line that is not yet computed or not of second order.
+        A `line::PhotonScattering.Line` is returned.
+"""
+function Line(initialLevel::Level, finalLevel::Level, inPhotonEnergy::Float64, outPhotonEnergy::Float64, particleEnergy::Float64,
+              crossSection::EmProperty, channels::Array{PhotonScattering.Channel,1}, observables::Array{PhotonScattering.Observables,1})
+    Line( initialLevel, finalLevel, inPhotonEnergy, outPhotonEnergy, particleEnergy, crossSection, channels, observables,
+          KramersHeisenberg.ReducedAmplitude[] )
 end
 
 
@@ -196,4 +215,5 @@ function Base.show(io::IO, line::PhotonScattering.Line)
     println(io, "crossSection:       $(line.crossSection)  ")
     println(io, "channels:           $(line.channels)  ")
     println(io, "observables:        $(line.observables)  ")
+    println(io, "reducedAmplitudes:  $(line.reducedAmplitudes)  ")
 end

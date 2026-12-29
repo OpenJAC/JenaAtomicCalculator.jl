@@ -59,8 +59,12 @@
                                   this potential, 25-Dec-2026: both gauges agree; for neon and xenon in the Dirac-Fock-Slater potential,
                                   the forward scattering factors f1 agree with tabulated X-ray data to 2 % and f2 to 15 % between 0.3
                                   (Xe: 2) and 8 keV. Not for light atoms and outer shells at low energies, where the electrons respond
-                                  to each other: the static polarizability of neon is 40 % too large. For open shells and inelastic
-                                  scattering of several electrons, the continuum and the diamagnetic part of M1 are missing.
+                                  to each other: the static polarizability of neon is 40 % too large.
+      OPEN SHELLS AND RAMAN       in the same model, 29-Dec-2026: the amplitudes are equal to the explicit sum over all many-electron
+                                  levels of independent electrons, and both gauges agree. The forward scattering factor of carbon
+                                  agrees at 1 keV with tabulated X-ray data to 0.2 %. Near an inner-shell threshold, the position and
+                                  strength of the resonances are only approximate. If gMultiplet consists of many-electron levels instead,
+                                  the continuum and the diamagnetic part of M1 are missing.
       COMPTON, EJECTED ELECTRON   for ions with one electron, 25-Dec-2026: d sigma/d omega_out of hydrogen in dipole approximation agrees
                                   with exact non-relativistic values to 1.0e-3 or better, and to 5.0e-3 for the softest photons in a
                                   box of 100 a.u. For Z = 10 at 27.2 keV with L <= 4, the integrated cross section exceeds that of the
@@ -118,8 +122,9 @@ include("module-PhotonScattering-inc-structs.jl")
         ... the intermediate levels over which a SECOND-order amplitude is summed, needed by every SecondOrderGreen process and
             ignored by a first-order one. Compton scattering with an ejected electron requires the complete spectrum of
             KramersHeisenberg.oneElectronSpectrum(). The same spectrum, but for the potential of the nucleus and the electrons together,
-            can be used for the Rayleigh scattering on closed-shell atoms and ions. Either a plain Multiplet -- typically a short, explicitly chosen list of 2-4 levels,
-            which is what makes the sum inspectable -- or a Green expansion, exactly as MultiPhotonTransition accepts both.
+            can be used for the Rayleigh and Raman scattering on atoms and ions with open or closed shells. Either a plain Multiplet --
+            typically a short, explicitly chosen list of 2-4 levels, which is what makes the sum inspectable -- or a Green expansion,
+            exactly as MultiPhotonTransition accepts both.
     + width               ::Float64
         ... resonance width Gamma of the intermediate levels [a.u.], read ONLY by ResonantScattering(). It regularises the
             resonant denominator as E_i + omega_in - E_nu + i*Gamma/2, which is what lets RIXS be evaluated ON resonance where
@@ -395,8 +400,8 @@ function displaySupportedCombinations(stream::IO)
     println(stream, " ")
     println(stream, "  ComptonScattering with SecondOrderGreen means scattering with an EJECTED electron, for ions with one electron, and")
     println(stream, "  needs settings.minPhotonEnergy and settings.NoEnergySharings. Use RamanScattering for BOUND final levels.")
-    println(stream, "  RayleighScattering with SecondOrderGreen includes the continuum for one-electron ions and for closed shells, if")
-    println(stream, "  settings.gMultiplet = KramersHeisenberg.oneElectronSpectrum(...).")
+    println(stream, "  RayleighScattering and RamanScattering with SecondOrderGreen include the continuum, for several electrons in the")
+    println(stream, "  model of independent electrons, if settings.gMultiplet = KramersHeisenberg.oneElectronSpectrum(...).")
     println(stream, " ")
 
     return( nothing )

@@ -46,12 +46,11 @@ function computeResonantAmplitudesProperties(line::PhotonScattering.Line, nm::Nu
                                                       channel.timeOrdering, channel.totalSymmetry, amplitude) )
     end
 
-    crossSection = PhotonScattering.rayleighCrossSection(newChannels, line.finalLevel, line.initialLevel, line.inPhotonEnergy,
-                                                         line.outPhotonEnergy)
-    observables  = PhotonScattering.secondOrderObservables(newChannels, line.finalLevel, line.initialLevel, line.inPhotonEnergy,
-                                                           line.outPhotonEnergy, settings)
+    reduced      = PhotonScattering.reducedAmplitudes(newChannels, line.finalLevel, line.initialLevel)
+    crossSection = PhotonScattering.rayleighCrossSection(reduced, line.initialLevel, line.inPhotonEnergy, line.outPhotonEnergy)
+    observables  = PhotonScattering.secondOrderObservables(reduced, line.initialLevel, line.inPhotonEnergy, line.outPhotonEnergy, settings)
     newLine      = PhotonScattering.Line( line.initialLevel, line.finalLevel, line.inPhotonEnergy, line.outPhotonEnergy,
-                                          0., crossSection, newChannels, observables )
+                                          0., crossSection, newChannels, observables, reduced )
 
     return( newLine )
 end
