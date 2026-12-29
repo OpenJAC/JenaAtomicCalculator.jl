@@ -1059,6 +1059,26 @@ function testModule_PhotonScattering(; short::Bool=true)
                catch err   err isa ErrorException   end
     if  !refused   success = false;   println("** PhotonScattering, resonant scattering of independent electrons is not refused.")   end
 
+    # Test 11d: a free electron in the potential of neon. A state of the box has the same orbital at its own energy E_n but is normalized to
+    # one, so that  P_n^2 = P_E^2 dE/dn .  This does not rely on the Coulomb functions by which P_E is normalized. The free orbital has also
+    # to be orthogonal to the bound ones, which fails if it is generated in the potential of the nucleus alone.
+    primitives = Bsplines.generatePrimitives(grid);    storage = Dict{String,Array{Float64,2}}()
+    radial(lev)    = lev.basis.orbitals[lev.basis.subshells[1]]
+    overlap(a, b)  = sum( (a.P[i] * b.P[i] + a.Q[i] * b.Q[i]) * grid.wr[i]  for i = 1:min(length(a.P), length(b.P)) )
+    freeElectron(energy, kappa, pot) = radial( redirect_stdout(devnull) do
+            KramersHeisenberg.continuumLevel(energy, kappa, pot, grid; primitives=primitives, storage=storage)    end )
+    for  (kappa, bound) in [(-1, "1s_1/2"), (1, "2p_1/2"), (-3, "")]
+        states = filter(lev -> lev.basis.subshells[1].kappa == kappa  &&  lev.energy > 0., complete.levels)
+        ns     = findfirst(lev -> lev.energy > 5., states);    box = radial(states[ns]);    free = freeElectron(box.energy, kappa, field)
+        inner  = findall(r -> r < 3., grid.r)
+        ratio  = sum(box.P[inner].^2 .* grid.wr[inner]) / sum(free.P[inner].^2 .* grid.wr[inner])
+        check("free electron in neon, kappa = $kappa", ratio, (states[ns+1].energy - states[ns-1].energy) / 2, 1.0e-3)
+        if  bound != ""
+            boundOrbital = radial(complete.levels[ findfirst(lev -> lev.basis.subshells[1] == Subshell(bound), complete.levels) ])
+            check("orthogonality to $bound of neon", 1. + overlap(free, boundOrbital), 1., 1.0e-6)
+        end
+    end
+
     # Test 12: the polarization of the scattered photon. (a) E1 scattering of unpolarized light with a pure rank K = 0, 1 or 2; P1 follows
     # in closed form from the scalar, vector and tensor product of the two polarization vectors. For K = 0, circularly polarized light keeps
     # P3 = 2 cos(theta) / (1 + cos^2 theta). (b) Polarized light and several interfering multipoles, 1s -> 2s in the field of Z = 60 via the

@@ -449,9 +449,27 @@ end
 function continuumLevel(energy::Float64, kappa::Int64, nm::Nuclear.Model, grid::Radial.Grid;
                         primitives::Bsplines.Primitives=Bsplines.generatePrimitives(grid),
                         storage::Dict{String,Array{Float64,2}}=Dict{String,Array{Float64,2}}())
+    return( KramersHeisenberg.continuumLevel(energy, kappa, Nuclear.nuclearPotential(nm, grid), grid; primitives=primitives,
+                                             storage=storage) )
+end
+
+
+"""
+`KramersHeisenberg.continuumLevel(energy::Float64, kappa::Int64, potential::Radial.Potential, grid::Radial.Grid;
+                                  primitives::Bsplines.Primitives=Bsplines.generatePrimitives(grid),
+                                  storage::Dict{String,Array{Float64,2}}=Dict{String,Array{Float64,2}}())`
+    ... to generate the level of a free electron as above but in the given local potential of the nucleus and the electrons together. For
+        the scattering on several electrons, this must be the potential of KramersHeisenberg.oneElectronSpectrum(), since the free orbital
+        is then orthogonal to all bound ones. A level::Level is returned.
+"""
+function continuumLevel(energy::Float64, kappa::Int64, potential::Radial.Potential, grid::Radial.Grid;
+                        primitives::Bsplines.Primitives=Bsplines.generatePrimitives(grid),
+                        storage::Dict{String,Array{Float64,2}}=Dict{String,Array{Float64,2}}())
     if  energy <= 0.    error("KramersHeisenberg.continuumLevel(): the energy = $energy does not lie in the continuum.")    end
-    subshell   = Subshell(101, kappa);    potential = Nuclear.nuclearPotential(nm, grid)
-    settings   = Continuum.Settings(false, grid.NoPoints)
+    if  length(potential.Zr) != grid.NoPoints
+        error("KramersHeisenberg.continuumLevel(): the potential is not given on all points of the grid.")
+    end
+    subshell   = Subshell(101, kappa);    settings = Continuum.Settings(false, grid.NoPoints)
     orbital    = Continuum.generateOrbitalGalerkin(energy, subshell, potential, settings; primitives=primitives, storage=storage)
     orbital, _ = Continuum.normalizeOrbitalCoulombFunctions(orbital, potential, settings)
 
