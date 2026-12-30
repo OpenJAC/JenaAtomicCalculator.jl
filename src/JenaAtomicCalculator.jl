@@ -92,7 +92,7 @@ export AbstractComputeTheme, AbstractConfigurationRestriction, AbstractConfigura
        Auger, AugerInPlasma, AutoIonization,
        Basics, Basis, Beam, BeamPhotoExcitation, BiOrthogonal, BreitInteraction, Bsplines, ByMultipoles, ByNumber, ByParity,
        Cartesian2DFieldVector, Cartesian3DFieldVector, Cascade, checkConfigurations, CiExpansion,
-       CImatrixWithSymmetryJP, CiSettings, ClebschGordan, ClosedCore, ClosedShells, ClosedSubshells,
+       CImatrixWithSymmetryJP, CiSettings, ClebschGordan, ClosedCore, ClosedShells, ClosedSubshells, CloseCoupling,
        CombinedPolicy, Compton, compute, computeBranchingFractions, computeChargeStateDistribution, computeCrossSections,
        computeForPedestrians, computeLevelEnergies, computeLifetimes, computeProperties, computeResonanceStrength,
        computeTransitionRates, Configuration, ConfigurationR, Continuum, ContractShells, convertUnits,
@@ -321,6 +321,11 @@ include("module-Atomic.jl");            using ..Atomic
 # exported, so `Preflight.analyze(...)` resolves after `using JenaAtomicCalculator`.
 include("module-Preflight.jl")
 export Preflight
+
+if  incBasicProcesses
+# Functions/methods for close-coupling computations
+include("module-CloseCoupling.jl");     using ..CloseCoupling
+end
 
 if  incPlasma
 # Functions/methods for plasma computations
