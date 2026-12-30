@@ -94,13 +94,15 @@ function printCrossSection(corePolarization, nm, settings; rbox=25.0)
 end
 
 hartree_eV = 27.211386;    aToMb = 28.00285;    nm = Nuclear.Model(12.)
-# coreExchange adds the exchange with the frozen 1s^2 2s^2 2p^6 core to the Coulomb amplitude; the Babushkin gauge does not need it.
+# coreExchange completes the Coulomb amplitude for the core 1s^2 2s^2 2p^6, which the Babushkin gauge does not need: the exchange with the
+# core and, since 29-Dec-2026, the orthogonality to it and the dipole moment that is induced in a polarizable core.
 settings   = PhotoIonizationRmatrix.Settings( PhotoIonizationRmatrix.Settings(), kappaList=[-1, 1, -2, 2, -3, 3, -4],
                                               continuumEnergyCutoff=2.0, coreExchange=true )
 
 
 if  false
-    # Last visit:  28-Dec-2026
+    # Last visit:  29-Dec-2026
+    # Last reproduced:  29-Dec-2026 (all numbers on the claim line)
     # Last successful:  28-Dec-2026   # 3p4s, Coulomb / Babushkin: maximum 1.32 / 1.39 Mb, 2.322 eV below the 3p limit, Gamma 388 / 389 meV
     #
     # Branch a (THE CROSS SECTION FROM THRESHOLD ACROSS 3p4s):  Mg [Ne] 3s^2 ^1S_0 + photon -> Mg^+ ([Ne] 3s) + e^-(p1/2, p3/2), J = 1.
@@ -110,8 +112,8 @@ if  false
     #   The energies end below the narrow 3p3d resonance at 2.9 eV, for which the two gauges do not agree yet. 3p5s needs a larger box.
     printCrossSection(CorePolarization(), nm, settings)
     #
-    #   REPORT.  Run on 28-Dec-2026, 5 min and 3 GB of memory:  the cross section is 2.51 Mb (Coulomb) and 2.45 Mb (Babushkin) near
-    #   threshold, within 3 % of [2] and slightly above the measured range. 3p4s has Gamma = 388 / 389 meV and lies 2.322 eV below the
+    #   REPORT.  Run on 29-Dec-2026, 5 min and 3 GB of memory:  the cross section is 2.49 Mb (Coulomb) and 2.45 Mb (Babushkin) near
+    #   threshold, within 5 % of [2] and slightly above the measured range. 3p4s has Gamma = 388 / 389 meV and lies 2.322 eV below the
     #   3p limit. The maximum of 1.32 / 1.39 Mb is about 30 % larger than measured, and the zero lies 0.15 eV too low. Nothing was adjusted.
     #
     #   THE POLARIZATION OF THE CORE is the main missing part and matters much more than for beryllium: in the levels of Mg^+, the frozen
@@ -121,15 +123,16 @@ if  false
     #   5s, 5p, 5d and 5f (box 32) and a cutoff of 5 Ha (box 25) change the maximum by less than 0.02 Mb, the position by 2 meV and Gamma by
     #   a few meV. The fit window changes the position by up to 10 meV and Gamma by up to 15 meV. The warnings about closed channels at the
     #   edge of the box are justified above 2.4 eV: the cross sections of the boxes 25 and 40 agree within 4 % up to 2.4 eV, but only within
-    #   9 % up to 2.6 eV.
+    #   9 % up to 2.6 eV. The Coulomb values of this paragraph are without the orthogonality to the core, which changes them by about 1 %.
     #
     #   3p3d:  in the same scripts, this resonance lies 1.40 eV below the 3p limit (measured 1.414 eV) with Gamma = 2.0 meV (measured 1.4
     #   meV), but its maximum differs between the gauges, 9.5 Mb (Coulomb) against 5.7 Mb (Babushkin). Neither the polarization, nor the
-    #   exchange with the core, the compact orbitals or the cutoff explain this difference.
+    #   exchange with the core, the compact orbitals or the cutoff explain this difference. The orthogonality to the core and its induced
+    #   dipole moment do not explain it either: with both, the area of 3p3d is still 1.6 to 1.8 times larger in Coulomb gauge.
 
 elseif  true
     # Last visit:  29-Dec-2026
-    # Last successful:  29-Dec-2026   # 3p4s, Coulomb / Babushkin: maximum 1.03 / 1.11 Mb, 2.348 / 2.347 eV below the 3p limit, Gamma 375 meV
+    # Last successful:  29-Dec-2026   # 3p4s: maximum 1.02 / 1.11 Mb, 2.348 / 2.347 eV below the 3p limit, Gamma 374 / 375 meV
     #
     # Branch b (WITH THE POLARIZATION OF THE CORE):  as branch a, but the two outer electrons polarize the core 1s^2 2s^2 2p^6.
     #
@@ -141,12 +144,12 @@ elseif  true
     #
     #   REPORT.  Run on 29-Dec-2026, 5 min and 3 GB of memory (Coulomb / Babushkin):
     #                              ionization [eV]   sigma(0.02 eV) [Mb]   zero [eV]     maximum [Mb]   below limit [eV]   Gamma [meV]
-    #     frozen core, branch a         7.512           2.51 / 2.45       9.11 / 9.09    1.32 / 1.39     2.322 / 2.322      388 / 389
-    #     polarized core                7.601           2.09 / 2.02       9.24 / 9.22    1.03 / 1.11     2.348 / 2.347      375 / 375
-    #     polarized core, box 40        7.601           2.07 / 2.00       9.24 / 9.22    1.03 / 1.11     2.347 / 2.347      371 / 371
+    #     frozen core, branch a         7.512           2.49 / 2.45       9.09 / 9.09    1.32 / 1.39     2.322 / 2.322      388 / 389
+    #     polarized core                7.601           2.06 / 2.02       9.24 / 9.22    1.02 / 1.11     2.348 / 2.347      374 / 375
+    #     polarized core, box 40        7.601           2.04 / 2.00       9.24 / 9.22    1.03 / 1.11     2.347 / 2.347      371 / 371
     #     measured [1]                  7.646             2.1(3)             9.25           1.05            2.366             383
     #   The polarization of the core brings the threshold value, the zero and the maximum of 3p4s into agreement with experiment; the two
-    #   gauges agree within 4 % at threshold and 8 % at the maximum. The absolute scale of the measurement is known to 14 % only, but the
+    #   gauges agree within 2 % at threshold and 8 % at the maximum. The absolute scale of the measurement is known to 14 % only, but the
     #   zero, the position and Gamma do not depend on it.
     #
     #   WHAT REMAINS:  the ionization energy is 45 meV too small, and 3p4s lies 19 meV too close to the 3p limit. The difference of Gamma
