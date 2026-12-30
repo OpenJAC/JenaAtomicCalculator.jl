@@ -120,10 +120,10 @@ for (label, spanConfigs, field, dev1, quoteRatio) in TODO
     end
     dSettings = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
                      multipoles=[E1], gauges=[UseCoulomb, UseBabushkin], photonEnergies=[OMEGA],
-                     NoEnergySharings=NSHARE, NoIntermediateEnergies=NINT, maxKappa=MAXKAP,
-                     calcDifferentialCs=true, printBefore=false,
+                     NoEnergySharings=NSHARE, printBefore=false,
                      lineSelection=LineSelection(true, indexPairs=[(1,0)]),
-                     eeInteraction=CoulombInteraction(), gMultiplet=gMultiplet )
+                     approach=PhotoDoubleIonization.SecondOrderSum(PhotoDoubleIonization.SecondOrderSum();
+                                  gMultiplet=gMultiplet, maxKappa=MAXKAP, NoIntermediateEnergies=NINT) )
     dComp = Atomic.Computation(Atomic.Computation(), name="He sigma2+", grid=grid, nuclearModel=nm,
                      initialConfigs  = [Configuration("1s^2")],
                      finalConfigs    = [Configuration("1s^0")],

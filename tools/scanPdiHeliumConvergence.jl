@@ -70,10 +70,10 @@ for (label, mk, ni) in RUNS
     t = time()
     dSettings = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
                      multipoles=[E1], gauges=[UseCoulomb, UseBabushkin], photonEnergies=[OMEGA],
-                     NoEnergySharings=NSHARE, NoIntermediateEnergies=ni, maxKappa=mk,
-                     calcDifferentialCs=true, printBefore=false,
+                     NoEnergySharings=NSHARE, printBefore=false,
                      lineSelection=LineSelection(true, indexPairs=[(1,0)]),
-                     eeInteraction=CoulombInteraction(), gMultiplet=gMultiplet )
+                     approach=PhotoDoubleIonization.SecondOrderSum(PhotoDoubleIonization.SecondOrderSum();
+                                  gMultiplet=gMultiplet, maxKappa=mk, NoIntermediateEnergies=ni) )
     comp = Atomic.Computation(Atomic.Computation(), name="He $label", grid=grid, nuclearModel=nm,
                      initialConfigs  = [Configuration("1s^2")],
                      finalConfigs    = [Configuration("1s^0")],

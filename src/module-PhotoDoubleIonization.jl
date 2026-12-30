@@ -7,6 +7,13 @@
     total symmetry from the initial level. The amplitude is second order, with both time orderings of the knock-out (TS1) mechanism, and
     the intermediate states are levels of the (N-1)-electron ion with ONE continuum partial wave added.
 
+    TWO APPROACHES can be selected by `Settings.approach`:
+      * `SecondOrderSum`      ... the second-order amplitude described above and in the status notes below, for general levels.
+      * `TwoActiveElectrons`  ... the complete, nonrelativistic solution for two electrons outside a closed core, for instance He, Be or Mg.
+                                  Its length and velocity forms agree within about 1 % for He and Be and within 4 % for Mg.
+                                  See module-PhotoDoubleIonization-inc-two-active-electrons.jl.
+    All notes below refer to `SecondOrderSum`.
+
     STATUS, 15-Sep-2026: THE PARKING IS LIFTED BY THE MAINTAINER -- see the closing paragraph of this block for
     what that does and does not mean. The 15-Aug text below is kept because it is the diagnosis, and it is still
     the best statement of what is wrong.
@@ -241,38 +248,26 @@
 module PhotoDoubleIonization
 
 
-using Printf, ..AngularMomentum, ..Basics, ..Bsplines, ..Continuum, ..Defaults, ..Radial, ..RadialIntegrals, ..Nuclear,
+using LinearAlgebra, Printf, ..AngularMomentum, ..Basics, ..Bsplines, ..Continuum, ..Defaults, ..Radial, ..RadialIntegrals, ..Nuclear,
                 ..ManyElectron, ..PhotoEmission, ..TableStrings
 
-"""
-`struct  PhotoDoubleIonization.Settings  <:  AbstractProcessSettings`  
-    ... defines a type for the details and parameters of computing photo-double ionization lines.
 
-    + multipoles              ::Array{EmMultipole}      ... Specifies the multipoles of the radiation field that are to be included.
-    + gauges                  ::Array{UseGauge}         ... Specifies the gauges to be included into the computations.
-    + photonEnergies          ::Array{Float64,1}        ... List of photon energies [in user-selected units].  
-    + electronEnergyShift     ::Float64                 ... An overall energy shift of the two emitted electrons [in user-selected units];
-        it corrects the total electron energy for a shift of the i-f transition energy and thereby separates the energies at which the
-        continuum orbitals are generated from the sharing coordinates.
-    + NoEnergySharings        ::Int64                   ... Number of energy sharings that are used in the computations for each line.
-    + intermediateEnergyFactor ::Float64               ... The top of the INTERMEDIATE energy integral, as a multiple of the on-shell
-                                                           energy E_i + omega - E_green(min).  It must EXCEED 1, or the pole of the
-                                                           photon-first ordering sits exactly on the upper endpoint, where no principal
-                                                           value exists; and it is a convergence parameter, because the intermediate
-                                                           state is VIRTUAL and its electron energy is not bounded by energy
-                                                           conservation. The grid must support a continuum orbital at the resulting top
-                                                           energy.  Default 3.
-    + NoIntermediateEnergies  ::Int64                   ... Number of points in the integral over the INTERMEDIATE electron energy of the
-        second-order amplitude. This is a different convergence question from `NoEnergySharings` and must be set separately: the sharing
-        mesh resolves the OUTER integral over how the excess energy is divided between the two emitted electrons, whereas this mesh decides
-        how completely the second-order sum over intermediate states is carried out. **Until 30-Sep-2026 both were taken from
-        `NoEnergySharings`**, so asking for more sharings silently made the intermediate sum more complete as well, and the differential
-        cross section at a FIXED sharing then grew with the number of sharings -- measured at equal sharing, a factor 2.7 between 3 and 41
-        sharings, with the partial-wave set unchanged. 0 means fall back to `NoEnergySharings`, i.e. the old, entangled behaviour.
-    + maxKappa                ::Int64                   ... Maximum kappa value of partial waves to be included.
-    + printBefore             ::Bool                    ... True, if all energies and lines are printed before their evaluation.
-    + lineSelection           ::LineSelection           ... Specifies the selected levels, if any.
-    + eeInteraction           ::AbstractEeInteraction   ... Type of the electron-electron interaction in the second-order treatment.
+"""
+`abstract type PhotoDoubleIonization.AbstractDoubleIonizationApproach`
+    ... defines an abstract and two concrete types for the methods by which photo-double ionization is computed. Each type carries all
+        parameters of its method, so that only parameters with an effect can be given.
+
+    + struct SecondOrderSum          ... to sum over intermediate levels in second order (knock-out only).
+    + struct TwoActiveElectrons      ... to solve the equation of two electrons outside a closed core completely.
+"""
+abstract type  AbstractDoubleIonizationApproach      end
+
+
+"""
+`struct  PhotoDoubleIonization.SecondOrderSum  <:  PhotoDoubleIonization.AbstractDoubleIonizationApproach`
+    ... defines the parameters for computing the second-order amplitude as a sum over intermediate levels. The Coulomb interaction is used
+        between the electrons.
+
     + gMultiplet              ::Multiplet               ... Mean-field multiplet of the (N-1)-ELECTRON IONIC CORES of the
         intermediate levels, NOT of the intermediate levels themselves.  `PhotoDoubleIonization.generateIntermediateLevels` builds each
         intermediate by generating a continuum orbital IN THE FIELD OF one of these levels and attaching it, so a multiplet of
@@ -281,106 +276,195 @@ using Printf, ..AngularMomentum, ..Basics, ..Bsplines, ..Continuum, ..Defaults, 
         it: for the two-electron 1s^2 initial state it supplied the two-electron configurations 1s4s and 1s4p, and the code made them
         three-electron -- measured, and the reason that branch has never carried a `Last successful` date.  The same role is played, and
         was always correctly documented, by `AutoIonization.Settings.gCoreMultiplet`.
+    + maxKappa                ::Int64                   ... Maximum kappa value of partial waves to be included.
+    + NoIntermediateEnergies  ::Int64                   ... Number of points in the integral over the INTERMEDIATE electron energy of the
+        second-order amplitude. This is a different convergence question from `NoEnergySharings` and must be set separately: the sharing
+        mesh resolves the OUTER integral over how the excess energy is divided between the two emitted electrons, whereas this mesh decides
+        how completely the second-order sum over intermediate states is carried out. **Until 30-Sep-2026 both were taken from
+        `NoEnergySharings`**, so asking for more sharings silently made the intermediate sum more complete as well, and the differential
+        cross section at a FIXED sharing then grew with the number of sharings -- measured at equal sharing, a factor 2.7 between 3 and 41
+        sharings, with the partial-wave set unchanged. 0 means fall back to `NoEnergySharings`, i.e. the old, entangled behaviour.
+    + intermediateEnergyFactor ::Float64               ... The top of the INTERMEDIATE energy integral, as a multiple of the on-shell
+                                                           energy E_i + omega - E_green(min).  It must EXCEED 1, or the pole of the
+                                                           photon-first ordering sits exactly on the upper endpoint, where no principal
+                                                           value exists; and it is a convergence parameter, because the intermediate
+                                                           state is VIRTUAL and its electron energy is not bounded by energy
+                                                           conservation. The grid must support a continuum orbital at the resulting top
+                                                           energy.  Default 3.
+    + electronEnergyShift     ::Float64                 ... An overall energy shift of the two emitted electrons [in user-selected units];
+        it corrects the total electron energy for a shift of the i-f transition energy and thereby separates the energies at which the
+        continuum orbitals are generated from the sharing coordinates.
     + continuumExchange       ::Union{Nothing,Bool}     ... True/false to force exchange between the two ejected electrons
         and the bound electrons on or off; `nothing` -- the default -- lets `Basics.perform` decide automatically from the
         final-ion `AsfSettings.scField` (`Continuum.resolveExchangeDefault`, item 99).
 """
-struct Settings  <:  AbstractProcessSettings
-    multipoles                ::Array{EmMultipole}
-    gauges                    ::Array{UseGauge}
-    photonEnergies            ::Array{Float64,1}
-    electronEnergyShift       ::Float64
-    NoEnergySharings          ::Int64
+struct  SecondOrderSum  <:  AbstractDoubleIonizationApproach
+    gMultiplet                ::Multiplet
+    maxKappa                  ::Int64
     NoIntermediateEnergies    ::Int64
     intermediateEnergyFactor  ::Float64
-    maxKappa                  ::Int64
-    printBefore               ::Bool
-    lineSelection             ::LineSelection
-    eeInteraction             ::AbstractEeInteraction
-    gMultiplet                ::Multiplet
+    electronEnergyShift       ::Float64
     continuumExchange         ::Union{Nothing,Bool}
 end
 
 
 """
-`PhotoDoubleIonization.Settings()`  ... constructor for the default values of PhotoDoubleIonization line computations
-        A `settings::PhotoDoubleIonization.Settings` is returned.
+`PhotoDoubleIonization.SecondOrderSum()`  ... constructor for the default values; the gMultiplet is empty and has to be given.
+"""
+function SecondOrderSum()
+    SecondOrderSum(Multiplet(), 0, 0, 3., 0., nothing)
+end
+
+
+"""
+`PhotoDoubleIonization.SecondOrderSum(approach::PhotoDoubleIonization.SecondOrderSum;
+    gMultiplet::Union{Nothing,Multiplet}=nothing,                   maxKappa::Union{Nothing,Int64}=nothing,
+    NoIntermediateEnergies::Union{Nothing,Int64}=nothing,           intermediateEnergyFactor::Union{Nothing,Float64}=nothing,
+    electronEnergyShift::Union{Nothing,Float64}=nothing,            continuumExchange::Union{Nothing,Bool}=nothing)`
+    ... constructor for modifying the given approach by 'overwriting' the previously selected parameters.
+"""
+function SecondOrderSum(approach::PhotoDoubleIonization.SecondOrderSum;
+    gMultiplet::Union{Nothing,Multiplet}=nothing,                   maxKappa::Union{Nothing,Int64}=nothing,
+    NoIntermediateEnergies::Union{Nothing,Int64}=nothing,           intermediateEnergyFactor::Union{Nothing,Float64}=nothing,
+    electronEnergyShift::Union{Nothing,Float64}=nothing,            continuumExchange::Union{Nothing,Bool}=nothing)
+
+    if  isnothing(gMultiplet)                gMultipletx               = approach.gMultiplet
+    else                                     gMultipletx               = gMultiplet                   end
+    if  isnothing(maxKappa)                  maxKappax                 = approach.maxKappa
+    else                                     maxKappax                 = maxKappa                     end
+    if  isnothing(NoIntermediateEnergies)    NoIntermediateEnergiesx   = approach.NoIntermediateEnergies
+    else                                     NoIntermediateEnergiesx   = NoIntermediateEnergies       end
+    if  isnothing(intermediateEnergyFactor)  intermediateEnergyFactorx = approach.intermediateEnergyFactor
+    else                                     intermediateEnergyFactorx = intermediateEnergyFactor     end
+    if  isnothing(electronEnergyShift)       electronEnergyShiftx      = approach.electronEnergyShift
+    else                                     electronEnergyShiftx      = electronEnergyShift          end
+    if  isnothing(continuumExchange)         continuumExchangex        = approach.continuumExchange
+    else                                     continuumExchangex        = continuumExchange            end
+
+    SecondOrderSum(gMultipletx, maxKappax, NoIntermediateEnergiesx, intermediateEnergyFactorx, electronEnergyShiftx, continuumExchangex)
+end
+
+
+function Base.string(approach::PhotoDoubleIonization.SecondOrderSum)
+    return( "second-order sum over $(length(approach.gMultiplet.levels)) levels of the singly-charged ion with maxKappa = " *
+            "$(approach.maxKappa), NoIntermediateEnergies = $(approach.NoIntermediateEnergies), intermediateEnergyFactor = " *
+            "$(approach.intermediateEnergyFactor), electronEnergyShift = $(approach.electronEnergyShift) and continuumExchange = " *
+            "$(approach.continuumExchange)" )
+end
+
+
+"""
+`struct  PhotoDoubleIonization.TwoActiveElectrons  <:  PhotoDoubleIonization.AbstractDoubleIonizationApproach`
+    ... defines the parameters for solving the equation of two electrons outside a closed core, including their mutual interaction to all
+        orders. The core is frozen and acts with its Hartree-Fock field, including exchange. This approach is nonrelativistic, restricted to
+        multipoles = [E1] and Z <= 20, and starts from the lowest ^1S level. It has been tested for He, Be and Mg. The grid of the
+        computation is not used, since a separate radial grid is generated.
+
+    + maxL                    ::Int64                   ... Maximum orbital angular momentum of each electron; 5 is accurate to 1-2 %.
+    + boxRadius               ::Float64                 ... Radius [a.u.] at which the two free electrons are analyzed; the default 0.
+                                                            selects it automatically. Slow electrons need a larger box.
+    + corePolarizability      ::Float64                 ... Static dipole polarizability [a.u.] of the core; 0. omits the core polarization.
+    + polarizationRadius      ::Float64                 ... Cutoff radius [a.u.] of the polarization potential; it should be chosen such
+                                                            that the ionization energy of the singly-charged ion agrees with experiment.
+"""
+struct  TwoActiveElectrons  <:  AbstractDoubleIonizationApproach
+    maxL                      ::Int64
+    boxRadius                 ::Float64
+    corePolarizability        ::Float64
+    polarizationRadius        ::Float64
+end
+
+
+"""
+`PhotoDoubleIonization.TwoActiveElectrons(; maxL::Int64=5, boxRadius::Float64=0., corePolarizability::Float64=0.,
+                                            polarizationRadius::Float64=1.)`
+    ... constructor for the default values and for selecting individual parameters.
+"""
+function TwoActiveElectrons(; maxL::Int64=5, boxRadius::Float64=0., corePolarizability::Float64=0., polarizationRadius::Float64=1.)
+    TwoActiveElectrons(maxL, boxRadius, corePolarizability, polarizationRadius)
+end
+
+
+function Base.string(approach::PhotoDoubleIonization.TwoActiveElectrons)
+    return( "two active electrons outside a closed core with maxL = $(approach.maxL), boxRadius = $(approach.boxRadius), " *
+            "corePolarizability = $(approach.corePolarizability) and polarizationRadius = $(approach.polarizationRadius)" )
+end
+
+
+Base.show(io::IO, approach::PhotoDoubleIonization.AbstractDoubleIonizationApproach) = print(io, string(approach))
+
+
+"""
+`struct  PhotoDoubleIonization.Settings  <:  AbstractProcessSettings`
+    ... defines a type for the details and parameters of computing photo-double ionization lines.
+
+    + multipoles              ::Array{EmMultipole}      ... Specifies the multipoles of the radiation field that are to be included.
+    + gauges                  ::Array{UseGauge}         ... Gauges of the computation. Both gauges are always computed; any other choice is
+                                                            refused.
+    + photonEnergies          ::Array{Float64,1}        ... List of photon energies [in user-selected units].
+    + NoEnergySharings        ::Int64                   ... Number of energy sharings that are used in the computations for each line.
+    + printBefore             ::Bool                    ... True, if all energies and lines are printed before their evaluation.
+    + lineSelection           ::LineSelection           ... Specifies the selected levels, if any.
+    + approach                ::Union{Nothing,PhotoDoubleIonization.AbstractDoubleIonizationApproach}
+        ... Method of the computation together with its parameters, either SecondOrderSum(..) or TwoActiveElectrons(..). There is no default
+            method; the computation stops if none is given.
+"""
+struct Settings  <:  AbstractProcessSettings
+    multipoles                ::Array{EmMultipole}
+    gauges                    ::Array{UseGauge}
+    photonEnergies            ::Array{Float64,1}
+    NoEnergySharings          ::Int64
+    printBefore               ::Bool
+    lineSelection             ::LineSelection
+    approach                  ::Union{Nothing,PhotoDoubleIonization.AbstractDoubleIonizationApproach}
+end
+
+
+"""
+`PhotoDoubleIonization.Settings()`  ... constructor for the default values of PhotoDoubleIonization line computations; the approach
+        has to be given. A `settings::PhotoDoubleIonization.Settings` is returned.
 """
 function Settings()
-    Settings(Basics.EmMultipole[E1], Basics.UseGauge[Basics.UseCoulomb, Basics.UseBabushkin], Float64[], 0., 0, 0, 3., 0, false,
-                LineSelection(), CoulombInteraction(), Multiplet(), nothing)
+    Settings(Basics.EmMultipole[E1], Basics.UseGauge[Basics.UseCoulomb, Basics.UseBabushkin], Float64[], 0, false, LineSelection(), nothing)
 end
 
 
 """
 `PhotoDoubleIonization.Settings(set::PhotoDoubleIonization.Settings;
     multipoles::Union{Nothing,Array{EmMultipole,1}}=nothing,                gauges::Union{Nothing,Array{UseGauge,1}}=nothing,
-    photonEnergies::Union{Nothing,Array{Float64,1}}=nothing,                electronEnergyShift::Union{Nothing,Float64}=nothing,
-    NoEnergySharings::Union{Nothing,Int64}=nothing,                         NoIntermediateEnergies::Union{Nothing,Int64}=nothing,
-    intermediateEnergyFactor::Union{Nothing,Float64}=nothing,
-    maxKappa::Union{Nothing,Int64}=nothing,                                 calcDifferentialCs::Union{Nothing,Bool}=nothing,
+    photonEnergies::Union{Nothing,Array{Float64,1}}=nothing,                NoEnergySharings::Union{Nothing,Int64}=nothing,
     printBefore::Union{Nothing,Bool}=nothing,                               lineSelection::Union{Nothing,LineSelection}=nothing,
-    eeInteraction::Union{Nothing,AbstractEeInteraction}=nothing,            gMultiplet::Union{Nothing,Multiplet}=nothing,
-    continuumExchange::Union{Nothing,Bool}=nothing)`
+    approach::Union{Nothing,PhotoDoubleIonization.AbstractDoubleIonizationApproach}=nothing)`
 
     ... constructor for modifying the given PhotoDoubleIonization.Settings by 'overwriting' the previously selected parameters.
         A `settings::PhotoDoubleIonization.Settings` is returned.
 """
 function Settings(set::PhotoDoubleIonization.Settings;
     multipoles::Union{Nothing,Array{EmMultipole,1}}=nothing,                gauges::Union{Nothing,Array{UseGauge,1}}=nothing,
-    photonEnergies::Union{Nothing,Array{Float64,1}}=nothing,                electronEnergyShift::Union{Nothing,Float64}=nothing,
-    NoEnergySharings::Union{Nothing,Int64}=nothing,                         NoIntermediateEnergies::Union{Nothing,Int64}=nothing,
-    intermediateEnergyFactor::Union{Nothing,Float64}=nothing,
-    maxKappa::Union{Nothing,Int64}=nothing,                                 calcDifferentialCs::Union{Nothing,Bool}=nothing,
+    photonEnergies::Union{Nothing,Array{Float64,1}}=nothing,                NoEnergySharings::Union{Nothing,Int64}=nothing,
     printBefore::Union{Nothing,Bool}=nothing,                               lineSelection::Union{Nothing,LineSelection}=nothing,
-    eeInteraction::Union{Nothing,AbstractEeInteraction}=nothing,            gMultiplet::Union{Nothing,Multiplet}=nothing,
-    continuumExchange::Union{Nothing,Bool}=nothing)
+    approach::Union{Nothing,PhotoDoubleIonization.AbstractDoubleIonizationApproach}=nothing)
 
     if  isnothing(multipoles)           multipolesx         = set.multipoles         else  multipolesx         = multipoles          end
     if  isnothing(gauges)               gaugesx             = set.gauges             else  gaugesx             = gauges              end
     if  isnothing(photonEnergies)       photonEnergiesx     = set.photonEnergies     else  photonEnergiesx     = photonEnergies      end
-    if  isnothing(electronEnergyShift)  electronEnergyShiftx= set.electronEnergyShift else electronEnergyShiftx= electronEnergyShift end
     if  isnothing(NoEnergySharings)     NoEnergySharingsx   = set.NoEnergySharings   else  NoEnergySharingsx   = NoEnergySharings    end
-    if  isnothing(NoIntermediateEnergies)  NoIntermediateEnergiesx = set.NoIntermediateEnergies  else  NoIntermediateEnergiesx = NoIntermediateEnergies  end
-    if  isnothing(intermediateEnergyFactor)  intermediateEnergyFactorx = set.intermediateEnergyFactor  else  intermediateEnergyFactorx = intermediateEnergyFactor  end
-    if  isnothing(maxKappa)             maxKappax           = set.maxKappa           else  maxKappax           = maxKappa            end
-    # calcDifferentialCs was REMOVED as a field:  NOTHING in src/ read it, because the energy-differential cross section
-    # is computed UNCONDITIONALLY -- every PhotoDoubleIonization.Sharing carries its own differentialCs, and the total is
-    # formed from them as sum(weight * differentialCs) -- and displayResults always prints the column.  So a true asserted
-    # what happens anyway and is still accepted;  only a false was ever a lie, and it is refused here.
-    if  calcDifferentialCs === false
-        error("PhotoDoubleIonization.Settings no longer carries calcDifferentialCs, and setting it false never had an "   *
-              "effect:  the energy-differential cross section dsigma/depsilon1 is computed at every energy sharing in "   *
-              "any case, because the TOTAL cross section is formed by integrating it over the sharings.  It cannot be "  *
-              "switched off without giving up the total as well.  Remove the keyword, or pass true, to keep the "        *
-              "previous behaviour.")
-    end
     if  isnothing(printBefore)          printBeforex        = set.printBefore        else  printBeforex        = printBefore         end
     if  isnothing(lineSelection)        lineSelectionx      = set.lineSelection      else  lineSelectionx      = lineSelection       end
-    if  isnothing(eeInteraction)        eeInteractionx      = set.eeInteraction      else  eeInteractionx      = eeInteraction       end
-    if  isnothing(gMultiplet)           gMultipletx         = set.gMultiplet         else  gMultipletx         = gMultiplet          end
-    if  isnothing(continuumExchange)    continuumExchangex  = set.continuumExchange  else  continuumExchangex  = continuumExchange   end
+    if  isnothing(approach)             approachx           = set.approach           else  approachx           = approach            end
 
-    Settings( multipolesx, gaugesx, photonEnergiesx, electronEnergyShiftx, NoEnergySharingsx, NoIntermediateEnergiesx,
-                intermediateEnergyFactorx, maxKappax,
-                printBeforex, lineSelectionx, eeInteractionx, gMultipletx, continuumExchangex)
+    Settings( multipolesx, gaugesx, photonEnergiesx, NoEnergySharingsx, printBeforex, lineSelectionx, approachx )
 end
 
 
 function Base.show(io::IO, settings::PhotoDoubleIonization.Settings)
     println(io, "multipoles:               $(settings.multipoles)  ")
     println(io, "gauges:                   $(settings.gauges)  ")
-    println(io, "electronEnergyShift:      $(settings.electronEnergyShift)  ")
     println(io, "photonEnergies:           $(settings.photonEnergies)  ")
     println(io, "NoEnergySharings:         $(settings.NoEnergySharings)  ")
-    println(io, "NoIntermediateEnergies:   $(settings.NoIntermediateEnergies)  ")
-    println(io, "intermediateEnergyFactor: $(settings.intermediateEnergyFactor)  ")
-    println(io, "maxKappa:                 $(settings.maxKappa)  ")
     println(io, "printBefore:              $(settings.printBefore)  ")
     println(io, "lineSelection:            $(settings.lineSelection)  ")
-    println(io, "eeInteraction:            $(settings.eeInteraction)  ")
-    println(io, "gMultiplet:               $(settings.gMultiplet)  ")
-    println(io, "continuumExchange:        $(settings.continuumExchange)  ")
+    println(io, "approach:                 $(settings.approach)  ")
 end
 
 
@@ -452,7 +536,7 @@ end
         at this point.
 
         The sharing coordinates epsilon1, epsilon2 are what Basics.determineEnergySharings produces and define the quadrature point. They
-        are NOT the same as the energies at which the orbitals are generated, which additionally carry settings.electronEnergyShift and
+        are NOT the same as the energies at which the orbitals are generated, which additionally carry approach.electronEnergyShift and
         are held by the partial-wave pair.
 
     + omega          ::Float64         ... energy of the incident photon.
@@ -460,7 +544,8 @@ end
     + epsilon2       ::Float64         ... sharing coordinate of (free) electron 2.
     + weight         ::Float64         ... Gauss-Legendre weight of this sharing for energy-integrated quantities.
     + differentialCs ::EmProperty      ... energy-differential cross section dsigma/depsilon1 at this sharing.
-    + partialWavePairs ::Array{PhotoDoubleIonization.PartialWavePair,1}   ... pairs of partial waves at this sharing.
+    + partialWavePairs ::Array{PhotoDoubleIonization.PartialWavePair,1}   ... pairs of partial waves at this sharing; empty for the
+                                   approach TwoActiveElectrons.
 """
 struct  Sharing
     omega            ::Float64
@@ -491,6 +576,9 @@ end
     + finalLevel     ::Level                  ... final-(state) level of the doubly-ionized ion.
     + photonEnergy   ::Float64                ... energy of the absorbed photon.
     + crossSection   ::EmProperty             ... total cross section, integrated over all energy sharings.
+    + singleCrossSection  ::Union{Nothing,EmProperty}
+        ... cross section for the emission of just one of the two active electrons, summed over all states of the singly-charged ion;
+            nothing, if the approach does not provide it.
     + sharings       ::Array{PhotoDoubleIonization.Sharing,1}  ... the energy-sharing distribution of this line.
 """
 struct  Line
@@ -498,6 +586,7 @@ struct  Line
     finalLevel       ::Level
     photonEnergy     ::Float64
     crossSection     ::EmProperty
+    singleCrossSection  ::Union{Nothing,EmProperty}
     sharings         ::Array{PhotoDoubleIonization.Sharing,1}
 end
 
@@ -506,7 +595,7 @@ end
 `PhotoDoubleIonization.Line()`  ... constructor for an empty PhotoDoubleIonization line; a line::PhotoDoubleIonization.Line is returned.
 """
 function Line()
-    Line(Level(), Level(), 0., EmProperty(0., 0.), PhotoDoubleIonization.Sharing[])
+    Line(Level(), Level(), 0., EmProperty(0., 0.), nothing, PhotoDoubleIonization.Sharing[])
 end
 
 
@@ -515,6 +604,7 @@ function Base.show(io::IO, line::PhotoDoubleIonization.Line)
     println(io, "finalLevel:        $(line.finalLevel)  ")
     println(io, "photonEnergy:      $(line.photonEnergy)  ")
     println(io, "crossSection:      $(line.crossSection)  ")
+    println(io, "singleCrossSection: $(line.singleCrossSection)  ")
     println(io, "sharings:          $(line.sharings)  ")
 end
 
@@ -559,15 +649,15 @@ function amplitude(::Absorption, Mp::EmMultipole, gauge::EmGauge, omega::Float64
     if  length(nLevels) == 0    return( ComplexF64(0.) )    end
     # THE INTERMEDIATE MUST CARRY THE SAME NUMBER OF ELECTRONS AS THE INITIAL STATE, and this is checked rather than assumed because
     # the one thing that must not happen is a plausible number from a sum whose junctions pair different electron counts.  It is a
-    # caller error and not a physical limitation: `settings.gMultiplet` must hold the (N-1)-electron ionic CORES, to which
+    # caller error and not a physical limitation: `approach.gMultiplet` must hold the (N-1)-electron ionic CORES, to which
     # generateIntermediateLevels attaches the continuum electron -- see that field's docstring.
     for  nLevel in nLevels
         if  nLevel.basis.NoElectrons != initialLevel.basis.NoElectrons
             error("PhotoDoubleIonization.amplitude(): an intermediate level carries $(nLevel.basis.NoElectrons) electrons where the "  *
                   "initial level carries $(initialLevel.basis.NoElectrons).  Every junction of the second-order sum would then pair "   *
-                  "unequal electron numbers.  `settings.gMultiplet` must be the (N-1)-ELECTRON IONIC CORES, not the intermediate "     *
+                  "unequal electron numbers.  `approach.gMultiplet` must be the (N-1)-ELECTRON IONIC CORES, not the intermediate "     *
                   "levels themselves:  generateIntermediateLevels generates a continuum orbital in the field of each of its levels "   *
-                  "and attaches it.  See the docstring of PhotoDoubleIonization.Settings' gMultiplet field.")
+                  "and attaches it.  See the docstring of PhotoDoubleIonization.SecondOrderSum's gMultiplet field.")
         end
     end
     # The principal value needs the levels grouped by their pole and the integration interval they span; without
@@ -863,7 +953,7 @@ end
 """
 `PhotoDoubleIonization.checkGreenSpaceOnGrid(gMultiplet::Multiplet, grid::Radial.Grid)`
     ... tests that the caller-supplied Green space actually lives on the grid this computation integrates on, and returns a
-        list::Array{String,1} of the problems found -- empty when there is none.  `settings.gMultiplet` is built by the CALLER,
+        list::Array{String,1} of the problems found -- empty when there is none.  `approach.gMultiplet` is built by the CALLER,
         normally from its own `Representation`, and a Representation handed a DIFFERENT grid returns orbitals carrying
         `useStandardGrid = true` and an EMPTY stored grid.  Their radial arrays are then read index by index against a mesh they
         do not belong to, so every matrix element through them is nonsense rather than merely inaccurate, and nothing says so.
@@ -885,7 +975,7 @@ function checkGreenSpaceOnGrid(gMultiplet::Multiplet, grid::Radial.Grid)
         if  isnan(ovl)  ||  abs(ovl - 1.) > 0.05
             push!( problems, "the gMultiplet orbital $(string(sh)) has <a|a> = $(round(ovl, digits=6)) on the grid this " *
                              "computation runs on, where it must be 1.  The Green space was almost certainly built on a " *
-                             "DIFFERENT grid:  give the `Representation` that builds `settings.gMultiplet` the SAME grid as " *
+                             "DIFFERENT grid:  give the `Representation` that builds `approach.gMultiplet` the SAME grid as " *
                              "the `Atomic.Computation`, or call setDefaults(\"standard grid\", grid) before building it.  " *
                              "Every matrix element through this orbital is otherwise read against the wrong radii." )
         end
@@ -974,8 +1064,9 @@ function  computeAmplitudesProperties(line::PhotoDoubleIonization.Line, nm::Nucl
                                             nrContinuum::Int64, settings::PhotoDoubleIonization.Settings;
                                             nuclearPot::Union{Nothing,Radial.Potential}=nothing,
                                             primitives::Union{Nothing,Bsplines.Primitives}=nothing, printout::Bool=false)
+    approach     = settings.approach
     newSharings  = PhotoDoubleIonization.Sharing[]
-    contSettings = Continuum.Settings(isnothing(settings.continuumExchange) ? false : settings.continuumExchange, nrContinuum)
+    contSettings = Continuum.Settings(isnothing(approach.continuumExchange) ? false : approach.continuumExchange, nrContinuum)
     symi         = LevelSymmetry(line.initialLevel.J, line.initialLevel.parity)
     # The sum over intermediate states is an integral over the intermediate electron energy, because those states
     # are normalized per energy interval.  ITS NUMBER OF POINTS IS ITS OWN SETTING -- until 30-Sep-2026 it was taken
@@ -1029,11 +1120,11 @@ function  computeAmplitudesProperties(line::PhotoDoubleIonization.Line, nm::Nucl
     # range, and left a divergent sequence shifted by a constant.  What matters is that the pole stays INSIDE the
     # interval, i.e. that `intermediateEnergyFactor` exceeds 1 -- and that factor is itself unconverged at its
     # default of 3, which is 1.7 % below its factor-8 value.
-    eGreenMin      = minimum(lv.energy for lv in settings.gMultiplet.levels)
+    eGreenMin      = minimum(lv.energy for lv in approach.gMultiplet.levels)
     onShellEnergy  = line.initialLevel.energy + line.photonEnergy - eGreenMin
-    intFactor      = settings.intermediateEnergyFactor > 1. ? settings.intermediateEnergyFactor : 3.
+    intFactor      = approach.intermediateEnergyFactor > 1. ? approach.intermediateEnergyFactor : 3.
     maxIntEnergy   = intFactor * onShellEnergy
-    noIntEnergies    = settings.NoIntermediateEnergies > 0 ? settings.NoIntermediateEnergies : settings.NoEnergySharings
+    noIntEnergies    = approach.NoIntermediateEnergies > 0 ? approach.NoIntermediateEnergies : settings.NoEnergySharings
     intermediateGrid = Radial.GridGL(Radial.GridGaussLegendreFinite(), 0.01, maxIntEnergy, noIntEnergies; printout=false)
 
     for  sharing in line.sharings
@@ -1063,12 +1154,14 @@ function  computeAmplitudesProperties(line::PhotoDoubleIonization.Line, nm::Nucl
                 # Only the photon-first ordering has a pole: its denominator E_i + omega - E_n crosses zero at the
                 # sequential point, one electron ejected and the other still bound.  The other ordering's denominator
                 # is E_i - E_n, which stays negative and far from zero, so it is given no on-shell energy.
-                nLevelsI, nWeightsI, nOnShellI, nBlockI, nEnergyI = PhotoDoubleIonization.generateIntermediateLevels(symi, settings.gMultiplet, nm, grid,
-                                            intermediateGrid, contSettings, settings.maxKappa;
+                nLevelsI, nWeightsI, nOnShellI, nBlockI, nEnergyI =
+                    PhotoDoubleIonization.generateIntermediateLevels(symi, approach.gMultiplet, nm, grid,
+                                            intermediateGrid, contSettings, approach.maxKappa;
                                             nuclearPot=nuclearPot, primitives=primitives,
                                             spectators=[(sh1, pw.energy1), (sh2, pw.energy2)])
-                nLevelsF, nWeightsF, nOnShellF, nBlockF, nEnergyF = PhotoDoubleIonization.generateIntermediateLevels(ch.symmetry, settings.gMultiplet, nm, grid,
-                                            intermediateGrid, contSettings, settings.maxKappa;
+                nLevelsF, nWeightsF, nOnShellF, nBlockF, nEnergyF =
+                    PhotoDoubleIonization.generateIntermediateLevels(ch.symmetry, approach.gMultiplet, nm, grid,
+                                            intermediateGrid, contSettings, approach.maxKappa;
                                             nuclearPot=nuclearPot, primitives=primitives,
                                             onShellTotalEnergy = line.initialLevel.energy + line.photonEnergy)
                 nLevels  = vcat(nLevelsI,  nLevelsF)
@@ -1134,24 +1227,52 @@ function  computeAmplitudesProperties(line::PhotoDoubleIonization.Line, nm::Nucl
     for  sh in newSharings   crossSection = crossSection + sh.weight * sh.differentialCs   end
     crossSection = 0.5 * crossSection
 
-    newLine = PhotoDoubleIonization.Line(line.initialLevel, line.finalLevel, line.photonEnergy, crossSection, newSharings)
+    newLine = PhotoDoubleIonization.Line(line.initialLevel, line.finalLevel, line.photonEnergy, crossSection, nothing, newSharings)
 
     return( newLine )
 end
 
 
 """
-`PhotoDoubleIonization.computeLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, nm::Nuclear.Model, grid::Radial.Grid, 
-                                    settings::PhotoDoubleIonization.Settings; output::Bool=true)`  
-    ... to compute the photo-double ionization transition amplitudes and all properties as requested by the given settings. 
-        A list of lines::Array{PhotoDoubleIonization.Lines} is returned.
+`PhotoDoubleIonization.computeLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, nm::Nuclear.Model, grid::Radial.Grid,
+                                    settings::PhotoDoubleIonization.Settings; output::Bool=true)`
+    ... to compute the photo-double ionization cross sections by the approach that is given in the settings; an error is raised if there is
+        none. A list of lines::Array{PhotoDoubleIonization.Lines} is returned.
 """
-function  computeLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, nm::Nuclear.Model, grid::Radial.Grid, 
+function  computeLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, nm::Nuclear.Model, grid::Radial.Grid,
                         settings::PhotoDoubleIonization.Settings; output::Bool=true)
     println("")
     printstyled("PhotoDoubleIonization.computeLines(): The computation of photo-double ionization properties starts now ... \n", color=:light_green)
     printstyled("---------------------------------------------------------------------------------------------------------- \n", color=:light_green)
     println("")
+    if  isnothing(settings.approach)
+        error("PhotoDoubleIonization.computeLines(): no approach is given. Set  approach = PhotoDoubleIonization.TwoActiveElectrons(..)  " *
+              "for two electrons outside a closed core or  approach = PhotoDoubleIonization.SecondOrderSum(..)  for a sum over " *
+              "intermediate levels.")
+    end
+    if  Set(settings.gauges) != Set([UseCoulomb, UseBabushkin])
+        error("PhotoDoubleIonization.computeLines(): gauges = $(settings.gauges) is not supported, since both gauges are always " *
+              "computed; use  gauges = [UseCoulomb, UseBabushkin].")
+    end
+    newLines = PhotoDoubleIonization.computeLines(settings.approach, finalMultiplet, initialMultiplet, nm, grid, settings)
+    # Print all results to screen
+    PhotoDoubleIonization.displayResults(stdout, newLines, settings)
+    printSummary, iostream = Defaults.getDefaults("summary flag/stream")
+    if  printSummary   PhotoDoubleIonization.displayResults(iostream, newLines, settings)     end
+
+    if    output    return( newLines )
+    else            return( nothing )
+    end
+end
+
+
+"""
+`PhotoDoubleIonization.computeLines(approach::SecondOrderSum, finalMultiplet::Multiplet, initialMultiplet::Multiplet,
+                                    nm::Nuclear.Model, grid::Radial.Grid, settings::PhotoDoubleIonization.Settings)`
+    ... to compute the cross sections as a second-order sum over intermediate levels; an Array{PhotoDoubleIonization.Line,1} is returned.
+"""
+function  computeLines(approach::SecondOrderSum, finalMultiplet::Multiplet, initialMultiplet::Multiplet, nm::Nuclear.Model,
+                        grid::Radial.Grid, settings::PhotoDoubleIonization.Settings)
     # The 15-Aug-2026 barrier was removed on 15-Sep-2026 when the maintainer lifted the parking. It is replaced
     # by a WARNING and not by silence: the module is usable for shapes, ratios and trends, and is not usable for
     # a bare cross section. Saying so on every run is cheaper than a reader discovering it from a wrong number.
@@ -1182,10 +1303,10 @@ function  computeLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, n
 
     # ONCE PER COMPUTATION, not once per amplitude.  The first version of this check sat inside `amplitude` and fired 6656
     # times on one run of `examples/example-Dj.jl`, which is noise rather than a guard.
-    for  problem in PhotoDoubleIonization.checkGreenSpaceOnGrid(settings.gMultiplet, grid)
+    for  problem in PhotoDoubleIonization.checkGreenSpaceOnGrid(approach.gMultiplet, grid)
         @warn("PhotoDoubleIonization.computeLines(): " * problem)
     end
-    for  problem in PhotoDoubleIonization.checkSecondOrderConditions(initialMultiplet, settings.gMultiplet, grid)
+    for  problem in PhotoDoubleIonization.checkSecondOrderConditions(initialMultiplet, approach.gMultiplet, grid)
         @warn("PhotoDoubleIonization.computeLines(): " * problem)
     end
     lines = PhotoDoubleIonization.determineLines(finalMultiplet, initialMultiplet, settings)
@@ -1206,14 +1327,8 @@ function  computeLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet, n
                                                                     nuclearPot=nuclearPot, primitives=primitives) 
         push!( newLines, newLine)
     end
-    # Print all results to screen
-    PhotoDoubleIonization.displayResults(stdout, newLines, settings)
-    printSummary, iostream = Defaults.getDefaults("summary flag/stream")
-    if  printSummary   PhotoDoubleIonization.displayResults(iostream, newLines, settings)     end
 
-    if    output    return( newLines )
-    else            return( nothing )
-    end
+    return( newLines )
 end
 
 
@@ -1235,7 +1350,7 @@ function  determineLines(finalMultiplet::Multiplet, initialMultiplet::Multiplet,
                     excess   = omega_au - (fLevel.energy - iLevel.energy)
                     if  excess < 0.    continue   end  
                     sharings = PhotoDoubleIonization.determineSharingsAndChannels(fLevel, iLevel, omega_au, settings) 
-                    push!( lines, PhotoDoubleIonization.Line(iLevel, fLevel, omega_au, EmProperty(0., 0.), sharings) )
+                    push!( lines, PhotoDoubleIonization.Line(iLevel, fLevel, omega_au, EmProperty(0., 0.), nothing, sharings) )
                 end
             end
         end
@@ -1250,7 +1365,7 @@ end
     ... determines the energy sharings of the two emitted electrons and, for each of them, the pairs of outgoing partial waves together
         with the total symmetries they serve. The coupling is read off the types: the first electron couples to the final ion to give
         xSymmetry, the second couples to that to give the total symmetry of a channel, and that total symmetry is what a multipole must
-        reach from the initial level. Every kappa with abs(kappa) > settings.maxKappa is discarded.
+        reach from the initial level. Every kappa with abs(kappa) > approach.maxKappa is discarded.
 
         The distinct pairs (kappa1, xSymmetry, kappa2) are collected FIRST and every multipole that reaches one of their total symmetries
         is then attached, so that a pair which serves several symmetries appears once and its two continuum orbitals are generated once.
@@ -1261,9 +1376,10 @@ end
 """
 function determineSharingsAndChannels(finalLevel::Level, initialLevel::Level, omega::Float64,
                                             settings::PhotoDoubleIonization.Settings)
+    approach = settings.approach
     symi     = LevelSymmetry(initialLevel.J, initialLevel.parity)
     symf     = LevelSymmetry(finalLevel.J,   finalLevel.parity)
-    shift_au = Defaults.convertUnits("energy: to atomic", settings.electronEnergyShift)
+    shift_au = Defaults.convertUnits("energy: to atomic", approach.electronEnergyShift)
     sharings = PhotoDoubleIonization.Sharing[]
 
     # The excess energy is what remains of the photon energy after the two electrons have been removed.
@@ -1276,11 +1392,11 @@ function determineSharingsAndChannels(finalLevel::Level, initialLevel::Level, om
         pairs = Dict{Tuple{Int64,LevelSymmetry,Int64}, Dict{LevelSymmetry,Array{EmMultipole,1}}}()
         for  mp in settings.multipoles
             for  symt in AngularMomentum.allowedMultipoleSymmetries(symi, mp)
-                for  kappa1 = -settings.maxKappa-1:settings.maxKappa
-                    if  kappa1 == 0  ||  abs(kappa1) > settings.maxKappa    continue    end
+                for  kappa1 = -approach.maxKappa-1:approach.maxKappa
+                    if  kappa1 == 0  ||  abs(kappa1) > approach.maxKappa    continue    end
                     for  symx in AngularMomentum.allowedTotalSymmetries(symf, kappa1)
                         for  kappa2 in AngularMomentum.allowedKappaSymmetries(symt, symx)
-                            if  abs(kappa2) > settings.maxKappa    continue    end
+                            if  abs(kappa2) > approach.maxKappa    continue    end
                             key = (kappa1, symx, kappa2)
                             haskey(pairs, key)         ||  (pairs[key] = Dict{LevelSymmetry,Array{EmMultipole,1}}())
                             haskey(pairs[key], symt)   ||  (pairs[key][symt] = EmMultipole[])
@@ -1357,6 +1473,36 @@ function  displayResults(stream::IO, lines::Array{PhotoDoubleIonization.Line,1},
         println(stream, sa)
     end
     println(stream, "  ", TableStrings.hLine(nx))
+
+    # Ratio of double to single ionization, if the approach provides both
+    withSingle = [line  for line in lines  if  !isnothing(line.singleCrossSection)]
+    if  length(withSingle) > 0
+        println(stream, " ")
+        println(stream, "  Single ionization of the two active electrons, and ratio of double to single ionization:")
+        println(stream, " ")
+        println(stream, "  ", TableStrings.hLine(nx))
+        sa = "  ";   sb = "  "
+        sa = sa * TableStrings.center(18, "i-level-f"; na=2);                         sb = sb * TableStrings.hBlank(20)
+        sa = sa * TableStrings.center(12, "omega";      na=4)
+        sb = sb * TableStrings.center(12, TableStrings.inUnits("energy"); na=4)
+        sa = sa * TableStrings.center(30, "Cou -- Single -- Bab"; na=3)
+        sb = sb * TableStrings.center(30, TableStrings.inUnits("cross section") * "          " *
+                                          TableStrings.inUnits("cross section"); na=3)
+        sa = sa * TableStrings.center(28, "Cou -- Double/single -- Bab"; na=2)
+        sb = sb * TableStrings.center(28, "[%]           [%]"; na=2)
+        println(stream, sa);    println(stream, sb);    println(stream, "  ", TableStrings.hLine(nx))
+        for  line in withSingle
+            single = line.singleCrossSection
+            sa = "  " * TableStrings.center(18, TableStrings.levels_if(line.initialLevel.index, line.finalLevel.index); na=2)
+            sa = sa * @sprintf("%.5e", Defaults.convertUnits("energy: from atomic", line.photonEnergy))                   * "     "
+            sa = sa * @sprintf("%.6e", Defaults.convertUnits("cross section: from atomic", single.Coulomb))               * "    "
+            sa = sa * @sprintf("%.6e", Defaults.convertUnits("cross section: from atomic", single.Babushkin))             * "        "
+            sa = sa * @sprintf("%7.4f", 100 * line.crossSection.Coulomb / single.Coulomb)                                 * "       "
+            sa = sa * @sprintf("%7.4f", 100 * line.crossSection.Babushkin / single.Babushkin)
+            println(stream, sa)
+        end
+        println(stream, "  ", TableStrings.hLine(nx))
+    end
 
     # Second table: the energy-sharing distribution, i.e. the integrand of the number above
     nx = 118
@@ -1478,5 +1624,8 @@ function  displayLines(stream::IO, lines::Array{PhotoDoubleIonization.Line,1})
 
     return( nothing )
 end
+
+
+include("module-PhotoDoubleIonization-inc-two-active-electrons.jl")
 
 end # module

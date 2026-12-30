@@ -93,10 +93,10 @@ for nShare in NSHARES
     t = time()
     dSettings = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
                      multipoles=[E1], gauges=[UseCoulomb, UseBabushkin], photonEnergies=[OMEGA],
-                     NoEnergySharings=nShare, NoIntermediateEnergies=NINT, maxKappa=MAXKAP,
-                     calcDifferentialCs=true, printBefore=false,
+                     NoEnergySharings=nShare, printBefore=false,
                      lineSelection=LineSelection(true, indexPairs=[(1,0)]),
-                     eeInteraction=CoulombInteraction(), gMultiplet=gMultiplet )
+                     approach=PhotoDoubleIonization.SecondOrderSum(PhotoDoubleIonization.SecondOrderSum();
+                                  gMultiplet=gMultiplet, maxKappa=MAXKAP, NoIntermediateEnergies=NINT) )
     comp = Atomic.Computation(Atomic.Computation(), name="He sigma2+ nShare=$nShare", grid=grid, nuclearModel=nm,
                      initialConfigs  = [Configuration("1s^2")],
                      finalConfigs    = [Configuration("1s^0")],

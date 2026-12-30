@@ -73,9 +73,10 @@ elseif true
     # eleventh of twelve.
     doubleSettings = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
                          multipoles=[E1], gauges=[UseCoulomb, UseBabushkin], photonEnergies=[400., 500.],
-                         NoEnergySharings=2, maxKappa=2, calcDifferentialCs=true, printBefore=true,
+                         NoEnergySharings=2, printBefore=true,
                          lineSelection=LineSelection(true, indexPairs=[(1,0)]),
-                         eeInteraction=CoulombInteraction(), gMultiplet=nMultiplet )
+                         approach=PhotoDoubleIonization.SecondOrderSum(PhotoDoubleIonization.SecondOrderSum();
+                                      gMultiplet=nMultiplet, maxKappa=2) )
     
     wc = Atomic.Computation(Atomic.Computation(), name="xx", grid=grid, nuclearModel=Nuclear.Model(4.01), 
                             initialConfigs  = [Configuration("1s^2")],
@@ -213,9 +214,10 @@ elseif true
     #
     doubleSettings = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
                          multipoles=[E1], gauges=[UseCoulomb, UseBabushkin], photonEnergies=[400., 500.],
-                         NoEnergySharings=2, maxKappa=2, calcDifferentialCs=true, printBefore=true,
+                         NoEnergySharings=2, printBefore=true,
                          lineSelection=LineSelection(true, indexPairs=[(1,0)]),
-                         eeInteraction=CoulombInteraction(), gMultiplet=gMultiplet )
+                         approach=PhotoDoubleIonization.SecondOrderSum(PhotoDoubleIonization.SecondOrderSum();
+                                      gMultiplet=gMultiplet, maxKappa=2) )
 
     wc = Atomic.Computation(Atomic.Computation(), name=name, grid=grid, nuclearModel=nm,
                             initialConfigs  = [Configuration("1s^2")],
@@ -361,14 +363,39 @@ elseif true
     #
     doubleSettings = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
                          multipoles=[E1], gauges=[UseCoulomb, UseBabushkin], photonEnergies=[200.],
-                         NoEnergySharings=3, NoIntermediateEnergies=9, maxKappa=1, calcDifferentialCs=true,
-                         printBefore=true, lineSelection=LineSelection(true, indexPairs=[(1,0)]),
-                         eeInteraction=CoulombInteraction(), gMultiplet=gMultiplet )
+                         NoEnergySharings=3, printBefore=true, lineSelection=LineSelection(true, indexPairs=[(1,0)]),
+                         approach=PhotoDoubleIonization.SecondOrderSum(PhotoDoubleIonization.SecondOrderSum();
+                                      gMultiplet=gMultiplet, maxKappa=1, NoIntermediateEnergies=9) )
 
     wc = Atomic.Computation(Atomic.Computation(), name=name, grid=gridHe, nuclearModel=nmHe,
                             initialConfigs  = [Configuration("1s^2")],
                             finalConfigs    = [Configuration("1s^0")],
                             orbitalSource   = Basics.GivenOrbitals(orbitals),
+                            processSettings = doubleSettings )
+
+    wd = perform(wc)
+    #
+elseif true
+    # Last visit:  30-Dec-2026
+    # Last successful:  unknown ...
+    # Photo-double ionization of beryllium, 1s^2 2s^2 --> 1s^2 + 2 e, by the complete solution for two active electrons outside the 1s^2
+    # core. This approach needs no multiplet of intermediate levels. Results in length (Babushkin) form, with 8 energy sharings:
+    #
+    #   photon energy   excess energy   double ionization   double/single      Yip et al. (2010, OSTI 983243), from their Fig. 3
+    #     32.42 eV          5 eV            10.63 kb            1.17 %                  11.1 kb
+    #     37.42 eV         10 eV            13.27 kb            1.84 %                  13.5 kb
+    #     47.42 eV         20 eV            11.51 kb            2.43 %                  11.5 kb
+    #     57.42 eV         30 eV             8.58 kb            2.60 %                   8.6 kb
+    #
+    # The Coulomb form differs by less than 0.4 %. The threshold of 27.42 eV is 0.1 eV below experiment (27.53 eV).
+    grid = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 20.0)
+    doubleSettings = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
+                         photonEnergies=[32.42, 37.42, 47.42, 57.42], NoEnergySharings=8, printBefore=true,
+                         approach=PhotoDoubleIonization.TwoActiveElectrons(maxL=5) )
+
+    wc = Atomic.Computation(Atomic.Computation(), name="Be, two active electrons", grid=grid, nuclearModel=Nuclear.Model(4.),
+                            initialConfigs  = [Configuration("1s^2 2s^2")],
+                            finalConfigs    = [Configuration("1s^2")],
                             processSettings = doubleSettings )
 
     wd = perform(wc)

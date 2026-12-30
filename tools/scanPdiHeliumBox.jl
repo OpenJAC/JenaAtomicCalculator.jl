@@ -88,9 +88,10 @@ for rbox in BOXES
         t = time()
         dSet = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
                    multipoles=[E1], gauges=[UseCoulomb, UseBabushkin], photonEnergies=[OMEGA],
-                   NoEnergySharings=NSHARE, maxKappa=MAXKAP, calcDifferentialCs=false, printBefore=false,
+                   NoEnergySharings=NSHARE, printBefore=false,
                    lineSelection=LineSelection(true, indexPairs=[(1,0)]),
-                   eeInteraction=CoulombInteraction(), gMultiplet=gMp )
+                   approach=PhotoDoubleIonization.SecondOrderSum(PhotoDoubleIonization.SecondOrderSum();
+                                gMultiplet=gMp, maxKappa=MAXKAP) )
         println("  >>>> MARK  box=$(rbox)  arm=$(arm)")
         perform(Atomic.Computation(Atomic.Computation(), name="s2+ $arm", grid=grid, nuclearModel=nm,
                     initialConfigs=[Configuration("1s^2")], finalConfigs=[Configuration("1s^0")],

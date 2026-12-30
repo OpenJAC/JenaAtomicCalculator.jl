@@ -105,9 +105,10 @@ function doubleRun(label, source)
     t = time()
     dSettings = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
                      multipoles=[E1], gauges=[UseCoulomb, UseBabushkin], photonEnergies=OMEGAS,
-                     NoEnergySharings=NSHARE, maxKappa=MAXKAP, calcDifferentialCs=false, printBefore=false,
+                     NoEnergySharings=NSHARE, printBefore=false,
                      lineSelection=LineSelection(true, indexPairs=[(1,0)]),
-                     eeInteraction=CoulombInteraction(), gMultiplet=gMultiplet )
+                     approach=PhotoDoubleIonization.SecondOrderSum(PhotoDoubleIonization.SecondOrderSum();
+                                  gMultiplet=gMultiplet, maxKappa=MAXKAP) )
     comp = Atomic.Computation(Atomic.Computation(), name=label, grid=grid, nuclearModel=nm,
                      initialConfigs  = [Configuration("1s^2")],
                      finalConfigs    = [Configuration("1s^0")],

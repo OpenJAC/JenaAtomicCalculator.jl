@@ -7318,6 +7318,8 @@ function testStructConstructors(; short::Bool=true)
         ("MultiPhotonTransition.Settings()",      () -> MultiPhotonTransition.Settings()           ),
         ("MultiPhotonIonization.Settings()",        () -> MultiPhotonIonization.Settings()             ),
         ("PhotoDoubleIonization.Settings()",        () -> PhotoDoubleIonization.Settings()             ),
+        ("PhotoDoubleIonization.SecondOrderSum()",      () -> PhotoDoubleIonization.SecondOrderSum()      ),
+        ("PhotoDoubleIonization.TwoActiveElectrons()",  () -> PhotoDoubleIonization.TwoActiveElectrons()  ),
         ("RadiativeAuger.Settings()",               () -> RadiativeAuger.Settings()                    ),
         ("InternalConversion.Settings()",           () -> InternalConversion.Settings()                ),
         ("InternalRecombination.Settings()",        () -> InternalRecombination.Settings()             ),

@@ -169,10 +169,10 @@ for (rbox, nInt, fac) in RUNS
     t = time()
     dSet = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
                multipoles=[E1], gauges=[UseCoulomb, UseBabushkin], photonEnergies=[OMEGA],
-               NoEnergySharings=NSHARE, NoIntermediateEnergies=nInt, intermediateEnergyFactor=fac,
-               maxKappa=MAXKAP, printBefore=false,
+               NoEnergySharings=NSHARE, printBefore=false,
                lineSelection=LineSelection(true, indexPairs=[(1,0)]),
-               eeInteraction=CoulombInteraction(), gMultiplet=gMp )
+               approach=PhotoDoubleIonization.SecondOrderSum(PhotoDoubleIonization.SecondOrderSum();
+                            gMultiplet=gMp, maxKappa=MAXKAP, NoIntermediateEnergies=nInt, intermediateEnergyFactor=fac) )
     println("  >>>> MARK  box=$(rbox)  nInt=$(nInt)  factor=$(fac)")
     ##  A REFUSAL MUST NOT KILL THE REST OF THE LADDER.  The run of 03-Nov lost four rungs and the box-40
     ##  cross-check to one "enlarge box-size" raise on the fourth, which is a harness fault and not a result.

@@ -177,10 +177,10 @@ for (label, greenConfigs) in RUNS
             gMultiplet.levels[1].basis.NoElectrons)
     dSettings = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
                      multipoles=[E1], gauges=[UseCoulomb, UseBabushkin], photonEnergies=[OMEGA],
-                     NoEnergySharings=NSHARE, NoIntermediateEnergies=NINT, maxKappa=MAXKAP,
-                     calcDifferentialCs=true, printBefore=false,
+                     NoEnergySharings=NSHARE, printBefore=false,
                      lineSelection=LineSelection(true, indexPairs=[(1,0)]),
-                     eeInteraction=CoulombInteraction(), gMultiplet=gMultiplet )
+                     approach=PhotoDoubleIonization.SecondOrderSum(PhotoDoubleIonization.SecondOrderSum();
+                                  gMultiplet=gMultiplet, maxKappa=MAXKAP, NoIntermediateEnergies=NINT) )
     comp = Atomic.Computation(Atomic.Computation(), name="He sigma2+ $label", grid=grid, nuclearModel=nm,
                      initialConfigs  = [Configuration("1s^2")],
                      finalConfigs    = [Configuration("1s^0")],

@@ -1441,7 +1441,7 @@ end
 function testModule_PhotoDoubleIonization(; short::Bool=true)
     Defaults.setDefaults("print summary: open", "test-PhotoDoubleIonization-new.sum")
     printstyled("\n\nTest the module  PhotoDoubleIonization  ... \n", color=:cyan)
-    # THIS MODULE IS PARKED UNDER RULE 13 AND ITS ABSOLUTE SCALE IS NOT TRUSTED, so this test asserts nothing
+    # THE ABSOLUTE SCALE OF THE SECOND-ORDER SUM IS NOT TRUSTED, so the tests (1)-(3) assert nothing
     # about the VALUE of a cross section.  What it does assert are three invariants that hold whatever the scale
     # turns out to be, and each of them has already been broken once:
 
@@ -1475,8 +1475,8 @@ function testModule_PhotoDoubleIonization(; short::Bool=true)
     mi = mult([Configuration("1s^2")], "He");    mf = mult([Configuration("1s^0")], "He2+")
     gm = mult([Configuration("1s")],   "He+")
     set = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
-              multipoles=[Basics.E1], photonEnergies=[200.0], NoEnergySharings=3,
-              maxKappa=2, gMultiplet=gm, printBefore=false)
+              multipoles=[Basics.E1], photonEnergies=[200.0], NoEnergySharings=3, printBefore=false,
+              approach=PhotoDoubleIonization.SecondOrderSum(PhotoDoubleIonization.SecondOrderSum(); maxKappa=2, gMultiplet=gm))
 
     newLine = nothing
     try
@@ -1519,10 +1519,48 @@ function testModule_PhotoDoubleIonization(; short::Bool=true)
         end
     end
 
+    # The approach TwoActiveElectrons is complete, so that here the values can be tested as well.
+    # (4) Helium at 100 eV: length and velocity agree, the total cross section is near the measured 8.76 kb at 99 eV (Samson et al.), and
+    #     the energy sharing is mirror-symmetric.
+    twoSet(app; kwargs...) = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings(); photonEnergies=[100.0], NoEnergySharings=4,
+                                                            approach=app, kwargs...)
+    compute(mfx, mix, nmx, setx) = redirect_stdout(devnull) do
+        PhotoDoubleIonization.computeLines(mfx, mix, nmx, grid, setx)
+    end
+    app   = PhotoDoubleIonization.TwoActiveElectrons(maxL=2, boxRadius=20.0)
+    line  = compute(mf, mi, nm, twoSet(app))[1]
+    toKb  = Defaults.convertUnits("cross section: from atomic to barn", 1.0) * 1.0e-3
+    cs    = line.crossSection;     ratio = cs.Babushkin / line.singleCrossSection.Babushkin
+    if  abs(cs.Coulomb / cs.Babushkin - 1) > 0.03   ||   abs(cs.Babushkin * toKb - 8.8) > 0.5   ||   abs(ratio - 0.0222) > 0.0015   ||
+        abs(line.sharings[1].differentialCs.Babushkin / line.sharings[end].differentialCs.Babushkin - 1) > 1.0e-8
+        success = false
+        if printTest   info(iostream, "TwoActiveElectrons for helium: $(cs.Coulomb*toKb) and $(cs.Babushkin*toKb) kb, ratio $ratio")   end
+    end
+    # (5) Closed core with exchange: the Hartree-Fock energy of Mg^2+ is -198.8308 a.u., and the 3s electron of Mg^+ is bound by 14.7 eV.
+    core  = [Shell("1s"), Shell("2s"), Shell("2p")]
+    space = PhotoDoubleIonization.generateRadialSpace(12.0, 2.0, 1, 25.0, 0.5)
+    hamiltonian, _, coreEnergy = PhotoDoubleIonization.generateActiveHamiltonian(core, 12.0, app, space)
+    e3s   = PhotoDoubleIonization.lowestStates(hamiltonian.free[1], 1)[1][1]
+    if  abs(coreEnergy + 198.8308) > 1.0e-3   ||   abs(e3s + 0.5405) > 1.0e-3
+        success = false
+        if printTest   info(iostream, "TwoActiveElectrons for magnesium: core energy $coreEnergy, 3s energy $e3s a.u.")   end
+    end
+    # (6) Settings outside the domain of the approach must be refused
+    refused(f) = try  f();  false   catch err   err isa ErrorException   end
+    if  !( refused(() -> compute(mf, mi, nm, PhotoDoubleIonization.Settings(twoSet(app), gauges=[Basics.UseCoulomb])))              &&
+           refused(() -> compute(mf, mi, nm, twoSet(app, multipoles=[Basics.E1, Basics.M1])))                                      &&
+           refused(() -> compute(mf, mi, Nuclear.Model(36.0), twoSet(app)))                                                       &&
+           refused(() -> compute(gm, mi, nm, twoSet(app)))                                                                         &&
+           refused(() -> compute(mf, mi, nm, PhotoDoubleIonization.Settings())) )
+        success = false
+        if printTest   info(iostream, "PhotoDoubleIonization: settings outside the domain of the approach were not refused.")   end
+    end
+
     if printTest   info(iostream, "PhotoDoubleIonization: the output path runs, the sharing distribution is " *
                                   "mirror-symmetric and the quadrature adds up. NOTHING is asserted about the " *
-                                  "absolute scale, which is not trusted, nor about gauge equality, which an " *
-                                  "incomplete intermediate set does not provide. No approved data is used.")   end
+                                  "absolute scale of the second-order sum, nor about its gauge equality. For " *
+                                  "TwoActiveElectrons also the values for He and the core of Mg are tested. " *
+                                  "No approved data is used.")   end
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_PhotoDoubleIonization()::", success)
     return( success )

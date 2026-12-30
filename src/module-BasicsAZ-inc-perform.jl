@@ -502,9 +502,13 @@ function Basics.perform(computation::Atomic.Computation; output::Bool=false)
                            PhotoIonization.Settings(computation.processSettings; continuumExchange=exchangex))
             if output    results = Base.merge( results, Dict("photoionization lines:" => outcome) )                 end
         elseif  typeof(computation.processSettings) == PhotoDoubleIonization.Settings
-            exchangex = Continuum.resolveExchangeDefault(computation.processSettings.continuumExchange, computation.finalAsfSettings.scField)
-            outcome = PhotoDoubleIonization.computeLines(finalMultiplet, initialMultiplet, nModel, computation.grid,
-                           PhotoDoubleIonization.Settings(computation.processSettings; continuumExchange=exchangex))
+            pdiSettings = computation.processSettings
+            if  pdiSettings.approach isa PhotoDoubleIonization.SecondOrderSum
+                exchangex   = Continuum.resolveExchangeDefault(pdiSettings.approach.continuumExchange, computation.finalAsfSettings.scField)
+                pdiSettings = PhotoDoubleIonization.Settings(pdiSettings;
+                                  approach=PhotoDoubleIonization.SecondOrderSum(pdiSettings.approach; continuumExchange=exchangex))
+            end
+            outcome = PhotoDoubleIonization.computeLines(finalMultiplet, initialMultiplet, nModel, computation.grid, pdiSettings)
             if output    results = Base.merge( results, Dict("Single-photon double-ionization lines:" => outcome) )      end
         elseif  typeof(computation.processSettings) == PhotoExcitation.Settings
             outcome = PhotoExcitation.computeLines(finalMultiplet, initialMultiplet, computation.grid, computation.processSettings)
