@@ -294,6 +294,8 @@ elseif  char == 'S'
     println("    with experiment and with a published R-matrix calculation.")
     println("Sd) Apply & test PhotoIonizationRmatrix: the photoionization of magnesium from threshold across the 3p4s ^1P^o")
     println("    resonance, compared with experiment, for a frozen and for a polarized core.")
+    println("Se) Apply & test CloseCoupling: the photoionization of magnesium with its 3p4s and 3p5s ^1P^o resonances, computed")
+    println("    by a CloseCoupling.Computation and compared with experiment.")
     #
 elseif  char == 'V'
     println("V)  Examples, tests & development of Mie scattering (module MieScattering)")
