@@ -400,6 +400,38 @@ elseif true
 
     wd = perform(wc)
     #
+elseif true
+    # Last visit:  30-Dec-2026
+    # Last successful:  30-Dec-2026 ... double/single ratio within the error bars at 40 and 45 eV, about 10 % below experiment at 25-35 eV
+    # Photo-double ionization of magnesium, 3s^2 --> 2 e, by the complete solution for two active electrons outside the 1s^2 2s^2 2p^6 core.
+    # The core polarization is included for correct energies: the polarizability 0.4814 a.u. of Mg^2+ is taken from Mitroy and Safronova
+    # (2008, arXiv:0811.0216); the cutoff radius 1.02 a.u. is chosen such that the ionization energies of Mg^+ agree with experiment.
+    #
+    # Results in length (Babushkin) form, with 8 energy sharings; measured: Wehlitz et al. (Phys. Rev. A 78, 033428, 2008); RMPS: R-matrix
+    # with pseudostates; both read off Fig. 2 of Pindzola et al. (J. Phys. B 46, 035201, 2013):
+    #
+    #   photon energy   double ionization   double/single      measured        RMPS
+    #     25 eV             0.74 kb            0.31 %            0.35 %        0.34 %
+    #     30 eV             1.41 kb            0.65 %            0.72 %        0.66 %
+    #     35 eV             1.42 kb            0.73 %            0.80 %        0.70 %
+    #     40 eV             1.29 kb            0.75 %       0.76 +- 0.07 %     0.74 %
+    #     45 eV             1.14 kb            0.75 %       0.80 +- 0.10 %     0.75 %
+    #
+    # The ratio is about 10 % below the measured one at 25-35 eV and within the error bars above. The Coulomb form is 3-4 % lower. With
+    # maxL=7, the cross section at 35 eV decreases by 1.3 %; with boxRadius=80., that at 25 eV by 4 %. The threshold of 22.73 eV
+    # agrees with experiment (22.68 eV) but is 22.23 eV without core polarization. This branch needs about 6 GB of memory.
+    grid = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 20.0)
+    doubleSettings = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
+                         photonEnergies=[25., 30., 35., 40., 45.], NoEnergySharings=8, printBefore=true,
+                         approach=PhotoDoubleIonization.TwoActiveElectrons(maxL=5, corePolarizability=0.4814, polarizationRadius=1.02) )
+
+    wc = Atomic.Computation(Atomic.Computation(), name="Mg, two active electrons", grid=grid, nuclearModel=Nuclear.Model(12.),
+                            initialConfigs  = [Configuration("1s^2 2s^2 2p^6 3s^2")],
+                            finalConfigs    = [Configuration("1s^2 2s^2 2p^6")],
+                            processSettings = doubleSettings )
+
+    wd = perform(wc)
+    #
 end
 #
 setDefaults("print summary: close", "")
