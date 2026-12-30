@@ -65,11 +65,13 @@ struct  TargetLevels       <:  Basics.AbstractResultKey     end
     + continuumEnergyCutoff    ::Float64             ... Upper energy [Hartree] of the basis functions of the free electron; the results
                                                          must be converged with regard to it, and 0. means all functions.
     + compactOrbitals          ::Int64               ... Number of further orbitals for each partial wave, which describe the correlation
-                                                         of the two outer electrons at short distances. They are the lowest states of
-                                                         the bare nucleus that are orthogonal to all target orbitals.
+                                                         of the outer electrons at short distances. They are the lowest states of the
+                                                         bare nucleus that are orthogonal to all target orbitals and replace one
+                                                         electron of the open subshells in all target configurations.
     + correlationCutoff        ::Float64             ... For targets with one electron only: include all pairs of orbitals whose energies
                                                          sum up to at most this value [Hartree]; 0. means no such pairs.
-    + correlationMaxL          ::Int64               ... Largest orbital angular momentum in these pairs.
+    + correlationMaxL          ::Int64               ... Largest orbital angular momentum of the compact orbitals or in these pairs; it does
+                                                         not restrict the partial waves of the free electron.
 """
 struct  RmatrixApproach    <:  AbstractCouplingApproach
     kappaList                  ::Array{Int64,1}

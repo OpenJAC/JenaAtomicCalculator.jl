@@ -8,9 +8,9 @@
                                     comp::CloseCoupling.Computation)`
     ... computes the photoionization cross sections of the given scheme by the R-matrix method. It combines the following steps:
 
-            (1) the target levels (`generateTargetLevels`) and, if requested, the additional levels with compact orbitals
-                (`generateCompactLevels`);
-            (2) the partial waves of the free electron, which are the same for the initial and all final symmetries;
+            (1) the target levels (`generateTargetLevels`);
+            (2) the partial waves of the free electron, which are the same for the initial and all final symmetries, and, if requested, the
+                extension of the target by compact orbitals for these partial waves (`includeCompactOrbitals`);
             (3) the initial level as the lowest state of its symmetry in the same inner region (`generateInitialLevel`);
             (4) the cross sections for each final symmetry (`PhotoIonizationRmatrix.computeCrossSectionsResolved`).
 
@@ -27,8 +27,7 @@ function computeCrossSections(scheme::CloseCoupling.PhotoIonizationScheme, appro
     targetLevels = CloseCoupling.generateTargetLevels(comp)
     kappas       = length(approach.kappaList) > 0   ?   approach.kappaList   :
                    CloseCoupling.determineKappas(targetLevels, vcat(scheme.initialSymmetry, finalSymmetries))
-    append!( targetLevels, CloseCoupling.generateCompactLevels(approach, comp, targetLevels, kappas) )
-    Base.sort!( targetLevels, by = level -> level.energy )
+    targetLevels = CloseCoupling.includeCompactOrbitals(approach, comp, targetLevels, kappas)
 
     coreExchange = scheme.multipole.electric   &&   length(CloseCoupling.closedSubshells(targetLevels)) > 0
     settings     = PhotoIonizationRmatrix.Settings( PhotoIonizationRmatrix.Settings();

@@ -104,7 +104,8 @@ end
 `TestFrames.testModule_CloseCoupling(; short::Bool=true)`
     ... tests on module CloseCoupling for the photoionization of Be^+, beryllium and helium in small boxes. No approved data are used: the
         two gauges must agree for Be^+, beryllium must give the same results as the individual steps by hand, helium must agree with
-        published cross sections, and everything that cannot be taken into account must be refused. A success::Bool is returned.
+        published cross sections, the mixed levels of O^+ 2p^3 must be those of the mean-field computation, and everything that cannot be
+        taken into account must be refused. A success::Bool is returned.
 """
 function testModule_CloseCoupling(; short::Bool=true)
     printstyled("\n\nTest the module  CloseCoupling  ... \n", color=:cyan)
@@ -148,7 +149,8 @@ function testModule_CloseCoupling(; short::Bool=true)
     results2  = run(beryllium);    targets = results2[CloseCoupling.TargetLevels];    initial = results2[CloseCoupling.InitialLevel]
     cs2       = results2[CloseCoupling.PhotoIonizationScheme][1]
     kappas    = [-1, 1, -2]
-    labels    = Set( [ level.basis.subshells[end]   for  level in targets ] )
+    leading   = [ level.basis.csfs[argmax(abs.(level.mc))]   for  level in targets ]
+    labels    = Set( [ targets[i].basis.subshells[findlast(csf.occupation .> 0)]   for  (i, csf) in enumerate(leading) ] )
     if  labels != union( Set([Subshell(2,-1), Subshell(2,1), Subshell(2,-2)]), Set([Subshell(3,kappa)   for  kappa in kappas]) )   ||
         !issorted([level.energy   for  level in targets])
         success = false
@@ -185,13 +187,41 @@ function testModule_CloseCoupling(; short::Bool=true)
                                       "within 4 %")   end
     end
 
-    # (4) REFUSALS, each with the word that its message must contain. An energy below the threshold is refused as well.
+    # (4) MIXED LEVELS OF THE ION. The five levels of O^+ 2p^3 are superpositions of several jj-coupled configurations and must agree with
+    #     those of the mean-field computation; without mixing, two levels with J = 3/2 are wrong by several eV. With compact orbitals, the
+    #     k-th level of each symmetry must not increase, since the basis is only extended, and the core 1s^2 2s^2 must remain closed. The
+    #     compact d orbital is excluded by correlationMaxL.
+    oxygen    = comp(name="O", nuclearModel=Nuclear.Model(8.), grid=box(10.0), targetConfigs=[Configuration("1s^2 2s^2 2p^3")],
+                     approach=approach(continuumEnergyCutoff=1.0, compactOrbitals=1, correlationMaxL=1))
+    levels4   = redirect_stdout(() -> CloseCoupling.generateTargetLevels(oxygen), devnull)
+    multiplet = redirect_stdout(() -> SelfConsistent.performSCF(oxygen.targetConfigs, oxygen.nuclearModel, oxygen.grid,
+                                                                oxygen.asfSettings; printout=false), devnull)
+    expected  = Base.sort( [level.energy   for  level in multiplet.levels] );    energies = [level.energy   for  level in levels4]
+    if  length(levels4) != 5   ||   length(expected) != 5   ||   maximum(abs.(energies .- expected)) > 1.0e-7   ||
+        maximum( abs2.(levels4[1].mc) ) > 0.9
+        success = false
+        if printTest   info(iostream, "O^+ 2p^3: target energies $energies with the coefficients $(levels4[1].mc), expected " *
+                                      "$expected")   end
+    end
+    compact4  = CloseCoupling.includeCompactOrbitals(oxygen.approach, oxygen, levels4, [-1, 1, -2, -3])
+    sameKey(la, lb) = la.J == lb.J  &&  la.parity == lb.parity  &&  la.index == lb.index
+    lowered   = [ level.energy - filter(cl -> sameKey(cl, level), compact4)[1].energy   for  level in levels4 ]
+    if  length(compact4) <= 5   ||   minimum(lowered) < -1.0e-9   ||
+        CloseCoupling.closedSubshells(compact4) != [Subshell(1,-1), Subshell(2,-1)]   ||
+        maximum( [Basics.subshell_l(sh)   for  sh in compact4[1].basis.subshells] ) != 1
+        success = false
+        if printTest   info(iostream, "O^+ 2p^3 with compact orbitals: $(length(compact4)) levels, lowered by $lowered Ha, core " *
+                                      "$(CloseCoupling.closedSubshells(compact4))")   end
+    end
+
+    # (5) REFUSALS, each with the word that its message must contain. An energy below the threshold is refused as well.
     al(; kw...)     = AsfSettings(AsfSettings(); scField=Basics.ALField(), kw...)
     modified(; kw...) = CloseCoupling.Computation(beryllium; kw...)
-    function levelsOf(Z, conf; app=approach())
-        cp     = comp(nuclearModel=Nuclear.Model(Z), grid=grid, targetConfigs=[Configuration(conf)], approach=app)
+    function closedTarget()
+        cp     = comp(nuclearModel=Nuclear.Model(4.), grid=grid, targetConfigs=[Configuration("1s^2")],
+                      approach=approach(compactOrbitals=1))
         levels = redirect_stdout(() -> CloseCoupling.generateTargetLevels(cp), devnull)
-        return( CloseCoupling.generateCompactLevels(cp.approach, cp, levels, [-1]) )
+        return( CloseCoupling.includeCompactOrbitals(cp.approach, cp, levels, [-1]) )
     end
     cases = [ ("eeInteractionCI",   () -> CloseCoupling.checkComputation( modified(asfSettings=al(eeInteractionCI=CoulombBreit(0.))) )),
               ("qedModel",          () -> CloseCoupling.checkComputation( modified(asfSettings=al(qedModel=QedPetersburg())) )),
@@ -200,8 +230,7 @@ function testModule_CloseCoupling(; short::Bool=true)
               ("same number",       () -> CloseCoupling.checkComputation( modified(targetConfigs=Configuration.(["1s^2", "1s"])) )),
               ("correlationCutoff", () -> CloseCoupling.checkComputation( modified(approach=approach(correlationCutoff=1.0)) )),
               ("neither",           () -> run( modified(scheme=scheme()) )),
-              ("same symmetry",     () -> levelsOf(8., "1s^2 2s^2 2p^3")),
-              ("closed core",       () -> levelsOf(10., "1s^2 2s^2 2p^5"; app=approach(compactOrbitals=1))) ]
+              ("closed core",       closedTarget) ]
     for  (word, f) in cases
         message = "";    try    f()    catch err    message = sprint(showerror, err)    end
         if  !occursin(word, message)
