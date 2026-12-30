@@ -10,8 +10,8 @@
     the third one is worth having.
 
     IMPLEMENTED TODAY: bound-free pair creation, gamma + |i(N)> --> |f(N+1)> + e^+, in module-PhotonScattering-inc-pair-creation.jl;
-    Rayleigh/Raman scattering in module-PhotonScattering-inc-rayleigh.jl; Compton scattering with an ejected electron, for ions with one
-    electron, in module-PhotonScattering-inc-compton.jl; and resonant inelastic scattering (RIXS) in
+    Rayleigh/Raman scattering in module-PhotonScattering-inc-rayleigh.jl; Compton scattering with an ejected electron in
+    module-PhotonScattering-inc-compton.jl; and resonant inelastic scattering (RIXS) in
     module-PhotonScattering-inc-resonant.jl. The last three take their channels and second-order amplitudes from KramersHeisenberg.
     Rayleigh SKIPS a resonant intermediate level, whereas RIXS keeps it and regularises the denominator with settings.width.
     This module holds the settings, lines, cross sections and tables; KramersHeisenberg only computes.
@@ -20,7 +20,8 @@
     `RamanScattering()` that into bound final levels. The energy of the outgoing photon is then a free variable: the results are the
     cross sections differential in this energy, or in energy and angle, for settings.NoEnergySharings energies, as well as their integrals
     above settings.minPhotonEnergy. This limit is needed since the cross section behaves like 1/omega_out for soft photons. The results
-    are returned as ComptonLine rather than Line. For several electrons, only the FormFactorApproximation() is available.
+    are returned as ComptonLine rather than Line. Several electrons move independently in the local potential settings.potential, and the
+    cross sections are then summed over all levels of the remaining ion.
 
     ON RIXS: it is likewise a FRESH implementation and is LINE-shaped, not pathway-shaped. The older module ResonantInelastic
     carries a Pathway type and takes its intermediate levels from the intermediateMultiplet that Basics.perform builds from
@@ -74,6 +75,10 @@
                                   box of 100 a.u. For Z = 10 at 27.2 keV with L <= 4, the integrated cross section exceeds that of the
                                   A^2 term alone by 2 %, and both gauges agree to 1.0e-6 in the Compton peak. Not yet compared with
                                   relativistic data for heavy ions.
+      COMPTON, SEVERAL ELECTRONS  for independent electrons in the Dirac-Fock-Slater potential, 29-Dec-2026: d sigma/d Omega of neon at 5
+                                  and 10 keV agrees to 1 % or better from 60 degrees on with that of the A^2 term for the same orbitals,
+                                  and to 2 % from 90 degrees on with tabulated incoherent scattering functions. For carbon at small
+                                  angles, the potential is not good enough. The excitation into bound levels is not included.
       BOUND-FREE PAIR CREATION    energy conservation and the lowered threshold verified; detailed balance against the
                                   annihilation crossing partner FAILS, with prefactor and amplitude both implicated.
                                   Undated. example-Pa.jl.
@@ -129,9 +134,12 @@ include("module-PhotonScattering-inc-structs.jl")
         ... the intermediate levels over which a SECOND-order amplitude is summed, needed by every SecondOrderGreen process and
             ignored by a first-order one. Compton scattering with an ejected electron requires the complete spectrum of
             KramersHeisenberg.oneElectronSpectrum(). The same spectrum, but for the potential of the nucleus and the electrons together,
-            can be used for the Rayleigh and Raman scattering on atoms and ions with open or closed shells. Either a plain Multiplet --
+            can be used for the Rayleigh, Raman and Compton scattering on atoms and ions with several electrons. Either a plain Multiplet --
             typically a short, explicitly chosen list of 2-4 levels, which is what makes the sum inspectable -- or a Green expansion,
             exactly as MultiPhotonTransition accepts both.
+    + potential           ::Radial.Potential
+        ... local potential of the nucleus and the electrons together, in which the ejected electron moves; needed only for the Compton
+            scattering on several electrons, and it must be the potential from which gMultiplet was computed. Empty by default.
     + width               ::Float64
         ... resonance width Gamma of the intermediate levels [a.u.], read ONLY by ResonantScattering(). It regularises the
             resonant denominator as E_i + omega_in - E_nu + i*Gamma/2, which is what lets RIXS be evaluated ON resonance where
@@ -163,6 +171,7 @@ struct Settings  <:  AbstractProcessSettings
     incidentStokes        ::ExpStokes
     maxKappa              ::Int64
     gMultiplet            ::Union{Multiplet, Array{AtomicState.GreenChannel,1}}
+    potential             ::Radial.Potential
     impactVectors         ::Array{Tuple{Float64,Float64},1}
     width                 ::Float64
     selfTolerance         ::Float64
@@ -178,7 +187,7 @@ end
 function Settings()
     Settings( PhotonScattering.BoundFreePairCreation(), PhotonScattering.FirstOrderVertex(), Beam.PlaneWave(),
               Float64[], EmMultipole[E1], UseGauge[Basics.UseCoulomb, Basics.UseBabushkin], 0., 0, Float64[], Float64[],
-              ExpStokes(0., 0., 0.), 4, Multiplet(), [(0., 0.)], 0., 1.0e-8, false, LineSelection() )
+              ExpStokes(0., 0., 0.), 4, Multiplet(), Radial.Potential(), [(0., 0.)], 0., 1.0e-8, false, LineSelection() )
 end
 
 
@@ -192,6 +201,7 @@ end
     polarThetas::Union{Nothing,Array{Float64,1}}=nothing,        polarPhis::Union{Nothing,Array{Float64,1}}=nothing,
     incidentStokes::Union{Nothing,ExpStokes}=nothing,            maxKappa::Union{Nothing,Int64}=nothing,
     gMultiplet::Union{Nothing,Multiplet,Array{AtomicState.GreenChannel,1}}=nothing,
+    potential::Union{Nothing,Radial.Potential}=nothing,
     impactVectors::Union{Nothing,Array{Tuple{Float64,Float64},1}}=nothing,
     width::Union{Nothing,Float64}=nothing,                       selfTolerance::Union{Nothing,Float64}=nothing,
     printBefore::Union{Nothing,Bool}=nothing,                    lineSelection::Union{Nothing,LineSelection}=nothing)`
@@ -208,6 +218,7 @@ function Settings(set::PhotonScattering.Settings;
     polarThetas::Union{Nothing,Array{Float64,1}}=nothing,        polarPhis::Union{Nothing,Array{Float64,1}}=nothing,
     incidentStokes::Union{Nothing,ExpStokes}=nothing,            maxKappa::Union{Nothing,Int64}=nothing,
     gMultiplet::Union{Nothing,Multiplet,Array{AtomicState.GreenChannel,1}}=nothing,
+    potential::Union{Nothing,Radial.Potential}=nothing,
     impactVectors::Union{Nothing,Array{Tuple{Float64,Float64},1}}=nothing,
     width::Union{Nothing,Float64}=nothing,                       selfTolerance::Union{Nothing,Float64}=nothing,
     printBefore::Union{Nothing,Bool}=nothing,                    lineSelection::Union{Nothing,LineSelection}=nothing)
@@ -225,6 +236,7 @@ function Settings(set::PhotonScattering.Settings;
     if  isnothing(incidentStokes)   incidentStokesx = set.incidentStokes  else  incidentStokesx = incidentStokes  end
     if  isnothing(maxKappa)         maxKappax       = set.maxKappa        else  maxKappax       = maxKappa        end
     if  isnothing(gMultiplet)       gMultipletx     = set.gMultiplet      else  gMultipletx     = gMultiplet      end
+    if  isnothing(potential)        potentialx      = set.potential       else  potentialx      = potential       end
     if  isnothing(impactVectors)    impactVectorsx    = set.impactVectors    else impactVectorsx    = impactVectors    end
     if  isnothing(width)            widthx          = set.width           else  widthx          = width           end
     if  isnothing(selfTolerance)    selfTolerancex  = set.selfTolerance   else  selfTolerancex  = selfTolerance   end
@@ -232,8 +244,8 @@ function Settings(set::PhotonScattering.Settings;
     if  isnothing(lineSelection)    lineSelectionx  = set.lineSelection   else  lineSelectionx  = lineSelection   end
 
     Settings( processx, approximationx, beamTypex, photonEnergiesx, multipolesx, gaugesx, minPhotonEnergyx,
-              NoEnergySharingsx, polarThetasx, polarPhisx, incidentStokesx, maxKappax, gMultipletx, impactVectorsx, widthx,
-              selfTolerancex, printBeforex, lineSelectionx )
+              NoEnergySharingsx, polarThetasx, polarPhisx, incidentStokesx, maxKappax, gMultipletx, potentialx, impactVectorsx,
+              widthx, selfTolerancex, printBeforex, lineSelectionx )
 end
 
 
@@ -251,6 +263,7 @@ function Base.show(io::IO, settings::PhotonScattering.Settings)
     println(io, "incidentStokes:        $(settings.incidentStokes)  ")
     println(io, "maxKappa:              $(settings.maxKappa)  ")
     println(io, "gMultiplet:            $(typeof(settings.gMultiplet))  ")
+    println(io, "potential:             $(settings.potential.name) on $(length(settings.potential.Zr)) points  ")
     println(io, "impactVectors:         $(settings.impactVectors)  ")
     println(io, "width:                 $(settings.width)  ")
     println(io, "selfTolerance:         $(settings.selfTolerance)  ")
@@ -324,8 +337,9 @@ function checkCombination(settings::PhotonScattering.Settings)
                   "$(settings.minPhotonEnergy) and $(settings.NoEnergySharings). For inelastic scattering into BOUND levels, which was " *
                   "previously also available as ComptonScattering(), use RamanScattering().")
         end
-    elseif  settings.minPhotonEnergy != 0.  ||  settings.NoEnergySharings != 0
-        error("PhotonScattering: minPhotonEnergy and NoEnergySharings apply only to ComptonScattering() with SecondOrderGreen(); for " *
+    elseif  settings.minPhotonEnergy != 0.  ||  settings.NoEnergySharings != 0  ||  !isempty(settings.potential.Zr)
+        error("PhotonScattering: minPhotonEnergy, NoEnergySharings and potential apply only to ComptonScattering() with " *
+              "SecondOrderGreen(); for " *
               "all other processes, they have no effect and must not be set.")
     end
 
@@ -396,7 +410,7 @@ function displaySupportedCombinations(stream::IO)
     println(stream, "    PlaneWave       RayleighScattering       SecondOrderGreen          YES")
     println(stream, "    PlaneWave       RamanScattering          SecondOrderGreen          YES")
     println(stream, "    PlaneWave       ResonantScattering       SecondOrderGreen          YES  (needs settings.width > 0)")
-    println(stream, "    PlaneWave       ComptonScattering        SecondOrderGreen          YES  (ejected electron; one-electron ions)")
+    println(stream, "    PlaneWave       ComptonScattering        SecondOrderGreen          YES  (ejected electron)")
     println(stream, "    PlaneWave       RayleighScattering       FormFactorApproximation   YES  (elastic only; carries the")
     println(stream, "    PlaneWave       ComptonScattering        FormFactorApproximation   YES   Thomson absolute check)")
     println(stream, "  ", TableStrings.hLine(nx))
@@ -408,8 +422,9 @@ function displaySupportedCombinations(stream::IO)
     println(stream, "    any             Raman / Resonant         FormFactorApproximation   MEANINGLESS -- no intermediates")
     println(stream, "  ", TableStrings.hLine(nx))
     println(stream, " ")
-    println(stream, "  ComptonScattering with SecondOrderGreen means scattering with an EJECTED electron, for ions with one electron, and")
-    println(stream, "  needs settings.minPhotonEnergy and settings.NoEnergySharings. Use RamanScattering for BOUND final levels.")
+    println(stream, "  ComptonScattering with SecondOrderGreen means scattering with an EJECTED electron and needs")
+    println(stream, "  settings.minPhotonEnergy and settings.NoEnergySharings, and settings.potential for several electrons. Use")
+    println(stream, "  RamanScattering for BOUND final levels.")
     println(stream, "  RayleighScattering and RamanScattering with SecondOrderGreen include the continuum, for several electrons in the")
     println(stream, "  model of independent electrons, if settings.gMultiplet = KramersHeisenberg.oneElectronSpectrum(...).")
     println(stream, " ")

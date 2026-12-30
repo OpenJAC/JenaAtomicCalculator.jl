@@ -1023,6 +1023,27 @@ function testModule_PhotonScattering(; short::Bool=true)
         check("two independent electrons, omega = $omega, Coulomb",   line.crossSection.Coulomb   / thomson, reference, accuracy)
         check("two independent electrons, omega = $omega, Babushkin", line.crossSection.Babushkin / thomson, reference, accuracy)
     end
+    # Test 11e: Compton scattering with an ejected electron on the same two electrons; the references are twice those of test 10.
+    # The potential is required and must be the one of the spectrum, and the mesh must resolve the electron wave.
+    twoElectrons(; kw...) = redirect_stdout(devnull) do
+        PhotonScattering.computeLines(Multiplet(), Multiplet("1s^2", [helium]), nm, grid,
+            PhotonScattering.Settings(PhotonScattering.Settings(); process=PhotonScattering.ComptonScattering(),
+                                      approximation=PhotonScattering.SecondOrderGreen(), photonEnergies=[inUnit(1.0)], multipoles=[E1],
+                                      gauges=[UseCoulomb, UseBabushkin], gMultiplet=spectrum, minPhotonEnergy=inUnit(0.3),
+                                      NoEnergySharings=4, kw...))[1]    end
+    coulomb  = Nuclear.nuclearPotential(nm, grid);    line = twoElectrons(potential=coulomb, polarThetas=[pi/2])
+    single   = compton(multipoles=[E1], minPhotonEnergy=inUnit(0.3), NoEnergySharings=4, polarThetas=[pi/2])
+    check("Compton scattering on two electrons, Coulomb",   line.crossSection.Coulomb   / thomson, 2 * 0.05891050, 2.0e-3)
+    check("Compton scattering on two electrons, Babushkin", line.crossSection.Babushkin / thomson, 2 * 0.05891050, 2.0e-3)
+    check("Compton scattering on two electrons, 90 degrees", line.observables[1].dcs.Babushkin,
+          2 * single.observables[1].dcs.Babushkin, 1.0e-6)
+    check("occupation of 1s^2", line.subshellLines[1].occupation, 2.0, 1.0e-10)
+    another  = Nuclear.nuclearPotential(Nuclear.Model(1.1, Nuclear.PointNucleus()), grid)
+    for  (sa, kw) in [("without a potential", (;)),  ("in another potential", (; potential=another)),
+                      ("on a mesh that is too wide", (; potential=coulomb, photonEnergies=[inUnit(300.)]))]
+        refused = try   twoElectrons(; kw...);    false   catch err   err isa ErrorException   end
+        if  !refused   success = false;   println("** PhotonScattering, Compton scattering $sa is not refused.")   end
+    end
     nm       = Nuclear.Model(10.);    grid = Radial.Grid(Radial.Grid(true), rnt = 4.0e-7, h = 5.0e-2, hp = 2.0e-2, rbox = 8.0)
     neon     = closedShellLevel("1s^2 2s^2 2p^6", nm, grid)
     field    = Basics.add(Nuclear.nuclearPotential(nm, grid), Basics.computePotential(Basics.DFSField(1.0), grid, neon))
