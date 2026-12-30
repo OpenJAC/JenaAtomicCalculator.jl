@@ -55,12 +55,15 @@ end
     + minPhotonEnergy  ::Float64       ... lower limit of the energy of the outgoing photon [a.u.].
     + crossSection     ::EmProperty    ... cross section for the emission of a photon above this limit [a.u.].
     + observables      ::Array{PhotonScattering.Observables,1}   ... d sigma / d Omega of these photons [a.u.], one for each angle theta.
-    + sharings         ::Array{PhotonScattering.Sharing,1}       ... all energy sharings; the primary result for a single electron.
+    + sharings         ::Array{PhotonScattering.Sharing,1}
+        ... all energy sharings; the primary result for a single electron. For an ion with several electrons, they describe the spectrum of
+            the scattered photons, i.e. the sum over all electrons, at the photon energies of the most weakly bound subshell, and are
+            obtained by PhotonScattering.comptonSharing(). They have no channels.
     + occupation       ::Float64       ... mean occupation of the subshell if the line describes ONE electron of an ion with several ones.
     + subshellLines    ::Array{PhotonScattering.ComptonLine,1}
         ... lines of the occupied subshells for an ion with several electrons, each for one electron and with its own sharings, since the
             largest photon energy depends on the subshell. The cross sections above are the sums of these lines, weighted with their
-            occupation, and sharings is empty. For an ion with one electron, subshellLines is empty.
+            occupation. For an ion with one electron, subshellLines is empty.
 """
 struct  ComptonLine
     initialLevel       ::Level
@@ -237,6 +240,55 @@ end
 
 
 """
+`PhotonScattering.comptonSharing(line::PhotonScattering.ComptonLine, outOmega::Float64)`
+    ... to provide the cross sections of the given and already computed line for any energy outOmega [a.u.] of the outgoing photon between
+        line.minPhotonEnergy and the largest possible energy. The logarithm of the cross sections is interpolated by the polynomial through
+        all sharings of the line. For an ion with several electrons, the subshells are interpolated separately and added up with their
+        occupation, where each subshell contributes only to photon energies below E_i + omega_in; this gives the spectrum of the scattered
+        photons with a step at each of these thresholds. The electronEnergy is that of the most weakly bound electron.
+
+        The interpolation is only as good as the number of sharings: for neon at 5 keV and a range of 1 keV, 20 of them reproduce the
+        spectrum to 2 % of its maximum, while 8 are not sufficient. The errors are larger for slow electrons, namely up to 7 % within
+        20 eV of a threshold. Beyond the outermost sharings, i.e. in the last few eV before a threshold and close to minPhotonEnergy, the
+        values are extrapolated and not reliable. A sharing::PhotonScattering.Sharing is returned with zero weight and without channels.
+"""
+function comptonSharing(line::PhotonScattering.ComptonLine, outOmega::Float64)
+    parts   = PhotonScattering.oneElectronLines([line])
+    largest = maximum( part.initialLevel.energy  for part in parts ) + line.inPhotonEnergy
+    if  !(line.minPhotonEnergy <= outOmega <= largest)
+        error("PhotonScattering: the photon energy $outOmega a.u. is outside of the range $(line.minPhotonEnergy) ... $largest a.u. of " *
+              "this Compton line.")
+    end
+    active  = filter(part -> outOmega <= part.initialLevel.energy + line.inPhotonEnergy, parts)
+    # A single electron has no occupation other than 1.
+    factor(part) = isempty(line.subshellLines)  ?  1.0  :  part.occupation
+
+    # Lagrange interpolation in the barycentric form; the differences are scaled to avoid very large or small products.
+    function interpolate(energies::Array{Float64,1}, values::Array{Float64,1})
+        position = findfirst(==(outOmega), energies)
+        if      !isnothing(position)          return( values[position] )
+        elseif  any(value <= 0.  for value in values)
+            if  all(value == 0.  for value in values)    return( 0. )    end
+            error("PhotonScattering: only positive cross sections can be interpolated.")
+        end
+        scale    = 4. / max(maximum(energies) - minimum(energies), 1.0e-10)
+        factors  = [1. / prod(scale * (e - other)  for other in energies  if other != e; init=1.) / (outOmega - e)  for e in energies]
+        return( exp( sum(factors .* log.(values)) / sum(factors) ) )
+    end
+    function add(property)
+        value(part, gauge) = factor(part) * interpolate([sh.outPhotonEnergy  for sh in part.sharings],
+                                                        [getfield(property(sh), gauge)  for sh in part.sharings])
+        return( EmProperty( sum(value(part, :Coulomb)  for part in active), sum(value(part, :Babushkin)  for part in active) ) )
+    end
+    observables = [PhotonScattering.Observables(obs.theta, obs.phi, add(sh -> sh.observables[i].dcs))
+                   for (i, obs) in enumerate(line.observables)]
+
+    return( PhotonScattering.Sharing(outOmega, largest - outOmega, 0., add(sh -> sh.differentialCs), PhotonScattering.Channel[],
+                                     observables) )
+end
+
+
+"""
 `PhotonScattering.computeComptonAmplitudesProperties(line::PhotonScattering.ComptonLine, potential::Radial.Potential, grid::Radial.Grid,
                                                      settings::PhotonScattering.Settings)`
     ... to compute all amplitudes and cross sections of the given line for all its energy sharings, with the ejected electron in the given
@@ -252,8 +304,17 @@ function computeComptonAmplitudesProperties(line::PhotonScattering.ComptonLine, 
                                     sum(sl.occupation * property(sl).Babushkin  for sl in subshellLines) )
         observables   = [PhotonScattering.Observables(obs.theta, obs.phi, add(sl -> sl.observables[i].dcs))
                          for (i, obs) in enumerate(subshellLines[1].observables)]
-        return( PhotonScattering.ComptonLine(line.initialLevel, line.inPhotonEnergy, line.minPhotonEnergy, add(sl -> sl.crossSection),
-                                             observables, PhotonScattering.Sharing[], line.occupation, subshellLines) )
+        newLine       = PhotonScattering.ComptonLine(line.initialLevel, line.inPhotonEnergy, line.minPhotonEnergy,
+                                                     add(sl -> sl.crossSection), observables, PhotonScattering.Sharing[], line.occupation,
+                                                     subshellLines)
+        # The spectrum of all electrons is given at the energies of the subshell with the lowest binding energy, i.e. the widest range.
+        outermost     = subshellLines[ argmax([sl.initialLevel.energy  for sl in subshellLines]) ]
+        for  sharing in outermost.sharings
+            total = PhotonScattering.comptonSharing(newLine, sharing.outPhotonEnergy)
+            push!( newLine.sharings, PhotonScattering.Sharing(total.outPhotonEnergy, total.electronEnergy, sharing.weight,
+                                                              total.differentialCs, total.channels, total.observables) )
+        end
+        return( newLine )
     end
 
     initialLevel = line.initialLevel;    inOmega = line.inPhotonEnergy;    phi = isempty(settings.polarPhis) ? 0. : settings.polarPhis[1]
@@ -357,7 +418,9 @@ end
     ... to determine the Compton lines with an ejected electron, one for each selected initial level and photon energy, together with
         settings.NoEnergySharings energy sharings. The energies of the outgoing photon are the Gauss-Legendre points between
         settings.minPhotonEnergy and the largest possible energy E_i + omega_in. For several electrons, this energy depends on the subshell,
-        and each occupied subshell has its own line and sharings within the line of the ion. A photon that cannot eject an electron, or
+        and each occupied subshell has its own line and sharings within the line of the ion. The number of sharings is then reduced with
+        the square root of the range of energies, so that the slowest electron has about the same energy for all subshells; the box of the
+        grid would otherwise be too small for the slow electrons from an inner subshell. A photon that cannot eject an electron, or
         only together with a photon below this limit, gives rise to no line, and a message is printed. An
         Array{PhotonScattering.ComptonLine,1} is returned with the amplitudes not yet evaluated.
 """
@@ -374,6 +437,7 @@ function determineComptonLines(initialMultiplet::Multiplet, settings::PhotonScat
         electrons = iLevel.basis.NoElectrons == 1  ?  [(iLevel, 1.0)]  :  PhotonScattering.occupiedElectrons(iLevel, settings)
         for  omega in settings.photonEnergies
             inOmega  = Defaults.convertUnits("energy: to atomic", omega);    newLines = PhotonScattering.ComptonLine[]
+            widest   = maximum( electron.energy  for (electron, occupation) in electrons ) + inOmega - minOmega
             for  (electron, occupation) in electrons
                 range = electron.energy + inOmega - minOmega
                 if  range <= 0.
@@ -381,9 +445,10 @@ function determineComptonLines(initialMultiplet::Multiplet, settings::PhotonScat
                             "$(iLevel.index) and the photon energy $omega, which does not exceed the binding energy plus minPhotonEnergy.")
                     continue
                 end
+                NoSharings = max(1, floor(Int64, settings.NoEnergySharings * sqrt(range / widest) + 1.0e-8))
                 sharings = [PhotonScattering.Sharing(minOmega + share, electronEnergy, weight, EmProperty(0., 0.),
                                                      PhotonScattering.Channel[], PhotonScattering.Observables[])
-                            for (share, electronEnergy, weight) in Basics.determineEnergySharings(range, settings.NoEnergySharings)]
+                            for (share, electronEnergy, weight) in Basics.determineEnergySharings(range, NoSharings)]
                 push!( newLines, PhotonScattering.ComptonLine(electron, inOmega, minOmega, EmProperty(0., 0.),
                                                               PhotonScattering.Observables[], sharings, occupation,
                                                               PhotonScattering.ComptonLine[]) )
@@ -437,9 +502,9 @@ end
     ... to print the energy-differential cross sections of the given lines, those differential in energy and angle, if angles were
         requested, and the integrals over all photon energies above the lower limit. The last column of the first table shows the share of
         the highest multipole L, for the incoming or outgoing photon, in the cross section: a large share means that higher multipoles are
-        missing. For several electrons, the energy-differential cross sections are those of ONE electron in the given subshell, and the last
-        table shows the contribution of each subshell with all its electrons as well as their sum. Neat tables are printed but nothing is
-        returned otherwise.
+        missing. For several electrons, the energy-differential cross sections are those of ONE electron in the given subshell, while the
+        rows 'all' show the spectrum of the scattered photons, summed over all electrons. The last table shows the contribution of each
+        subshell with all its electrons as well as their sum. Neat tables are printed but nothing is returned otherwise.
 """
 function displayComptonResults(stream::IO, lines::Array{PhotonScattering.ComptonLine,1})
     energy(x)   = @sprintf("%.6e", Defaults.convertUnits("energy: from atomic", x))
@@ -449,9 +514,11 @@ function displayComptonResults(stream::IO, lines::Array{PhotonScattering.Compton
                          TableStrings.center(16, energy(line.inPhotonEnergy); na=4)
 
     # The rows show the level of the ion and the subshell from which the electron is ejected.
-    parts = [(line, part)  for line in lines  for part in PhotonScattering.oneElectronLines([line])]
-    shell(part) = TableStrings.center(10, string(part.initialLevel.basis.subshells[1]); na=4)
-    perElectron = any( !isempty(line.subshellLines)  for line in lines )  ?  " per electron of the subshell"  :  ""
+    # For several electrons, the line of the ion itself follows with the sum over all electrons.
+    parts = [(line, part)  for line in lines
+                           for part in (isempty(line.subshellLines)  ?  [line]  :  vcat(line.subshellLines, line))]
+    shell(part) = TableStrings.center(10, isempty(part.subshellLines)  ?  string(part.initialLevel.basis.subshells[1])  :  "all"; na=4)
+    perElectron = any( !isempty(line.subshellLines)  for line in lines )  ?  " per electron, or for all"  :  ""
 
     nx = 142
     println(stream, " \n  Compton scattering with an ejected electron:  d sigma / d omega_out [a.u.]$perElectron;  energies in $unit \n ")
@@ -462,7 +529,7 @@ function displayComptonResults(stream::IO, lines::Array{PhotonScattering.Compton
                           TableStrings.center(30, "Cou--d sigma/d omega--Bab"; na=4), TableStrings.center(18, "Highest L share"; na=0))
     println(stream, "  ", TableStrings.hLine(nx))
     for  (line, part) in parts,  sh in part.sharings
-        share = PhotonScattering.highestMultipoleShare(sh, part.initialLevel, line.inPhotonEnergy)
+        share = isempty(sh.channels)  ?  NaN  :  PhotonScattering.highestMultipoleShare(sh, part.initialLevel, line.inPhotonEnergy)
         println(stream, start(line), shell(part), TableStrings.center(16, energy(sh.outPhotonEnergy); na=4),
                         TableStrings.center(16, energy(sh.electronEnergy); na=4), TableStrings.center(30, both(sh.differentialCs); na=4),
                         TableStrings.center(18, isnan(share) ? "-" : @sprintf("%.1e", share)))
@@ -498,7 +565,7 @@ function displayComptonResults(stream::IO, lines::Array{PhotonScattering.Compton
     for  line in lines
         # All electrons of a subshell are counted here; the sum over the subshells is given at the end.
         rows = [(shell(part), part.occupation, part)  for part in PhotonScattering.oneElectronLines([line])]
-        if  !isempty(line.subshellLines)    push!(rows, (TableStrings.center(10, "all"; na=4), 1.0, line))    end
+        if  !isempty(line.subshellLines)    push!(rows, (shell(line), 1.0, line))    end
         for  (label, occupation, part) in rows
             sa = start(line) * label * TableStrings.center(16, energy(line.minPhotonEnergy); na=4)
             println(stream, sa, TableStrings.center(16, "total"; na=4), both(occupation * part.crossSection))

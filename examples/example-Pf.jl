@@ -1,4 +1,5 @@
-println("Pf) Compton scattering with an ejected electron, in second order, for hydrogen-like ions.")
+using Printf
+println("Pf) Compton scattering with an ejected electron, in second order, for hydrogen-like ions and neon.")
 
 setDefaults("print summary: open", "zzz-PhotonScattering.sum")
 setDefaults("unit: energy", "eV")
@@ -106,6 +107,94 @@ elseif  false
                              initialConfigs = [Configuration("1s")], finalConfigs = [Configuration("1s")],
                              processSettings = scattering )
     perform(ion; output=true)
+    #
+elseif  false
+    # Last visit:  30-Dec-2026
+    # Last reproduced:  30-Dec-2026 (1 of 1 numbers on the claim line)
+    # Last successful:  30-Dec-2026 ... sigma = 8.3113e-08 a.u. at 5 keV for all photons above 4 keV
+    #                   The date rests on the physics: the agreement with the A^2 term for the same orbitals and with the tabulated
+    #                   incoherent scattering functions, and that of both gauges. It does not cover the last 20 eV before each edge.
+    #
+    # Branch c (NEON, SEVERAL ELECTRONS): the spectrum of the photons that neutral neon scatters at 5 keV, with E1, M1, ... E5, M5. The
+    #   run takes about 4 minutes.
+    #
+    #   WHAT TO EXPECT. All electrons, including the ejected one, move independently in one local potential, here that of the nucleus and
+    #   the Dirac-Fock-Slater (DFS) field of the ground level. This potential has to be given twice: to oneElectronSpectrum() for the
+    #   intermediate levels, and as settings.potential for the ejected electron. The cross section is summed over all levels of the
+    #   remaining ion; it is the sum over the subshells, each with its occupation. The excitation into bound levels is not included.
+    #
+    #   The spectrum shows the Compton peak of the 2s and 2p electrons near the energy omega_in / (1 + omega_in (1 - cos theta)/c^2) of a
+    #   free electron, broadened by their momentum distribution. The 1s electrons can only scatter photons into energies below 5000 - 824 =
+    #   4176 eV, where the spectrum has an edge. minPhotonEnergy must lie above the K alpha energy, 812 eV in this potential, at which the
+    #   amplitude has a pole.
+    #
+    #   For comparison, the A^2 term alone gives r_e^2 (omega_out/omega_in) (1 + cos^2 theta)/2 SUM_f |<f| exp(iqr) |a>|^2 for each
+    #   electron. It was computed independently with the same orbitals but without a multipole expansion of the photon fields.
+    #
+    #   REPORT, 30-Dec-2026. d sigma/d Omega for all photons above 4 keV, in units of r_e^2 (1 + cos^2 theta)/2:
+    #
+    #       theta            30        60        90       120       180 degrees
+    #       1s             0.006     0.012     0.021     0.029     0.035
+    #       2s             0.065     0.312     0.663     0.949     1.164
+    #       2p             0.840     2.275     3.270     3.824     4.171
+    #       JAC            0.911     2.600     3.955     4.802     5.369
+    #       A^2 term       0.918     2.599     3.946     4.793     5.364
+    #       tables         0.877     2.552     3.954     4.849     5.465
+    #
+    #   The last line is the incoherent scattering function S(q) of the xraylib tables times the Klein-Nishina factor. It contains also the
+    #   photons below 4 keV and the excitation into bound levels.
+    #
+    #   The spectrum d^2 sigma/(d Omega d omega_out) in units of r_e^2/keV, JAC and A^2 term:
+    #
+    #       omega_out [eV]       30 degrees              90 degrees             180 degrees
+    #           4100         0.0313    0.0138        0.0682    0.0505        0.2279    0.1940
+    #           4300         0.0037    0.0024        0.0141    0.0125        0.0705    0.0678
+    #           4500         0.0098    0.0084        0.0523    0.0499        0.3015    0.2974
+    #           4700         0.0564    0.0545        0.3820    0.3769        2.618     2.615
+    #           4850         0.580     0.572         4.560     4.535        25.22     25.26
+    #           4900         1.960     1.940        12.70     12.73         33.98     33.97
+    #           4930         4.864     4.782        18.17     18.31         28.85     28.73
+    #           4960        12.43     12.25         16.21     16.07         19.71     19.74
+    #
+    #   In the peak, both agree to 2 %. For soft photons and near the 1s edge, JAC gives larger values, since the p.A terms are missing in
+    #   the A^2 term. The edge changes the spectrum at 180 degrees by a factor of 7. The peaks lie at 4972, 4960, 4938, 4918 and 4896 eV for
+    #   the five angles, i.e. 8 to 22 eV below the energies for a free electron at rest. At 180 degrees, the height of the peak agrees to
+    #   2 % with the impulse approximation and the tabulated Compton profile, J(0) = 2.73; at small angles, this approximation fails.
+    #
+    #   ACCURACY. The gauges agree to 2.0e-5 for the integrated values. A finer mesh or a larger box changes these by less than 2.0e-4, and
+    #   27 instead of 20 energies by up to 0.4 %. L = 6 changes them by up to 2 % at 30 degrees, 1.5 % at 60 and 0.5 % from 90 degrees on.
+    #
+    #   LIMITS, if this topic is taken up again. (i) The DFS potential binds the electrons too weakly, 824, 35 and 12 eV for 1s, 2s and 2p
+    #   against the measured 870, 48 and 22 eV, and has no Coulomb tail for the ejected electron. The edges are shifted accordingly, and the
+    #   last 20 eV before each edge are not reliable, also because of the interpolation. (ii) Single levels of the remaining ion are not
+    #   distinguished. (iii) The potential is less suited for light atoms with open shells: for carbon at 30 degrees, the cross section is
+    #   14 % below the tables. (iv) At 10 keV, L = 7 and hp = 1.5e-2 are needed, and the results agree with the tables to 1 to 2 %.
+    #
+    grid       = Radial.Grid(Radial.Grid(true), rnt = 4.0e-7, h = 5.0e-2, hp = 2.0e-2, rbox = 10.0)
+    nm         = Nuclear.Model(10.)
+    neon       = [Configuration("1s^2 2s^2 2p^6")]
+    level      = SelfConsistent.performSCF(neon, nm, grid, AsfSettings()).levels[1]
+    potential  = Basics.add(Nuclear.nuclearPotential(nm, grid), Basics.computePotential(Basics.DFSField(1.0), grid, level))
+    gMultiplet = KramersHeisenberg.oneElectronSpectrum(potential, AngularJ64(13//2), grid)
+    scattering = PhotonScattering.Settings(PhotonScattering.Settings();
+                    process          = PhotonScattering.ComptonScattering(),   approximation   = PhotonScattering.SecondOrderGreen(),
+                    photonEnergies   = [5.0e3],
+                    multipoles       = [EmMultipole(L, electric)  for L = 1:5  for electric in (true, false)],
+                    NoEnergySharings = 20,                                     minPhotonEnergy = 4.0e3,
+                    polarThetas      = [30., 60., 90., 120., 180.] * pi/180,   maxKappa        = 12,
+                    gMultiplet       = gMultiplet,                             potential       = potential )
+
+    atom = Atomic.Computation(Atomic.Computation(), name="Compton scattering on neon", grid=grid, nuclearModel=nm,
+                              initialConfigs = neon, finalConfigs = neon, processSettings = scattering )
+    line = perform(atom; output=true)[PhotonScattering.Settings][1]
+
+    # The spectrum of the scattered photons at any energy, in units of r_e^2/keV; the energies in steps of 25 eV and near the peaks
+    unit = Defaults.getDefaults("alpha")^4 * Defaults.convertUnits("energy: from atomic to eV", 1.0) / 1000
+    println("\n  omega_out [eV]   d^2 sigma/(d Omega d omega_out) [r_e^2/keV] at 30, 60, 90, 120 and 180 degrees")
+    for  omega in vcat(4025.:25.:4850., 4860.:10.:4980.)
+        sharing = PhotonScattering.comptonSharing(line, Defaults.convertUnits("energy: from eV to atomic", omega))
+        println("  ", @sprintf("%8.1f     ", omega), join([@sprintf("%12.4e", obs.dcs.Babushkin / unit)  for obs in sharing.observables]))
+    end
     #
 end
 #

@@ -77,8 +77,10 @@
                                   relativistic data for heavy ions.
       COMPTON, SEVERAL ELECTRONS  for independent electrons in the Dirac-Fock-Slater potential, 29-Dec-2026: d sigma/d Omega of neon at 5
                                   and 10 keV agrees to 1 % or better from 60 degrees on with that of the A^2 term for the same orbitals,
-                                  and to 2 % from 90 degrees on with tabulated incoherent scattering functions. For carbon at small
-                                  angles, the potential is not good enough. The excitation into bound levels is not included.
+                                  and to 2 % from 90 degrees on with tabulated incoherent scattering functions. The spectrum of the
+                                  photons scattered at 5 keV agrees with the A^2 term to 2 % in the Compton peak, 30-Dec-2026; see
+                                  example-Pf.jl branch c. For carbon at small angles, the potential is not good enough. The excitation
+                                  into bound levels is not included.
       BOUND-FREE PAIR CREATION    energy conservation and the lowered threshold verified; detailed balance against the
                                   annihilation crossing partner FAILS, with prefactor and amplitude both implicated.
                                   Undated. example-Pa.jl.
@@ -120,8 +122,11 @@ include("module-PhotonScattering-inc-structs.jl")
             an ejected electron and required there since the cross section behaves like 1/omega_out for soft photons.
     + NoEnergySharings    ::Int64
         ... number of energies of the outgoing photon between minPhotonEnergy and the largest possible one; used only for Compton
-            scattering with an ejected electron. These are Gauss-Legendre points: 6 to 8 of them give the integral to 1 % if
-            minPhotonEnergy is about 10 % of the largest energy, and 12 if it is only 2 %.
+            scattering with an ejected electron. These are Gauss-Legendre points: for hydrogen, 6 to 8 of them give the integral to
+            1 % if minPhotonEnergy is about 10 % of the largest energy, and 12 if it is only 2 %. A Compton peak that is narrow
+            compared with the range of energies needs more: about 20 for the outer electrons of neon at 5 to 10 keV and a range of 1 keV,
+            where 8 points can be wrong by 10 % and more. For several electrons, this is the number for the most weakly bound subshell;
+            it is reduced for the others in line with their smaller range of energies.
     + polarThetas         ::Array{Float64,1}    ... polar angles at which the differential observables are wanted [rad].
     + polarPhis           ::Array{Float64,1}    ... azimuthal angles [rad].
     + incidentStokes      ::ExpStokes

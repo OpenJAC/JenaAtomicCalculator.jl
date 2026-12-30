@@ -1038,6 +1038,23 @@ function testModule_PhotonScattering(; short::Bool=true)
     check("Compton scattering on two electrons, 90 degrees", line.observables[1].dcs.Babushkin,
           2 * single.observables[1].dcs.Babushkin, 1.0e-6)
     check("occupation of 1s^2", line.subshellLines[1].occupation, 2.0, 1.0e-10)
+    # The spectrum of all electrons, at the energies of the sharings and between them.
+    check("spectrum of the photons scattered on two electrons", line.sharings[2].observables[1].dcs.Babushkin,
+          2 * single.sharings[2].observables[1].dcs.Babushkin, 1.0e-6)
+    middle   = (single.sharings[2].outPhotonEnergy + single.sharings[3].outPhotonEnergy) / 2
+    direct   = compton(multipoles=[E1], minPhotonEnergy=inUnit(2*middle - 0.5), NoEnergySharings=1, polarThetas=[pi/2])
+    check("spectrum between the energy sharings", PhotonScattering.comptonSharing(line, middle).differentialCs.Babushkin,
+          2 * direct.sharings[1].differentialCs.Babushkin, 5.0e-3)
+    # A level that mixes 1s^2 and 1s 2s is refused, since the amplitudes of both subshells interfere.
+    basis    = redirect_stdout(devnull) do
+        SelfConsistent.performSCF([Configuration("1s^2"), Configuration("1s 2s")], Nuclear.Model(2.), grid, AsfSettings())
+    end.levels[1].basis
+    weights  = [any(==(2), csf.occupation)  ?  0.8  :  csf.J == AngularJ64(0)  ?  0.6  :  0.  for csf in basis.csfs]
+    mixed    = Level(AngularJ64(0), AngularM64(0), Basics.plus, 1, 0., 0., true, basis, weights)
+    refused  = try   PhotonScattering.occupiedElectrons(mixed, PhotonScattering.Settings(PhotonScattering.Settings(); gMultiplet=spectrum))
+                     false
+               catch err   occursin("interfere", sprint(showerror, err))   end
+    if  !refused   success = false;   println("** PhotonScattering, the mixing of 1s^2 and 1s 2s is not refused.")   end
     another  = Nuclear.nuclearPotential(Nuclear.Model(1.1, Nuclear.PointNucleus()), grid)
     for  (sa, kw) in [("without a potential", (;)),  ("in another potential", (; potential=another)),
                       ("on a mesh that is too wide", (; potential=coulomb, photonEnergies=[inUnit(300.)]))]

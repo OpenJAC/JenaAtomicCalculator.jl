@@ -267,7 +267,7 @@ elseif  char == 'P'
     println("Pc) RESONANT INELASTIC scattering (RIXS): the same second order, tuned ONTO an intermediate level with a width.")
     println("Pd) FORM-FACTOR approximation for Rayleigh and Compton: the cheap limit, and the Thomson absolute check.")
     println("Pe) TWISTED (Bessel) beams: the vortex node on axis, and the plane-wave limit, at finite impact parameter.")
-    println("Pf) COMPTON scattering with an ejected electron, second order, for hydrogen-like ions: energy sharings and the Compton peak.")
+    println("Pf) COMPTON scattering with an ejected electron, second order, for hydrogen-like ions and neon: the Compton peak.")
     println("Pg) RAYLEIGH scattering of X-rays on neon and xenon with the complete spectrum, compared with tabulated scattering factors.")
     println("Ph) RAYLEIGH and RAMAN scattering on an open-shell atom, carbon ^3P, compared with tabulated data and free electrons.")
     #
