@@ -258,6 +258,8 @@ end
         @test TestFrames.testModule_PhotoRecombination_anisotropyNormalization()
         @test TestFrames.testModule_AutoIonization()  
         @test TestFrames.testModule_AutoIonization_partialWaveDivision()
+        @test TestFrames.testModule_CloseCoupling()          # added 30-Dec-2026; Be^+, Be and He against the gauges, the
+                                                             # steps by hand and published values, and nine refusals
         @test TestFrames.testModule_DielectronicRecombination()  
         @test TestFrames.testModule_DoubleAutoIonization()   # added 27-Dec-2026; symmetry of the two electrons, no reference
         @test TestFrames.testModule_HyperfineInduced()

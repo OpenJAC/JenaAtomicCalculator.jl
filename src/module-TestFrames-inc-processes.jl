@@ -101,6 +101,121 @@ end
 
 
 """
+`TestFrames.testModule_CloseCoupling(; short::Bool=true)`
+    ... tests on module CloseCoupling for the photoionization of Be^+, beryllium and helium in small boxes. No approved data are used: the
+        two gauges must agree for Be^+, beryllium must give the same results as the individual steps by hand, helium must agree with
+        published cross sections, and everything that cannot be taken into account must be refused. A success::Bool is returned.
+"""
+function testModule_CloseCoupling(; short::Bool=true)
+    printstyled("\n\nTest the module  CloseCoupling  ... \n", color=:cyan)
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    box(r)          = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = r)
+    approach(; kw...) = CloseCoupling.RmatrixApproach(CloseCoupling.RmatrixApproach(); kw...)
+    scheme(; kw...) = CloseCoupling.PhotoIonizationScheme(CloseCoupling.PhotoIonizationScheme(); kw...)
+    comp(; kw...)   = CloseCoupling.Computation(CloseCoupling.Computation(); kw...)
+    run(cp)         = redirect_stdout(() -> perform(cp; output=true), devnull)
+    inUnits(energies) = [ Defaults.convertUnits("energy: from atomic", en)   for  en in energies ]
+    even(J) = LevelSymmetry(AngularJ64(J), Basics.plus);    odd(J) = LevelSymmetry(AngularJ64(J), Basics.minus)
+
+    # (1) Be^+ 1s^2 2s + photon -> 1s^2 + e^-. A single electron outside of a closed core: the two gauges must agree. The final symmetries
+    #     are to be found automatically, and p_3/2 must be about twice as strong as p_1/2.
+    results1 = run( comp(name="Be^+", nuclearModel=Nuclear.Model(4.), grid=box(15.0), targetConfigs=[Configuration("1s^2")],
+                         approach=approach(continuumEnergyCutoff=20.0),
+                         scheme=scheme(initialSymmetry=even(1//2), electronEnergies=inUnits([0.3, 1.0]))) )
+    for  cs in results1[CloseCoupling.PhotoIonizationScheme]
+        partials = Dict(cs.partialCs);    ratio = cs.crossSection.Coulomb / cs.crossSection.Babushkin
+        if  Set(keys(partials)) != Set([odd(1//2), odd(3//2)])
+            success = false
+            if printTest   info(iostream, "Be^+: final symmetries $(keys(partials)), expected 1/2 - and 3/2 -")   end
+            continue
+        end
+        branching = partials[odd(3//2)].Babushkin / partials[odd(1//2)].Babushkin
+        if  abs(ratio - 1.) > 0.01   ||   abs(branching - 2.) > 0.02
+            success = false
+            if printTest   info(iostream, "Be^+: Coulomb over Babushkin cross section $ratio, expected 1 within 1 %; ratio of p_3/2 to " *
+                                          "p_1/2 $branching, expected 2 within 1 %")   end
+        end
+    end
+
+    # (2) BERYLLIUM with a polarizable core and one compact orbital for each partial wave. The result must be identical to that of
+    #     PhotoIonizationRmatrix with settings written by hand, which fails if a parameter is lost on the way. The energy is given twice,
+    #     as electron and as photon energy.
+    corePol   = CorePolarization(true, 0.5, 0.8, [Shell("1s")]);    nm = Nuclear.Model(4.);    grid = box(20.0)
+    beryllium = comp(name="Be", nuclearModel=nm, grid=grid, targetConfigs=[Configuration("1s^2 2s"), Configuration("1s^2 2p")],
+                     asfSettings=AsfSettings(AsfSettings(), scField=Basics.ALField(), corePolarization=corePol),
+                     approach=approach(kappaList=[-1, 1, -2], continuumEnergyCutoff=1.5, compactOrbitals=1),
+                     scheme=scheme(electronEnergies=inUnits([0.05])))
+    results2  = run(beryllium);    targets = results2[CloseCoupling.TargetLevels];    initial = results2[CloseCoupling.InitialLevel]
+    cs2       = results2[CloseCoupling.PhotoIonizationScheme][1]
+    kappas    = [-1, 1, -2]
+    labels    = Set( [ level.basis.subshells[end]   for  level in targets ] )
+    if  labels != union( Set([Subshell(2,-1), Subshell(2,1), Subshell(2,-2)]), Set([Subshell(3,kappa)   for  kappa in kappas]) )   ||
+        !issorted([level.energy   for  level in targets])
+        success = false
+        if printTest   info(iostream, "Be: unexpected target levels with the outer subshells $labels")   end
+    end
+    if  CloseCoupling.determineKappas(targets, [even(0), odd(1)]) != [-1, 1, -2, 2, -3]
+        success = false
+        if printTest   info(iostream, "Be: unexpected partial waves $(CloseCoupling.determineKappas(targets, [even(0), odd(1)]))")   end
+    end
+    settings  = PhotoIonizationRmatrix.Settings( PhotoIonizationRmatrix.Settings(), kappaList=kappas, continuumEnergyCutoff=1.5,
+                                                 coreExchange=true, corePolarization=corePol )
+    region    = PhotoIonizationRmatrix.generateInnerRegion(targets, even(0), nm, grid, settings)
+    byHand    = PhotoIonizationRmatrix.computeCrossSectionsResolved(initial, targets, odd(1), nm, grid,
+                                                                    [targets[1].energy - initial.energy + 0.05], settings)[1]
+    if  abs(region.eigen.values[1] - initial.energy) > 1.0e-9   ||
+        abs(byHand.photonEnergy - cs2.photonEnergy) > 1.0e-9   ||   abs(cs2.electronEnergy - 0.05) > 1.0e-9   ||
+        abs(byHand.crossSection.Coulomb / cs2.crossSection.Coulomb - 1.) > 1.0e-6   ||
+        abs(byHand.crossSection.Babushkin / cs2.crossSection.Babushkin - 1.) > 1.0e-6
+        success = false
+        if printTest   info(iostream, "Be: $cs2 differs from the computation by hand, $byHand, with the initial energies " *
+                                      "$(initial.energy) and $(region.eigen.values[1]) Ha")   end
+    end
+
+    # (3) HELIUM at a photon energy of 40 eV, against the published 3.181 Mb (arXiv:1008.4165, Table 1).
+    electronEnergy = 40.0 / Defaults.convertUnits("energy: from atomic to eV", 1.0) - 2.903724 + 2.0
+    helium    = comp(name="He", nuclearModel=Nuclear.Model(2.), grid=box(14.0), targetConfigs=[Configuration("1s")],
+                     asfSettings=AsfSettings(),
+                     approach=approach(kappaList=[1, -2], continuumEnergyCutoff=5.0, correlationCutoff=3.0, correlationMaxL=1),
+                     scheme=scheme(electronEnergies=inUnits([electronEnergy])))
+    results3  = run(helium);    cs3 = results3[CloseCoupling.PhotoIonizationScheme][1].crossSection
+    if  any( abs.(28.00285 .* [cs3.Coulomb, cs3.Babushkin] ./ 3.181 .- 1.) .> 0.04 )
+        success = false
+        if printTest   info(iostream, "He at 40 eV: $(28.00285*cs3.Coulomb) and $(28.00285*cs3.Babushkin) Mb, expected 3.181 Mb " *
+                                      "within 4 %")   end
+    end
+
+    # (4) REFUSALS, each with the word that its message must contain. An energy below the threshold is refused as well.
+    al(; kw...)     = AsfSettings(AsfSettings(); scField=Basics.ALField(), kw...)
+    modified(; kw...) = CloseCoupling.Computation(beryllium; kw...)
+    function levelsOf(Z, conf; app=approach())
+        cp     = comp(nuclearModel=Nuclear.Model(Z), grid=grid, targetConfigs=[Configuration(conf)], approach=app)
+        levels = redirect_stdout(() -> CloseCoupling.generateTargetLevels(cp), devnull)
+        return( CloseCoupling.generateCompactLevels(cp.approach, cp, levels, [-1]) )
+    end
+    cases = [ ("eeInteractionCI",   () -> CloseCoupling.checkComputation( modified(asfSettings=al(eeInteractionCI=CoulombBreit(0.))) )),
+              ("qedModel",          () -> CloseCoupling.checkComputation( modified(asfSettings=al(qedModel=QedPetersburg())) )),
+              ("scField",           () -> CloseCoupling.checkComputation( modified(asfSettings=AsfSettings()) )),
+              ("positive ion",      () -> CloseCoupling.checkComputation( modified(nuclearModel=Nuclear.Model(3.)) )),
+              ("same number",       () -> CloseCoupling.checkComputation( modified(targetConfigs=Configuration.(["1s^2", "1s"])) )),
+              ("correlationCutoff", () -> CloseCoupling.checkComputation( modified(approach=approach(correlationCutoff=1.0)) )),
+              ("neither",           () -> run( modified(scheme=scheme()) )),
+              ("same symmetry",     () -> levelsOf(8., "1s^2 2s^2 2p^3")),
+              ("closed core",       () -> levelsOf(10., "1s^2 2s^2 2p^5"; app=approach(compactOrbitals=1))) ]
+    for  (word, f) in cases
+        message = "";    try    f()    catch err    message = sprint(showerror, err)    end
+        if  !occursin(word, message)
+            success = false
+            if printTest   info(iostream, "a computation that must be refused because of '$word' gave the message: $message")   end
+        end
+    end
+
+    testPrint("testModule_CloseCoupling()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testModule_CoulombExcitation(; short::Bool=true)`  ... tests on module CoulombExcitation.
 """
 function testModule_CoulombExcitation(; short::Bool=true)
