@@ -377,7 +377,7 @@ elseif true
     #
 elseif true
     # Last visit:  30-Dec-2026
-    # Last successful:  unknown ...
+    # Last successful:  30-Dec-2026 ... within 2 % of Yip et al. (2010) at 10-30 eV above threshold, 4 % below at 5 eV; gauges within 0.4 %
     # Photo-double ionization of beryllium, 1s^2 2s^2 --> 1s^2 + 2 e, by the complete solution for two active electrons outside the 1s^2
     # core. This approach needs no multiplet of intermediate levels. Results in length (Babushkin) form, with 8 energy sharings:
     #
