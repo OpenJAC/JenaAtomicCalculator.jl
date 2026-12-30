@@ -204,51 +204,62 @@ end
 
 """
 `TestFrames.testModule_DoubleAutoIonization(; short::Bool=true)`
-    ... tests the double-Auger decay of B-like carbon, 1s 2s^2 2p^2 J=1/2 --> 1s^2 2s J=1/2, by two exact properties of the two identical
-        electrons. (1) The rates for the energy sharings (epsilon1, epsilon2) and (epsilon2, epsilon1) must agree, although the electrons
-        are coupled in a different order. (2) The amplitude for two electrons in the same subshell must agree with the one for two different
-        subshells with the same radial orbital; such pairs contribute equally to both sharings, and (1) cannot test them. The size of
-        the rate is not tested, since the small Green function used here represents just a tiny part of the free electrons and the rate
-        changes by orders of magnitude with the grid. No reference values are needed; a success::Bool is returned.
+    ... tests the double-Auger decay of Be-like carbon, 1s 2s^2 2p ^1P_1 --> 1s^2. (1) The rate and the rate for a single electron are
+        compared with the values of 30-Dec-2026; the latter agreed within 5.0e-4 with module AutoIonization for the same orbitals in B-like
+        carbon and neon. (2) The rates for the energy sharings (epsilon1, epsilon2) and (epsilon2, epsilon1) must agree, although both
+        electrons are treated differently, and (3) so must those for all substates M of the initial level. (4) Settings that are not
+        supported and a decay in two steps must be refused. The number of partial waves is too small for a converged rate. A
+        success::Bool is returned.
 """
 function testModule_DoubleAutoIonization(; short::Bool=true)
     printstyled("\n\nTest the module  DoubleAutoIonization  ... \n", color=:cyan)
-    nm          = Nuclear.Model(6.);    operator = CoulombInteraction()
-    grid        = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 10.0)
-    refConfigs  = [Configuration("1s 2s^2 2p^2")];    symi = LevelSymmetry(1//2, Basics.plus)
-    expansion   = GreenExpansion(AtomicState.DampedSpaceCI(), Basics.DeExciteSingleElectron(), [symi], 2,
-                                 GreenSettings(4, [0, 1], 0.01, true, LevelSelection()))
-    green, line = redirect_stdout(devnull) do
-        wa = generate( Representation("Green function", nm, grid, refConfigs, expansion), output=true )[ResultKeys.GreenChannels]
-        ws = DoubleAutoIonization.Settings(wa, 2, false, 0.1, 1000., 2, operator, LineSelection(true, indexPairs=[(1,1)]), nothing)
-        wb = perform( Atomic.Computation(Atomic.Computation(), name="Double Auger", grid=grid, nuclearModel=nm, initialConfigs=refConfigs,
-                                         finalConfigs=[Configuration("1s^2 2s")], processSettings=ws); output=true )
-        ( wa, wb[DoubleAutoIonization.Settings][1] )
+    nm   = Nuclear.Model(6.);    initialConfigs = [Configuration("1s 2s^2 2p"), Configuration("1s 2p^3")]
+    grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 10.0);    finalConfigs = [Configuration("1s^2")]
+    potential, initial, final = redirect_stdout(devnull) do
+        wa = SelfConsistent.performSCF(finalConfigs, nm, grid, AsfSettings())
+        wb = SelfConsistent.performSCF(initialConfigs, nm, grid, AsfSettings())
+        ( Basics.add(Nuclear.nuclearPotential(nm, grid), Basics.computePotential(Basics.DFSField(1.0), grid, wa.levels[1])), wb, wa )
     end
+    # The second level with J = 1 and odd parity is the ^1P_1 level of 1s 2s^2 2p
+    index    = [level.index  for level in initial.levels  if level.J == AngularJ64(1)  &&  level.parity == Basics.minus][2]
+    settings = DoubleAutoIonization.Settings(DoubleAutoIonization.Settings(); potential=potential, NoEnergySharings=2, maxKappa=2,
+                                             lineSelection=LineSelection(true, indexPairs=[(index,1)]))
     #
-    # (1) Two sharings with exchanged energies
-    sh1, sh2 = line.sharings
-    success  = line.initialLevel.J == AngularJ64(1//2)  &&  line.finalLevel.J == AngularJ64(1//2)  &&
-               abs(sh1.epsilon1 - sh2.epsilon2) < 1.0e-10  &&  sh1.epsilon1 != sh1.epsilon2  &&  sh1.differentialRate > 0.
-    success  = success  &&  abs(sh1.differentialRate / sh2.differentialRate - 1.0) < 1.0e-6
-    println("   differential rates for both orders of the sharing:  $(sh1.differentialRate)   $(sh2.differentialRate)")
-    #
-    # (2) Two electrons in the same subshell n kappa, and in 101 kappa and 102 kappa with the same orbital
-    iLevel = Basics.generateLevelWithSymmetryReducedBasis(line.initialLevel, line.initialLevel.basis.subshells)
-    fLevel = Basics.generateLevelWithSymmetryReducedBasis(line.finalLevel, iLevel.basis.subshells)
-    levels = redirect_stdout(devnull) do;    DoubleAutoIonization.computePerturbedLevels(green, iLevel, operator, grid)    end
-    memo   = Dict{Any,Float64}();    symf = LevelSymmetry(fLevel.J, fLevel.parity);    noPairs = 0
-    for  subshell  in  [Subshell("3p_1/2"), Subshell("3p_3/2")]
-        orb = levels[1].basis.orbitals[subshell];    kappa = subshell.kappa
-        orbital(n) = Orbital(Subshell(n, kappa), orb.isBound, orb.useStandardGrid, orb.energy, orb.P, orb.Q, orb.Pprime, orb.Qprime, orb.grid)
-        for  symx  in  AngularMomentum.allowedDoubleKappaSymmetries(symf, kappa, kappa, symi)
-            wa = DoubleAutoIonization.pairAmplitude(orbital(101), symx, orbital(102), fLevel, levels, operator, memo, grid)
-            wb = DoubleAutoIonization.pairAmplitude(orbital(103), symx, orbital(103), fLevel, levels, operator, memo, grid)
-            println("   $subshell^2  J_x = $symx   two subshells $wa   one subshell $wb")
-            success = success  &&  abs(wa - wb) < 1.0e-6 * max(abs(wa), abs(wb));    noPairs = noPairs + (abs(wa) > 1.0e-8)
-        end
+    # (1) Rates in comparison with previous values
+    line = redirect_stdout(devnull) do
+        perform( Atomic.Computation(Atomic.Computation(), name="Double Auger", grid=grid, nuclearModel=nm, initialConfigs=initialConfigs,
+                                    finalConfigs=finalConfigs, processSettings=settings); output=true )[DoubleAutoIonization.Settings][1]
     end
-    success = success  &&  noPairs > 0
+    println("   total rate $(line.totalRate) a.u.,   rate for a single electron $(line.singleRate) a.u.")
+    success = abs(line.totalRate / 1.0039413e-5 - 1.0) < 1.0e-3  &&  abs(line.singleRate / 2.0763008e-3 - 1.0) < 1.0e-3
+    #
+    # (2), (3) Exchanged energies, and the substates M = 0, 1 of the initial level
+    ws          = DoubleAutoIonization.Workspace(DoubleAutoIonization.activeSubshells(final, initial), potential, nm, grid, 5)
+    iLevel      = DoubleAutoIonization.modelLevels(ws, initial)[index];    fLevel = DoubleAutoIonization.modelLevels(ws, final)[1]
+    occupations = DoubleAutoIonization.intermediateOccupations(ws, DoubleAutoIonization.shellNumbers(initial),
+                                                               DoubleAutoIonization.shellNumbers(final))
+    epsilon1    = line.sharings[1].epsilon1;    epsilon2 = line.sharings[1].epsilon2
+    rate(e1, e2, twoM) = sum(ch.rate  for ch in DoubleAutoIonization.computeSharing(ws, occupations, iLevel, fLevel, e1, e2, 1; twoM=twoM))
+    rates       = [rate(epsilon1, epsilon2, 2), rate(epsilon2, epsilon1, 2), rate(epsilon1, epsilon2, 0)]
+    println("   differential rates for both orders of the sharing and for M = 0:  $rates")
+    success     = success  &&  abs(rates[2] / rates[1] - 1.0) < 1.0e-5  &&  abs(rates[3] / rates[1] - 1.0) < 1.0e-3
+    #
+    # (4) Refusals
+    function isRefused(f, text)
+        try    f()    catch err    return( err isa ErrorException  &&  occursin(text, err.msg) )    end
+        return( false )
+    end
+    check(; args...) = DoubleAutoIonization.checkSettings(DoubleAutoIonization.Settings(settings; args...), grid)
+    # With a lower energy of the final level, the levels 1s^2 2l are not bound any more, and the decay can proceed via them.
+    lower    = DoubleAutoIonization.ModelLevel(fLevel.twoJ, fLevel.parity, fLevel.energy - 5.0, fLevel.states)
+    refusals = [ isRefused(() -> DoubleAutoIonization.Settings(settings; green=1), "green"),
+                 isRefused(() -> DoubleAutoIonization.Settings(settings; continuumExchange=true), "continuumExchange"),
+                 isRefused(() -> check(potential=Radial.Potential()), "potential is required"),
+                 isRefused(() -> check(operator=CoulombBreit(0.)), "CoulombInteraction"),
+                 isRefused(() -> check(maxKappa=0), "maxKappa"),
+                 isRefused(() -> DoubleAutoIonization.checkIntermediateLevels(ws, occupations, iLevel, lower), "two steps") ]
+    println("   refused settings:  $refusals")
+    success  = success  &&  all(refusals)  &&  isnothing( DoubleAutoIonization.checkIntermediateLevels(ws, occupations, iLevel, fLevel) )
     testPrint("testModule_DoubleAutoIonization()::", success)
     return( success )
 end

@@ -466,9 +466,8 @@ function Basics.perform(computation::Atomic.Computation; output::Bool=false)
                            ElectronCapture.Settings(computation.processSettings; continuumExchange=exchangex))
             if output    results = Base.merge( results, Dict("electron-capture lines:" => outcome) )               end
         elseif  typeof(computation.processSettings) == DoubleAutoIonization.Settings
-            exchangex = Continuum.resolveExchangeDefault(computation.processSettings.continuumExchange, computation.finalAsfSettings.scField)
             outcome = DoubleAutoIonization.computeLines(finalMultiplet, initialMultiplet, nModel, computation.grid,
-                           DoubleAutoIonization.Settings(computation.processSettings; continuumExchange=exchangex))
+                                                        computation.processSettings)
             if output    results = Base.merge( results, Dict("Double-Auger lines:" => outcome) )                    end
         elseif  typeof(computation.processSettings) == ThreeBodyRecombination.Settings
             # initialConfigs are the ion BEFORE capture (one electron fewer); finalConfigs the bound level the

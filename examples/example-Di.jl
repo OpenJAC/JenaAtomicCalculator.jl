@@ -1,48 +1,55 @@
 
-println("Di) Test of the DoubleAutoIonization module with ASF from an internally generated initial- and final-state multiplet.")
+println("Di) Test of the DoubleAutoIonization module: simultaneous emission of two electrons in the decay of an inner-shell vacancy.")
 
 setDefaults("print summary: open", "zzz-DoubleAutoIonization.sum")
-setDefaults("method: continuum, Galerkin")           ## setDefaults("method: continuum, Galerkin")  "method: continuum, asymptotic Coulomb"
-                                                     ## setDefaults("method: normalization, Ong-Russek") 
-setDefaults("method: normalization, pure sine")      ## setDefaults("method: normalization, pure Coulomb")    setDefaults("method: normalization, pure sine")
-setDefaults("unit: rate", "a.u.")   
-setDefaults("unit: rate", "1/s")   
+setDefaults("unit: rate", "1/s")
+setDefaults("unit: energy", "eV")
 
-grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 10.0)
+
+# All electrons move in one local potential that has to be given; it is taken here from an ion that remains after the decay. The rates
+# depend on this choice, and other potentials should be tried in order to estimate the uncertainty.
+function potentialOfIon(config::String, nm::Nuclear.Model, grid::Radial.Grid)
+    level = SelfConsistent.performSCF([Configuration(config)], nm, grid, AsfSettings()).levels[1]
+    return( Basics.add(Nuclear.nuclearPotential(nm, grid), Basics.computePotential(Basics.DFSField(1.0), grid, level)) )
+end
 
 
 if  true
-    # Last visit:  27-Dec-2026
-    #   "Last successful" (Rule 7) because it has never recorded anything to compare against and this run only
-    #   establishes a baseline. What it produces: two Green-function channels, 1/2 + with 52 levels spanning
-    #   -126.31632730365092 to -58.36340034676487 Hartree, and 3/2 + with 60 levels spanning -95.11966604377739 to
-    #   -58.21471492409840 Hartree, via the DampedSpaceCI() approach.
-    # Previously:  unknown ...
-    # Green function for double Auger decay of 1s photoionized neon
-    name             = "Double Auger decay of 1s photoionized neon"
-    refConfigs       = [Configuration("1s 2s^2 2p^6")]
-    levelSymmetries  = [LevelSymmetry(1//2, Basics.plus), LevelSymmetry(3//2, Basics.plus)]
-    greenSettings    = GreenSettings(7, [0, 1, 2], 0.01, true, LevelSelection())
-    greenexpansion   = GreenExpansion( AtomicState.DampedSpaceCI(), Basics.DeExciteSingleElectron(), levelSymmetries, 9, greenSettings)
-    greenRep         = Representation(name, Nuclear.Model(10.), grid, refConfigs, greenexpansion ) 
-    greenOut         = generate(greenRep, output=true)
-    daGreen          = greenOut[ResultKeys.GreenChannels]
+    # Last visit:  30-Dec-2026
+    # Last successful:  unknown ...
+    # Double Auger decay of the 1s 2s^2 2p^2  ^2D_5/2 and ^2P_1/2 levels of C^+ into 1s^2 2l (a few minutes)
+    # Results:        ^2D  4.73e12 1/s,  ^2P  2.78e12 1/s    with the potential of 1s^2 2s
+    #                      5.66e12           3.46e12         with the potential of 1s^2
+    # Measurement:         3.85(40)e12       2.44(26)e12     (arXiv:1809.08452)
+    nm           = Nuclear.Model(6.)
+    grid         = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 12.0)
+    potential    = potentialOfIon("1s^2 2s", nm, grid)
+    daSettings   = DoubleAutoIonization.Settings(DoubleAutoIonization.Settings(); potential=potential, NoEnergySharings=4, maxKappa=5,
+                                                 lineSelection=LineSelection(true, indexPairs=[(5,0), (6,0)]))
+    # 1s 2p^4 mixes strongly with 1s 2s^2 2p^2
+    wa = Atomic.Computation(Atomic.Computation(), name="Double Auger decay of C^+ 1s 2s^2 2p^2", grid=grid, nuclearModel=nm,
+                            initialConfigs  = [Configuration("1s 2s^2 2p^2"), Configuration("1s 2p^4")],
+                            finalConfigs    = [Configuration("1s^2 2s"), Configuration("1s^2 2p")],
+                            processSettings = daSettings )
+    wb = perform(wa)
     #
 elseif true
-    # Last visit:  27-Dec-2026 (run after the earlier branch it needs)
+    # Last visit:  30-Dec-2026
     # Last successful:  unknown ...
-    # Double Auger decay of 1s photoionized neon
-    # `daGreen` is produced by branch a of this file (line 29); without it this branch used to die on an
-    # UndefVarError that named the symbol but not the remedy.
-    if  !@isdefined(daGreen)   error("Run branch a of this file first; it defines `daGreen`.")   end
-    daSettings = DoubleAutoIonization.Settings(daGreen, 2, true, 0.1, 1000., 2, CoulombInteraction(), LineSelection(true, indexPairs=[(1,4)]), nothing)
-    
-    wa = Atomic.Computation(Atomic.Computation(), name="xx", grid=grid, nuclearModel=Nuclear.Model(10.), 
+    # Double Auger decay of 1s photoionized neon into all levels of 1s^2 (2s 2p)^5 (about 20 minutes)
+    # Results:        1.53e13 1/s = 5.4 % of all decays    with the potential of 1s^2 2s^2 2p^5
+    #                 1.72e13 1/s = 4.9 % of all decays    with the potential of 1s^2 2s^2 2p^4 and maxKappa = 4
+    # Measurement:    5.7(5) % of all decays, including the decay in two steps (cited in arXiv:2407.07426)
+    nm           = Nuclear.Model(10.)
+    grid         = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.5e-2, rbox = 10.0)
+    # The level 2s^0 2p^6 of Ne^2+ is bound against the emission of a further electron by 3.7 eV. This is so also with the potential of
+    # 1s^2 2s^2 2p^5; with that of 1s^2 2s^2 2p^3 it is not, and the computation is refused because of the decay in two steps.
+    potential    = potentialOfIon("1s^2 2s^2 2p^5", nm, grid)
+    daSettings   = DoubleAutoIonization.Settings(DoubleAutoIonization.Settings(); potential=potential, NoEnergySharings=4, maxKappa=5)
+    wa = Atomic.Computation(Atomic.Computation(), name="Double Auger decay of 1s photoionized neon", grid=grid, nuclearModel=nm,
                             initialConfigs  = [Configuration("1s 2s^2 2p^6")],
-                            ## finalConfigs    = [Configuration("1s^2 2p^5")], 
-                            finalConfigs    = [Configuration("1s^2 2s^2 2p^3"), Configuration("1s^2 2s 2p^4"), Configuration("1s^2 2p^5")], 
+                            finalConfigs    = [Configuration("1s^2 2s^2 2p^3"), Configuration("1s^2 2s 2p^4"), Configuration("1s^2 2p^5")],
                             processSettings = daSettings )
-
     wb = perform(wa)
     #
 end
