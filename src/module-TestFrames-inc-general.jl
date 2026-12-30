@@ -483,6 +483,126 @@ end
 
 
 """
+`TestFrames.testMethod_CorePolarization(; short::Bool=true)`
+    ... tests the polarization of a closed core by its valence electrons, for Be^+ and Be with the core 1s^2. No approved data are used:
+        the one- and two-electron terms and the induced dipole moment are compared with quadratures that are written out here, and the
+        Coulomb and Babushkin photoionization cross sections of Be^+ must agree. The latter holds only if the orbitals, the energies and
+        the photon operator contain the same polarization. The polarizability is about ten times larger than for a real Be^2+ core, so
+        that an error in any of these terms is clearly seen. A success::Bool is returned.
+"""
+function testMethod_CorePolarization(; short::Bool=true)
+    success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    alpha   = 0.5;     radii = [0.8, 0.9];    rcsp = 0.85
+    corePol = CorePolarization(true, alpha, 0.7, [Shell("1s")], radii);    noPol = CorePolarization()
+    grid    = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 20.0);    nm = Nuclear.Model(4.)
+    level   = redirect_stdout(devnull) do
+        perform(Atomic.Computation(Atomic.Computation(), name="CorePolarization test", grid=grid, nuclearModel=nm,
+                                   configs=[Configuration("1s^2 2s"), Configuration("1s^2 2p")],
+                                   asfSettings=AsfSettings(AsfSettings(), scField=Basics.ALField(), corePolarization=corePol));
+                output=true)[ResultKeys.Multiplet].levels[1]
+    end
+    orbitals = level.basis.orbitals
+    sh1s, sh2s, sh2p1, sh2p3 = Subshell(1,-1), Subshell(2,-1), Subshell(2,1), Subshell(2,-2)
+
+    # The level of a single CSF, and the radial integral of f(r); neither uses the functions for the core polarization.
+    function csfLevel(occupation, symmetry, cp)
+        subshells = sort(collect(keys(occupation)));    NoElectrons = sum(values(occupation))
+        csfs      = filter( csf -> LevelSymmetry(csf.J, csf.parity) == symmetry,
+                            Basics.generateCsfRs(ConfigurationR(occupation, NoElectrons), subshells) )
+        basis     = Basis(true, NoElectrons, subshells, csfs, Subshell[], Dict(sh => orbitals[sh]   for  sh in subshells))
+        matrix    = Hamiltonian.setupMatrix(symmetry, basis, nm, grid, AsfSettings(AsfSettings(), corePolarization=cp),
+                                            InteractionStrength.XLCache())
+        return( Level(symmetry.J, AngularM64(symmetry.J), symmetry.parity, 1, matrix[1,1], 0., true, basis, [1.0]) )
+    end
+    integral(f, a, b) = sum( (orbitals[a].P[i] * orbitals[b].P[i] + orbitals[a].Q[i] * orbitals[b].Q[i]) * f(grid.r[i]) * grid.wr[i]
+                             for  i = 2:min(length(orbitals[a].P), length(orbitals[b].P)) )
+    cutoff(r, rc)     = 1.0 - exp(-(r/rc)^3)
+    oneElectron(sh, rc) = -0.5 * alpha * integral(r -> cutoff(r, rc)^2 / r^4, sh, sh)
+
+    # (1) THE ONE-ELECTRON TERM, -alpha/2 <W^2/r^4>, with the radius that belongs to l; the closed core itself is not shifted.
+    for  (sh, symmetry, rc) in ( (sh2s,  LevelSymmetry(AngularJ64(1//2), Basics.plus),  radii[1]),
+                                 (sh2p1, LevelSymmetry(AngularJ64(1//2), Basics.minus), radii[2]),
+                                 (sh2p3, LevelSymmetry(AngularJ64(3//2), Basics.minus), radii[2]) )
+        occupation = Dict(sh1s => 2, sh => 1)
+        shift      = csfLevel(occupation, symmetry, corePol).energy - csfLevel(occupation, symmetry, noPol).energy
+        if  abs(shift / oneElectron(sh, rc) - 1.) > 1.0e-8
+            success = false
+            if printTest   info(iostream, "core polarization shifts $sh by $shift Ha, expected $(oneElectron(sh, rc)) Ha")   end
+        end
+    end
+    core    = Dict(sh1s => 2);    symmetry0 = LevelSymmetry(AngularJ64(0), Basics.plus);    target = csfLevel(core, symmetry0, corePol)
+    if  target.energy != csfLevel(core, symmetry0, noPol).energy
+        success = false
+        if printTest   info(iostream, "core polarization changes the energy of the core 1s^2 itself")   end
+    end
+
+    # (2) THE TWO-ELECTRON TERM, -alpha F_1 F_2. For 2s 2p_3/2 with J = 2, a pure triplet state, only the exchange integral contributes and
+    #     raises the energy by alpha/3 <2s| W/r^2 |2p>^2, with the mean radius of s and p electrons.
+    occupation = Dict(sh1s => 2, sh2s => 1, sh2p3 => 1);    symmetry2 = LevelSymmetry(AngularJ64(2), Basics.minus)
+    shift      = csfLevel(occupation, symmetry2, corePol).energy - csfLevel(occupation, symmetry2, noPol).energy -
+                 oneElectron(sh2s, radii[1]) - oneElectron(sh2p3, radii[2])
+    expected   = alpha / 3 * integral(r -> cutoff(r, rcsp) / r^2, sh2s, sh2p3)^2
+    if  abs(shift / expected - 1.) > 1.0e-6
+        success = false
+        if printTest   info(iostream, "two-electron core polarization of 2s 2p_3/2, J = 2: $shift Ha, expected $expected Ha")   end
+    end
+
+    # (3) THE INDUCED DIPOLE MOMENT, r -> r - alpha W/r^2. The ratio to the ordinary E1 amplitude is compared in the length form for a small
+    #     photon energy, where retardation is negligible.
+    omega = 1.0e-3
+    for  sh in (sh2p1, sh2p3)
+        induced  = InteractionStrength.MabCorePolarization(E1, Basics.Babushkin, omega, orbitals[sh2s], orbitals[sh], grid, corePol)
+        ratio    = induced / InteractionStrength.MabEmission(E1, Basics.Babushkin, omega, orbitals[sh2s], orbitals[sh], grid)
+        expected = -alpha * integral(r -> cutoff(r, rcsp) / r^2, sh2s, sh) / integral(r -> r, sh2s, sh)
+        if  abs(ratio / expected - 1.) > 1.0e-3
+            success = false
+            if printTest   info(iostream, "induced over ordinary dipole moment of 2s - $sh: $ratio, expected $expected")   end
+        end
+    end
+
+    # (4) GAUGE EQUIVALENCE. Be^+ 1s^2 2s + photon -> 1s^2 + e^-(p_1/2) at electron energies of 0.3, 1 and 5 Ha.
+    settings = PhotoIonizationRmatrix.Settings(PhotoIonizationRmatrix.Settings(), kappaList=[1], continuumEnergyCutoff=40.0,
+                                               coreExchange=true, corePolarization=corePol)
+    initial  = csfLevel(Dict(sh1s => 2, sh2s => 1), LevelSymmetry(AngularJ64(1//2), Basics.plus), corePol)
+    omegas   = target.energy - initial.energy .+ [0.3, 1.0, 5.0]
+    results  = PhotoIonizationRmatrix.computeCrossSectionsResolved(initial, [target], LevelSymmetry(AngularJ64(1//2), Basics.minus),
+                                                                   nm, grid, omegas, settings)
+    ratios   = [ r.crossSection.Coulomb / r.crossSection.Babushkin   for  r in results ]
+    if  any( abs.(ratios .- 1.) .> 0.003 )
+        success = false
+        if printTest   info(iostream, "Coulomb over Babushkin cross section of Be^+ with a polarized core: $ratios, " *
+                                      "expected 1 within 0.3 %")   end
+    end
+
+    # (5) THE ORTHOGONALITY TO THE CORE, which hardly changes the cross sections of Be^+ and is therefore tested directly. The operator X of
+    #     `applyCoreOperator` consists of the exchange K and of - |1s><1s| h |2s>. In <1s| X |2s>, K cancels, and what remains is minus the
+    #     matrix element of the nuclear, the direct and the polarization potential.
+    active   = PhotoIonizationRmatrix.applyCoreOperator(orbitals[sh2s], [orbitals[sh1s]], nm, grid, corePol)
+    value    = RadialIntegrals.overlap(orbitals[sh1s], active, grid)
+    expected = -( RadialIntegrals.GrantIab(orbitals[sh1s], orbitals[sh2s], grid, Nuclear.nuclearPotential(nm, grid)) +
+                  2 * RadialIntegrals.SlaterRk(0, orbitals[sh1s], orbitals[sh1s], orbitals[sh2s], orbitals[sh1s], grid) -
+                  0.5 * alpha * integral(r -> cutoff(r, radii[1])^2 / r^4, sh1s, sh2s) )
+    if  abs(value - expected) > 1.0e-4 * abs(expected)
+        success = false
+        if printTest   info(iostream, "<1s| X |2s> with the orthogonality to the core: $value Ha, expected $expected Ha")   end
+    end
+
+    # (6) THE CONSISTENCY CHECK of the target levels must accept this level, but refuse another polarizability and an open core.
+    openCore = CorePolarization(true, alpha, 0.7, [Shell("1s"), Shell("2s")], radii)
+    otherPol = CorePolarization(true, 0.3, 0.7, [Shell("1s")], radii)
+    refused  = [ try    PhotoIonizationRmatrix.checkCorePolarization([initial], nm, grid, cp);   false
+                 catch;    true    end                                                           for  cp in (corePol, otherPol, openCore) ]
+    if  refused != [false, true, true]
+        success = false
+        if printTest   info(iostream, "check of the core polarization of a level: refused = $refused, expected [false, true, true]")   end
+    end
+
+    testPrint("testMethod_CorePolarization()::", success)
+    return( success )
+end
+
+
+"""
 `TestFrames.testMethod_CsfRLabelling(; short::Bool=true)`
     ... tests that a printed CSF is named by the subshell list it actually belongs to, and never by whatever the session-global
         standard subshell list happens to hold at the moment of printing;  returns success::Bool.

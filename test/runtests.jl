@@ -69,6 +69,8 @@ end
         @test TestFrames.testMethod_DensityAtNucleus()
         @test TestFrames.testMethod_HyperfinePncFactors()
         @test TestFrames.testMethod_DocstringPointers()
+        @test TestFrames.testMethod_CorePolarization()  # added 30-Dec-2026; each term against a quadrature written out
+                                                         # in the test, and the gauge equivalence that needs them all
         @test TestFrames.testMethod_CsfRLabelling()      # added 09-Dec-2026 (item 5); a printed CSF must be
                                                          # named by the subshells it belongs to, never by
                                                          # whatever the session global happens to hold
