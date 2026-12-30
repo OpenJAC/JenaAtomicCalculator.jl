@@ -53,7 +53,9 @@
         for an s wave on Li^+ 1s^2 it reproduces the relativistic Hartree-Fock energy of 2s to 1e-5 Ha. Stage
         R-8/R-9 add the outer-region matching for any number of open channels: `Rmatrix.computeKmatrix`,
         `Rmatrix.computeEnergyNormalizedMixing` and the Buttle correction `Rmatrix.computeButtleCorrection`
-        both need. WHAT DOES NOT EXIST YET: further correlation CSF for many-electron targets, targets
+        both need. Target levels with configuration mixing
+        are supported since 30-Dec-2026, if all levels built from the same CSF are given (`Rmatrix.checkMixedTargetLevels`).
+        WHAT DOES NOT EXIST YET: further correlation CSF for many-electron targets, targets
         with individually optimized orbitals (all targets must share one set), and closed channels close to threshold.
 
         SCOPE, STATED SO IT IS NOT MISREAD LATER: this module and its planned companion

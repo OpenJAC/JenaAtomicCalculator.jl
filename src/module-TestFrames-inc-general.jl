@@ -4534,7 +4534,9 @@ function testModule_Rmatrix(; short::Bool=true)
     # (6) Stage R-5: generateContinuumLadder expands channels2's single placeholder subshell into one distinct
     #     subshell per state of basisDict[1] (reused from section (5), same kappa=1), crossed with BOTH of
     #     realTarget's unique configurations -- so the CSF count must be exactly 2x the number of retained
-    #     states, matching Stage R-2b's own 2-CSFs-per-placeholder result.
+    #     states, matching Stage R-2b's own 2-CSFs-per-placeholder result. Since the two target CSF mix, both levels of the
+    #     multiplet must be given; they form two channels which share these CSF.
+    channels2 = Rmatrix.determineChannels(targetMultiplet.levels, symmetry2, settings)
     subshells6, orbitals6, csfs6, ranges6, channelSubshells6, vectors6 = Rmatrix.generateContinuumLadder(channels2, basisDict, symmetry2, primitives2)
     nStates6 = length(basisDict[1].values)
     if  length(channelSubshells6[1]) != nStates6   ||   length(unique(channelSubshells6[1])) != nStates6
@@ -4632,34 +4634,36 @@ function testModule_Rmatrix(; short::Bool=true)
 
     # (8) Stage R-7: extractSurfaceAmplitudes sums each CSF's CI coefficient against its own continuum
     #     subshell's EXACT boundary value P(a) = primitiveVectors[sh][nsL]. Checked two ways: an EXACT
-    #     synthetic identity (a one-hot "eigenvector" picking out a single CSF must return exactly that
-    #     CSF's own P(a), and nothing else), and an end-to-end run on the REAL diagonalized Stage-R6 matrix.
+    #     synthetic identity (a one-hot "eigenvector" picking out a single CSF must return exactly that CSF's own P(a), times
+    #     the mixing coefficient of its target CSF in the level of the channel), and an end-to-end run on the REAL diagonalized Stage-R6
+    #     matrix.
     r8          = ranges6[1].start
     contIdxs8   = [ findfirst(==(sh), subshells6)   for  sh  in  channelSubshells6[1] ]
     shOcc8      = channelSubshells6[1][ findfirst(i -> csfs6[r8].occupation[contIdxs8[i]] == 1, 1:length(contIdxs8)) ]
-    expectedPa8 = vectors6[shOcc8][nsL2]
+    expectedPa8 = [ level.mc[1] * vectors6[shOcc8][nsL2]   for  level in targetMultiplet.levels ]
 
     eVec8                = zeros(Float64, length(csfs6));   eVec8[r8] = 1.0
     eigenSynthetic8      = Basics.Eigen( [0.0], [eVec8] )
     amplitudesSynthetic8 = Rmatrix.extractSurfaceAmplitudes(eigenSynthetic8, channels2, subshells6, csfs6, ranges6,
                                                              channelSubshells6, vectors6, primitives2)
-    if  length(amplitudesSynthetic8) != 1   ||   abs(amplitudesSynthetic8[1][1] - expectedPa8) > 1.0e-12
+    if  length(amplitudesSynthetic8) != 2   ||
+        maximum( abs.([amplitudesSynthetic8[i][1]   for  i = 1:2] .- expectedPa8) ) > 1.0e-12
         success = false
         if printTest   info(iostream, "extractSurfaceAmplitudes on a one-hot eigenvector for CSF $r8 gives " *
-                                      "$(get(amplitudesSynthetic8,1,Float64[])), expected exactly " *
-                                      "[$expectedPa8] (that CSF's own continuum subshell boundary value)")   end
+                                      "$amplitudesSynthetic8, expected exactly $expectedPa8 (the mixing coefficients times " *
+                                      "that CSF's own continuum subshell boundary value)")   end
     end
 
     #     end-to-end, on the REAL diagonalized Stage-R6 matrix.
     eigen8      = Basics.diagonalize(MatrixWithLinearAlgebra(), matrix7)
     amplitudes8 = Rmatrix.extractSurfaceAmplitudes(eigen8, channels2, subshells6, csfs6, ranges6, channelSubshells6,
                                                     vectors6, primitives2)
-    if  length(amplitudes8) != 1   ||   length(get(amplitudes8,1,Float64[])) != length(eigen8.values)   ||
+    if  length(amplitudes8) != 2   ||   length(get(amplitudes8,1,Float64[])) != length(eigen8.values)   ||
         any(!isfinite, get(amplitudes8,1,Float64[]))   ||   all(x -> abs(x) < 1.0e-12, get(amplitudes8,1,Float64[]))
         success = false
         if printTest   info(iostream, "extractSurfaceAmplitudes on the real diagonalized matrix gives " *
                                       "$(length(amplitudes8)) channel(s) of length " *
-                                      "$(length(get(amplitudes8,1,Float64[]))), expected 1 channel of length " *
+                                      "$(length(get(amplitudes8,1,Float64[]))), expected 2 channels of length " *
                                       "$(length(eigen8.values)), all finite and not all ~zero")   end
     end
 
@@ -4820,8 +4824,9 @@ function testModule_Rmatrix(; short::Bool=true)
         end
     end
 
-    # (13) generateContinuumLadder must REFUSE targets that share a configuration and a ladder state identical to an occupied
-    #     orbital of its own target; and it must enter 1s + (2p) = 2p + (1s) and 2s + (2p) = 2p + (2s) only once.
+    # (13) generateContinuumLadder must REFUSE a part of the target levels that mix with each other and a ladder state identical to an
+    #     occupied orbital of its own target. It must accept the levels of a multiplet, whose basis also contains the CSF of other
+    #     symmetries; and it must enter 1s + (2p) = 2p + (1s) and 2s + (2p) = 2p + (2s) only once.
     raises13(targets, symmetry, kappas) = begin
         settings = Rmatrix.Settings( settings12, kappaList=kappas, continuumEnergyCutoff=0.5 )
         channels = Rmatrix.determineChannels(targets, symmetry, settings)
@@ -4830,11 +4835,17 @@ function testModule_Rmatrix(; short::Bool=true)
         catch  err;   err isa ErrorException ? true : rethrow()    end
     end
     pLevels13 = [ Basics.generateLevelWithSymmetryReducedBasis(level, level.basis.subshells)   for  level in levels12[3] ]
-    if  !raises13(levels12[3], symmetry12, [-1])   ||   raises13(pLevels13, symmetry12, [-1])   ||
+    mixed13   = Level(AngularJ64(1//2), AngularM64(1//2), Basics.plus, 1, 0., 0., true,
+                      Basis(true, 1, [Subshell(1,-1), Subshell(2,-1)],
+                            [ Basics.generateCsfRs(ConfigurationR(Dict(sh => 1), 1), [Subshell(1,-1), Subshell(2,-1)])[1]
+                                                                                   for  sh in [Subshell(1,-1), Subshell(2,-1)] ],
+                            Subshell[], merge(levels12[1][1].basis.orbitals, levels12[2][1].basis.orbitals)), [0.8, 0.6])
+    if  !raises13([mixed13], symmetry12, [1])         ||   raises13(levels12[3], symmetry12, [-1])   ||
+        raises13(pLevels13, symmetry12, [-1])         ||
         !raises13([levels12[1][1]], LevelSymmetry(AngularJ64(0), Basics.plus), [-1])
         success = false
-        if printTest   info(iostream, "generateContinuumLadder does not refuse exactly the inputs with duplicate or equivalent " *
-                                      "configurations")   end
+        if printTest   info(iostream, "generateContinuumLadder does not refuse exactly the inputs with incomplete mixed " *
+                                      "target levels or equivalent electrons")   end
     end
     settings13 = Rmatrix.Settings( settings12, kappaList=[1, -2, -1], continuumEnergyCutoff=0.5 )
     channels13 = Rmatrix.determineChannels([levels12[1][1], levels12[2][1], pLevels13...], symmetry12, settings13)
@@ -4927,6 +4938,44 @@ function testModule_Rmatrix(; short::Bool=true)
         success = false
         if printTest   info(iostream, "the ladders of J=0+ and J=1- label their orbitals differently: $(keys(orbitals16[1])) and " *
                                       "$(keys(orbitals16[2]))")   end
+    end
+
+    # (17) MIXED TARGET LEVELS: the levels 1s and 2s of He^+, expressed by two orbitals that are rotated by an arbitrary angle, are strongly
+    #     mixed, but describe the same ion. The poles and the K-matrix must therefore not change; the sign of K12 depends on the phases
+    #     of the levels.
+    a17, b17  = levels12[1][1].basis.orbitals[Subshell(1,-1)], levels12[2][1].basis.orbitals[Subshell(2,-1)]
+    n17       = max(length(a17.P), length(b17.P));    pad17(f) = vcat(f, zeros(n17 - length(f)))
+    rotate17(sh, x, y) = Orbital(sh, true, true, 0., [ x*pad17(getfield(a17, f)) + y*pad17(getfield(b17, f))
+                                                                      for  f in (:P, :Q, :Pprime, :Qprime) ]..., grid2)
+    symmetry17 = LevelSymmetry(AngularJ64(1//2), Basics.plus)
+    results17  = map( [0., 0.7] ) do angle
+        sh1, sh2  = Subshell(1,-1), Subshell(2,-1);    subshells = [sh1, sh2]
+        orbitals  = Dict( sh1 => rotate17(sh1, cos(angle), sin(angle)), sh2 => rotate17(sh2, -sin(angle), cos(angle)) )
+        csfs      = [ Basics.generateCsfRs(ConfigurationR(Dict(sh => 1), 1), subshells)[1]   for  sh in subshells ]
+        basis     = Basis(true, 1, subshells, csfs, Subshell[], orbitals)
+        matrix    = Hamiltonian.setupMatrix(symmetry17, basis, nm12, grid2, AsfSettings(), InteractionStrength.XLCache())
+        eigen     = Basics.diagonalize(MatrixWithLinearAlgebra(), matrix)
+        targets   = [ Level(symmetry17.J, AngularM64(1//2), symmetry17.parity, k, eigen.values[k], 0., true, basis, eigen.vectors[k])
+                                                                                                                      for  k = 1:2 ]
+        settings  = Rmatrix.Settings( settings12, kappaList=[-1], continuumEnergyCutoff=4.0 )
+        channels  = Rmatrix.determineChannels(targets, symmetry15, settings)
+        cBasis    = Rmatrix.generateContinuumBasis(channels, settings, nm12, primitives2;
+                                                   orthogonalTo=Rmatrix.occupiedTargetOrbitals(channels))
+        subshs, orbs, csfs, ranges, chSubshells, vectors = Rmatrix.generateContinuumLadder(channels, cBasis, symmetry15, primitives2)
+        poles     = Basics.diagonalize(MatrixWithLinearAlgebra(),
+                        Rmatrix.setupHamiltonianMatrix(symmetry15, channels, subshs, orbs, vectors, csfs, settings, nm12, primitives2))
+        w         = Rmatrix.extractSurfaceAmplitudes(poles, channels, subshs, csfs, ranges, chSubshells, vectors, primitives2)
+        energy    = targets[2].energy + 0.1
+        buttle    = [ Rmatrix.computeButtleCorrection(energy - ch.thresholdEnergy, -1, cBasis[-1], primitives2, settings, 2.)
+                                                                                                              for  ch in channels ]
+        K         = Rmatrix.computeKmatrix(energy, [1,2], channels, poles.values, w, primitives2, settings, 1., buttle)
+        ( mixing=abs(eigen.vectors[1][2]), ranges=ranges, values=vcat(poles.values, K[1,1], K[2,2], abs(K[1,2])) )
+    end
+    if  results17[2].mixing < 0.5   ||   abs(results17[1].values[end]) < 1.0e-3   ||
+        maximum( abs.(results17[1].values .- results17[2].values) ) > 1.0e-6
+        success = false
+        if printTest   info(iostream, "the target levels He^+ 1s, 2s with a mixing of $(results17[2].mixing) give the poles and K-matrix " *
+                                      "$(results17[2].values), expected $(results17[1].values)")   end
     end
 
     println(iostream, "Rmatrix: Stage R-2a's determineChannels, pinned against the angular-momentum " *

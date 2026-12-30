@@ -4,6 +4,30 @@
 #####################################################################################################################
 
 """
+`Rmatrix.checkMixedTargetLevels(channels::Array{Rmatrix.Channel,1})`
+    ... checks that the target levels of the given channels span the same space as their CSF. The CSF of the inner region are built from
+        the individual CSF of the target, so that ALL levels of a symmetry that share these CSF must be given; if some were missing, a free
+        electron could leave the inner region in a channel that does not exist. An error is raised if this is not the case; otherwise,
+        nothing is returned.
+"""
+function checkMixedTargetLevels(channels::Array{Rmatrix.Channel,1})
+    for  (kappa, symmetry) in unique( [ (ch.kappa, LevelSymmetry(ch.targetLevel.J, ch.targetLevel.parity))   for  ch in channels ] )
+        levels = [ ch.targetLevel   for  ch in channels
+                                    if  (ch.kappa, LevelSymmetry(ch.targetLevel.J, ch.targetLevel.parity)) == (kappa, symmetry) ]
+        mixing = [ Rmatrix.extractTargetCsfs(level)   for  level in levels ]
+        keyset = unique( reduce(vcat, [ collect(keys(mix))   for  mix in mixing ]) )
+        C      = [ get(mix, key, 0.)   for  key in keyset, mix in mixing ]
+        length(keyset) == length(levels)   &&   maximum(abs.(C' * C - LinearAlgebra.I)) < 1.0e-5   &&   continue
+        error("Rmatrix.checkMixedTargetLevels(): the $(length(levels)) target levels of symmetry $symmetry are built from " *
+              "$(length(keyset)) CSF. Mixed target levels must be orthonormal, and all levels that these CSF give rise to must be " *
+              "included.")
+    end
+
+    return( nothing )
+end
+
+
+"""
 `Rmatrix.determineChannels(targetLevels::Array{Level,1}, symmetry::Basics.LevelSymmetry, settings::Rmatrix.Settings)`
     ... determines, for every pair of a target level in `targetLevels` and a partial wave in `settings.kappaList`,
         whether coupling that partial wave to the target reaches the requested total `symmetry`, by applying
@@ -32,17 +56,46 @@ end
 
 
 """
+`Rmatrix.extractCsfKey(csf::CsfR, subshells::Array{Subshell,1}, omitted::Set{Subshell})`
+    ... extracts the occupied subshells of csf with their occupation and coupling, apart from the omitted ones. Two CSF with the same key
+        describe the same state, even if their lists of subshells differ. The subshells of the free electron always stand last; if they are
+        omitted, the key is therefore that of the target CSF to which the free electron is coupled. A
+        key::Array{Tuple{Subshell,Int64,Int64,AngularJ64,AngularJ64},1} is returned with the subshell, occupation, seniority, J and X.
+"""
+function extractCsfKey(csf::CsfR, subshells::Array{Subshell,1}, omitted::Set{Subshell})
+    return( Tuple{Subshell,Int64,Int64,AngularJ64,AngularJ64}[
+                (sh, csf.occupation[i], csf.seniorityNr[i], csf.subshellJ[i], csf.subshellX[i])
+                for  (i, sh) in enumerate(subshells)   if  csf.occupation[i] > 0   &&   !(sh in omitted) ] )
+end
+
+
+"""
+`Rmatrix.extractTargetCsfs(targetLevel::Level)`
+    ... extracts the mixing coefficients of all CSF that have the symmetry of the target level; the CSF of other symmetries, which the
+        basis of a multiplet also contains, cannot contribute. A Dict{Array{Tuple{Subshell,Int64,Int64,AngularJ64,AngularJ64},1},Float64}
+        is returned, whose keys are those of `Rmatrix.extractCsfKey`.
+"""
+function extractTargetCsfs(targetLevel::Level)
+    basis = targetLevel.basis
+
+    return( Dict( Rmatrix.extractCsfKey(csf, basis.subshells, Set{Subshell}()) => targetLevel.mc[t]
+                  for  (t, csf) in enumerate(basis.csfs)   if  csf.J == targetLevel.J   &&   csf.parity == targetLevel.parity ) )
+end
+
+
+"""
 `Rmatrix.uniqueTargetConfigurations(targetLevel::Level)`
     ... extracts the DISTINCT occupation patterns found among `targetLevel.basis.csfs` -- several CSFs of a
         correlated target commonly share one configuration while differing only in subshell coupling, and each
         such configuration must be extended by the channel's continuum electron only ONCE, not once per CSF
-        built on it. A confs::Array{ConfigurationR,1} is returned, in the order the patterns first appear among
-        `targetLevel.basis.csfs`.
+        built on it. CSF of another symmetry than that of the level are left out, since they cannot contribute. A
+        confs::Array{ConfigurationR,1} is returned, in the order the patterns first appear among `targetLevel.basis.csfs`.
 """
 function uniqueTargetConfigurations(targetLevel::Level)
     subshells = targetLevel.basis.subshells
     confs     = ConfigurationR[];    seen = Set{Dict{Subshell,Int64}}()
     for  csf  in  targetLevel.basis.csfs
+        csf.J == targetLevel.J   &&   csf.parity == targetLevel.parity   ||   continue
         occupation = Dict{Subshell,Int64}( subshells[i] => csf.occupation[i]  for i = 1:length(subshells)  if csf.occupation[i] > 0 )
         if  !(occupation in seen)
             push!( seen, occupation );    push!( confs, ConfigurationR(occupation, targetLevel.basis.NoElectrons) )

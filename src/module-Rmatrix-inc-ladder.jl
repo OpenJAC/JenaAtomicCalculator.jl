@@ -15,11 +15,15 @@
         counts the retained states of this kappa only. For the same targets, two symmetries therefore label the same function in the same
         way, and a level of one inner region can serve as the initial level of a transition into another.
 
-        WHAT IS REFUSED, because the CSF list would be linearly dependent or its orbitals not orthogonal: a target configuration
-        that occurs in two channels of one kappa, and a ladder state that overlaps with an occupied target orbital
-        (`Rmatrix.findTargetTwins`). One such case is harmless and is handled: for one-electron targets with orbitals of the
-        bare nucleus, the same two-electron configuration can arise in two channels, such as 1s + (2p) and 2p + (1s); it is
-        kept in the first of them only.
+        MIXED TARGET LEVELS.  Several target levels may share the same CSF, such as the levels of 2p^5 + 2p^4 3p. The ladder is built from
+        the individual target CSF, each of which enters only once for each kappa, in the range of the first channel that contains it. The
+        mixing of the target levels then follows from the Hamiltonian itself, and `Rmatrix.extractSurfaceAmplitudes` projects the surface
+        amplitudes on the levels. This requires that all levels built from these CSF are given (`Rmatrix.checkMixedTargetLevels`).
+
+        WHAT IS REFUSED, because the channels would be incomplete or the orbitals not orthogonal: a part of the target levels that mix with
+        each other, and a ladder state that overlaps with an occupied target orbital (`Rmatrix.findTargetTwins`). One such case is harmless
+        and is handled: for one-electron targets with orbitals of the bare nucleus, the same two-electron configuration can arise in two
+        channels, such as 1s + (2p) and 2p + (1s); it is kept in the first of them only.
 
         `canonicalize=false` is passed to `Bsplines.generateOrbitalFromVector` DELIBERATELY -- a real defect,
         found and fixed 22-Dec-2026, not a style choice. Its default `canonicalize=true` flips an orbital's
@@ -46,10 +50,10 @@
         retained states, canonically sorted; `orbitals` holds the generated continuum orbital for every new
         placeholder subshell (not the target orbitals, which already live in each channel's own
         `targetLevel.basis.orbitals`); `csfs` is the combined CSF list; `csfRanges[i]` is the range of `csfs`
-        channel `channels[i]` contributed, across ALL of its retained states, while bound-type CSF follow after the
-        last range; `channelSubshells[i]` lists the ladder subshells that occur in the CSF of channel `channels[i]`, in `continuumBasis`'s
-        own (ascending-energy) state order -- the bookkeeping a later Hamiltonian build needs to find, for a given CSF, which one-electron
-        energy and boundary amplitude its own continuum subshell carries. `primitiveVectors`
+        channel `channels[i]` contributed, across ALL of its retained states, and is empty if earlier channels contain all of its target
+        CSF, while bound-type CSF follow after the last range; `channelSubshells[i]` lists the ladder subshells that occur in the CSF of
+        channel `channels[i]`, in `continuumBasis`'s own (ascending-energy) state order -- the bookkeeping a later Hamiltonian build needs
+        to find, for a given CSF, which one-electron energy and boundary amplitude its own continuum subshell carries. `primitiveVectors`
         is, for every new placeholder subshell, the SAME B-spline-primitive eigenvector `continuumBasis` itself
         carried for that state (`eig.vectors[j]`, before `Bsplines.generateOrbitalFromVector` turned it into a
         tabulated `Radial.Orbital`) -- kept so that Stage R-6's Hamiltonian build can form the many-electron
@@ -72,6 +76,7 @@ function generateContinuumLadder(channels::Array{Rmatrix.Channel,1}, continuumBa
         for  sh  in  ch.targetLevel.basis.subshells    sh in targetSubshells   ||   push!(targetSubshells, sh)    end
         merge!(targetOrbitals, ch.targetLevel.basis.orbitals)
     end
+    Rmatrix.checkMixedTargetLevels(channels)
 
     # (1) One subshell and orbital per (kappa, retained state). All channels of one kappa SHARE them: if each channel had its own
     #     label for the same function, the Hamiltonian would treat equal functions as orthogonal and miss the interaction within
@@ -95,24 +100,20 @@ function generateContinuumLadder(channels::Array{Rmatrix.Channel,1}, continuumBa
     subshells = Base.sort( vcat(targetSubshells, collect(keys(orbitals))), lt=Base.isless )
     twins     = Rmatrix.findTargetTwins(channels, targetOrbitals, ladderOf, orbitals, primitives.grid)
 
-    # (2) Extend every target configuration by every ladder state of the channel's kappa.
+    # (2) Extend every target CSF by every ladder state of the channel's kappa, unless an earlier channel has done so already.
     csfs             = CsfR[];    csfRanges = Dict{Int64,UnitRange{Int64}}()
     channelSubshells = Dict{Int64,Array{Subshell,1}}()
-    parents          = Set{Tuple{Dict{Subshell,Int64},Int64}}()     # (target configuration, kappa)
+    ladderSubshells  = Set{Subshell}( keys(orbitals) )
+    partners         = Dict{Any,Set{Subshell}}()                     # (target CSF, kappa) => ladder subshells
     pairs            = Set{Set{Subshell}}()                          # two-electron configurations made of target orbitals only
     for  (idx, ch)  in  enumerate(channels)
         startIdx = length(csfs) + 1
-        used     = Subshell[]
-        for  relconf  in  Rmatrix.uniqueTargetConfigurations(ch.targetLevel)
-            (relconf.subshells, ch.kappa) in parents   &&
-                error("Rmatrix.generateContinuumLadder(): the target configuration $(relconf.subshells) occurs in two channels " *
-                      "of kappa = $(ch.kappa), so that each of its CSF would enter twice. The targets must have different " *
-                      "configurations; for levels of one multiplet that do not mix, apply " *
-                      "Basics.generateLevelWithSymmetryReducedBasis to each target level first.")
-            push!( parents, (relconf.subshells, ch.kappa) )
-        end
+        targets  = collect( keys( Rmatrix.extractTargetCsfs(ch.targetLevel) ) )
+        newOnes  = Set( filter( key -> !haskey(partners, (key, ch.kappa)), targets ) )
+        for  key in newOnes    partners[(key, ch.kappa)] = Set{Subshell}()    end
+        confs    = length(newOnes) == 0   ?   ConfigurationR[]   :   Rmatrix.uniqueTargetConfigurations(ch.targetLevel)
         for  sh  in  ladderOf[ch.kappa]
-            for  relconf  in  Rmatrix.uniqueTargetConfigurations(ch.targetLevel)
+            for  relconf  in  confs
                 if  haskey(twins, sh)
                     twin = twins[sh]
                     haskey(relconf.subshells, twin)   &&
@@ -126,13 +127,14 @@ function generateContinuumLadder(channels::Array{Rmatrix.Channel,1}, continuumBa
                 end
                 extendedConf = ConfigurationR( merge( relconf.subshells, Dict(sh => 1) ), relconf.NoElectrons + 1 )
                 for  csf  in  Basics.generateCsfRs(extendedConf, subshells)
-                    if  LevelSymmetry(csf.J, csf.parity) == symmetry
-                        push!(csfs, csf);    sh in used   ||   push!(used, sh)
-                    end
+                    LevelSymmetry(csf.J, csf.parity) == symmetry   ||   continue
+                    key = Rmatrix.extractCsfKey(csf, subshells, ladderSubshells)
+                    if  key in newOnes    push!(csfs, csf);    push!(partners[(key, ch.kappa)], sh)    end
                 end
             end
         end
-        startIdx > length(csfs)   &&   error("Rmatrix.generateContinuumLadder(): channel $idx (kappa = $(ch.kappa), " *
+        used = filter( sh -> any( key -> sh in partners[(key, ch.kappa)], targets ), ladderOf[ch.kappa] )
+        length(used) == 0   &&   error("Rmatrix.generateContinuumLadder(): channel $idx (kappa = $(ch.kappa), " *
                                               "target $(LevelSymmetry(ch.targetLevel.J, ch.targetLevel.parity))) " *
                                               "produced no CSF of symmetry $symmetry across any of its " *
                                               "$(length(ladderOf[ch.kappa])) retained basis states, although " *

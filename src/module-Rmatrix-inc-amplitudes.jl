@@ -11,12 +11,11 @@
                                    primitiveVectors::Dict{Subshell,Vector{Float64}}, primitives::Bsplines.Primitives)`
     ... extracts, for every channel and every retained pole of `eigen` (the caller's own diagonalization of
         `Rmatrix.setupHamiltonianMatrix`'s matrix, via the plain, already-existing `Basics.diagonalize` -- this
-        function does NOT diagonalize anything itself), the standard R-matrix surface amplitude `w_ik = sum_c
-        A_kc * P_c(a)`: the sum, over every CSF `c` in channel `i`'s own range (`csfRanges[i]`, exactly as
-        `Rmatrix.generateContinuumLadder` laid them out), of that CSF's CI mixing coefficient in pole `k`
-        (`eigen.vectors[k][c]`) times the exact boundary value `P_c(a)` of whichever continuum subshell of
-        channel `i` CSF `c` carries (found from `csf.occupation`, exactly one by `Rmatrix.
-        generateContinuumLadder`'s own invariant).
+        function does NOT diagonalize anything itself), the standard R-matrix surface amplitude `w_ik = sum_tc C_ti A_k,tc P_c(a)`. The
+        sum runs over the CSF `t` of the target level of channel `i`, with the mixing coefficient `C_ti` in this level, and over the
+        states `c` of the free electron. `A_k,tc` is the CI mixing coefficient in pole `k` of the CSF in which `c` is coupled to `t`, and
+        `P_c(a)` the exact boundary value of this state. For a target level with a single CSF, this is the sum over the CSF in the
+        channel's own range; for mixed target levels, several channels share the same CSF.
 
         `P_c(a)` needs no interpolation: a clamped B-spline basis makes the LAST large-component spline equal
         EXACTLY 1 at the true box edge `r = a = primitives.grid.tL[end]`, and every other spline exactly 0
@@ -44,27 +43,30 @@ function extractSurfaceAmplitudes(eigen::Basics.Eigen, channels::Array{Rmatrix.C
                                    primitiveVectors::Dict{Subshell,Vector{Float64}}, primitives::Bsplines.Primitives)
     length(channels) == 0   &&   return( Dict{Int64,Vector{Float64}}() )
 
-    nsL    = primitives.grid.nsL
-    nPoles = length(eigen.values)
-    amplitudes = Dict{Int64,Vector{Float64}}()
+    nsL     = primitives.grid.nsL
+    vectors = reduce(hcat, eigen.vectors)
+    ladder  = Set{Subshell}( keys(primitiveVectors) )
 
+    # The CSF of the ladder and their boundary values, for each target CSF and kappa of the free electron.
+    rowsOf  = Dict{Any,Array{Tuple{Int64,Float64},1}}()
     for  (idx, ch)  in  enumerate(channels)
-        shList    = channelSubshells[idx]
-        posOf     = Dict{Subshell,Int64}( sh => findfirst(==(sh), subshells)   for  sh  in  shList )
-        boundaryP = Dict{Subshell,Float64}( sh => primitiveVectors[sh][nsL]    for  sh  in  shList )
-
-        w = zeros(Float64, nPoles)
+        positions = [ (findfirst(==(sh), subshells), sh)   for  sh  in  channelSubshells[idx] ]
         for  r  in  csfRanges[idx]
-            csf   = csfs[r]
-            shOcc = nothing
-            for  sh  in  shList
-                if  csf.occupation[posOf[sh]] == 1    shOcc = sh;   break    end
-            end
-            isnothing(shOcc)   &&   error("Rmatrix.extractSurfaceAmplitudes(): CSF $r in channel $idx's own " *
+            found = findfirst( pos -> csfs[r].occupation[pos[1]] == 1, positions )
+            isnothing(found)   &&   error("Rmatrix.extractSurfaceAmplitudes(): CSF $r in channel $idx's own " *
                                            "range carries no occupied continuum subshell of that channel, " *
                                            "although generateContinuumLadder said it should.")
-            Pa = boundaryP[shOcc]
-            for  k = 1:nPoles    w[k] = w[k] + eigen.vectors[k][r] * Pa    end
+            rows  = get!( rowsOf, (Rmatrix.extractCsfKey(csfs[r], subshells, ladder), ch.kappa), Tuple{Int64,Float64}[] )
+            push!( rows, (r, primitiveVectors[positions[found][2]][nsL]) )
+        end
+    end
+
+    # The projection on the target levels.
+    amplitudes = Dict{Int64,Vector{Float64}}()
+    for  (idx, ch)  in  enumerate(channels)
+        w = zeros(Float64, length(eigen.values))
+        for  (key, mc)  in  Rmatrix.extractTargetCsfs(ch.targetLevel)
+            for  (r, Pa)  in  get(rowsOf, (key, ch.kappa), Tuple{Int64,Float64}[])    w .+= mc * Pa .* vectors[r,:]    end
         end
         amplitudes[idx] = w
     end
