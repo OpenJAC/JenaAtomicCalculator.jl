@@ -733,6 +733,23 @@ function testModule_HyperfineInduced(; short::Bool=true)
     success = testCompareFiles( joinpath(@__DIR__, "..", "test", "approved", "test-HyperfineInduced-approved.sum"),
                                 joinpath(@__DIR__, "..", "test", "test-HyperfineInduced-new.sum"),
                                 "Hyperfine-induced transition rates", 11)
+    # THE RELATIVE PHASE OF THE NUCLEAR AND ELECTRONIC PART, tested without any reference value. The total angular momentum F = I + J
+    # cannot connect two levels with different F, so that the recoupled reduced matrix elements of I and J must cancel for F_a != F_b,
+    # and must add up to sqrt(F(F+1)(2F+1)) otherwise. A wrong phase of either recoupling function violates this at once.
+    printTest, iostream = Defaults.getDefaults("test flag/stream")
+    reduced(j) = sqrt( Float64(j*(j+1)*(2j+1)) )
+    for  spinI in (1//2, 3//2, 5//2, 7//2, 1//1, 3//1),   J in (1//2, 1//1, 3//2, 2//1, 5//2)
+        for  Fa in abs(spinI-J):(spinI+J),   Fb in abs(spinI-J):(spinI+J)
+            if  abs(Fa-Fb) > 1   ||   Fa + Fb < 1     continue    end
+            aI = AngularJ64(spinI);    aJ = AngularJ64(J)
+            wx = Hfs.recouplingElectronicOperator(aI, aJ, AngularJ64(Fa), aJ, AngularJ64(Fb), 1) * reduced(J) +
+                 Hfs.recouplingNuclearOperator(aJ, aI, AngularJ64(Fa), aI, AngularJ64(Fb), 1)    * reduced(spinI)
+            if  abs(wx - (Fa == Fb  ?  reduced(Fa)  :  0.)) > 1.0e-10
+                success = false
+                if printTest   info(iostream, "<F_a||I+J||F_b> = $wx is wrong for I = $spinI, J = $J, F_a = $Fa, F_b = $Fb")   end
+            end
+        end
+    end
     testPrint("testModule_HyperfineInduced()::", success)
     return(success)
 end

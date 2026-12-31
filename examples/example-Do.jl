@@ -128,8 +128,8 @@ elseif  false
     perform(wa)
     #
 elseif  false
-    # Last visit:  27-Dec-2026
-    # Last successful:  06-Aug-2026
+    # Last visit:  31-Dec-2026
+    # Last successful:  31-Dec-2026
     # --- Branch b: the hyperfine-interaction matrix elements of H-like 229Th89+, against Shabaev Table I.
     #
     # THE PREREQUISITE for everything else in this file, and a direct comparison: Table I of Shabaev et al.,
@@ -153,16 +153,17 @@ elseif  false
     # MEASURED against Table I on 06-Aug-2026, through work/diag-nhm-thorium.jl:
     #     V11 = -0.4206 eV  (Shabaev -0.399(10), ratio 1.054)
     #     V22 = -0.3088 eV  (Shabaev -0.290(47), ratio 1.065)
-    #     V21 = +0.1263 eV  (non-zero, and V12 = V21 to all printed digits -- the matrix is symmetric)
+    #     V21 = +0.2585 eV  for B(M1) = 0.008 W.u.; with d^2 = 30 B(M1) [W.u.] of the same paper, d = 0.490, this is
+    #           V21/d = 0.528 eV  (Shabaev 0.498(11), ratio 1.060; the overall sign is a phase convention)
     # This branch also prints the hyperfine constant A = 0.0088328 a.u. for the ground state.
     #
     # READ THIS TOGETHER WITH BRANCH c, because the pair says much more than either alone. Every ABSOLUTE value
     # is high by 5-7 %, but every RATIO between the two charge states reproduces Shabaev to about 0.05 %:
     #     A(Th89+)/A(Th87+)     = 6.048   vs  V11 ratio from Table I  1.109/0.1833 = 6.050
     #     V21(Th89+)/V21(Th87+) = 6.047   vs  V21/d ratio             0.498/0.0823 = 6.051
-    # (V21 fell from 0.1828 to 0.1263 eV when the elementM convention was corrected on 06-Aug-2026 -- by exactly
-    #  2/sqrt(8 pi/3) = 0.6911. V11 and V22 come from mu and did NOT move, so the comparisons above are intact,
-    #  and the ratio test is normalisation-independent in any case.)
+    # (V21 was 0.1263 eV until 28-Dec-2026, when a missing factor sqrt(4 pi/3) was found in module Hfs: B(M1) refers to
+    #  Y_1M, but the hyperfine interaction to C^(1). The ratio of the two charge states could not show this, while
+    #  V21/d does. V11 and V22 come from mu and did not move.)
     # and the excess is the SAME 1.054 for V11 at BOTH charge states. Two different charge states and two
     # different nuclear states sharing one common multiplicative factor is the signature of a single missing
     # nuclear-structure effect -- Bohr-Weisskopf, the distribution of nuclear magnetisation, which JAC's point-
@@ -190,8 +191,8 @@ elseif  false
     perform(wb)
     #
 elseif  false
-    # Last visit:  27-Dec-2026
-    # Last successful:  06-Aug-2026
+    # Last visit:  31-Dec-2026
+    # Last successful:  31-Dec-2026
     # --- Branch c: the same for Li-like 229Th87+, whose unpaired electron is 2s_1/2 rather than 1s_1/2.
     #
     # Table I gives V11/(mu/muN) = -0.1833(27) eV and V11 = -0.0660(16) eV, i.e. about six times smaller than in
@@ -202,7 +203,11 @@ elseif  false
     # RESULT, 06-Aug-2026 (work/diag-nhm-th87.jl, and this branch for the rates):
     #     V11 = -0.06954 eV  (Shabaev -0.0660(16), ratio 1.054 -- the SAME excess as Th89+)
     #     V22 = -0.05105 eV  (Shabaev -0.0478(77), ratio 1.068)
-    #     V21 = +0.02089 eV,  A = 0.0014604 a.u.   (V21 after the 06-Aug-2026 elementM correction)
+    #     V21 = +0.04276 eV,  i.e. V21/d = 0.0873 eV (Shabaev 0.0823(20), ratio 1.061);   A = 0.0014604 a.u.
+    #           (V21 after the correction of 28-Dec-2026, see branch b)
+    #
+    # THE RATES [1/s] for B(M1) = 0.008 W.u., 31-Dec-2026, against Table IV in the supplement of the same paper:
+    #     isomer 2+ -> 2+  0.836 (0.728);   isomer 2+ -> 3+  0.430 (0.409);   isomer 1+ -> 2+  0.542 (0.444)
     # The ratio to the H-like ion is 6.048 against Table I's 6.050. See branch b for what that pair implies.
     #
     # ONE MORE CHECK falls out here. The ground-state splitting should be 3A if the two nuclear states did not
@@ -233,8 +238,8 @@ elseif  false
     perform(wc)
     #
 elseif  true
-    # Last visit:  27-Dec-2026
-    # Last successful:  06-Aug-2026
+    # Last visit:  31-Dec-2026
+    # Last successful:  31-Dec-2026
     # --- Branch d: the isomeric lifetime of H-like 229Th89+, as a function of B(M1). THE HEADLINE RESULT.
     #
     # Nuclear hyperfine mixing shortens the 229Th isomer lifetime by up to six orders of magnitude, from a few
@@ -261,42 +266,47 @@ elseif  true
     # INVERTED relative to each other: F=3 lies above F=2 on the ground state (mu = +0.360) while F=1 lies above
     # F=2 on the isomer (mu = -0.378). Each follows the sign of its own mu, which no part of the code is told.
     #
-    # RESULT, 06-Aug-2026, for B(M1) = 0.008 W.u. -- five individual transitions, and the level scheme closes:
+    # RESULT, 31-Dec-2026, for B(M1) = 0.008 W.u. -- five individual transitions, and the level scheme closes. The last
+    # column lists the rates of Shabaev et al., PRL 128, 043001 (2022), Table IV of the supplement:
     #
-    #     F_i -> F_f   nuclear I^P    omega [eV]   rate [1/s]   what it is
-    #     3+ -> 2+     5/2+ -> 5/2+      0.723        6.236      ground-state hyperfine M1; nucleus UNCHANGED
-    #     2+ -> 2+     3/2+* -> 5/2+     8.465        5.576      isomer -> ground, nuclear de-excitation
-    #     2+ -> 3+     3/2+* -> 5/2+     7.742        2.390      isomer -> ground
-    #     1+ -> 2+     3/2+* -> 5/2+     9.304        4.444      isomer -> ground
-    #     1+ -> 2+     3/2+* -> 3/2+*    0.839       14.639      the ISOMER's own hyperfine relaxation
+    #     F_i -> F_f   nuclear I^P    omega [eV]   rate [1/s]   Shabaev   what it is
+    #     3+ -> 2+     5/2+ -> 5/2+      0.729        6.39        5.46    ground-state hyperfine M1; nucleus UNCHANGED
+    #     2+ -> 2+     3/2+* -> 5/2+     8.477       23.42       20.7     isomer -> ground, nuclear de-excitation
+    #     2+ -> 3+     3/2+* -> 5/2+     7.748        9.95        9.04    isomer -> ground
+    #     1+ -> 2+     3/2+* -> 5/2+     9.310       18.73       16.0     isomer -> ground
+    #     1+ -> 2+     3/2+* -> 3/2+*    0.833       14.32       11.2     the ISOMER's own hyperfine relaxation
+    #
+    # The three rates of the isomer were too small by a factor of about 4 until 28-Dec-2026 (5.56, 2.36 and 4.50), see
+    # branch b. The remaining 10 - 28 % follow the 5 - 7 % excess of the hyperfine matrix elements, which enters the
+    # induced rates quadratically and the pure hyperfine rates by the third power of the splitting.
     #
     # Five lines is also the right COUNT: M1 allows dF = 0, +-1, so isomer F=1 -> ground F=3 (dF = 2) is
     # forbidden and correctly absent, and ground F=2 is the lowest level and emits nothing. The energies are
-    # internally consistent: 8.465 - 7.742 = 0.723 is the ground-state hyperfine splitting, and
-    # 9.304 - 0.839 = 8.465, so the four hyperfine levels form ONE closed scheme.
+    # internally consistent: 8.477 - 7.748 = 0.729 is the ground-state hyperfine splitting, and
+    # 9.310 - 0.833 = 8.477, so the four hyperfine levels form ONE closed scheme.
     #
     # THE FULL SCAN, with the bare-nucleus lifetime for comparison (work/diag-bare-rate2.jl):
     #
     #     B(M1) [W.u.]   tau(F=1)   tau(F=2)   tau(F=3, ground)   tau_bare    enhancement
-    #        0.005        57.3 ms   200.9 ms       160.8 ms        3.02 h      5.42e4
-    #        0.008        52.4 ms   125.5 ms       160.4 ms        1.89 h      5.42e4
-    #        0.022        37.5 ms    45.6 ms       158.2 ms        0.69 h      5.43e4
-    #        0.048        24.5 ms    20.9 ms       154.4 ms        0.32 h      5.43e4
+    #        0.005        38.2 ms    48.0 ms       158.4 ms        3.02 h      2.3e5
+    #        0.008        30.3 ms    30.0 ms       156.5 ms        1.89 h      2.3e5
+    #        0.022        15.4 ms    10.9 ms       148.2 ms        0.69 h      2.3e5
+    #        0.048         8.0 ms     5.0 ms       134.4 ms        0.32 h      2.3e5
     #
     # THREE CONSISTENCY CHECKS come out of that scan, and they are worth more than any single number:
-    #   * the ENHANCEMENT is 5.42e4 at every B(M1), to three digits. It must be: the induced rate goes as
+    #   * the ENHANCEMENT is about 2.3e5 at every B(M1). It must be: the induced rate goes as
     #     b^2 ~ B(M1) through the mixing coefficient, the bare rate goes as B(M1) directly, so the ratio cannot
     #     depend on B(M1) at all. Nothing in the code enforces this -- the two rates are computed by completely
     #     different routes -- so its constancy is a genuine check of the normalisation.
-    #   * the F = 3 (ground) row stays at 155-161 ms across the whole scan, i.e. essentially INDEPENDENT of
+    #   * the F = 3 (ground) row changes by 15 % only while B(M1) changes by a factor 9.6, i.e. it is almost INDEPENDENT of
     #     B(M1), which is what a purely electronic hyperfine transition must be: no nuclear matrix element
     #     enters it. The slight drift is the feedback of the mixing on the level composition.
-    #   * the isomeric F = 2 rate is LINEAR in B(M1) to three digits (4.978 -> 47.87 for a factor 9.6).
+    #   * the isomeric F = 2 rate is LINEAR in B(M1) within 1 % (20.84 -> 201.6 1/s for a factor 9.6).
     #
-    # AGAINST SHABAEV. The measured-B(M1) case, 0.022 W.u. (Tiedau 2024), gives tau(F=2) = 45.6 ms -- the "tens
-    # of ms" the PRL reports. At the theoretical 0.005-0.008 W.u. it is 125-200 ms. State it as a function of
+    # AGAINST SHABAEV. For B(M1) = 0.008 W.u., tau(F=2) = 30.0 ms compares with 33.6 ms from the two rates of their Table IV,
+    # and for 0.048 W.u. 5.0 ms with 5.6 ms. The measured 0.022 W.u. (Tiedau 2024) gives 10.9 ms. State it as a function of
     # B(M1), never as one number: the enhancement is what the calculation predicts robustly, the absolute
-    # lifetime inherits the factor-3 spread in B(M1) directly. A further ~11 % is expected from the 5.4 %
+    # lifetime inherits the factor-3 spread in B(M1) directly. A further ~12 % is expected from the 6 %
     # Bohr-Weisskopf excess in V21, which enters the rate quadratically; see branch b.
     #
     # THE NORMALISATION WAS WRONG UNTIL 06-Aug-2026 and was found by exactly this bare-nucleus comparison, which
@@ -305,14 +315,12 @@ elseif  true
     # element, since B already carries 1/(2 I_i + 1). Correcting it to sqrt((2 I_i + 1) B) collapsed the field
     # factor to sqrt((L+1)/L) (alpha omega)^L/(2L+1)!!, with a further alpha for magnetic multipoles from the
     # 1/c of the magnetic radiation operator. V11 and V22 are untouched by this (they come from mu, not from
-    # elementM), so branches b and c did not move; V21 fell by 2/sqrt(8 pi/3) = 0.6911 exactly.
+    # elementM).
     #
-    # READ THE F = 1 ROW WITH CARE, and this is why it is FASTER than F = 2 without being a shorter nuclear
-    # lifetime. Its total, 19.08/s, is the sum of a nuclear de-excitation (4.444/s) and the internal hyperfine
-    # relaxation F = 1 -> F = 2 WITHIN the isomer (14.64/s), the latter dominating. That relaxation is a real
-    # decay of the level but leaves the nucleus excited, so the isomer is NOT destroyed in 52.4 ms: it drops to
-    # the isomeric F = 2 in about 68 ms and de-excites from there. Only the F = 2 row is a nuclear lifetime
-    # outright; the nuclear channel out of F = 1 alone would be 225 ms.
+    # READ THE F = 1 ROW WITH CARE, since it is not a purely nuclear lifetime. Its total, 33.05/s for 0.008 W.u., is the sum
+    # of a nuclear de-excitation (18.73/s) and the internal hyperfine relaxation F = 1 -> F = 2 WITHIN the isomer (14.32/s).
+    # That relaxation is a real decay of the level but leaves the nucleus excited, and the isomer de-excites from F = 2
+    # afterwards. Only the F = 2 row is a nuclear lifetime outright; the nuclear channel out of F = 1 alone would be 53 ms.
     BM1s  = [0.005, 0.008, 0.022, 0.048]
     for  BM1 in BM1s
         println("\n", "="^110)

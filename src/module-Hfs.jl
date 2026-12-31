@@ -652,6 +652,12 @@ function computeHyperfineRepresentation(hfBasisVectors::Array{HfBasisVector,1}, 
                     elseif  mp == Basics.E2   wc = wc * Defaults.convertUnits("cross section: from barn to atomic unit", 1.0)
                     else    wc = 0.   # no diagonal moment is defined for the higher multipoles
                     end
+                else
+                    # NORMALIZATION (28-Dec-2026). elementM = sqrt((2I+1) B(mp)) refers to multipole operators with spherical harmonics
+                    # Y_LM, as B(mp) itself, whereas the electronic operator T^(mp) contains the C^(L) = sqrt(4pi/(2L+1)) Y_L tensors;
+                    # mu and Q above follow the C^(L) form as well. The factor belongs to the hyperfine interaction and NOT to
+                    # elementM, which HyperfineInduced.amplitude needs unchanged for the photon emission of the nucleus.
+                    wc = wc * sqrt( 4pi / (2*mp.L + 1) )
                 end
                 matrix[r,s] = matrix[r,s] + real(wa * wb * wc)
             end
@@ -1400,18 +1406,19 @@ end
         corresponding one between IJF-coupled levels, for an operator that acts on the nucleus alone and leaves the electrons untouched:
 
             <(I_b J) F_b || W^L || (I_a J) F_a>
-                = (-1)^(J+I_b+F_a+L) sqrt((2F_a+1)(2F_b+1)) {I_b F_b J; F_a I_a L} <I_b || W^L || I_a>
+                = (-1)^(J+I_a+F_b+L) sqrt((2F_a+1)(2F_b+1)) {I_b F_b J; F_a I_a L} <I_b || W^L || I_a>
 
-        A value::Float64 is returned. It is the same expression with the roles of the nuclear and electronic angular momenta interchanged,
-        because the coupled state is symmetric in the two: whichever subsystem the operator acts on, the other is the spectator that appears
-        in the 6-j.
+        A value::Float64 is returned. The 6-j is the same with the roles of the nuclear and electronic angular momenta interchanged, but the
+        phase is NOT (corrected 28-Dec-2026): |(I J) F> = (-1)^(I+J-F) |(J I) F>, and recouplingElectronicOperator as well as the matrix in
+        computeHyperfineRepresentation refer to the second order. The phase matters whenever nuclear and electronic amplitudes interfere;
+        it was verified against explicit sums over all magnetic quantum numbers.
 
         This is the factor that carries a hyperfine-induced NUCLEAR transition -- the isomer changes while the electronic level does not --
         and it is therefore what the 229Th and 205Pb cases rest on. For J = 0 it reduces to 1.
 """
 function  recouplingNuclearOperator(J::AngularJ64, Ia::AngularJ64, Fa::AngularJ64,
                                     Ib::AngularJ64, Fb::AngularJ64, L::Int64)
-    wa = AngularMomentum.phaseFactor([J, +1, Ib, +1, Fa, +1, AngularJ64(L)])
+    wa = AngularMomentum.phaseFactor([J, +1, Ia, +1, Fb, +1, AngularJ64(L)])
     wb = sqrt( (Basics.twice(Fa) + 1) * (Basics.twice(Fb) + 1) )
     wc = AngularMomentum.Wigner_6j(Ib, Fb, J, Fa, Ia, AngularJ64(L))
     return( wa * wb * wc )
@@ -1439,14 +1446,12 @@ end
         amplitude*sqrt(2J+1); computeAmplitudesProperties therefore needs no change, and none was made. This function only makes the
         convention explicit so that the next caller who needs a genuine reduced matrix element does not have to rediscover it.
 
-        For J_r != J_s the factor is taken as the symmetric ((2J_r+1)(2J_s+1))^(1/4), which reduces to sqrt(2J+1) on the diagonal and keeps
-        the hyperfine matrix symmetric. The diagonal is what the H(1s) benchmark pins down; the off-diagonal convention is not separately
-        verified here, and matters only through J-mixing, which is of order 1e-5 whenever the hyperfine splitting is small against the fine
-        structure.
+        For J_r != J_s, the factor is sqrt(2J_r+1) of the LEFT level (corrected 28-Dec-2026), in line with the convention of Hfs.amplitude.
+        It makes the reduced matrix element obey <r||T||s> = (-1)^(J_r-J_s) <s||T||r> to rounding, for one- and many-electron levels. The
+        symmetric factor ((2J_r+1)(2J_s+1))^(1/4), which was used before, is right on the diagonal only.
 """
 function  reducedMeElectronic(mp::EmMultipole, rLevel::Level, sLevel::Level, grid::Radial.Grid)
-    Jr = AngularMomentum.oneJ(rLevel.J);    Js = AngularMomentum.oneJ(sLevel.J)
-    wa = ( (2Jr + 1) * (2Js + 1) )^0.25
+    wa = sqrt( Basics.twice(rLevel.J) + 1 )
     return( Hfs.amplitude(mp, rLevel, sLevel, grid; printout=false) * wa )
 end
 
