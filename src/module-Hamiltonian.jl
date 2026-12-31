@@ -297,6 +297,7 @@ end
 """
 function performCIwithFrozenOrbitals(configs::Array{Configuration,1}, frozenOrbitals::Dict{Subshell, Orbital},
                                      nuclearModel::Nuclear.Model, grid::Radial.Grid, settings::AsfSettings; printout::Bool=true)
+    ManyElectron.checkEeInteractionIsHonoured(settings, "Hamiltonian.performCIwithFrozenOrbitals()")
     if  printout    println("\n... in Hamiltonian.perform...: a multiplet from frozen orbitals, CI with $(settings.eeInteractionCI) ...")    end
 
     # Generate a list of relativistic configurations and determine an ordered list of subshells for these configurations

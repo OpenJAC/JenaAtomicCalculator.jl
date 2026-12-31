@@ -308,6 +308,33 @@ end
 
 
 """
+`SelfConsistent.checkScfRouteIsSupported(settings::AsfSettings)`
+    ... raises an error if settings.scfRoute does not belong to settings.scField. Every field has its own procedure, and only the EOLField
+        can be solved in different ways; any other route was ignored until 31-Dec-2026, apart from its number of iterations. An
+        AutomaticRoute() is always accepted. Nothing is returned.
+"""
+function checkScfRouteIsSupported(settings::AsfSettings)
+    route   = settings.scfRoute;    route isa Basics.AutomaticRoute   &&   return( nothing )
+    scfProc = Basics.scfProcedure(settings.scField)
+    if      scfProc == :meanFieldIteration    supported = [Basics.MeanFieldRoute]
+    elseif  scfProc == :averageLevel          supported = [Basics.AverageLevelRoute]
+    elseif  scfProc == :optimizedLevel        supported = [Basics.RotationRoute, Basics.FockRoute, Basics.StabilizedFockRoute]
+        # The NewtonRoute belongs to this field but is not implemented; performSCF says so with its own message.
+        if  route isa Basics.NewtonRoute      return( nothing )    end
+    else                                      supported = DataType[]
+    end
+    if  typeof(route) in supported            return( nothing )    end
+
+    routes = join( ["Basics." * string(nameof(rt)) * "(..)"  for rt in vcat(supported, [Basics.AutomaticRoute])], ", ")
+    routes = replace(routes, "AutomaticRoute(..)" => "AutomaticRoute()")
+    error("\n\nSelfConsistent.performSCF(): scfRoute = $route does not belong to scField = $(settings.scField) "    *
+          "and would have no effect.\n"                                                                                                *
+          ">>> Routes for this field:  $routes.\n"                                                                                     *
+          ">>> Basics.standardRoute(scField, maxIterations) selects the standard route of a field with a given number of iterations.\n")
+end
+
+
+"""
 `SelfConsistent.checkShellSequenceIsHonoured(settings::AsfSettings)`
     ... raises where `settings.shellSequenceScf` has been set, because NO SCF driver in this module reads it;
         nothing is returned where it is empty, which is the default.
@@ -493,6 +520,8 @@ function performSCF(configs::Array{Configuration,1}, nm::Nuclear.Model, grid::Ra
                     settings::AsfSettings; levelSymmetries::Array{LevelSymmetry,1}=LevelSymmetry[], printout::Bool=true)
     
     SelfConsistent.checkScFieldIsSupported(settings.scField)
+    ManyElectron.checkEeInteractionIsHonoured(settings, "SelfConsistent.performSCF()")
+    SelfConsistent.checkScfRouteIsSupported(settings)
     SelfConsistent.checkShellSequenceIsHonoured(settings)
     # A system with ONE electron has no electron-electron interaction to average, so every self-consistent field
     # degenerates to the bare nuclear one -- except that a mean field built from the density would include this
@@ -597,6 +626,8 @@ function performSCF(basis::Basis, nm::Nuclear.Model, grid::Radial.Grid,
                     settings::AsfSettings; levelSymmetries::Array{LevelSymmetry,1}=LevelSymmetry[], printout::Bool=false)
     
     SelfConsistent.checkScFieldIsSupported(settings.scField)
+    ManyElectron.checkEeInteractionIsHonoured(settings, "SelfConsistent.performSCF()")
+    SelfConsistent.checkScfRouteIsSupported(settings)
     SelfConsistent.checkShellSequenceIsHonoured(settings)
     SelfConsistent.checkCorePolarizationIsSupported(settings)
 

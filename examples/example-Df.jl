@@ -90,7 +90,8 @@ if  false
     perform(wa)
     #
 elseif  false
-    # Last visit:  27-Dec-2026
+    # Last visit:  31-Dec-2026
+    # Last successful: 31-Dec-2026
     # --- Branch b: K-LL DR of H-like Xe53+ (Z=54). THE LITERATURE ANCHOR of this file.
     #
     # This is the one case for which independent reference data sit inside this repository:
@@ -115,10 +116,11 @@ elseif  false
     # explicitly commented out and marked "factor 2 is not really clear" in
     # module-DielectronicRecombination-inc-FS-resolved.jl. Only an ABSOLUTE comparison can decide that, and this
     # is it.
+    setDefaults("method: normalization, Coulomb functions")
     grid54     = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 0.6e-2, rbox = 10.0)
     # QED matters at Z = 54: it shifts the K-shell binding by tens of eV and hence the resonance energies. The
     # standard self-consistent field is used; no special SCF field is needed or wanted here.
-    asfSet54   = AsfSettings(AsfSettings(), qedModel=QedPetersburg(), eeInteraction=CoulombBreit(1.0))
+    asfSet54   = AsfSettings(AsfSettings(), qedModel=QedPetersburg(), eeInteractionCI=CoulombBreit(1.0))
     #
     # THE BREIT INTERACTION IS NOT OPTIONAL HERE. Run first with the default augerOperator = CoulombInteraction()
     # and the RADIATIVE rates come out within 0.1-1.6% of the 2024 reference, while the AUGER rates fall short by
@@ -148,22 +150,26 @@ elseif  false
                             processSettings     = drSettings )
     perform(wb)
     #
-    # ============================== REPORT (04-Aug-2026) ==============================
+    # ============================== REPORT (31-Dec-2026) ==============================
     #
-    # Wall time 1:50, peak RSS 2.5 GB. Ten K-LL resonances, 20.6 - 21.6 keV.
+    # COMPARISON WITH THE PUBLISHED THEORETICAL RESONANCES FOR Xe^53+ DR; energies in eV, strengths S in cm^2 eV (Coulomb gauge):
     #
-    # COMPARISON WITH THE PUBLISHED THEORETICAL RESONANCE POSITIONS FOR Xe^53+ DR:
+    #   Harman E        Harman S      this run (m)   S             ratio
+    #     20632.4       2.28e-20        m2, 20632     2.272e-20     0.996
+    #     20631.7       7.6e-21         m1, 20631     7.539e-21     0.992
+    #     20655.6       1.75e-20        m3, 20655     1.736e-20     0.992
+    #     20726.8       1.16e-21        m4, 20726     1.196e-21     1.031
+    #     21051         7.36e-21        m5, 21051     7.023e-21     0.954
+    #     21095.8       1.05e-21        m6, 21095     1.064e-21     1.013
+    #     21112.3       6.44e-20        m7, 21112     6.414e-20     0.996
     #
-    #   Harman E [eV]   Harman S      this run (m)   S [cm^2 eV], Coulomb   ratio
-    #     20632.4       2.28e-20        m1, 20625      2.2381e-20           0.982
-    #     20631.7       7.6e-21         m2, 20628      7.7012e-21           1.013
-    #     20655.6       1.75e-20        m3, 20653      1.7102e-20           0.977
-    #     21051         7.36e-21        m5, 21048      7.3938e-21           1.005
-    #     21095.8       1.05e-21        m6, 21093      1.0826e-21           1.031
-    #     21112.3       6.44e-20        m7, 21113      6.3310e-20           0.983
-    #     20726.8       1.16e-21        m4, 20721      8.3063e-22           0.716   <-- outlier
+    # All seven resonances agree within about 1 eV in the energy and within 5 % in the strength. Two changes were needed:
+    #   (i)  the Breit interaction is now included into the levels by eeInteractionCI; until 31-Dec-2026, this branch requested it by
+    #        AsfSettings.eeInteraction, which had no effect, and the energies were wrong by up to 3 eV;
+    #   (ii) the continuum orbitals are normalized with Coulomb functions. "Pure sine" gives capture rates that are 16 - 19 % larger, and
+    #        strengths which are 13 - 20 % too large.
     #
-    # SUCCESSFUL. Six of seven resonances agree with independent theory to 0.5 - 3.1%.
+    # The following points were written on 04-Aug-2026; the outlier in point 3 (28 % too small at that time) is resolved.
     #
     #  1. THE FACTOR-2 QUESTION IS SETTLED. reducedStrength carries (2J_m+1)/(2J_i+1) with a factor 2 commented
     #     out and marked "factor 2 is not really clear" in module-DielectronicRecombination-inc-FS-resolved.jl.
@@ -184,9 +190,7 @@ elseif  false
     #     2024 app run -- improved it from 32% to 28%, so the missing configuration was NOT the cause. This is a
     #     plausible mechanism consistent with everything else seen here, NOT a demonstration; it remains open.
     #
-    # WHY "Last visit" AND NOT "Last successful" (Rule 7). The agreement is real, but the reference is a single
-    # theoretical dataset, not experiment, and the one outlier is unexplained. A "Last successful" date should
-    # wait until the m4 amplitude is understood.
+    # The reference is a single theoretical data set and not an experiment.
     #
 elseif  false
     # Last visit:  27-Dec-2026
@@ -217,14 +221,16 @@ elseif  false
     perform(wc)
     #
 elseif  false
-    # Last visit:  27-Dec-2026
+    # Last visit:  31-Dec-2026
+    # Last successful: 31-Dec-2026
     # --- Branch d: branch b)'s Xe53+ literature case through the RE-STRUCTURED route.
     #
-    # The regression that matters most: the six resonances matched against Harman in branch b) must stay within
-    # 0.5-3.1%, and the m4 outlier must stay at 28% -- neither improved nor worsened by the rewrite. A rewrite
-    # that changed the agreement would be changing physics, which it must not.
+    # The regression that matters most: the seven resonances matched against Harman in branch b) must stay within
+    # 5 %, and all ten resonances must be identical in both branches. A rewrite that changed the agreement would be
+    # changing physics, which it must not.
+    setDefaults("method: normalization, Coulomb functions")
     grid54     = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 0.6e-2, rbox = 10.0)
-    asfSet54   = AsfSettings(AsfSettings(), qedModel=QedPetersburg(), eeInteraction=CoulombBreit(1.0))
+    asfSet54   = AsfSettings(AsfSettings(), qedModel=QedPetersburg(), eeInteractionCI=CoulombBreit(1.0))
     drSettings = DielectronicRecombination.Settings(DielectronicRecombination.Settings();
                                                     multipoles         = [E1],
                                                     gauges             = [UseCoulomb, UseBabushkin],
@@ -243,7 +249,8 @@ elseif  false
     perform(wd)
     #
 elseif  false
-    # Last visit:  28-Dec-2026
+    # Last visit:  31-Dec-2026
+    # Last successful: 31-Dec-2026
     # Last visit:  08-Nov-2026 (RAISED -- same guard, box too small for a 1449 Ha capture channel; see priority item 9, CLOSED)
     # Last visit:  07-Nov-2026   (RAISED -- see priority item 9)
     # Last visit:  20-Oct-2026
@@ -302,18 +309,30 @@ elseif  false
     # INTERMEDIATE configurations, which in JAC also generates the KLM/KLN resonance series and multiplies the
     # expensive continuum work; that is a separate, much larger computation.
     #
-    # STATUS vs Tu Table II (He-like W, FAC + Breit): three strong resonances matched by J^P, values of 28-Dec-2026,
-    #     He_1 (1/2+) 3.099 vs m1   3.097   ratio 0.999      (05-Aug-2026: 2.950)
-    #     He_3 (1/2-) 4.504 vs m4   5.290   ratio 1.175      (05-Aug-2026: 4.879)
-    #     He_4 (3/2-) 3.499 vs m10  3.488   ratio 0.997      (05-Aug-2026: 3.461)
-    # total strength 22.8 against Tu's 21.5 (6% high, formerly 14%), energies systematically +0.6%. Two of the three
-    # resonances and the total have come closer to the reference, the third one has moved away. Dated "Last visit": the
-    # CI is demonstrably smaller than the reference's, so this is not a validation.
+    # THE REMAINING DISAGREEMENT WAS THE MISSING BREIT INTERACTION IN THE LEVELS, and not the CI as supposed above. Until
+    # 31-Dec-2026, this branch requested it by AsfSettings.eeInteraction, which had no effect, instead of eeInteractionCI.
+    #
+    # ============================== REPORT (31-Dec-2026) ==============================
+    #
+    # All nine resonances of Tu's Table II (He-like W, FAC + Breit); energies in eV and strengths in 10^-20 cm^2 eV:
+    #
+    #              Tu, energy    this run    without Breit         Tu, strength    this run    without Breit
+    #     He_1       39196        39203         39343                 3.099          3.072         3.097
+    #     He_2       39251        39259         39373                 0.728          0.715         0.285
+    #     He_3       39414        39423         39526                 4.504          5.086         5.290
+    #     He_4       40979        40986         41108                 3.499          3.662         3.488
+    #     He_5       40981        40988         41148                 3.869          3.933         3.968
+    #     He_6       41054        41063         41179                 2.236          2.700         3.258
+    #     He_7       42540        42546         42698                 2.301          2.502         2.276
+    #     He_8       42602        42612         42749                 0.504          0.461         0.454
+    #     He_9       42636        42642         42778                 0.454          0.495         0.422
+    #
+    # The energies agree within 6 to 10 eV, i.e. 0.02 %, and all strengths within 21 %; seven of nine agree within 10 %.
     # COULOMB FUNCTIONS ARE USED HERE since 28-Dec-2026: "pure sine" cannot normalize the fast electron (1449 Ha) in the
     # field of a 72-fold charge within this box, and is refused.
     setDefaults("method: normalization, Coulomb functions")
     grid74     = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 0.6e-2, rbox = 10.0)
-    asfSet74   = AsfSettings(AsfSettings(), qedModel=QedPetersburg(), eeInteraction=CoulombBreit(1.0))
+    asfSet74   = AsfSettings(AsfSettings(), qedModel=QedPetersburg(), eeInteractionCI=CoulombBreit(1.0))
     drSettings = DielectronicRecombination.Settings(DielectronicRecombination.Settings();
                                                     multipoles         = [E1],
                                                     gauges             = [UseCoulomb, UseBabushkin],
@@ -340,7 +359,7 @@ elseif  false
     perform(we)
     #
 elseif  false
-    # Last visit:  28-Dec-2026
+    # Last visit:  31-Dec-2026
     # Last visit:  16-Oct-2026 (TIMED OUT at 500 s)
     # --- Branch f: Delta-n = 0 DR of Be-like Au75+ (Z=79) with a high-n Rydberg spectator -- the first branch
     #     that exercises the HydrogenicCorrections, and the reason they were ported to the re-structured route.
@@ -473,6 +492,23 @@ elseif  false
     #   The code warns that the frequency-dependent Breit interaction is used here outside of the range for which it has been tested.
     #   The resonances lie 1.6 to 2 eV lower than in August; the cause has not been traced.
     #
+    # ============================== REPORT (31-Dec-2026) ==============================
+    #
+    # The Breit interaction is now included into the levels by eeInteractionCI; the numbers of 28-Dec-2026 above are without it, since
+    # AsfSettings.eeInteraction had no effect. The run takes 82 min with 8 threads.
+    #                                               energies [eV]       summed strength [cm^2 eV], Coulomb | Babushkin
+    #        2p_1/2 group  (13 resonances)          27.0 ... 30.3              1.541e-18  | 1.544e-18
+    #        2p_3/2 group  (30 resonances)          1986 ... 2088              6.15e-20   | 6.17e-20
+    #   The first group lies 16.0 eV higher and the second one 7 to 11 eV lower. The same shifts are found for the core excitation of
+    #   Be-like gold alone: 2s^2 - 2s 2p_1/2 (J=1) +15.9 eV, 2s^2 - 2s 2p_3/2 (J=2) -11.4 eV and (J=1) -7.4 eV. The strength of the first
+    #   group falls by a factor of 2.3, since S ~ 1/E; the energy shift alone predicts this within about 1 %.
+    #   The explicit rate of the core decay is 2.91e9 /s (Coulomb) against 1.03e10 /s (Babushkin).
+    #
+    # QED IS STILL MISSING HERE and matters as much as Breit: it lowers both excitation energies by 22 to 24 eV. For Li-like gold, JAC gives
+    # 220.1 eV for 2s - 2p_1/2 with Coulomb only, 241.1 eV with Breit, and 217.1 eV with Breit and QedPetersburg(); measured 216.134(96) eV
+    # (Brandau et al., PRL 91, 073202 (2003)). With QED, the first group should come down to about 3 to 6 eV above threshold, so that the
+    # strengths of this group are not to be compared with any experiment before QED is included.
+    #
     # THE BOX IS DERIVED, NOT CHOSEN.  rbox = 10.0 was too SMALL and Bsplines.checkGridRepresentation refused
     # the branch outright, failing on 5 of the 14 subshells: the n = 19 spectator seeing an effective charge of
     # about 76 has its outer turning point at roughly 9.5 a.u., so a 10 a.u. box ends exactly where the orbital
@@ -487,7 +523,7 @@ elseif  false
     grid79     = Basics.recommendedGrid([Configuration("1s^2 2s^2 2p^0 3s^0 3p^0 3d^0 19s^0 19p^0 19d^0"),
                                          Configuration("1s^2 2s^1 2p^1 3s^0 3p^0 3d^0 19s^1 19p^0 19d^0")],
                                         Nuclear.Model(79., FermiNucleus()); hp = 6.0e-3)
-    asfSet79   = AsfSettings(AsfSettings(), eeInteraction=CoulombBreit(1.0))
+    asfSet79   = AsfSettings(AsfSettings(), eeInteractionCI=CoulombBreit(1.0))
     drSettings = DielectronicRecombination.Settings(DielectronicRecombination.Settings();
                                                     multipoles         = [E1],
                                                     gauges             = [UseCoulomb, UseBabushkin],

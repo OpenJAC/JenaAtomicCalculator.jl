@@ -3321,6 +3321,27 @@ function  LevelSelection(active::Bool; indices::Array{Int64,1}=Int64[], symmetri
 end
 
 
+"""
+`Base.:(==)(sela::LevelSelection, selb::LevelSelection)`
+    ... compares the contents of two level selections; without it, two selections with the same contents were different as their arrays are
+        different objects. A value::Bool is returned.
+"""
+function  Base.:(==)(sela::LevelSelection, selb::LevelSelection)
+    return( sela.active == selb.active   &&   sela.indices == selb.indices   &&   sela.symmetries == selb.symmetries   &&
+            sela.configurations == selb.configurations )
+end
+
+
+"""
+`Base.hash(selection::LevelSelection, h::UInt)`
+    ... hashes the contents of a level selection, so that equal selections also have an equal hash. A value::UInt is returned.
+"""
+function  Base.hash(selection::LevelSelection, h::UInt)
+    return( hash(selection.configurations, hash(selection.symmetries, hash(selection.indices, hash(selection.active,
+            hash(:LevelSelection, h))))) )
+end
+
+
 function Base.show(io::IO, selection::LevelSelection) 
     print(io, string(selection) )
 end

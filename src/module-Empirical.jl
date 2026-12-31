@@ -409,7 +409,9 @@ function Basics.perform(computation::Empirical.Computation; output::Bool=false)
 
         # This is the same systematic underbinding of DFS orbitals found in the DF/AL work; the conclusion drawn
         # there -- use the AL-Field wherever INDIVIDUAL orbital energies matter -- applies to BEB exactly.
-        eiiSettings = AsfSettings(asfSettings; scField = Basics.ALField())
+        # The route has to follow the field, while the number of iterations is kept.
+        eiiRoute    = Basics.standardRoute(Basics.ALField(), Basics.maxIterations(asfSettings.scfRoute))
+        eiiSettings = AsfSettings(asfSettings; scField = Basics.ALField(), scfRoute = eiiRoute)
         # Generate an SCF basis for the given configurations to extract the one-particle energies for all shells
         multiplet  = SelfConsistent.performSCF(computation.configs, nm, computation.grid, eiiSettings)
         basis      = multiplet.levels[1].basis

@@ -137,6 +137,24 @@ function LSjjSettings(makeIt::Bool, minWeight::Float64, printWeight::Float64, le
 end
 
 
+"""
+`Base.:(==)(seta::LSjjSettings, setb::LSjjSettings)`
+    ... compares the contents of two settings for the jj-LS transformation. A value::Bool is returned.
+"""
+function  Base.:(==)(seta::LSjjSettings, setb::LSjjSettings)
+    return( seta.makeIt == setb.makeIt   &&   seta.printWeight == setb.printWeight   &&   seta.levelSelection == setb.levelSelection )
+end
+
+
+"""
+`Base.hash(settings::LSjjSettings, h::UInt)`
+    ... hashes the contents of the settings, so that equal settings also have an equal hash. A value::UInt is returned.
+"""
+function  Base.hash(settings::LSjjSettings, h::UInt)
+    return( hash(settings.levelSelection, hash(settings.printWeight, hash(settings.makeIt, hash(:LSjjSettings, h)))) )
+end
+
+
 function Base.show(io::IO, settings::LSjjSettings) 
     println(io, "makeIt:            $(settings.makeIt)  ")
     println(io, "printWeight:       $(settings.printWeight)  ")
@@ -150,14 +168,17 @@ end
         and CI computations
 
     + eeInteraction        ::AbstractEeInteraction  ... Specify the e-e interaction to be included into the SCF 
-                                                        computations.
+                                                        computations. Only CoulombInteraction() is supported and everything
+                                                        else is refused, cf. ManyElectron.checkEeInteractionIsHonoured;
+                                                        use eeInteractionCI to include the Breit interaction into the levels.
     + scField              ::AbstractScField        ... Specify the self-consistent field, for instance, 
                                                         Basics.ALField(), etc.
     + startScfFrom         ::AbstractStartOrbitals  ... Specify the orbitals to start the SCF computations
     + scfRoute             ::AbstractScfRoute       ... Specify HOW the orbitals of the given scField are found, and with
                                                         what iteration budget; cf. Basics.AbstractScfRoute. The routes form a
                                                         hierarchy by cost, so that a computation which does not converge on a
-                                                        fast route can be repeated on a dependable one.
+                                                        fast route can be repeated on a dependable one. A route that does
+                                                        not belong to the given scField is refused.
     + accuracyScf          ::Float64                ... convergence criterion for the SCF field.
     + shellSequenceScf     ::Array{Subshell,1}      ... Sequence of subshells to be optimized.
     + frozenSubshells      ::Array{Subshell,1}      ... Sequence of subshells to be kept frozen.
@@ -176,7 +197,8 @@ end
                                                         the polarizability of the core and a cutoff radius;
                                                         cf. InteractionStrength.corePolarization. It requires the ALField().
     + jjLS                 ::LSjjSettings           ... settings to control a jj-LS transformation of atomic 
-                                                        level, if requested.
+                                                        level, if requested. It is made by perform(::Atomic.Computation)
+                                                        only, but neither by SelfConsistent.performSCF nor by a cascade.
     + levelSelectionCI     ::LevelSelection         ... Specifies the selected levels, if any.
 """
 struct  AsfSettings
@@ -324,30 +346,36 @@ end
 
 """
 `Base.:(==)(seta::AsfSettings, setb::AsfSettings)`  
-    ... compares (recursively) two instances of AsfSettings and return true if all subfields are equal, 
-        and false otherwise
-        A value::Bool is returned.
+    ... compares two instances of AsfSettings and returns true if all fields are equal, and false otherwise. The comparison runs over all
+        fields of the struct, so that a field added later cannot be forgotten: five of them had been missing until 31-Dec-2026, and
+        Atomic.warnAboutUnusedSettings remained silent if just one of these five was set. A value::Bool is returned.
 """
 function  Base.:(==)(seta::AsfSettings, setb::AsfSettings)
-
-    if  seta.eeInteraction    !=  setb.eeInteraction              return( false )    end
-    if  seta.scField          !=  setb.scField                    return( false )    end
-    if  seta.startScfFrom     !=  setb.startScfFrom               return( false )    end
-    #   startOrbitals
-    if  seta.scfRoute         !=  setb.scfRoute                   return( false )    end
-    if  seta.accuracyScf      !=  setb.accuracyScf                return( false )    end
-    if  seta.shellSequenceScf !=  setb.shellSequenceScf           return( false )    end
-    if  seta.frozenSubshells  !=  setb.frozenSubshells            return( false )    end
-    if  seta.eeInteractionCI  !=  setb.eeInteractionCI            return( false )    end
-    #   qedModel
+    for  name in fieldnames(AsfSettings)
+        name == :corePolarization   &&   continue
+        if  getfield(seta, name)  !=  getfield(setb, name)        return( false )    end
+    end
     cpa = seta.corePolarization;    cpb = setb.corePolarization
     if  (cpa.doApply, cpa.coreAlpha, cpa.coreRadius)  !=  (cpb.doApply, cpb.coreAlpha, cpb.coreRadius)   ||
         cpa.coreShells        !=  cpb.coreShells   ||   cpa.coreRadii  !=  cpb.coreRadii                     return( false )    end
-    #   jjLS
-    
-        return( true )
+
+    return( true )
 end
 
+
+"""
+`ManyElectron.checkEeInteractionIsHonoured(settings::AsfSettings, caller::String)`
+    ... raises an error if settings.eeInteraction is anything else than CoulombInteraction(), since the orbitals are always generated with
+        the Coulomb interaction alone. A Breit interaction requested by this field was ignored until 31-Dec-2026, and the levels were
+        obtained without it. The caller is named in the error message. Nothing is returned.
+"""
+function checkEeInteractionIsHonoured(settings::AsfSettings, caller::String)
+    settings.eeInteraction isa CoulombInteraction   &&   return( nothing )
+    error("\n\n$caller: AsfSettings.eeInteraction = $(settings.eeInteraction) is not supported.\n"                               *
+          ">>> The orbitals are always generated with the Coulomb interaction alone, and this value would have no effect.\n"      *
+          ">>> To include this interaction into the Hamiltonian matrix and, thus, into the level energies and mixing\n"           *
+          "    coefficients, give the same value to  eeInteractionCI  and omit eeInteraction.\n")
+end
 
 
 """

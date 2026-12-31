@@ -6804,13 +6804,87 @@ function testModule_SelfConsistent(; short::Bool=true)
         end
     end
 
+    # (7) SETTINGS THAT CANNOT HAVE ANY EFFECT ARE REFUSED, and all others are accepted. Both directions are tested, since a check that
+    #     refuses everything would be of no use. Only the checks are called and no SCF is performed, apart from one call of performSCF
+    #     and one of performCIwithFrozenOrbitals to show that the checks are really made there.
+    let  SC = JenaAtomicCalculator.SelfConsistent,  ME = JenaAtomicCalculator.ManyElectron
+        isRefused(f, text) = try   f();   false   catch err   occursin(text, sprint(showerror, err))   end
+        isAccepted(f)      = try   f();   true    catch err   false                                       end
+        fields = [Basics.DFSField(), Basics.HSField(), Basics.ALField(), Basics.EOLField(), Basics.NuclearField()]
+        routes = [Basics.MeanFieldRoute(5), Basics.AverageLevelRoute(5), Basics.RotationRoute(5), Basics.FockRoute(5),
+                  Basics.StabilizedFockRoute(5)]
+        # rows: fields;  columns: routes
+        wanted = [true false false false false;   true false false false false;   false true false false false;
+                  false false true true true;     false false false false false]
+        for  (i, field) in enumerate(fields)
+            for  (j, route) in enumerate(routes)
+                call = () -> SC.checkScfRouteIsSupported( AsfSettings(AsfSettings(); scField=field, scfRoute=route) )
+                if  !(wanted[i,j] ? isAccepted(call) : isRefused(call, "does not belong to"))
+                    success = false
+                    if printTest   info(iostream, "$route with $field must be $(wanted[i,j] ? "accepted" : "refused")")   end
+                end
+            end
+            for  route in [Basics.AutomaticRoute(), Basics.standardRoute(field, 5)]
+                if  !isAccepted( () -> SC.checkScfRouteIsSupported( AsfSettings(AsfSettings(); scField=field, scfRoute=route) ) )
+                    success = false
+                    if printTest   info(iostream, "$route with $field must be accepted")   end
+                end
+            end
+        end
+        for  ee in [CoulombBreit(1.0), BreitInteraction(0.), CoulombGaunt(), DiagonalCoulomb()]
+            if  !isRefused( () -> ME.checkEeInteractionIsHonoured(AsfSettings(AsfSettings(); eeInteraction=ee), "x"), "eeInteractionCI")
+                success = false
+                if printTest   info(iostream, "eeInteraction = $ee must be refused")   end
+            end
+        end
+        setBreit = AsfSettings(AsfSettings(); eeInteraction=CoulombBreit(1.0))
+        if  !isAccepted( () -> ME.checkEeInteractionIsHonoured(AsfSettings(AsfSettings(); eeInteractionCI=CoulombBreit(1.0)), "x") )  ||
+            !isRefused( () -> SC.performSCF(cfg, nm, grid, setBreit; printout=false), "SelfConsistent.performSCF()" )                   ||
+            !isRefused( () -> SC.performSCF(cfg, nm, grid, AsfSettings(AsfSettings(); scfRoute=Basics.FockRoute(5)); printout=false),
+                        "does not belong to" )                                                                                       ||
+            !isRefused( () -> JenaAtomicCalculator.Hamiltonian.performCIwithFrozenOrbitals(cfg, orb1, nm, grid, setBreit; printout=false),
+                        "performCIwithFrozenOrbitals()" )
+            success = false
+            if printTest   info(iostream, "eeInteraction or scfRoute is not checked where the levels are computed")   end
+        end
+    end
+
+    # (8) THE COMPARISON OF TWO SETTINGS SEES EVERY FIELD, since the warning about unused settings depends on it. The list below must
+    #     contain all fields of the struct, so that this test also fails if a field is added but not listed here.
+    changed = Dict{Symbol,Any}( :eeInteraction => CoulombBreit(1.0),                 :scField => Basics.ALField(),
+                                :startScfFrom => ManyElectron.StartFromThomasFermi(), :scfRoute => Basics.MeanFieldRoute(5),
+                                :accuracyScf => 1.0e-3,                              :shellSequenceScf => [Subshell("1s_1/2")],
+                                :frozenSubshells => [Subshell("1s_1/2")],            :gridAccuracy => 1.0e-2,
+                                :gridStopper => false,                               :eeInteractionCI => CoulombBreit(1.0),
+                                :qedModel => QedPetersburg(),
+                                :corePolarization => CorePolarization(true, 1.0, 1.0, Shell[]),
+                                :jjLS => LSjjSettings(true),
+                                :levelSelectionCI => LevelSelection(true, indices=[1]) )
+    if  Set(keys(changed)) != Set(fieldnames(AsfSettings))   ||   AsfSettings() != AsfSettings()
+        success = false
+        if printTest   info(iostream, "two default AsfSettings must be equal, and all fields must be listed in this test")   end
+    end
+    for  (name, value) in changed
+        if  AsfSettings(AsfSettings(); NamedTuple{(name,)}((value,))...)  ==  AsfSettings()
+            success = false
+            if printTest   info(iostream, "a change of AsfSettings.$name is not seen by the comparison")   end
+        end
+    end
+    selA = LevelSelection(true, symmetries=[LevelSymmetry(0, Basics.plus)])
+    selB = LevelSelection(true, symmetries=[LevelSymmetry(0, Basics.plus)])
+    if  selA != selB   ||   hash(selA) != hash(selB)   ||   LSjjSettings(true) != LSjjSettings(true)   ||
+        hash(LSjjSettings(true)) != hash(LSjjSettings(true))
+        success = false
+        if printTest   info(iostream, "equal level selections or jj-LS settings are found to be different")   end
+    end
+
     println(iostream, "SelfConsistent: orthonormality of the converged orbitals, the FIXED-POINT property under " *
                       "restart from its own output, frozenSubshells honoured bit-for-bit while a free subshell "  *
                       "still moves, every CSF pair the EOL angular cache declines to index verified against " *
                       "SpinAngular to carry no coefficient, and the reference-configuration symmetry "         *
                       "restriction shown to equal the reference's own span, and the average-level pre-pass shown to "    *
                       "skip on full cover while keeping the handed-in orbitals and warming the uncovered ones on "  *
-                      "partial cover. No reference value is used.")
+                      "partial cover, and settings without effect refused. No reference value is used.")
     Defaults.setDefaults("print summary: close", "")
     testPrint("testModule_SelfConsistent()::", success)
     return( success )
