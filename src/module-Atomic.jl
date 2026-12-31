@@ -255,6 +255,54 @@ end
 
 
 """
+`Atomic.checkCorePolarization(comp::Atomic.Computation)`
+    ... raises an error if core polarization is requested for the levels of the given computation, but would be missing in the
+        amplitudes. AsfSettings.corePolarization changes the energies and orbitals only, while the dipole moment that is induced in the core
+        changes the interaction with an electric field as well. Without this part, the rates of the Mg^+ 3s - 3p lines are too large by 5 %.
+
+        For a process, PhotoEmission is supported if the initial and final AsfSettings and the PhotoEmission.Settings contain the same core
+        polarization; all other processes are refused, since their amplitudes or continuum orbitals do not include it. For the levels from
+        comp.configs, the energies and those properties are supported that do not depend on an electric multipole operator, such as
+        hyperfine or Lande factors; for these, the core polarization enters by the orbitals only. Nothing is returned.
+"""
+function checkCorePolarization(comp::Atomic.Computation)
+    sa = "Atomic.checkCorePolarization(): "
+    if  length(comp.configs) != 0
+        comp.asfSettings.corePolarization.doApply   ||   return( nothing )
+        for  settings in comp.propertySettings
+            name = string( nameof(parentmodule(typeof(settings))) )
+            if  name in ["DecayYield", "DispersionCoefficient", "Einstein", "MultipolePolarizibility", "StarkShift",
+                         "WeakInteractionEnhancement"]   ||   (name in ["HfsPaschenBack", "StarkZeeman"]   &&   settings.includeEField)
+                error(sa * "asfSettings.corePolarization is not supported for the property $name, since its electric-dipole amplitudes " *
+                      "do not include the dipole moment that is induced in the core. Compute the levels alone or, for transition rates, use " *
+                      "initialConfigs and finalConfigs with PhotoEmission.Settings.")
+            end
+        end
+    else
+        initialPol = comp.initialAsfSettings.corePolarization;    finalPol = comp.finalAsfSettings.corePolarization
+        process    = comp.processSettings
+        isEmission = process isa PhotoEmission.Settings
+        requested  = [initialPol, finalPol, comp.intermediateAsfSettings.corePolarization]
+        isEmission   &&   push!(requested, process.corePolarization)
+        any( cp -> cp.doApply, requested )   ||   return( nothing )
+
+        isEmission   ||
+            error(sa * "the core polarization of the initial, intermediate or final AsfSettings is not supported for the process " *
+                  "$(nameof(parentmodule(typeof(process)))), since its amplitudes do not include it. It is available for " *
+                  "PhotoEmission and, by the R-matrix method, for the photoionization in a CloseCoupling.Computation.")
+        isEqual(cpa, cpb) = all( name -> getfield(cpa, name) == getfield(cpb, name), fieldnames(CorePolarization) )
+        if  !isEqual(initialPol, finalPol)   ||   !isEqual(initialPol, process.corePolarization)
+            error(sa * "the same core polarization is needed in initialAsfSettings, finalAsfSettings and PhotoEmission.Settings, because " *
+                  "it changes the levels as well as the E1 amplitudes. Found:\n    initialAsfSettings:      $initialPol" *
+                  "\n    finalAsfSettings:        $finalPol\n    PhotoEmission.Settings:  $(process.corePolarization)")
+        end
+    end
+
+    return( nothing )
+end
+
+
+"""
 `Atomic.warnAboutUnusedSettings(comp::Atomic.Computation)`
     ... warns about every AsfSettings field of the given computation that the path it will actually take can NEVER
         read, and whose value differs from the default. An Atomic.Computation carries FOUR such fields -- asfSettings
@@ -272,8 +320,13 @@ end
         IT IS A WARNING AND NEVER AN ERROR: one Computation may legitimately be built once and reused across paths.
         And it catches only a field that is NEVER consulted -- it cannot catch someone who fills initialAsfSettings
         where finalAsfSettings was meant, since both are read. Nothing is returned.
+
+        A core polarization is no matter for a warning, since it would give wrong rates; `Atomic.checkCorePolarization` is therefore called
+        first and may raise an error.
 """
 function warnAboutUnusedSettings(comp::Atomic.Computation)
+    Atomic.checkCorePolarization(comp)
+
     usesConfigs = length(comp.configs) != 0
     unused      = usesConfigs ? [ ("initialAsfSettings",      comp.initialAsfSettings),
                                   ("intermediateAsfSettings", comp.intermediateAsfSettings),

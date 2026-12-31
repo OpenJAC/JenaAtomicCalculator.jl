@@ -606,16 +606,15 @@ function testMethod_CorePolarization(; short::Bool=true)
     mgAsf    = AsfSettings(AsfSettings(), scField=Basics.ALField(), corePolarization=mgPol)
     mgGrid   = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 3.0e-2, rbox = 30.0)
     both     = [UseCoulomb, UseBabushkin]
-    computeMgLines(cp) = redirect_stdout(devnull) do
-        perform(Atomic.Computation(Atomic.Computation(), name="Mg^+ 3p - 3s", grid=mgGrid, nuclearModel=Nuclear.Model(12.),
-                                   initialConfigs=[Configuration("[Ne] 3p")], initialAsfSettings=mgAsf,
-                                   finalConfigs=[Configuration("[Ne] 3s")],   finalAsfSettings=mgAsf,
-                                   processSettings=PhotoEmission.Settings(PhotoEmission.Settings(), gauges=both, corePolarization=cp));
-                output=true)[PhotoEmission.Settings]
-    end
+    mgComp   = Atomic.Computation(Atomic.Computation(), name="Mg^+ 3p - 3s", grid=mgGrid, nuclearModel=Nuclear.Model(12.),
+                                  initialConfigs=[Configuration("[Ne] 3p")], initialAsfSettings=mgAsf,
+                                  finalConfigs=[Configuration("[Ne] 3s")],   finalAsfSettings=mgAsf,
+                                  processSettings=PhotoEmission.Settings(PhotoEmission.Settings(), gauges=both, corePolarization=mgPol))
     toRate   = Defaults.convertUnits("rate: from atomic to 1/s", 1.0);    toEV = Defaults.convertUnits("energy: from atomic to eV", 1.0)
-    withPol  = computeMgLines(mgPol);    without = computeMgLines(noPol)
-    length(withPol) == length(without) == 2   ||   (success = false)
+    withPol  = redirect_stdout(() -> perform(mgComp; output=true), devnull)[PhotoEmission.Settings]
+    noPolSet = PhotoEmission.Settings(mgComp.processSettings, corePolarization=noPol)
+    without  = [ PhotoEmission.computeAmplitudesProperties(line, mgGrid, noPolSet; printout=false)[1]   for  line in withPol ]
+    length(withPol) == 2   ||   (success = false)
     for  (line, bare) in zip(withPol, without)
         is3p1    = line.initialLevel.J == AngularJ64(1//2);    measured = is3p1 ? (4.4224, 1.0e9/3.854) : (4.4338, 1.0e9/3.810)
         a        = line.finalLevel.basis.orbitals[Subshell(3,-1)];    b = line.initialLevel.basis.orbitals[Subshell(3, is3p1 ? 1 : -2)]
@@ -639,6 +638,26 @@ function testMethod_CorePolarization(; short::Bool=true)
             success = false
             if printTest   info(iostream, "Mg^+ 3s - 3p: the absorption amplitude does not change by the induced dipole moment $induced, " *
                                           "or the M2 amplitude changes as well")   end
+        end
+    end
+
+    # (8) A MISSING PART OF THE CORE POLARIZATION must be refused by an Atomic.Computation: another one in the amplitudes than in the
+    #     levels, another process, or a property with an E1 operator. The consistent computation, levels alone and Lande factors are accepted.
+    changed(; args...) = Atomic.Computation(mgComp; args...)
+    levelsWith(properties) = Atomic.Computation(Atomic.Computation(), configs=[Configuration("[Ne] 3s")], asfSettings=mgAsf,
+                                                propertySettings=properties)
+    noProperties = Basics.AbstractPropertySettings[]
+    for  (comp, text) in ( (mgComp, ""),    (levelsWith(noProperties), ""),    (levelsWith([LandeZeeman.Settings()]), ""),
+                           (changed(processSettings=PhotoEmission.Settings()),                              "the same core polarization"),
+                           (changed(finalAsfSettings=AsfSettings()),                                        "the same core polarization"),
+                           (changed(initialAsfSettings=AsfSettings(), finalAsfSettings=AsfSettings()),      "the same core polarization"),
+                           (changed(processSettings=PhotoExcitation.Settings()),                            "process PhotoExcitation"),
+                           (levelsWith([Einstein.Settings()]),                                              "property Einstein") )
+        message = try    Atomic.checkCorePolarization(comp);    ""
+                  catch  err;    err isa ErrorException ? err.msg : string(err)    end
+        if  text == "" ? message != "" : !occursin(text, message)
+            success = false
+            if printTest   info(iostream, "check of the core polarization of a computation: found '$message', expected '$text'")   end
         end
     end
 
