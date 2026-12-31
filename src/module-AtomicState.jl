@@ -424,9 +424,9 @@ function RasSettings(set::AtomicState.RasSettings;
     if  !isnothing(maxIterationsScf)
         error("RasSettings no longer carries maxIterationsScf; the iteration budget belongs to the scf route, as it does in " *
               "AsfSettings.  Write, for instance, scfRoute = Basics.RotationRoute($maxIterationsScf) for an optimized level " *
-              "by orbital rotation, Basics.FockRoute($maxIterationsScf) for the Fock route, or " *
-              "Basics.MeanFieldRoute($maxIterationsScf) for a local screened potential.  Naming the route also reaches what " *
-              "the old field could not: nVirtual and stepping for the rotation route, unscaledOffDiagonal for the Fock route.")
+              "by orbital rotation, or Basics.FockRoute($maxIterationsScf) for the Fock route.  Every RAS step is solved with an " *
+              "EOLField, so that the routes of other fields are refused.  Naming the route also reaches what the old field " *
+              "could not: nVirtual and stepping for the rotation route, unscaledOffDiagonal for the Fock route.")
     end
     if  isnothing(levelsScf)          levelsScfx          = set.levelsScf          else  levelsScfx          = levelsScf          end 
     if  isnothing(scfRoute)           scfRoutex           = set.scfRoute           else  scfRoutex           = scfRoute           end 
