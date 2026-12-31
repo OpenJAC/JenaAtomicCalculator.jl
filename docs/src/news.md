@@ -6,6 +6,23 @@
 
 # 2026
 
+## Version 0.10.0 (in preparation)
+
+* **IMPORTANT CORRECTION: cross sections for photorecombination.** In all releases up to 0.9.0, the module `PhotoRecombination` divided
+    the cross section by the statistical weight of the final level, $2J_f+1$, instead of the initial level of the ion, $2J_i+1$. All
+    lines with $J_i \ne J_f$ were therefore wrong by a constant factor, independent of the electron energy, while lines with $J_i = J_f$
+    are not affected. **Earlier cross sections can be corrected by multiplying them with $(2J_f+1)/(2J_i+1)$**; for the
+    capture of an electron into the $1s$ shell of a bare nucleus, for example, the correct cross section is twice as large. The same
+    holds for all rate coefficients that were derived from these cross sections, e.g. in cascade and plasma computations; if several
+    lines were summed, each line needs its own factor, and such computations should be repeated.
+    The module `PhotoRecombinationInterference` is affected as well: its resonant term was right, but the direct term and the
+    interference with it were not, so that also the line profiles change for $J_i \ne J_f$ and need to be computed again.
+    The error was found by a comparison with the photoionization of the same levels: the corrected cross sections fulfill the
+    detailed balance for all 14 lines tested in bare, H-, He- and Li-like neon, in both gauges. *(December'26)*
+* **All Pluto notebooks in `demos/` are complete and run with the current code.** Missing cells were filled in, outdated calls replaced,
+    and the notebooks are no longer tied to JAC 0.3.0 but use the latest release. The new tool `tools/checkDemoNotebooks.jl` runs all of
+    them and is to be used before each release (issue #32). *(December'26)*
+
 ## Version 0.9.0
 
 * **A new `Liouville` module: the time-dependent density matrix of a few atomic levels driven by a
