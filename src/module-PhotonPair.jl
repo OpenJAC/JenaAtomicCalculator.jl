@@ -17,11 +17,15 @@
         density-matrix formulation; Wootters, Phys. Rev. Lett. 80, 2245 (1998) for the concurrence of a two-qubit
         state; Clauser, Horne, Shimony & Holt, Phys. Rev. Lett. 23, 880 (1969) for the CHSH parameter.
 
-    STATUS, 04-Dec-2026: the types and the GEOMETRICAL RECOMBINATION are in place; nothing in JAC calls this module
-        yet, so no computed number anywhere can move because of it. What is NOT here is the step from the density
-        matrix to `PhotonPair.Observables` -- the concurrence, the CHSH parameter and the Stokes parameters are linear
-        algebra on the 4 x 4 matrix and carry no further angular algebra -- and the wiring, by which
-        `MultiPhotonTransition.Settings` gains ONE field of type `PhotonPair.Settings` and calls in here.
+    STATUS, 04-Dec-2026, AMENDED 13-Dec-2026: THIS PARAGRAPH WAS WRITTEN AFTER STAGE 1 ALONE AND NEVER UPDATED --
+        everything it calls missing landed two days later, and the module has been complete and wired since
+        06-Dec-2026. `PhotonPair.Observables`/`computeObservables`, the concurrence/`bellParameter`/purity/fidelity/
+        correlation-matrix linear algebra, and the `MultiPhotonTransition.Settings` wiring (`457f249f`) are all in
+        `src/` and exercised by `testModule_PhotonPair` (seven identity checks, `84b15778`) and `examples/example-Ep.jl`
+        (`143367d8`). STAGE 1 is therefore DONE, not open; what remains is STAGE 2 (a concurrence-vs-Z scan, and the
+        hyperfine case known to defeat the simple polarization scheme for H-like uranium) and STAGE 3 (He-like ions as
+        a soft-x-ray analogue, via the joint spectral amplitude from the sharing distribution JAC already computes),
+        each its own separate undertaking -- neither started.
 
         WHAT THE RECOMBINATION WAS CHECKED AGAINST, so that a later reader need not re-derive it. Four checks pass:
         the matrix is Hermitian to 0, of unit trace to 1e-12 and has no negative eigenvalue beyond roundoff; the
