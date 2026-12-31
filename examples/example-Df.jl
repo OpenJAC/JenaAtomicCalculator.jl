@@ -504,10 +504,16 @@ elseif  false
     #   group falls by a factor of 2.3, since S ~ 1/E; the energy shift alone predicts this within about 1 %.
     #   The explicit rate of the core decay is 2.91e9 /s (Coulomb) against 1.03e10 /s (Babushkin).
     #
-    # QED IS STILL MISSING HERE and matters as much as Breit: it lowers both excitation energies by 22 to 24 eV. For Li-like gold, JAC gives
-    # 220.1 eV for 2s - 2p_1/2 with Coulomb only, 241.1 eV with Breit, and 217.1 eV with Breit and QedPetersburg(); measured 216.134(96) eV
-    # (Brandau et al., PRL 91, 073202 (2003)). With QED, the first group should come down to about 3 to 6 eV above threshold, so that the
-    # strengths of this group are not to be compared with any experiment before QED is included.
+    # WITH QED (the present settings, also 31-Dec-2026; 67 min with 12 threads). The two tables above are without QED.
+    #                                               energies [eV]       summed strength [cm^2 eV], Coulomb | Babushkin
+    #        2p_1/2 group  (13 resonances)           3.1 ...  6.5              9.92e-18   | 9.93e-18
+    #        2p_3/2 group  (30 resonances)          1964 ... 2067              6.21e-20   | 6.22e-20
+    #   QED lowers the first group by 23.8 eV and the second one by 21.8 to 21.9 eV. The strength of the first group increases by a
+    #   factor of 6.4, and S ~ 1/E alone gives 9.77e-18. The product S*E of the single resonances is constant within 5 %, apart from three
+    #   resonances with small Auger rates (levels 7, 13 and 16: +28, +37 and -19 %).
+    #   QED matters as much as Breit. For Li-like gold, JAC gives 220.1 eV for 2s - 2p_1/2 with Coulomb only, 241.1 eV with Breit, and
+    #   217.1 eV with Breit and QedPetersburg(); measured 216.134(96) eV (Brandau et al., PRL 91, 073202 (2003)). An error of 1 eV in the
+    #   excitation energy changes the strengths of the first group by 15 to 30 %, or it even closes the lowest resonances if it is 3 eV.
     #
     # THE BOX IS DERIVED, NOT CHOSEN.  rbox = 10.0 was too SMALL and Bsplines.checkGridRepresentation refused
     # the branch outright, failing on 5 of the 14 subshells: the n = 19 spectator seeing an effective charge of
@@ -523,7 +529,7 @@ elseif  false
     grid79     = Basics.recommendedGrid([Configuration("1s^2 2s^2 2p^0 3s^0 3p^0 3d^0 19s^0 19p^0 19d^0"),
                                          Configuration("1s^2 2s^1 2p^1 3s^0 3p^0 3d^0 19s^1 19p^0 19d^0")],
                                         Nuclear.Model(79., FermiNucleus()); hp = 6.0e-3)
-    asfSet79   = AsfSettings(AsfSettings(), eeInteractionCI=CoulombBreit(1.0))
+    asfSet79   = AsfSettings(AsfSettings(), qedModel=QedPetersburg(), eeInteractionCI=CoulombBreit(1.0))
     drSettings = DielectronicRecombination.Settings(DielectronicRecombination.Settings();
                                                     multipoles         = [E1],
                                                     gauges             = [UseCoulomb, UseBabushkin],
