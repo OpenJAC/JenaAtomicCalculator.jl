@@ -296,6 +296,7 @@ elseif  char == 'S'
     println("    resonance, compared with experiment, for a frozen and for a polarized core.")
     println("Se) Apply & test CloseCoupling: the photoionization of magnesium with its 3p4s and 3p5s ^1P^o resonances, computed")
     println("    by a CloseCoupling.Computation and compared with experiment.")
+    println("Sf) Apply & test CloseCoupling: the photoionization of neon, with the pair correlation of the Ne^+ ion.")
     #
 elseif  char == 'V'
     println("V)  Examples, tests & development of Mie scattering (module MieScattering)")
