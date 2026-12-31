@@ -58,27 +58,9 @@ md"""
 	- More details on Pluto.jl package manager at <https://plutojl.org/en/docs/packages/>
 """
 
-# ╔═╡ 00000000-0000-0000-0000-000000000001
-PLUTO_PROJECT_TOML_CONTENTS = """
-[deps]
-"""
-
-# ╔═╡ 00000000-0000-0000-0000-000000000002
-PLUTO_MANIFEST_TOML_CONTENTS = """
-# This file is machine-generated - editing it directly is not advised
-
-julia_version = "1.10.9"
-manifest_format = "2.0"
-project_hash = "da39a3ee5e6b4b0d3255bfef95601890afd80709"
-
-[deps]
-"""
-
 # ╔═╡ Cell order:
 # ╟─9d77f36f-7b62-4f3a-9094-d7c341655220
 # ╟─9cd6811e-0c7e-4527-8c3f-17dd1da68638
 # ╟─3c91b372-9ed4-453a-8d19-31ba5e25bbad
 # ╟─791c73a4-ec96-421c-8233-7b7376ceac9a
 # ╟─686bebce-9dba-43ab-b02d-f56a9d931a3d
-# ╟─00000000-0000-0000-0000-000000000001
-# ╟─00000000-0000-0000-0000-000000000002
