@@ -104,8 +104,9 @@ end
 `TestFrames.testModule_CloseCoupling(; short::Bool=true)`
     ... tests on module CloseCoupling for the photoionization of Be^+, beryllium and helium in small boxes. No approved data are used: the
         two gauges must agree for Be^+, beryllium must give the same results as the individual steps by hand, helium must agree with
-        published cross sections, the mixed levels of O^+ 2p^3 must be those of the mean-field computation, and everything that cannot be
-        taken into account must be refused. A success::Bool is returned.
+        published cross sections, the mixed levels of O^+ 2p^3 must be those of the mean-field computation, the pair correlation
+        of Ne^+ must arise from the right configurations, and everything that cannot be taken into account must be refused. A
+        success::Bool is returned.
 """
 function testModule_CloseCoupling(; short::Bool=true)
     printstyled("\n\nTest the module  CloseCoupling  ... \n", color=:cyan)
@@ -214,7 +215,29 @@ function testModule_CloseCoupling(; short::Bool=true)
                                       "$(CloseCoupling.closedSubshells(compact4))")   end
     end
 
-    # (5) REFUSALS, each with the word that its message must contain. An energy below the threshold is refused as well.
+    # (5) PAIR CORRELATION OF THE ION. For Ne^+ with one compact s orbital, the levels must be those of a list of configurations written by
+    #     hand:  electrons are replaced in 2p only, one in both target configurations but two in 2p^5 only.
+    neConfigs = [Configuration("1s^2 2s^2 2p^5"), Configuration("1s^2 2s 2p^6")]
+    neon      = comp(name="Ne", nuclearModel=Nuclear.Model(10.), grid=box(8.0), targetConfigs=neConfigs,
+                     approach=approach(compactOrbitals=1, correlationMaxL=0, compactShells=[Shell("2p")], ionCorrelation=neConfigs[1:1]))
+    CloseCoupling.checkComputation(neon)
+    levels5   = redirect_stdout(() -> CloseCoupling.generateTargetLevels(neon), devnull)
+    orbitals5 = merge( CloseCoupling.generateCompactOrbitals(neon.approach, neon, levels5, [-1]), levels5[1].basis.orbitals )
+    configs5  = vcat( neConfigs, Configuration.(["1s^2 2s^2 2p^4 3s", "1s^2 2s 2p^5 3s", "1s^2 2s^2 2p^3 3s^2"]) )
+    byHand5   = CloseCoupling.generateLevels(CloseCoupling.relativisticConfigurations(configs5), orbitals5, neon)
+    correlated  = CloseCoupling.includeCompactOrbitals(neon.approach, neon, levels5, [-1])
+    neOneOnly = CloseCoupling.RmatrixApproach(neon.approach, ionCorrelation=Configuration[])
+    oneOnly   = CloseCoupling.includeCompactOrbitals(neOneOnly, neon, levels5, [-1])
+    if  length(correlated) != length(byHand5)   ||   length(correlated) != length(oneOnly) + 5   ||
+        maximum( abs.([level.energy   for  level in correlated] .- [level.energy   for  level in byHand5]) ) > 1.0e-8   ||
+        correlated[1].energy > oneOnly[1].energy - 1.0e-4
+        success = false
+        if printTest   info(iostream, "Ne^+ with pair correlation: $(length(correlated)) levels from $(correlated[1].energy) Ha, " *
+                                      "expected $(length(byHand5)) from $(byHand5[1].energy) Ha; $(length(oneOnly)) from " *
+                                      "$(oneOnly[1].energy) Ha without")   end
+    end
+
+    # (6) REFUSALS, each with the word that its message must contain. An energy below the threshold is refused as well.
     al(; kw...)     = AsfSettings(AsfSettings(); scField=Basics.ALField(), kw...)
     modified(; kw...) = CloseCoupling.Computation(beryllium; kw...)
     function closedTarget()
@@ -229,6 +252,14 @@ function testModule_CloseCoupling(; short::Bool=true)
               ("positive ion",      () -> CloseCoupling.checkComputation( modified(nuclearModel=Nuclear.Model(3.)) )),
               ("same number",       () -> CloseCoupling.checkComputation( modified(targetConfigs=Configuration.(["1s^2", "1s"])) )),
               ("correlationCutoff", () -> CloseCoupling.checkComputation( modified(approach=approach(correlationCutoff=1.0)) )),
+              ("have no effect",    () -> CloseCoupling.checkComputation(
+                                              modified(approach=approach(ionCorrelation=beryllium.targetConfigs)) )),
+              ("not occupied",      () -> CloseCoupling.checkComputation( modified(approach=approach(compactOrbitals=1,
+                                                                                                     compactShells=[Shell("3d")])) )),
+              ("does not belong",   () -> CloseCoupling.checkComputation( modified(approach=approach(compactOrbitals=1,
+                                                                                                     ionCorrelation=neConfigs)) )),
+              ("two electrons",     () -> CloseCoupling.includeCompactOrbitals( approach(compactOrbitals=1,
+                                              ionCorrelation=beryllium.targetConfigs[1:1]), beryllium, targets[1:1], [-1] )),
               ("neither",           () -> run( modified(scheme=scheme()) )),
               ("closed core",       closedTarget) ]
     for  (word, f) in cases

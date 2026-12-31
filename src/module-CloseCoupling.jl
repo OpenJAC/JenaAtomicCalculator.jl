@@ -67,7 +67,14 @@ struct  TargetLevels       <:  Basics.AbstractResultKey     end
     + compactOrbitals          ::Int64               ... Number of further orbitals for each partial wave, which describe the correlation
                                                          of the outer electrons at short distances. They are the lowest states of the
                                                          bare nucleus that are orthogonal to all target orbitals and replace one
-                                                         electron of the open subshells in all target configurations.
+                                                         electron of the compactShells in all target configurations.
+    + compactShells            ::Array{Shell,1}      ... Shells whose electrons may be replaced by compact orbitals. An empty list (the
+                                                         default) includes all shells that are not closed in all target configurations.
+    + ionCorrelation           ::Array{Configuration,1}  ... Those target configurations in which also TWO electrons are replaced by
+                                                         compact orbitals. This describes the pair correlation of the ion, without which
+                                                         the ionization energy becomes too large. An empty list (the default) means none.
+                                                         The ionization energy depends on the chosen configurations by several tenths of an
+                                                         eV, so that results should be compared for different choices.
     + correlationCutoff        ::Float64             ... For targets with one electron only: include all pairs of orbitals whose energies
                                                          sum up to at most this value [Hartree]; 0. means no such pairs.
     + correlationMaxL          ::Int64               ... Largest orbital angular momentum of the compact orbitals or in these pairs; it does
@@ -77,6 +84,8 @@ struct  RmatrixApproach    <:  AbstractCouplingApproach
     kappaList                  ::Array{Int64,1}
     continuumEnergyCutoff      ::Float64
     compactOrbitals            ::Int64
+    compactShells              ::Array{Shell,1}
+    ionCorrelation             ::Array{Configuration,1}
     correlationCutoff          ::Float64
     correlationMaxL            ::Int64
 end
@@ -87,31 +96,36 @@ end
     ... constructor for the default values of the R-matrix approach. An `approach::CloseCoupling.RmatrixApproach` is returned.
 """
 function RmatrixApproach()
-    RmatrixApproach( Int64[], 4.0, 0, 0., 2 )
+    RmatrixApproach( Int64[], 4.0, 0, Shell[], Configuration[], 0., 2 )
 end
 
 
 """
 `CloseCoupling.RmatrixApproach(app::CloseCoupling.RmatrixApproach;
             kappaList::Union{Nothing,Array{Int64,1}}=nothing,       continuumEnergyCutoff::Union{Nothing,Float64}=nothing,
-            compactOrbitals::Union{Nothing,Int64}=nothing,          correlationCutoff::Union{Nothing,Float64}=nothing,
-            correlationMaxL::Union{Nothing,Int64}=nothing)`
+            compactOrbitals::Union{Nothing,Int64}=nothing,          compactShells::Union{Nothing,Array{Shell,1}}=nothing,
+            ionCorrelation::Union{Nothing,Array{Configuration,1}}=nothing,
+            correlationCutoff::Union{Nothing,Float64}=nothing,      correlationMaxL::Union{Nothing,Int64}=nothing)`
 
     ... constructor for modifying the given approach by 'overwriting' the previously selected parameters. An
         `approach::CloseCoupling.RmatrixApproach` is returned.
 """
 function RmatrixApproach(app::CloseCoupling.RmatrixApproach;
     kappaList::Union{Nothing,Array{Int64,1}}=nothing,               continuumEnergyCutoff::Union{Nothing,Float64}=nothing,
-    compactOrbitals::Union{Nothing,Int64}=nothing,                  correlationCutoff::Union{Nothing,Float64}=nothing,
-    correlationMaxL::Union{Nothing,Int64}=nothing)
+    compactOrbitals::Union{Nothing,Int64}=nothing,                  compactShells::Union{Nothing,Array{Shell,1}}=nothing,
+    ionCorrelation::Union{Nothing,Array{Configuration,1}}=nothing,
+    correlationCutoff::Union{Nothing,Float64}=nothing,              correlationMaxL::Union{Nothing,Int64}=nothing)
 
     if  isnothing(kappaList)               kappaListx              = app.kappaList               else   kappaListx              = kappaList               end
     if  isnothing(continuumEnergyCutoff)   continuumEnergyCutoffx  = app.continuumEnergyCutoff   else   continuumEnergyCutoffx  = continuumEnergyCutoff   end
     if  isnothing(compactOrbitals)         compactOrbitalsx        = app.compactOrbitals         else   compactOrbitalsx        = compactOrbitals         end
+    if  isnothing(compactShells)           compactShellsx          = app.compactShells           else   compactShellsx          = compactShells           end
+    if  isnothing(ionCorrelation)          ionCorrelationx         = app.ionCorrelation          else   ionCorrelationx         = ionCorrelation          end
     if  isnothing(correlationCutoff)       correlationCutoffx      = app.correlationCutoff       else   correlationCutoffx      = correlationCutoff       end
     if  isnothing(correlationMaxL)         correlationMaxLx        = app.correlationMaxL         else   correlationMaxLx        = correlationMaxL         end
 
-    RmatrixApproach( kappaListx, continuumEnergyCutoffx, compactOrbitalsx, correlationCutoffx, correlationMaxLx )
+    RmatrixApproach( kappaListx, continuumEnergyCutoffx, compactOrbitalsx, compactShellsx, ionCorrelationx, correlationCutoffx,
+                     correlationMaxLx )
 end
 
 
@@ -121,6 +135,8 @@ function Base.show(io::IO, approach::CloseCoupling.RmatrixApproach)
     println(io, "    kappaList:               $(approach.kappaList)  ")
     println(io, "    continuumEnergyCutoff:   $(approach.continuumEnergyCutoff)  ")
     println(io, "    compactOrbitals:         $(approach.compactOrbitals)  ")
+    println(io, "    compactShells:           $(approach.compactShells)  ")
+    println(io, "    ionCorrelation:          $(approach.ionCorrelation)  ")
     println(io, "    correlationCutoff:       $(approach.correlationCutoff)  ")
     println(io, "    correlationMaxL:         $(approach.correlationMaxL)  ")
 end

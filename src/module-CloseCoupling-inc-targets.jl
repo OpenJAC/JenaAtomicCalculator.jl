@@ -38,6 +38,16 @@ function checkComputation(comp::CloseCoupling.Computation)
                        "describe the initial level.")
         nElectrons[1] == 1   &&   approach.compactOrbitals != 0   &&
             error(sa * "approach.compactOrbitals is not supported for targets with one electron; use approach.correlationCutoff instead.")
+        length(approach.compactShells) + length(approach.ionCorrelation) > 0   &&   approach.compactOrbitals == 0   &&
+            error(sa * "approach.compactShells and approach.ionCorrelation have no effect without approach.compactOrbitals.")
+        for  shell in approach.compactShells
+            any( conf -> get(conf.shells, shell, 0) > 0, comp.targetConfigs )   ||
+                error(sa * "approach.compactShells contains the shell $shell, which is not occupied in any target configuration.")
+        end
+        for  conf in approach.ionCorrelation
+            conf in comp.targetConfigs   ||
+                error(sa * "approach.ionCorrelation contains $conf, which does not belong to the target configurations.")
+        end
     end
 
     return( nothing )
@@ -181,59 +191,76 @@ function generateTargetLevels(comp::CloseCoupling.Computation)
 
     multiplet = SelfConsistent.performSCF(comp.targetConfigs, comp.nuclearModel, comp.grid, comp.asfSettings; printout=false)
 
-    return( CloseCoupling.generateLevels(CloseCoupling.relativisticConfigurations(comp), multiplet.levels[1].basis.orbitals, comp) )
+    confs     = CloseCoupling.relativisticConfigurations(comp.targetConfigs)
+
+    return( CloseCoupling.generateLevels(confs, multiplet.levels[1].basis.orbitals, comp) )
 end
 
 
 """
 `CloseCoupling.includeCompactOrbitals(approach::CloseCoupling.RmatrixApproach, comp::CloseCoupling.Computation,
                                       targetLevels::Array{Level,1}, kappas::Array{Int64,1})`
-    ... generates the levels of comp.targetConfigs together with those configurations in which ONE electron of an open subshell is replaced
-        by a compact orbital; cf. `CloseCoupling.generateCompactOrbitals`. The given targetLevels provide the orbitals and the closed core,
-        which remains fully occupied. Apart from the lowest ones, the resulting levels are no levels of the ion, but describe how the
-        electrons avoid each other at short distances.
+    ... generates the levels of comp.targetConfigs together with those configurations in which ONE electron is replaced by a compact
+        orbital; cf. `CloseCoupling.generateCompactOrbitals`. The electrons are taken from approach.compactShells or, if this list is
+        empty, from all subshells that are not closed in all of the given targetLevels, which also provide the orbitals. Apart from the
+        lowest ones, the resulting levels are no levels of the ion, but describe how the electrons avoid each other at short distances.
 
-        Since only one electron is replaced, these configurations describe the pair correlation of the N-electron atom, but NOT that of the
-        ion: for an ion with two or more electrons in open subshells, the ionization energy becomes too large.
+        THE CORRELATION OF THE ION:  If only one electron is replaced, these configurations describe the pair correlation of the N-electron
+        atom, but not that of the ion. For an ion with two or more such electrons, the ionization energy then becomes too large, such as by
+        2.7 eV for neon. For the configurations of approach.ionCorrelation, also TWO electrons are therefore replaced. The number of levels
+        increases rapidly, for 2p^5 of Ne^+ with compact s, p and d orbitals from 60 to about 600.
 
-        The targetLevels themselves are returned if no compact orbitals are requested, and an error is raised if the target has no open
-        subshells. A levels::Array{Level,1} in the order of increasing energy is returned.
+        The targetLevels themselves are returned if no compact orbitals are requested, and an error is raised if there are no electrons to
+        be replaced. A levels::Array{Level,1} in the order of increasing energy is returned.
 """
 function includeCompactOrbitals(approach::CloseCoupling.RmatrixApproach, comp::CloseCoupling.Computation, targetLevels::Array{Level,1},
                                 kappas::Array{Int64,1})
     approach.compactOrbitals == 0   &&   return( targetLevels )
     core     = CloseCoupling.closedSubshells(targetLevels)
-    confs    = CloseCoupling.relativisticConfigurations(comp)
-    all( conf -> all( sh -> conf.subshells[sh] == 0  ||  sh in core, keys(conf.subshells) ), confs )   &&
+    isActive(sh)   = length(approach.compactShells) == 0   ?   !(sh in core)   :
+                                                                    Shell(sh.n, Basics.subshell_l(sh)) in approach.compactShells
+    active(shells) = [ sh   for  (sh, occ) in shells   if  occ > 0   &&   isActive(sh) ]
+    confs    = CloseCoupling.relativisticConfigurations(comp.targetConfigs)
+    any( conf -> length(active(conf.subshells)) > 0, confs )   ||
         error("CloseCoupling.includeCompactOrbitals(): approach.compactOrbitals needs a target with open subshells, but all electrons " *
-              "belong to the closed core  $(join(string.(core), " ")).")
+              "belong to the closed core  $(join(string.(core), " ")); select approach.compactShells explicitly.")
     compact  = CloseCoupling.generateCompactOrbitals(approach, comp, targetLevels, kappas)
     orbitals = copy(compact);    for  level in targetLevels    merge!(orbitals, level.basis.orbitals)    end
 
-    replaced = Dict{Subshell,Int64}[]
-    for  conf in confs,  (sh, occ) in conf.subshells
-        (occ == 0   ||   sh in core)   &&   continue
-        for  new in keys(compact)
-            subshells = filter( entry -> entry[2] > 0, conf.subshells );    subshells[sh] = occ - 1;    subshells[new] = 1
-            push!( replaced, filter(entry -> entry[2] > 0, subshells) )
+    # Moves one electron from an active subshell into a compact orbital in all possible ways.
+    function replaceElectron(shells::Dict{Subshell,Int64})
+        newList = Dict{Subshell,Int64}[]
+        for  sh in setdiff(active(shells), keys(compact)),  new in keys(compact)
+            get(shells, new, 0) < Basics.subshell_2j(new) + 1   ||   continue
+            newShells = copy(shells);    newShells[sh] = newShells[sh] - 1;    newShells[new] = get(newShells, new, 0) + 1
+            push!( newList, filter(entry -> entry[2] > 0, newShells) )
         end
+        return( unique(newList) )
     end
+    occupied(conf) = filter( entry -> entry[2] > 0, conf.subshells )
+    replaced = reduce( vcat, [ replaceElectron(occupied(conf))   for  conf in confs ] )
+    for  conf in CloseCoupling.relativisticConfigurations(approach.ionCorrelation)
+        pairs = reduce( vcat, [ replaceElectron(shells)   for  shells in replaceElectron(occupied(conf)) ];  init=Dict{Subshell,Int64}[] )
+        length(pairs) > 0   ||
+            error("CloseCoupling.includeCompactOrbitals(): approach.ionCorrelation needs two electrons that can be replaced in $conf.")
+        append!( replaced, pairs )
+    end
+
     # A fixed order of the configurations makes the computation reproducible.
-    byName(subshells) = join( [ "$sh^$(subshells[sh])"   for  sh in Base.sort(collect(keys(subshells)), lt=Base.isless) ], " " )
-    append!( confs, [ ConfigurationR(subshells, confs[1].NoElectrons)   for  subshells in Base.sort(unique(replaced), by=byName) ] )
+    byName(shells) = join( [ "$sh^$(shells[sh])"   for  sh in Base.sort(collect(keys(shells)), lt=Base.isless) ], " " )
+    append!( confs, [ ConfigurationR(shells, confs[1].NoElectrons)   for  shells in Base.sort(unique(replaced), by=byName) ] )
 
     return( CloseCoupling.generateLevels(confs, orbitals, comp) )
 end
 
 
 """
-`CloseCoupling.relativisticConfigurations(comp::CloseCoupling.Computation)`
-    ... determines the relativistic configurations of all comp.targetConfigs, each of them once. A confs::Array{ConfigurationR,1} is
-        returned.
+`CloseCoupling.relativisticConfigurations(configs::Array{Configuration,1})`
+    ... determines the relativistic configurations of all given configs, each of them once. A confs::Array{ConfigurationR,1} is returned.
 """
-function relativisticConfigurations(comp::CloseCoupling.Computation)
+function relativisticConfigurations(configs::Array{Configuration,1})
     confs = ConfigurationR[]
-    for  conf in unique(comp.targetConfigs)
+    for  conf in unique(configs)
         append!( confs, Basics.generateConfigurations(Basics.RelativisticConfigurations(), conf) )
     end
 
