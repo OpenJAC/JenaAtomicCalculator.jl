@@ -488,7 +488,8 @@ end
         the one- and two-electron terms and the induced dipole moment are compared with quadratures that are written out here, and the
         Coulomb and Babushkin photoionization cross sections of Be^+ must agree. The latter holds only if the orbitals, the energies and
         the photon operator contain the same polarization. The polarizability is about ten times larger than for a real Be^2+ core, so
-        that an error in any of these terms is clearly seen. A success::Bool is returned.
+        that an error in any of these terms is clearly seen. For the realistic core of Mg^+, the energies and rates of the 3p - 3s lines
+        are compared with experiment. A success::Bool is returned.
 """
 function testMethod_CorePolarization(; short::Bool=true)
     success = true;    printTest, iostream = Defaults.getDefaults("test flag/stream")
@@ -595,6 +596,50 @@ function testMethod_CorePolarization(; short::Bool=true)
     if  refused != [false, true, true]
         success = false
         if printTest   info(iostream, "check of the core polarization of a level: refused = $refused, expected [false, true, true]")   end
+    end
+
+    # (7) THE TRANSITION RATES of Mg^+ 3p - 3s from `perform`, with alpha = 0.4814 and a radius fitted to the 3s energy. If the induced dipole
+    #     moment is added to the E1 amplitude, the rate in length form must change by the ratio of the radial integrals squared, and the
+    #     velocity form in the same way. The measured energies are 4.4224 and 4.4338 eV, and the measured lifetimes are 3.854(30) and
+    #     3.810(40) ns [Ansbacher, Li & Pinnington, Phys. Lett. A 139, 165 (1989)]. The M2 amplitude has no such contribution.
+    mgPol    = CorePolarization(true, 0.4814, 1.0362, [Shell("1s"), Shell("2s"), Shell("2p")])
+    mgAsf    = AsfSettings(AsfSettings(), scField=Basics.ALField(), corePolarization=mgPol)
+    mgGrid   = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 3.0e-2, rbox = 30.0)
+    both     = [UseCoulomb, UseBabushkin]
+    computeMgLines(cp) = redirect_stdout(devnull) do
+        perform(Atomic.Computation(Atomic.Computation(), name="Mg^+ 3p - 3s", grid=mgGrid, nuclearModel=Nuclear.Model(12.),
+                                   initialConfigs=[Configuration("[Ne] 3p")], initialAsfSettings=mgAsf,
+                                   finalConfigs=[Configuration("[Ne] 3s")],   finalAsfSettings=mgAsf,
+                                   processSettings=PhotoEmission.Settings(PhotoEmission.Settings(), gauges=both, corePolarization=cp));
+                output=true)[PhotoEmission.Settings]
+    end
+    toRate   = Defaults.convertUnits("rate: from atomic to 1/s", 1.0);    toEV = Defaults.convertUnits("energy: from atomic to eV", 1.0)
+    withPol  = computeMgLines(mgPol);    without = computeMgLines(noPol)
+    length(withPol) == length(without) == 2   ||   (success = false)
+    for  (line, bare) in zip(withPol, without)
+        is3p1    = line.initialLevel.J == AngularJ64(1//2);    measured = is3p1 ? (4.4224, 1.0e9/3.854) : (4.4338, 1.0e9/3.810)
+        a        = line.finalLevel.basis.orbitals[Subshell(3,-1)];    b = line.initialLevel.basis.orbitals[Subshell(3, is3p1 ? 1 : -2)]
+        radial(f) = sum( (a.P[i] * b.P[i] + a.Q[i] * b.Q[i]) * f(mgGrid.r[i]) * mgGrid.wr[i]   for  i = 2:min(length(a.P), length(b.P)) )
+        expected = ( 1. - mgPol.coreAlpha * radial(r -> cutoff(r, mgPol.coreRadius) / r^2) / radial(r -> r) )^2
+        ratio    = [ line.photonRate.Babushkin / bare.photonRate.Babushkin, line.photonRate.Coulomb / bare.photonRate.Coulomb ]
+        rate     = line.photonRate.Babushkin * toRate
+        if  abs(ratio[1] / expected - 1.) > 1.0e-4   ||   abs(ratio[2] / expected - 1.) > 0.005   ||
+            abs(line.omega * toEV - measured[1]) > 0.01   ||   abs(rate / measured[2] - 1.) > 0.02
+            success = false
+            if printTest   info(iostream, "Mg^+ 3p - 3s with a polarized core: energy $(line.omega * toEV) eV and rate $rate /s, expected " *
+                                          "$measured; change of the rate (length, velocity) $ratio, expected $expected")   end
+        end
+        dipole(kind, mp, cp) = PhotoEmission.amplitude(kind, mp, mp == E1 ? Basics.Babushkin : Basics.Magnetic, line.omega,
+                                                       kind == Emission() ? line.finalLevel : line.initialLevel,
+                                                       kind == Emission() ? line.initialLevel : line.finalLevel, mgGrid; corePolarization=cp)
+        induced  = PhotoIonizationRmatrix.computeCorePolarizationAmplitude(line.initialLevel, line.finalLevel, E1, Basics.Babushkin,
+                                                                           line.omega, mgPol, mgGrid)
+        if  abs( dipole(Absorption(), E1, mgPol) - dipole(Absorption(), E1, noPol) - induced ) > 1.0e-10 * abs(induced)   ||
+            dipole(Emission(), M2, mgPol) != dipole(Emission(), M2, noPol)
+            success = false
+            if printTest   info(iostream, "Mg^+ 3s - 3p: the absorption amplitude does not change by the induced dipole moment $induced, " *
+                                          "or the M2 amplitude changes as well")   end
+        end
     end
 
     testPrint("testMethod_CorePolarization()::", success)

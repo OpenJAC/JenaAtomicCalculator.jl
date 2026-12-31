@@ -20,7 +20,10 @@ using Printf, ..AngularMomentum, ..Basics, ..BiOrthogonal, ..Defaults, ..Interac
     + calcAnisotropy          ::Bool                    ... True, if the anisotropy (structure) functions are to be calculated and false
                                                             otherwise
     + printBefore             ::Bool                    ... True, if all energies and lines are printed before comput.
-    + corePolarization        ::CorePolarization        ... Parametrization of the core-polarization potential/contribution.
+    + corePolarization        ::CorePolarization        ... Dipole moment that the valence electrons induce in the core, added to the E1
+                                                            amplitudes in both gauges; cf. InteractionStrength.MabCorePolarization. The
+                                                            levels must be generated with the same AsfSettings.corePolarization, which
+                                                            affects only the energies and orbitals but not these amplitudes.
     + lineSelection           ::LineSelection           ... Specifies the selected levels, if any.
     + photonEnergyShift       ::Float64                 ... An overall energy shift for all photon energies.
     + mimimumPhotonEnergy     ::Float64                 ... minimum transition energy for which (photon) transitions are included into the
@@ -170,7 +173,8 @@ end
 
 """
 `PhotoEmission.amplitude(kind::Emission, Mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level,
-                         initialLevel::Level, grid::Radial.Grid; display::Bool=false, printout::Bool=false)`
+                         initialLevel::Level, grid::Radial.Grid; display::Bool=false, printout::Bool=false,
+                         corePolarization::CorePolarization=CorePolarization())`
     ... to compute the photon emission amplitude alone, discarding the cancellation factor that
         PhotoEmission.amplitudeAndCancellation returns beside it. Kept so that every caller which wants only the
         amplitude reads as it always did. A value::ComplexF64 is returned.
@@ -196,21 +200,23 @@ end
         was actually tested here can trust a single sign or ratio with that caveat attached.
 """
 function amplitude(kind::Emission, Mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level,
-                   initialLevel::Level, grid::Radial.Grid; display::Bool=false, printout::Bool=false)
+                   initialLevel::Level, grid::Radial.Grid; display::Bool=false, printout::Bool=false,
+                   corePolarization::CorePolarization=CorePolarization())
     return( PhotoEmission.amplitudeAndCancellation(kind, Mp, gauge, omega, finalLevel, initialLevel, grid;
-                                                   display=display, printout=printout)[1] )
+                                                   display=display, printout=printout, corePolarization=corePolarization)[1] )
 end
 
 
 """
 `PhotoEmission.amplitude(::Absorption, Mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level, initialLevel::Level,
-                grid::Radial.Grid; display::Bool=false, printout::Bool=false)`
+                grid::Radial.Grid; display::Bool=false, printout::Bool=false, corePolarization::CorePolarization=CorePolarization())`
     ... to compute the photon absorption amplitude as the conjugate of the emission amplitude with swapped levels, i.e. conj( <initialLevel
         || O^(Mp) || finalLevel> ).  A value::ComplexF64 is returned.
 """
 function amplitude(::Absorption, Mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level, initialLevel::Level,
-                    grid::Radial.Grid; display::Bool=false, printout::Bool=false)
-    amplitude = conj( PhotoEmission.amplitude(Emission(), Mp, gauge, omega, initialLevel, finalLevel, grid; printout=printout) )
+                    grid::Radial.Grid; display::Bool=false, printout::Bool=false, corePolarization::CorePolarization=CorePolarization())
+    amplitude = conj( PhotoEmission.amplitude(Emission(), Mp, gauge, omega, initialLevel, finalLevel, grid; printout=printout,
+                                              corePolarization=corePolarization) )
     if  display
         println("    < level=$(finalLevel.index) [J=$(finalLevel.J)$(string(finalLevel.parity))] ||" *
                 " O^($Mp, absorption) ($omega a.u., $gauge) ||" *
@@ -222,14 +228,17 @@ end
 
 """
 `PhotoEmission.amplitudeAndCancellation(::Emission, Mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level,
-                                        initialLevel::Level, grid::Radial.Grid; display::Bool=false, printout::Bool=false)`
+                                        initialLevel::Level, grid::Radial.Grid; display::Bool=false, printout::Bool=false,
+                                        corePolarization::CorePolarization=CorePolarization())`
     ... to compute the photon emission amplitude  <alpha_f J_f || O^(Mp) || alpha_i J_i> for the interaction with a photon of multipolarity
         Mp and for the given transition energy and gauge, TOGETHER with Cowan's cancellation factor of that same sum.
-        A tuple (amplitude::ComplexF64, cancellation::Float64) is returned. The amplitude value is printed to screen if
+        With corePolarization.doApply = true, the dipole moment that the valence electrons induce in the closed core is added to the E1
+        amplitudes. A tuple (amplitude::ComplexF64, cancellation::Float64) is returned. The amplitude value is printed to screen if
         display=true.
 """
 function amplitudeAndCancellation(::Emission, Mp::EmMultipole, gauge::EmGauge, omega::Float64, finalLevel::Level,
-                                  initialLevel::Level, grid::Radial.Grid; display::Bool=false, printout::Bool=false)
+                                  initialLevel::Level, grid::Radial.Grid; display::Bool=false, printout::Bool=false,
+                                  corePolarization::CorePolarization=CorePolarization())
     if  initialLevel.basis.subshells == finalLevel.basis.subshells
         iLevel = initialLevel;   fLevel = finalLevel
     else
@@ -255,6 +264,10 @@ function amplitudeAndCancellation(::Emission, Mp::EmMultipole, gauge::EmGauge, o
                 # coeff.a is always the final-state orbital here, coeff.b the initial-state one; see MabEmission.
                 MabEm = InteractionStrength.MabEmission(Mp, gauge, omega, iLevel.basis.orbitals[coeff.b],
                                                         fLevel.basis.orbitals[coeff.a], grid; orientation=-1.0)
+                if  corePolarization.doApply
+                    MabEm = MabEm + InteractionStrength.MabCorePolarization(Mp, gauge, omega, iLevel.basis.orbitals[coeff.b],
+                                                            fLevel.basis.orbitals[coeff.a], grid, corePolarization; orientation=-1.0)
+                end
                 ja = Basics.subshell_2j(fLevel.basis.orbitals[coeff.a].subshell)
                 # jb = Basics.subshell_2j(iLevel.basis.orbitals[coeff.b].subshell)
                 me = me + coeff.T * MabEm / sqrt( ja + 1) * sqrt( (Basics.twice(fLevel.J) + 1))      # * sqrt( jb + 1)
@@ -294,29 +307,26 @@ end
         equal components. `abs2` of an EmPropertyC is an EmProperty, so the rate accumulates in both gauges at once and a magnetic
         amplitude, having equal components, enters both.
 
-        The rate is summed INCOHERENTLY over the multipoles.
+        The rate is summed INCOHERENTLY over the multipoles. With settings.corePolarization, the E1 amplitudes include the dipole moment
+        that is induced in the core.
 """
 function computeAmplitudesProperties(line::PhotoEmission.Line, grid::Radial.Grid,
                                            settings::PhotoEmission.Settings; printout::Bool=true)
-    if  settings.corePolarization.doApply
-        # RETIRED 09-Aug-2026, as in computeAmplitudesProperties above; refuse rather than return a number nobody can defend.
-        error("\n\nPhotoEmission: corePolarization.doApply = true, but the core-polarization amplitude was "  *
-              "RETIRED on 09-Aug-2026.\n"                                                                     *
-              ">>> It was based on MbaEmissionMigdalek, which never worked in a useful form.\n"                *
-              ">>> Set doApply = false, or implement a new core-polarization correction from scratch.\n")
-    end
     newAmplitudes = MultipoleAmplitude[];    newQualities = PhotoEmission.LineQuality[];    rate = EmProperty(0., 0.)
     for  ma in line.amplitudes
         mp = ma.multipole
         if  string(mp)[1] == 'E'
             ampC, cfC = PhotoEmission.amplitudeAndCancellation(Emission(), mp, Basics.Coulomb,   line.omega,
-                                            line.finalLevel, line.initialLevel, grid; printout=printout)
+                                            line.finalLevel, line.initialLevel, grid; printout=printout,
+                                            corePolarization=settings.corePolarization)
             ampB, cfB = PhotoEmission.amplitudeAndCancellation(Emission(), mp, Basics.Babushkin, line.omega,
-                                            line.finalLevel, line.initialLevel, grid; printout=printout)
+                                            line.finalLevel, line.initialLevel, grid; printout=printout,
+                                            corePolarization=settings.corePolarization)
             amp  = EmPropertyC(ampC, ampB);     cancellation = EmProperty(cfC, cfB)
         else
             ampM, cfM = PhotoEmission.amplitudeAndCancellation(Emission(), mp, Basics.Magnetic,  line.omega,
-                                            line.finalLevel, line.initialLevel, grid; printout=printout)
+                                            line.finalLevel, line.initialLevel, grid; printout=printout,
+                                            corePolarization=settings.corePolarization)
             # A magnetic multipole has no second gauge, so both components carry the same number.
             amp  = EmPropertyC(ampM);           cancellation = EmProperty(cfM, cfM)
         end
@@ -903,6 +913,9 @@ function  displayRates(stream::IO, lines::Array{PhotoEmission.Line,1}, settings:
         println(stream, "  + Calculate E1 amplitude with core-polarization corrections.")
         println(stream, "  + alpha_c = $(settings.corePolarization.coreAlpha) a.u.")
         println(stream, "  + r_c     = $(settings.corePolarization.coreRadius) a.u.")
+        if  length(settings.corePolarization.coreRadii) > 0
+            println(stream, "  + r_c     = $(settings.corePolarization.coreRadii) a.u. for l = 0, 1, ...")
+        end
         println(stream, " ")
     end
     println(stream, "  ", TableStrings.hLine(nx))
