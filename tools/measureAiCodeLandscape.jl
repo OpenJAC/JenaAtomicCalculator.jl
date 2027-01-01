@@ -2,7 +2,12 @@
 # measureAiCodeLandscape.jl -- re-derive, from the GitHub API, where JAC stands among the relativistic and
 # quasi-relativistic atomic-structure codes that are runnable comparators today.
 #
-#   Run from the JAC root:   julia --project=. tools/measureAiCodeLandscape.jl
+#   Run from the JAC root:   julia --project=. tools/measureAiCodeLandscape.jl                (the last 52 weeks)
+#                            julia --project=. tools/measureAiCodeLandscape.jl --year=2026    (one calendar year)
+#
+# With --year=YYYY, the commits of this calendar year (UTC) in the default branch are counted one by one, including merge
+# commits, so that the count agrees with `git rev-list --count` and can be repeated on any later day. Stars, forks and open items
+# are always those of today. The option --csv=FILE also writes the numbers to FILE.
 #
 # WHY THIS EXISTS. The b26.01/b26.02 internal survey (internal/maintainance/, 09/15-Nov-2026) measured this
 # landscape by hand, once, with curl. A number taken once and then quoted again at every later date is exactly
@@ -41,15 +46,15 @@ const REPOS = [
 
 # ===== 1. One repository's live numbers, via `gh api --jq` ==================================================
 
-function  repoCounts(slug::String)
+function  repoCounts(slug::String; year::Union{Nothing,Int}=nothing)
 
     stars  = parse(Int, strip(read(`gh api repos/$slug --jq .stargazers_count`, String)))
     forks  = parse(Int, strip(read(`gh api repos/$slug --jq .forks_count`,      String)))
     openIP = parse(Int, strip(read(`gh api repos/$slug --jq .open_issues_count`, String)))   # issues AND PRs
 
-    commits12mo = commitActivity12mo(slug)
+    commits = isnothing(year)  ?  commitActivity12mo(slug)  :  commitsOfYear(slug, year)
 
-    return( (stars = stars, forks = forks, openIP = openIP, commits12mo = commits12mo) )
+    return( (stars = stars, forks = forks, openIP = openIP, commits = commits) )
 
 end
 
@@ -69,15 +74,28 @@ function  commitActivity12mo(slug::String; retries::Int=2, pauseSeconds::Float64
 end
 
 
+# ===== 2b. All commits of one calendar year in the default branch ===========================================
+
+function  commitsOfYear(slug::String, year::Int)
+
+    query = "repos/$slug/commits?since=$(year)-01-01T00:00:00Z&until=$(year)-12-31T23:59:59Z&per_page=100"
+    pages = split(read(`gh api --paginate $query --jq length`, String))       # one number per page of 100 commits
+
+    return( sum(parse.(Int, pages); init=0) )
+
+end
+
+
 # ===== 3. Render the table =====================================================================================
 
-function  renderTable(rows)
+function  renderTable(rows; year::Union{Nothing,Int}=nothing)
 
-    lines = ["| code | stars | forks | commits (trailing 12 months) | open issues + PRs |",
+    period = isnothing(year)  ?  "trailing 12 months"  :  string(year)
+    lines = ["| code | stars | forks | commits ($period) | open issues + PRs |",
              "|---|---|---|---|---|"]
     for  r  in  rows
-        c12 = r.counts.commits12mo < 0  ?  "n/a"  :  string(r.counts.commits12mo)
-        push!(lines, "| $(r.label) | $(r.counts.stars) | $(r.counts.forks) | $c12 | $(r.counts.openIP) |")
+        nc = r.counts.commits < 0  ?  "n/a"  :  string(r.counts.commits)
+        push!(lines, "| $(r.label) | $(r.counts.stars) | $(r.counts.forks) | $nc | $(r.counts.openIP) |")
     end
 
     return( join(lines, "\n") )
@@ -88,11 +106,17 @@ if  abspath(PROGRAM_FILE) == @__FILE__
 
     const ROOT = normpath(joinpath(@__DIR__, ".."))
 
+    option(name) = (k = findfirst(startswith("--$name="), ARGS);   isnothing(k)  ?  nothing  :  String(split(ARGS[k], "=", limit=2)[2]))
+    year = isnothing(option("year"))  ?  nothing  :  parse(Int, option("year"))
+    if  "--write" in ARGS  &&  !isnothing(year)
+        error("measureAiCodeLandscape: --write refreshes the table of the last 12 months in docs/; do not combine it with --year.")
+    end
+
     rows = NamedTuple[]
     for  repo  in  REPOS
         print("  measuring $(repo.label) ($(repo.slug)) ... ")
         counts = try
-            repoCounts(repo.slug)
+            repoCounts(repo.slug; year=year)
         catch  e
             println("FAILED: $e")
             continue
@@ -101,10 +125,21 @@ if  abspath(PROGRAM_FILE) == @__FILE__
         push!(rows, (label = repo.label, counts = counts))
     end
 
-    table   = renderTable(rows)
+    table   = renderTable(rows; year=year)
     stamp   = "*Measured " * Dates.format(Dates.now(), "d U yyyy") *
-              "; regenerate with `julia --project=. tools/measureAiCodeLandscape.jl --write`.*"
+              "; regenerate with `julia --project=. tools/measureAiCodeLandscape.jl " * (isnothing(year) ? "--write" : "--year=$year") * "`.*"
     println("\n", table, "\n\n", stamp)
+
+    if  !isnothing(option("csv"))
+        open(option("csv"), "w") do io
+            println(io, "code,repository,stars,forks,commits ", isnothing(year) ? "trailing 12 months" : year, ",open issues and pull requests,read on")
+            for  row  in  rows
+                slug = only(r.slug for r in REPOS if r.label == row.label);   c = row.counts
+                println(io, join((row.label, slug, c.stars, c.forks, c.commits, c.openIP, Dates.today()), ","))
+            end
+        end
+        println("\n>> ", option("csv"), " written.")
+    end
 
     if  "--write" in ARGS
         block = "<!-- BEGIN generated: ai-code landscape -->\n" * table * "\n\n" * stamp *

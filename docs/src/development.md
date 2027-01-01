@@ -13,8 +13,8 @@ the date of the earliest such commit rather than a hand-remembered one:
 <!-- BEGIN generated: development record -->
 | | |
 |---|---|
-| commits in the whole history | 1527 |
-| of those, carrying an AI co-author trailer | **1189** |
+| commits in the whole history | 1886 |
+| of those, carrying an AI co-author trailer | **1567** |
 
 | year | commits | carrying the trailer |
 |---|---|---|
@@ -25,11 +25,12 @@ the date of the earliest such commit rather than a hand-remembered one:
 | 2023 | 17 | 0 |
 | 2024 | 14 | 0 |
 | 2025 | 40 | 0 |
-| 2026 | 1254 | 1189 |
+| 2026 | 1612 | 1566 |
+| 2027 | 1 | 1 |
 
 Of the commits carrying the trailer, the earliest carries author date **9 June 2026**.
 
-*Measured 4 December 2026 at commit `91ef6f32`; regenerate with `julia --project=. tools/measureDevelopmentRecord.jl --write`.*
+*Measured 1 January 2027 at commit `58df4ba6`; regenerate with `julia --project=. tools/measureDevelopmentRecord.jl --write`.*
 <!-- END generated: development record -->
 
 The physics judgements, the priorities, and the decisions not to proceed are the maintainer's.
@@ -73,14 +74,14 @@ reading of the same four public signals for each of them, taken on the same day.
 <!-- BEGIN generated: ai-code landscape -->
 | code | stars | forks | commits (trailing 12 months) | open issues + PRs |
 |---|---|---|---|---|
-| JAC | 130 | 41 | 1242 | 9 |
-| pCI | 18 | 3 | 172 | 1 |
-| ampsci | 31 | 13 | 348 | 1 |
-| GRASP | 96 | 36 | 0 | 76 |
-| FAC | 109 | 67 | 39 | 65 |
-| AMBiT | 45 | 18 | 58 | 7 |
+| JAC | 131 | 42 | 1607 | 2 |
+| pCI | 20 | 3 | 156 | 0 |
+| ampsci | 32 | 13 | 336 | 1 |
+| GRASP | 99 | 36 | 0 | 76 |
+| FAC | 111 | 67 | 67 | 65 |
+| AMBiT | 47 | 18 | 50 | 7 |
 
-*Measured 3 December 2026; regenerate with `julia --project=. tools/measureAiCodeLandscape.jl --write`.*
+*Measured 1 January 2027; regenerate with `julia --project=. tools/measureAiCodeLandscape.jl --write`.*
 <!-- END generated: ai-code landscape -->
 
 GRASP's zero commits in the trailing year do not mean the formalism is inactive — GRASP code underlies several

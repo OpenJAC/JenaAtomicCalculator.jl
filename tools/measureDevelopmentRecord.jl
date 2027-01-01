@@ -18,7 +18,8 @@
 # the page, because a measured figure whose code state is unknown is not evidence (Rule 21).
 #
 # A commit counts as AI-assisted if its body carries a `Co-Authored-By:` trailer naming Claude or Anthropic --
-# the convention this project's own commits follow, and the only machine-readable signal available. A commit
+# the convention this project's own commits follow, and the only machine-readable signal available. The line may
+# be indented: 22 commits of 12 and 13 August 2026 carry it with four leading blanks. A commit
 # whose assistant forgot the trailer undercounts silently; that is a real limitation of the method, not of
 # this script, and is why the page states the method rather than only the number.
 #
@@ -39,7 +40,7 @@ function  commitRecords()
         length(parts) == 2  ||  continue
         d = tryparse(Date, strip(parts[1]))
         d === nothing  &&  continue
-        hasTrailer = occursin(r"^Co-Authored-By:.*\b(Claude|Anthropic)\b"mi, parts[2])
+        hasTrailer = occursin(r"^[ \t]*Co-Authored-By:.*\b(Claude|Anthropic)\b"mi, parts[2])
         push!(recs, (d, hasTrailer))
     end
 
