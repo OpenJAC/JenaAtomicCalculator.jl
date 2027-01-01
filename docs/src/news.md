@@ -4,9 +4,16 @@
 
 
 
-# 2026
+# 2027
 
-## Version 0.10.0 (in preparation)
+## Version 0.10.0
+
+**In short:** computations with a free electron in the field of an ion have become much more complete (close-coupling photoionization with
+resonances, double ionization, double Auger decay), photon scattering is new, and first schemes for strong laser fields are available.
+This version also **corrects several earlier results**; please read the next section if you have used JAC for recombination, plasma or
+empirical rates.
+
+### Corrections of earlier results
 
 * **IMPORTANT CORRECTION: cross sections for photorecombination.** In all releases up to 0.9.0, the module `PhotoRecombination` divided
     the cross section by the statistical weight of the final level, $2J_f+1$, instead of the initial level of the ion, $2J_i+1$. All
@@ -19,9 +26,79 @@
     interference with it were not, so that also the line profiles change for $J_i \ne J_f$ and need to be computed again.
     The error was found by a comparison with the photoionization of the same levels: the corrected cross sections fulfill the
     detailed balance for all 14 lines tested in bare, H-, He- and Li-like neon, in both gauges. *(December'26)*
+* **Empirical cross sections and rates of ions** (electron-impact ionization, three-body recombination, photoionization,
+    photorecombination, tunnel ionization) used the binding energies of the *neutral* atom for ions with three and more electrons. They now
+    use the ionization threshold of the given ion. Electron-impact ionization rates had been too large by factors of 5 to 80; the tunnel
+    ionization of ions changes by many orders of magnitude. *(December'26)*
+* **Kinetic charge balance of a plasma**: three-body recombination was multiplied with the electron density only once, and ionization rates
+    from computed levels entered in wrong units. Both made the charge-state distributions wrong and are repaired. The free and internal
+    energies of ionic mixtures are corrected as well. *(December'26)*
+* **Free-free Gaunt factors**: the two arguments $u$ and $\gamma^2$ were interchanged when reading the table. *(December'26)*
+* **Exchange of the free electron**: if the exact exchange with the bound electrons was requested (or used by default, for orbitals from an
+    `ALField` or `EOLField`), it was counted twice. Photoionization cross sections of Be$^+$ were wrong by up to 37 %. *(December'26)*
+* **Cascade computations of dielectronic and radiative recombination** now use orbitals in the field of the ion, instead of the bare nucleus
+    for shells that were empty in the first configuration; the resonance energies of carbon change by several eV. *(December'26)*
+* **Hyperfine structure**: the mixing of different nuclear isomers and the combined nuclear and electronic amplitudes had wrong factors; the
+    hyperfine-induced rates of $^{229}$Th ions change by a factor of about 4. *(December'26)*
+* **Alignment after photoexcitation by more than one multipole**, e.g. E1 and M2, lacked the factor $\sqrt{2L+1}$ of each multipole.
+    *(December'26)*
+* **Elastic electron scattering on open-shell atoms** used a static field without the electrons of the open shells, so that the cross
+    sections were far too large. Closed-shell atoms are not affected. *(December'26)*
+* **Racah algebra**: three of four recursion relations for the Wigner 3-j symbols and the sum rules for four and five 3-j symbols could give
+    wrong results. *(December'26)*
+* **Green-function expansions** with `SingleCSFwithoutCI` stopped with an error, and `CoreSpaceCI` gave levels with an unbound electron the
+    energy of the ion. Results with `DampedSpaceCI` are not affected. *(January'27)*
+
+### New features
+
+* **`CloseCoupling.Computation`: photoionization with coupled levels of the ion**, by the B-spline R-matrix method (new modules `Rmatrix`,
+    `PhotoIonizationRmatrix`). For magnesium, the position and width of the 3p5s resonance agree with experiment (width 102.5 meV, measured
+    102.6 meV), and for neon the cross section agrees with the measurements within 2 to 3 % at photon energies from 23.6 to 41.6 eV.
+    See the examples `Sc` to `Sf`. The Breit interaction is not yet supported here. *(December'26)*
+* **Photon scattering in second order**: `PhotonScattering` provides absolute and angle-differential cross sections for Rayleigh, Raman,
+    resonant-inelastic (RIXS) and Compton scattering, and the polarization of the scattered photon. For X-rays on neon and xenon above 2 keV,
+    the scattering amplitudes agree with tabulated values within 0.3 and 0.5 %. See the examples `Pb`, `Pc` and `Pf` to `Ph`.
+    *(December'26)*
+* **Double ionization by a single photon**: for two electrons outside of a closed core, `PhotoDoubleIonization` now offers the approach
+    `TwoActiveElectrons`; the cross sections of beryllium agree within 2 to 4 % with published values. See example `Dj`. *(December'26)*
+* **Double Auger decay with real free electrons**: the rates of `DoubleAutoIonization` are reliable in size for the first time; for neon with
+    a 1s hole, 5.4 % of all decays are double Auger decays (measured: 5.7(5) %, including the decay in two steps). See example `Di`.
+    *(December'26)*
+* **Polarization of the core by the valence electrons** can be taken into account in the level energies, in E1 transition rates and in the
+    photoionization with the R-matrix (`AsfSettings.corePolarization`); all other processes refuse it. *(December'26)*
+* **Strong laser fields**: `StrongField` (above-threshold ionization with and without rescattering, nonsequential double ionization) and
+    `HighHarmonics` were written anew in the strong-field approximation. They are **still under development** and have been tested for
+    simple cases only; see the examples `Ie` to `Iq`. *(December'26)*
+* **Fitted level energies**: `AdjustedLevels` can include the Trees correction and the Breit interaction. *(December'26)*
+
+### Faster, safer, easier
+
+* **A new page "Coming from another code"** in the documentation helps users of GRASP, FAC and Cowan's suite to find the corresponding
+    parts of JAC. *(January'27)*
+* **The CI matrix is built faster**: angular coefficients are re-used, by which three-layer RAS computations gained a factor of 1.8, and
+    pairs of CSF that cannot interact are skipped. The configurations of a cascade can be distributed over several processes. *(December'26)*
+* **Settings without effect are refused or were removed.** JAC now stops with an explanation, for example, if the Breit interaction is
+    requested for the self-consistent field (use `eeInteractionCI`), or if the SCF route does not belong to the field. *(December'26)*
+* **Result files of cascade and plasma computations no longer overwrite each other** within the same hour. *(December'26)*
 * **All Pluto notebooks in `demos/` are complete and run with the current code.** Missing cells were filled in, outdated calls replaced,
     and the notebooks are no longer tied to JAC 0.3.0 but use the latest release. The new tool `tools/checkDemoNotebooks.jl` runs all of
     them and is to be used before each release (issue #32). *(December'26)*
+
+### What may require a change of your scripts
+
+* `PhotoDoubleIonization.Settings` has one field `approach` for the method, and `gMultiplet`, `NoIntermediateEnergies` and similar
+    parameters now belong to the approach `SecondOrderSum`; `eeInteraction` and `calcDifferentialCs` were removed.
+* `DoubleAutoIonization.Settings`: `potential` replaces `green` and `continuumExchange`.
+* `StrongField.Computation` and `StrongField.Settings` are new; scripts for the previous module need to be rewritten.
+* `RayleighCompton` is replaced by `PhotonScattering`. The modules `PhotoExcitationFluores` and `PhotoExcitationAutoion` were removed; they
+    had never provided results.
+* Fields that had no effect were removed: `AsfSettings.generateScf`, `LSjjSettings.minWeight`, `RadiativeAuger.Settings.maxKappa`,
+    `ParticleScattering.Settings.polarization`, `DielectronicRecombination.Settings.calcOnlyPassages` and
+    `Cascade.SimulationSettings.initialPhotonEnergy`. Scripts that list all values of these settings in order need one value less; the
+    form with keywords is safer, e.g. `AsfSettings(AsfSettings(); scField=...)`.
+* `integrate` (without any method) and `MultipoleMoment.transitionAmplitude` (never functional) were removed.
+
+# 2026
 
 ## Version 0.9.0
 

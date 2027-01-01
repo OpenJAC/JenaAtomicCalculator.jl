@@ -15,9 +15,9 @@ procedure for whichever field you asked for, so naming a field remains a complet
 
 | `scField` | what it gives you |
 |---|---|
-| `Basics.DFSField()` | a mean Dirac–Fock–Slater field; the default, and the usual starting point |
-| `Basics.ALField()` | an average-level field: one orbital set for a whole multiplet |
-| `Basics.EOLField()` | orbitals optimized for one selected level (or a weighted set of levels) |
+| `Basics.DFSField()` | a mean Dirac–Fock–Slater field with a local exchange potential; the default, and the usual starting point |
+| `Basics.ALField()` | an average-level field with the full, nonlocal exchange: one orbital set for a whole multiplet |
+| `Basics.EOLField()` | orbitals optimized for one selected level (or a weighted set of levels), with the full, nonlocal exchange |
 
 ## The routes
 
@@ -62,14 +62,14 @@ condition than the energy minimum, and it lands above the rotation route by
 | system | Fock above rotation | relative to the total energy | the rotation route's own spread | spread as a share of the deficit |
 |---|---|---|---|---|
 | Be-like, Z = 4   | 8.9 mHa | 6e-04 | -0.046 mHa | 0.5 % |
-| Be-like, Z = 10  | 4.4 mHa | 4e-05 | +1.095 mHa | 25.1 % |
+| Be-like, Z = 10  | 4.4 mHa | 4e-05 | +1.094 mHa | 25.1 % |
 | Be-like, Z = 26  | 3.2 mHa | 4e-06 | -0.574 mHa | 18.2 % |
 | Be-like, Z = 92  | 7.1 mHa | 6e-07 | -0.169 mHa | 2.4 % |
 | C-like, Z = 6    | 10.1 mHa | 3e-04 | -0.007 mHa | 0.1 % |
 
-*The last two columns are the reference's own uncertainty, not an error of the Fock route: the rotation route converges to 0.007-1.095 mHa apart (0.1-25.1 % of the quoted deficit) depending on which of its two legitimate starting bases it begins from, and every run reports `CONVERGED`. A POSITIVE spread means the Fock-point start lands above the default average-level one; the sign varies, so neither start is systematically the better.*
+*The last two columns are the reference's own uncertainty, not an error of the Fock route: the rotation route converges to 0.007-1.094 mHa apart (0.1-25.1 % of the quoted deficit) depending on which of its two legitimate starting bases it begins from, and every run reports `CONVERGED`. A POSITIVE spread means the Fock-point start lands above the default average-level one; the sign varies, so neither start is systematically the better.*
 
-*Measured 08 December 2026 at commit `ff918a8c`; regenerate with `julia --project=. tools/regenerateRouteAccuracy.jl --write`.*
+*Measured 01 January 2027 at commit `58df4ba6`; regenerate with `julia --project=. tools/regenerateRouteAccuracy.jl --write`.*
 <!-- END generated: route accuracy -->
 
 The pattern is the useful part: **the relative error falls by three orders of magnitude from neutral-like to

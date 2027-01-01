@@ -37,6 +37,14 @@ between separately generated initial and final multiplets.
 `example-Db.jl` for photoexcitation, `example-Dc.jl` for photoionisation. Both need a continuum orbital, so
 the radial grid matters more here than for bound-state work.
 
+**How do I get photoionization cross sections with autoionizing resonances?**
+`example-Se.jl` — magnesium with its 3p4s and 3p5s resonances by a `CloseCoupling.Computation`; `example-Sf.jl` shows
+neon from threshold onwards.
+
+**How do I get the scattering of X-rays on an atom?**
+`example-Pg.jl` — Rayleigh scattering on neon and xenon; `example-Ph.jl` adds Raman scattering and polarization for
+an open shell, and `example-Pf.jl` the Compton scattering.
+
 **How do I get a radiative-recombination cross section?**
 `example-Dd.jl` — `PhotoRecombination`, the inverse of photoionisation.
 

@@ -55,13 +55,13 @@ being identical.
 
 | system | level | quantity | JAC | partner | partner value | rel. diff | verdict |
 |---|---|---|---|---|---|---|---|
-| H Z = 1 | 1s_1/2 | level-energy | -0.5000066566 | exact-dirac-formula `closed form` | -0.5000066566 | 5.62e-13 | REFERENCE-LIMITED |
+| H Z = 1 | 1s_1/2 | level-energy | -0.5000066566 | exact-dirac-formula `closed form` | -0.5000066566 | 5.61e-13 | REFERENCE-LIMITED |
 | H Z = 1 | 2p_1/2 | level-energy | -0.1250020802 | exact-dirac-formula `closed form` | -0.1250020802 | 5.28e-12 | MEASURED |
-| H Z = 1 | 2p_3/2 | level-energy | -0.125000416 | exact-dirac-formula `closed form` | -0.125000416 | 5.28e-12 | REFERENCE-LIMITED |
+| H Z = 1 | 2p_3/2 | level-energy | -0.125000416 | exact-dirac-formula `closed form` | -0.125000416 | 5.27e-12 | REFERENCE-LIMITED |
 | Ar17+ Z = 18 | 1s_1/2 | level-energy | -162.7048581 | exact-dirac-formula `closed form` | -162.7048581 | 2.53e-12 | MEASURED |
 | Ar17+ Z = 18 | 2s_1/2 | level-energy | -40.72036384 | exact-dirac-formula `closed form` | -40.72036384 | 4.95e-12 | MEASURED |
 | Ar17+ Z = 18 | 2p_1/2 | level-energy | -40.72036384 | exact-dirac-formula `closed form` | -40.72036384 | 3.86e-12 | MEASURED |
-| Ar17+ Z = 18 | 2p_3/2 | level-energy | -40.54376721 | exact-dirac-formula `closed form` | -40.54376721 | 4.25e-12 | MEASURED |
+| Ar17+ Z = 18 | 2p_3/2 | level-energy | -40.54376721 | exact-dirac-formula `closed form` | -40.54376721 | 4.26e-12 | MEASURED |
 | Xe53+ Z = 54 | 1s_1/2 | level-energy | -1519.473343 | exact-dirac-formula `closed form` | -1519.473343 | 1.24e-10 | MEASURED |
 | Xe53+ Z = 54 | 2p_1/2 | level-energy | -383.790162 | exact-dirac-formula `closed form` | -383.790162 | 9.77e-12 | MEASURED |
 | Xe53+ Z = 54 | 2p_3/2 | level-energy | -368.1078699 | exact-dirac-formula `closed form` | -368.1078699 | 3.26e-12 | MEASURED |
@@ -120,8 +120,9 @@ being identical.
 | H-like Z = 1 | A(hfs), I=0.5, mu=2.792847 | hfs-A | 1421.273855 | GRASP2018 `9006157` | 1421.279667 | 4.09e-06 | AGREES |
 | Li-like Z = 26 | A(hfs), I=0.5, mu=2.792847 | hfs-A | 2958737.891 | GRASP2018 `9006157` | 2965586.662 | 2.31e-03 | DIFFERS |
 
-59 comparisons, 3 marked `DIFFERS` and 6 `PARTNER-LIMITED` (understood, and traced to the partner -- see the note on each such row).  Measured 04 December 2026 at commit `91ef6f32`; regenerate with `julia --project=. tools/crossCheckBenchmark.jl --write`.
+59 comparisons, 3 marked `DIFFERS` and 6 `PARTNER-LIMITED` (understood, and traced to the partner -- see the note on each such row).  Measured 01 January 2027 at commit `58df4ba6`; regenerate with `julia --project=. tools/crossCheckBenchmark.jl --write`.
 <!-- END generated: cross-code validation -->
+
 
 
 

@@ -22,9 +22,9 @@ across the whole periodic table. In recent years, moreover, emphasis has been pl
 in different physical contexts, on plasma computations (average-atom, ionic mixtures, kinetic and super-configuration
 schemes), on symbolic analysis (simplifications) of expressions from Racah's algebra, and on atomic response
 computations -- dynamic multipole polarizabilities and dispersion coefficients via a direct inhomogeneous-equation
-solve, orchestrated over an atom's active electrons. Further work is ongoing (or still planned) on strong-field
-responses to external fields and particles beyond the simplest case, and on the time-evolution of atoms and ions in
-the framework of (time-dependent) density matrix and Liouville equations.
+solve, orchestrated over an atom's active electrons. More recent additions are close-coupling computations of
+photoionization by the R-matrix method, the scattering of photons (Rayleigh, Raman, Compton), the time evolution of a
+few driven levels (Liouville equation), and first schemes for atoms in strong laser fields.
 
 A primary guiding philosophy of JAC was to develop a **general and easy-to-use toolbox for the atomic physics community**, 
 including an interface that is equally accessible for scientists working in astro and plasma physics, atomic spectroscopy,
@@ -88,10 +88,10 @@ keep this list exhaustive.
     single transition amplitude. This now includes a direct inhomogeneous-equation solve for the core
     polarization behind dynamic multipole polarizabilities and dispersion coefficients (`DalgarnoLewis`), an
     orchestration of one such solve per active electron (`RandomPhase`), and a frozen nonlocal (Dirac-Fock)
-    exchange operator usable in this context without an SCF iteration. Strong-field ionization in the SFA
-    (above-threshold-ionization energy and angular distributions) is supported for hydrogen-like initial
-    states; photoelectron momentum distributions in this framework are explicitly postponed -- see
-    `CAPABILITIES.md` for which branches are ready to use and which are not.
+    exchange operator usable in this context without an SCF iteration. Above-threshold ionization, including
+    rescattering, nonsequential double ionization and high-harmonic generation are supported in the strong-field
+    approximation (modules `StrongField`, `HighHarmonics`); these schemes are new and still under development --
+    see `CAPABILITIES.md` for which branches are ready to use and which are not.
 6. **Plasma computations**: atoms and ions embedded in a plasma environment, where the level structure and
     effective single-electron states remain partly intact. This spans the average-atom model, Saha-Boltzmann
     ionic mixtures in LTE, shifted and broadened lines, dielectronic-satellite diagnostics, kinetic (non-LTE)
@@ -109,10 +109,12 @@ keep this list exhaustive.
     *ab-initio* alternative exists.
 9. **Particle- and photon-scattering computations**: elastic electron and positron scattering at atoms (Dirac
     partial waves, differential cross sections, the Sherman function, transport cross sections), one-photon
-    positron-electron annihilation, Rayleigh and resonant-inelastic (RIXS) photon scattering, the cheap
-    form-factor limit for Rayleigh/Compton scattering, bound-free pair creation, and twisted (Bessel) photon
-    beams.
-10. **Further, more specialized computations**: muonic atoms (binding energies, muonic X-rays, screening),
+    positron-electron annihilation, Rayleigh, Raman, resonant-inelastic (RIXS) and Compton scattering of photons in
+    second order, the cheap form-factor limit, bound-free pair creation, and twisted (Bessel) photon beams.
+10. **Close-coupling computations**: a free electron and several levels of the target ion are treated as one coupled
+    system (`CloseCoupling.Computation`); so far for photoionization by the B-spline R-matrix method, including
+    autoionizing resonances, for light atoms such as beryllium, neon and magnesium.
+11. **Further, more specialized computations**: muonic atoms (binding energies, muonic X-rays, screening),
     Stark/line-broadening widths via the Dimitrijevic & Konjevic method, three-body recombination rate
     coefficients via detailed balance, deep-learning estimation of missing level energies, and the
     time-evolution of atomic statistical tensors (population and coherences) under the Liouville equation for
@@ -131,7 +133,17 @@ and then, in any Julia session:
 using JenaAtomicCalculator
 ```
 
-JAC supports **Julia 1.10 and 1.12** (see `Project.toml`'s `[compat]` section for the exact bound in force).
+JAC requires **Julia 1.12** or a later 1.x version (see the `[compat]` section of `Project.toml`).
+
+A first calculation, the levels of neon and of its excited configuration $2p^5 3s$:
+```julia
+setDefaults("nuclear: charge", 10.0)
+configs = [Configuration("[Ne]"), Configuration("[He] 2s^2 2p^5 3s")]
+ForPedestrians.computeLevelEnergies(Basics.ForGivenConfigs(), configs)
+```
+What is new in each version, and which older results need a correction, is listed in the
+[News](https://openjac.github.io/JenaAtomicCalculator.jl/stable/news.html). If you already work with GRASP, FAC or Cowan's suite, see
+[Coming from another code](https://openjac.github.io/JenaAtomicCalculator.jl/stable/coming-from-other-codes.html).
 
 Once installed, [`CAPABILITIES.md`](CAPABILITIES.md) and the `ForPedestrians` module (kind 3, above) are the
 fastest way to find out whether JAC already does what you need and to get a first calculation running.
@@ -156,16 +168,16 @@ button in the sidebar that formats the citation automatically.
 
 Most changes to JAC are made with the assistance of an AI coding assistant, working under a written set of
 rules kept in [`CLAUDE.md`](CLAUDE.md). [`CONTRIBUTING.md`](CONTRIBUTING.md) states what an external
-contribution needs; **["How JAC is developed"](https://openjac.github.io/JenaAtomicCalculator.jl/stable/development/)**
+contribution needs; **["How JAC is developed"](https://openjac.github.io/JenaAtomicCalculator.jl/stable/development.html)**
 states the AI-assistance record plainly, with the numbers re-derived from `git log` rather than hand-typed.
 
 
 ## Current limitations of JAC
 
 Although JAC has been designed for all atoms and ions across the periodic table, a number of limitations occur:
-* Bound-orbital self-consistent-field computations are still based on a local potential (e.g. core-Hartree,
-  Kohn-Sham, Dirac-Hartree-Slater, ...) that can be controlled by the user, rather than on a fully nonlocal
-  Hartree-Fock-type exchange.
+* The default self-consistent field is a local (Dirac-Fock-Slater) potential. Orbitals with the full, nonlocal
+  Dirac-Fock exchange are available for an average level (`ALField`) or an optimized level (`EOLField`), but need
+  more computing time.
 * The CI-matrix construction and the SCF gradient steps were parallelized during 2026, and RAS expansions now
   routinely reach several thousand CSF per layer; very large expansions remain, however, the most expensive
   part of a calculation, and cost still grows quickly with layer count and nuclear charge (see

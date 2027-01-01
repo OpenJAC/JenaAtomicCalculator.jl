@@ -58,7 +58,7 @@
 
 ### Aq) Compare the spin-angular coefficients of SpinAngular against SpinAngular and against GRASP2018.
 
-- Start here: `examples/example-Aq.jl`, dated **25-Aug-2026**
+- Start here: `examples/example-Aq.jl`, dated **13-Dec-2026**
 
 ### Ag) Apply & test the jj-LS transformation of levels from a given multiplet.
 
@@ -66,7 +66,7 @@
 
 ### An) Apply & test the bi-orthogonal transformation of two independently-generated multiplets.
 
-- Start here: `examples/example-An.jl`, dated **09-Nov-2026**
+- Start here: `examples/example-An.jl`, dated **13-Dec-2026**
 
 ### Ac) Apply & test the CI part for open-shell multiplets of increasing complexity, without Breit interaction.
 
@@ -87,11 +87,16 @@
 ### Ar) Apply & test the second-order treatment of the Q space of a RAS step.
 
 - Module: `Hamiltonian.performCIwithSecondOrderQ`
-- Start here: `examples/example-Ar.jl`, dated **13-Sep-2026**
+- Start here: `examples/example-Ar.jl`, dated **28-Dec-2026**
 
 ### Aj) Apply & test for a Green (-function) expansion.
 
 - Start here: `examples/example-Aj.jl`
+- Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
+
+### Aw) Apply & test whether DHF and growing correlation bind a negative ion (electron affinity): H^- as the correlation-dominated case.
+
+- Start here: `examples/example-Aw.jl`
 - Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
 
 ### Ad) Apply & test for the frequency-independent Breit interaction for an internally generated neon multiplet.
@@ -100,7 +105,7 @@
 
 ### Ae) Apply & test the QED model corrections to the level structure of atoms and ions.
 
-- Start here: `examples/example-Ae.jl`, dated **29-Jul-2026**
+- Start here: `examples/example-Ae.jl`, dated **28-Dec-2026**
 
 ### As) Apply & test the DalgarnoLewis module: a direct inhomogeneous-equation solve in place of an explicit sum over intermediate states.
 
@@ -163,7 +168,7 @@
 ### Cg) Apply & test the DecayYield module with ASF from an internally generated multiplet.
 
 - Module: `DecayYield`
-- Start here: `examples/example-Cg.jl`, dated **13-Oct-2026**
+- Start here: `examples/example-Cg.jl`, dated **13-Dec-2026**
 
 ### Ci) Apply & test the AlphaVariation module with ASF from an internally generated multiplet.
 
@@ -178,7 +183,7 @@
 ### Ck) Apply & test the CrystalField module (point-charge Stark splitting) with ASF from an internally generated multiplet.
 
 - Module: `CrystalField`
-- Start here: `examples/example-Ck.jl`, dated **28-Aug-2026**
+- Start here: `examples/example-Ck.jl`, dated **28-Dec-2026**
 
 ### Cl) Apply & test the StarkShift module with ASF from an internally generated multiplet.
 
@@ -242,7 +247,7 @@
 ### Dd) Apply & test the PhotoRecombination module with ASF from an internally generated initial- and final-state multiplet.
 
 - Module: `PhotoRecombination`
-- Start here: `examples/example-Dd.jl`, dated **28-Aug-2026**
+- Start here: `examples/example-Dd.jl`, dated **26-Dec-2026**
 
 ### Dl) Apply & test the ImpactExcitation module with ASF from an internally generated initial- and final-state multiplet.
 
@@ -302,30 +307,27 @@
 ### Dh) Apply & test the MultiPhotonTransition module: TWO-photon emission, absorption and bichromatic absorption.
 
 - Module: `MultiPhotonTransition`
-- Start here: `examples/example-Dh.jl`, dated **01-Nov-2026**
+- Start here: `examples/example-Dh.jl`, dated **28-Dec-2026**
 
 ### Du) Apply & test the MultiPhotonTransition module: THREE-photon processes (emission sharings; elementary absorption).
 
 - Module: `MultiPhotonTransition`
 - Start here: `examples/example-Du.jl`, dated **08-Aug-2026**
 
-### Dg) Apply & test the RayleighCompton module with ASF from an internally generated initial- and final-state multiplets.
+### Dg) RETIRED -- the RayleighCompton module was removed; Rayleigh, Raman and RIXS live in example-Pb.jl and example-Pc.jl.
 
-- Module: `RayleighCompton`
-- Start here: `examples/example-Dg.jl`
-- Date: **unknown/undated** -- BLOCKED by a defect in src/module-RayleighCompton.jl itself, see below.
+- **RETIRED** -- kept here only so a search does not come up empty; follow the pointer above.
 
 ### Dj) Apply & test the PhotoDoubleIonization module with ASF from an internally generated initial- and final-state multiplet.
 
 - Module: `PhotoDoubleIonization`
-- Start here: `examples/example-Dj.jl`
-- Date: **unknown/undated** -- and it stays unknown: a Coulomb/Babushkin ratio of 1.76 is not a
+- Start here: `examples/example-Dj.jl`, dated **30-Dec-2026**
 
 ### Dk) Apply & test the RadiativeAuger module with ASF from an internally generated initial- and final-state multiplet.
 
 - Module: `RadiativeAuger`
 - Start here: `examples/example-Dk.jl`
-- Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
+- Date: **unknown/undated** -- THE RATES ARE NOT YET VALIDATED; see the note at the end of this branch.
 
 ### Dn) Apply & test the TwoElectronOnePhoton (TEOP) module: both computational strategies compared for the same transition.
 
@@ -335,20 +337,20 @@
 ### Df) Apply & test the DielectronicRecombination module with ASF from internally generated initial-, intermediate and final-state multiplets.
 
 - Module: `DielectronicRecombination`
-- Start here: `examples/example-Df.jl`, dated **01-Sep-2026**
+- Start here: `examples/example-Df.jl`, dated **31-Dec-2026**
 - Keywords: DR
 - Restriction: this file carries several branches that are still undated -- check the date of the SPECIFIC branch you copy, not just the file.
 
 ### Dx) Apply & test the PhotoRecombinationInterference module: RR and DR amplitudes added coherently; interference in the cross section, beta_2 and the photon polarization.
 
 - Module: `PhotoRecombinationInterference`
-- Start here: `examples/example-Dx.jl`, dated **20-Aug-2026**
+- Start here: `examples/example-Dx.jl`, dated **26-Dec-2026**
 - Keywords: DR, RR
 
 ### Dy) Apply & test the PhotoIonizationInterference module: direct PI and resonant (excitation+autoionization) amplitudes added coherently; the Fano interference term in the cross section.
 
 - Module: `PhotoIonizationInterference`
-- Start here: `examples/example-Dy.jl`, dated **20-Oct-2026**
+- Start here: `examples/example-Dy.jl`, dated **28-Dec-2026**
 - Keywords: Fano
 
 ### Dz) Apply & test the PhotoIonizationPseudostates module: a diagonalize-once CI mixing bound autoionizing CSFs with a box-discretized continuum pseudostate ladder -- the alternative to Dy's amplitude-sum route.
@@ -359,13 +361,13 @@
 ### Do) Apply & test the HyperfineInduced module: electronic quenching, nuclear hyperfine mixing, and mixed cases.
 
 - Module: `HyperfineInduced`
-- Start here: `examples/example-Do.jl`, dated **06-Aug-2026**
+- Start here: `examples/example-Do.jl`, dated **31-Dec-2026**
 - Keywords: HFS
 
 ### Dt) Apply & test the CrystalFieldEmission module (crystal-field-resolved transitions) with initial- and final-state multiplets declared directly via Atomic.Computation.
 
 - Module: `CrystalFieldEmission`
-- Start here: `examples/example-Dt.jl`, dated **28-Aug-2026**
+- Start here: `examples/example-Dt.jl`, dated **28-Dec-2026**
 
 ---
 
@@ -377,17 +379,13 @@
 - Start here: `examples/example-Ea.jl`
 - Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
 
-### Eb) Apply & test the  PhotoExcitationFluores module with ASF from an internally generated initial-, intermediate and final-state multiplets.
+### Eb) RETIRED 11-Dec-2026 -- the PhotoExcitationFluores module was a quasi-stub and was removed; this letter is not reused.
 
-- Module: `PhotoExcitationFluores`
-- Start here: `examples/example-Eb.jl`
-- Date: **unknown/undated** -- PARKED under Rule 13 (31-Aug-2026): PARKED BY THE MAINTAINER.
+- **RETIRED** -- kept here only so a search does not come up empty; follow the pointer above.
 
-### Ec) Apply & test the PhotoExcitationAutoIon module with ASF from an internally generated initial-, intermediate and final-state multiplets.
+### Ec) RETIRED 11-Dec-2026 -- the PhotoExcitationAutoion module was a quasi-stub and was removed; this letter is not reused.
 
-- Module: `PhotoExcitationAutoIon`
-- Start here: `examples/example-Ec.jl`
-- Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
+- **RETIRED** -- kept here only so a search does not come up empty; follow the pointer above.
 
 ### Ed) Apply & test the Photoionization and PlasmaShift module with ASF from an internally generated initial- and final-state multiplet.
 
@@ -456,13 +454,13 @@
 ### Ff) Cascade.DielectronicRecombinationScheme: KLL dielectronic recombination of helium-like carbon.
 
 - Module: `Cascade.DielectronicRecombinationScheme`
-- Start here: `examples/example-Ff.jl`, dated **06-Aug-2026**
+- Start here: `examples/example-Ff.jl`, dated **27-Dec-2026**
 - Keywords: cascade, KLL
 
 ### Fg) Cascade.RadiativeRecombinationScheme: radiative recombination of helium-like carbon.
 
 - Module: `Cascade.RadiativeRecombinationScheme`
-- Start here: `examples/example-Fg.jl`, dated **23-Aug-2026**
+- Start here: `examples/example-Fg.jl`, dated **28-Dec-2026**
 
 ### Fh) Cascade.ImpactExcitationScheme: electron-impact excitation of hydrogen-like carbon, direct and resonant.
 
@@ -492,7 +490,7 @@
 ### Fm) Cascade.DielectronicCaptureScheme: resonant capture of a free electron into doubly-excited levels, for the KLL group of helium-like carbon.
 
 - Module: `Cascade.DielectronicCaptureScheme`
-- Start here: `examples/example-Fm.jl`, dated **23-Aug-2026**
+- Start here: `examples/example-Fm.jl`, dated **27-Dec-2026**
 - Keywords: cascade, KLL
 
 ---
@@ -501,7 +499,7 @@
 
 ### Ga) Symbolic evaluation by means of special values & recursion relations of the Wigner n-j symbols.
 
-- Start here: `examples/example-Ga.jl`, dated **20-Nov-2026**
+- Start here: `examples/example-Ga.jl`, dated **21-Dec-2026**
 
 ### Gb) Symbolic simplification of Racah expressions by means of sum rules.
 
@@ -509,8 +507,7 @@
 
 ### Gc) Symbolic simplification of recoupling coefficients by means of sum rules.
 
-- Start here: `examples/example-Gc.jl`
-- Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
+- Start here: `examples/example-Gc.jl`, dated **21-Dec-2026**
 
 ### Gd) Symbolic simplification of Racah expressions including spherical harmonics and Wigner rotation matrices.
 
@@ -543,29 +540,70 @@
 
 ## I) Examples, tests & development of atomic response computations
 
-### Ib) Apply & test the StrongField module to calculate ATI energy distributions in the SFA with hydrogen-like initial states.
+### Ie) Apply & test the StrongField module's AboveThresholdIonizationScheme: the ATI comb away from threshold.
 
 - Module: `StrongField`
-- Start here: `examples/example-Ib.jl`
-- Date: **unknown/undated** -- PARKED under Rule 13 (26-Aug-2026): POSTPONED BY THE MAINTAINER UNTIL 2027, together with examples/example-Id.
-- Keywords: ATI, strong field, SFA
-- Restriction: shares the StrongField module with Id; check this branch's own date independently before trusting it.
+- Start here: `examples/example-Ie.jl`, dated **10-Dec-2026**
 
-### Ic) Apply & test the StrongField module to demonstrate the Coulomb asymmetry in ATI azimuthal angular distributions.
+### If) Apply & test the StrongField module's AboveThresholdIonizationScheme: the OPEN near-threshold question.
 
 - Module: `StrongField`
-- Start here: `examples/example-Ic.jl`
-- Date: **unknown/undated** -- PARKED under Rule 13 (26-Aug-2026): POSTPONED BY THE MAINTAINER UNTIL 2027, together with examples/example-Id.
-- Keywords: ATI, strong field, SFA
-- Restriction: shares the StrongField module with Id; check this branch's own date independently before trusting it.
+- Start here: `examples/example-If.jl`, dated **10-Dec-2026**
 
-### Id) Apply & test the StrongField module to compute in ATI photoelectron momentum distributions.   [POSTPONED until 2027]
+### Ig) Apply & test the StrongField module's AboveThresholdIonizationScheme on a REAL many-electron orbital.
 
 - Module: `StrongField`
-- Start here: `examples/example-Id.jl`
-- Date: **unknown/undated** -- PARKED under Rule 13 (26-Aug-2026): POSTPONED BY THE MAINTAINER UNTIL 2027, together with examples/example-Id.
-- Keywords: ATI, strong field, SFA
-- Restriction: explicitly marked [POSTPONED until 2027] in examples.jl itself -- do not use for a real calculation.
+- Start here: `examples/example-Ig.jl`, dated **08-Dec-2026**
+
+### Ih) Apply & test the HighHarmonics module's HighHarmonicGenerationScheme: a hydrogen-like sanity check.
+
+- Module: `HighHarmonics`
+- Start here: `examples/example-Ih.jl`, dated **10-Dec-2026**
+
+### Ii) Apply & test the HighHarmonics module's HighHarmonicGenerationScheme: a second intensity.
+
+- Module: `HighHarmonics`
+- Start here: `examples/example-Ii.jl`, dated **10-Dec-2026**
+
+### Ij) Apply & test the HighHarmonics module's HighHarmonicGenerationScheme on a REAL many-electron orbital.
+
+- Module: `HighHarmonics`
+- Start here: `examples/example-Ij.jl`, dated **09-Dec-2026**
+
+### Ik) Apply & test the HighHarmonics module's computeHarmonicSpectrum: a windowed direct-sum spectrum.
+
+- Module: `HighHarmonics`
+- Start here: `examples/example-Ik.jl`, dated **11-Dec-2026**
+
+### Il) Apply & test the StrongField module's AboveThresholdIonizationScheme: an angle-resolved ATI distribution.
+
+- Module: `StrongField`
+- Start here: `examples/example-Il.jl`, dated **11-Dec-2026**
+
+### Im) Apply & test the StrongField module's NonsequentialDoubleIonizationScheme: a classical-return+knockout sanity check.
+
+- Module: `StrongField`
+- Start here: `examples/example-Im.jl`, dated **11-Dec-2026**
+
+### In) Apply & test the StrongField module's NonsequentialDoubleIonizationScheme on a REAL many-electron orbital.
+
+- Module: `StrongField`
+- Start here: `examples/example-In.jl`, dated **12-Dec-2026**
+
+### Io) Apply & test the StrongField module's QuantumFluctuationAtiScheme: a classical-fluctuation-ensemble ATI sanity check.
+
+- Module: `StrongField`
+- Start here: `examples/example-Io.jl`, dated **12-Dec-2026**
+
+### Ip) Apply & test the StrongField module's HighOrderAboveThresholdIonizationScheme: the first real HATI run.
+
+- Module: `StrongField`
+- Start here: `examples/example-Ip.jl`, dated **12-Dec-2026**
+
+### Iq) Apply & test the HighHarmonics module's HighHarmonicGenerationScheme: the tauLookback cost mitigation.
+
+- Module: `HighHarmonics`
+- Start here: `examples/example-Iq.jl`, dated **12-Dec-2026**
 
 ---
 
@@ -615,8 +653,7 @@
 ### Ji) Apply & test the Plasma.KineticChargeBalanceScheme (kinetic population balance across several charge states, with a per-process empirical/semi-empirical/structure-based rate-treatment ladder).
 
 - Module: `Plasma.KineticChargeBalanceScheme`
-- Start here: `examples/example-Ji.jl`
-- Date: **unknown/undated** -- the branch exists and runs; nobody has yet recorded a judged date.
+- Start here: `examples/example-Ji.jl`, dated **28-Dec-2026**
 
 ---
 
@@ -795,12 +832,11 @@
 
 ### Pb) RAYLEIGH scattering: gamma + |i> --> |i> + gamma, second order over an explicit gMultiplet of intermediate levels.
 
-- Start here: `examples/example-Pb.jl`, dated **28-Aug-2026**
+- Start here: `examples/example-Pb.jl`, dated **24-Dec-2026**
 
 ### Pc) RESONANT INELASTIC scattering (RIXS): the same second order, tuned ONTO an intermediate level with a width.
 
-- Start here: `examples/example-Pc.jl`
-- Date: **unknown/undated** -- the Lorentzian IS reproduced to 0.6 %, but the absolute cross sections rest on
+- Start here: `examples/example-Pc.jl`, dated **24-Dec-2026**
 
 ### Pd) FORM-FACTOR approximation for Rayleigh and Compton: the cheap limit, and the Thomson absolute check.
 
@@ -810,6 +846,18 @@
 
 - Start here: `examples/example-Pe.jl`
 - Date: **unknown/undated** -- see the report below.
+
+### Pf) COMPTON scattering with an ejected electron, second order, for hydrogen-like ions and neon: the Compton peak.
+
+- Start here: `examples/example-Pf.jl`, dated **30-Dec-2026**
+
+### Pg) RAYLEIGH scattering of X-rays on neon and xenon with the complete spectrum, compared with tabulated scattering factors.
+
+- Start here: `examples/example-Pg.jl`, dated **29-Dec-2026**
+
+### Ph) RAYLEIGH and RAMAN scattering on an open-shell atom, carbon ^3P, compared with tabulated data and free electrons.
+
+- Start here: `examples/example-Ph.jl`, dated **29-Dec-2026**
 
 ---
 
@@ -836,6 +884,36 @@
 
 ---
 
+## S) Examples, tests & development of the inner-region R-matrix photoionization engine
+
+### Sa) Apply & test PhotoIonizationRmatrix: a density-of-states cross section from Rmatrix.jl's inner-region engine (Stages R-1 through R-7), Be^+ (1s^2 2s) -> Be^2+ (1s^2) + e-.
+
+- Start here: `examples/example-Sa.jl`
+- Date: **unknown/undated** -- see the report below.
+
+### Sb) Apply & test PhotoIonizationRmatrix: the 2s2p ^1P^o resonance of helium with two open channels, and the absolute photoionization cross section of helium, compared with published calculations.
+
+- Start here: `examples/example-Sb.jl`
+- Date: **unknown/undated** -- see the report below.
+
+### Sc) Apply & test PhotoIonizationRmatrix: the photoionization of beryllium with its 2pns ^1P^o resonances, compared with experiment and with a published R-matrix calculation.
+
+- Start here: `examples/example-Sc.jl`, dated **29-Dec-2026**
+
+### Sd) Apply & test PhotoIonizationRmatrix: the photoionization of magnesium from threshold across the 3p4s ^1P^o resonance, compared with experiment, for a frozen and for a polarized core.
+
+- Start here: `examples/example-Sd.jl`, dated **29-Dec-2026**
+
+### Se) Apply & test CloseCoupling: the photoionization of magnesium with its 3p4s and 3p5s ^1P^o resonances, computed by a CloseCoupling.Computation and compared with experiment.
+
+- Start here: `examples/example-Se.jl`, dated **30-Dec-2026**
+
+### Sf) Apply & test CloseCoupling: the photoionization of neon, with the pair correlation of the Ne^+ ion.
+
+- Start here: `examples/example-Sf.jl`, dated **31-Dec-2026**
+
+---
+
 ## V) Examples, tests & development of Mie scattering (module MieScattering)
 
 ### Va) Apply & test the MieScattering module: classical Mie-scattering coefficients and efficiency factors for a homogeneous sphere -- the nano-optics 'entrance door' (challenges-list S46).
@@ -846,4 +924,4 @@
 
 ---
 
-*Mechanically generated by `tools/buildCapabilityRegister.jl` on 07-Dec-2026 from commit `6d8288a6`. Regenerated once per MAJOR/MINOR release (`CLAUDE.md` Rule 17) -- never hand-edited in between.*
+*Mechanically generated by `tools/buildCapabilityRegister.jl` on 01-Jan-2027 from commit `58df4ba6`. Regenerated once per MAJOR/MINOR release (`CLAUDE.md` Rule 17) -- never hand-edited in between.*

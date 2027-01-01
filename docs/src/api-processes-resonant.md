@@ -44,3 +44,27 @@ Order   = [:type, :function]
 Modules = [PhotoRecombinationInterference]
 Order   = [:type, :function]
 ```
+
+##  Single-photon double ionization
+```@autodocs
+Modules = [PhotoDoubleIonization]
+Order   = [:type, :function]
+```
+
+##  Close-coupling computations
+```@autodocs
+Modules = [CloseCoupling]
+Order   = [:type, :function]
+```
+
+##  Photoionization by the R-matrix method
+```@autodocs
+Modules = [PhotoIonizationRmatrix]
+Order   = [:type, :function]
+```
+
+##  R-matrix: inner region, channels and matching
+```@autodocs
+Modules = [Rmatrix]
+Order   = [:type, :function]
+```

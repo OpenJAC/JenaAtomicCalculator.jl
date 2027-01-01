@@ -19,8 +19,8 @@ a property of one atom or ion, or of a transition between two of its states.
 
 Three consequences follow, and between them they explain most of the table below.
 
-* JAC solves **time-independent** equations. There is no driven time evolution, no pulse propagation and
-  no open-system dynamics.
+* JAC solves mostly **time-independent** equations. The time evolution in light pulses is available for a few
+  selected levels (`Liouville`), but there is no propagation of a pulse through a medium.
 * JAC describes **one** atom or ion. There is no ensemble, no optical depth and no collective behaviour.
 * JAC returns **energies, amplitudes and rates** -- in both the Coulomb and the Babushkin gauge wherever
   a gauge applies, so that a disagreement between the two is visible to you rather than hidden.
@@ -42,13 +42,19 @@ Three consequences follow, and between them they explain most of the table below
 | two-photon decay: total rate and the energy-sharing (differential) spectrum | `MultiPhotonTransition`, `TwoPhotonEmissionScheme` | |
 | the two-photon amplitude by the Green's-function route | `DalgarnoLewis.twoPhotonAmplitude` | reproduces the exact hydrogenic 2s → 1s rate, gauge-independent and box-independent; preferred over an explicit sum over states at higher nuclear charge |
 | two-photon absorption cross sections | `MultiPhotonTransition` | **see the second caveat below** |
-| photoionization, radiative recombination | `PhotoIonization`, `PhotoRecombination` | |
+| photoionization, radiative recombination | `PhotoIonization`, `PhotoRecombination` | recombination results of versions up to 0.9.0 need a correction, see the [News](news.md) |
+| photoionization with autoionizing resonances and coupled levels of the ion | `CloseCoupling`, `PhotoIonizationRmatrix` | tested for Be, Ne and Mg; Coulomb interaction only |
+| single-photon double ionization | `PhotoDoubleIonization` | `TwoActiveElectrons` for He, Be, Mg and similar ions up to Z = 20 |
+| Rayleigh, Raman, RIXS and Compton scattering of photons | `PhotonScattering` | absolute and angle-differential cross sections; independent electrons for several-electron atoms |
 | autoionization and Auger rates, dielectronic recombination | `AutoIonization`, `DielectronicRecombination` | |
 | electron-impact excitation and ionization | `ImpactExcitation`, `ImpactIonization` | |
 | decay and excitation cascades, ion and charge-state distributions | `Cascade` | |
 | twisted (vortex) light and structured beams | `Beam`, `BeamPhotoExcitation` | |
 | the two-step directional cascade correlation `W(θ)` | `AngularCorrelation` | pure or mixed multipoles; **not** polarization-sensitive |
 | statistical tensors, alignment, the density matrix of one level | `Statistical` | one level's magnetic sublevels |
+| populations and coherences of a few levels in light pulses | `Liouville` | stimulated emission, stimulated Raman scattering, transient absorption |
+| entanglement and polarization correlation of the photon pair from a two-photon decay | `PhotonPair` | concurrence, Bell (CHSH) parameter, fidelity, purity |
+| above-threshold ionization, high harmonics | `StrongField`, `HighHarmonics` | strong-field approximation; new and still under development |
 | QED estimates for few-electron and highly charged systems | `AsfSettings`, `qedModel = QedPetersburg()` or `QedSydney()` | model operators, not an ab-initio treatment |
 
 Charge states from neutral to hydrogen-like are in scope, and highly charged ions are where JAC is at its
@@ -61,7 +67,7 @@ modules were built for.
 **1. Line shapes of a driven medium -- EIT, slow or stored light, saturated absorption, four-wave mixing.**
 These are open-system, time-dependent problems in a *medium*: a density matrix with decoherence, solved
 together with field propagation and usually a Doppler average. JAC supplies the atomic constants such a
-model consumes; it does not supply the model. For the medium itself, see
+model consumes, and the density matrix of a few levels of a single atom (`Liouville`), but not the medium. For the medium itself, see
 [ElecSus](https://doi.org/10.1016/j.cpc.2014.11.023) for the susceptibility of an alkali vapour and
 [QuTiP](https://qutip.org) for the density-matrix dynamics.
 
@@ -85,13 +91,7 @@ with uncertainty estimates are already published and maintained -- see the
 [pCI package](https://arxiv.org/abs/2410.06680) behind it. JAC earns its place at higher charge states, at
 multipole orders nobody tabulates, and for quantities that are not in any database.
 
-**6. Entanglement measures of an emitted photon pair** -- a joint two-photon polarization density matrix,
-a concurrence, a Bell parameter, a polarization correlation function. These are **not implemented today**.
-JAC does store the complex two-photon amplitudes, with their relative phases, that such quantities are
-built from, so this is an addition rather than a rewrite -- but it is not there yet, and a request is the
-best way to make it happen.
-
-**7. Solids, crystals and molecules.** JAC is an atomic code. A free atom or ion, in a field if you wish,
+**6. Solids, crystals and molecules.** JAC is an atomic code. A free atom or ion, in a field if you wish,
 but not a lattice and not a bond.
 
 

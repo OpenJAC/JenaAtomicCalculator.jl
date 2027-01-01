@@ -1,6 +1,6 @@
 # Jena Atomic Calculator (JAC) for the computation of atomic representations, processes and cascades
 
-*Last update:* August, 8th, 2026
+*Last update:* January, 1st, 2027 (version 0.10.0)
 
 ---
 
@@ -61,9 +61,8 @@ and complexity. In particular, JAC is a (relativistic) electronic structure code
 interaction amplitudes, properties as well as a good number of excitation and decay processes for open-shell atoms and ions 
 across the whole periodic table. In recent years, moreover, emphasis has been placed support atomic cascade computations
 in different physical contexts as well as symbolic analysis (simplifications) of expressions from Racah's algebra.
-Some further work is done (or planned) to incorporate central features for studying atomic -- strong-field -- responses
-to external fields and particles, or the time-evolution of atoms and ions in the framework of (time-dependent) density
-matrix and Liouville equations.
+JAC also supports the time evolution of a few atomic levels in the framework of density-matrix and Liouville equations, while the
+modules for strong-field ionization and high-harmonic generation are new and still under development.
 
 A primary guiding philosophy of JAC was to develop a **general and easy-to-use toolbox for the atomic physics community**, 
 including an interface that is equally accessible for scientists working in astro and plasma physics, atomic spectroscopy,
@@ -127,33 +126,36 @@ as follows:
     rules with a (multiple) summation over dummy indices, cf. the monography by Varshalovich *et al* (1988).
 
     
-Several other *different kinds of computations* have been prepared and will support the applications of the 
-JAC toolbox but come with a rather limited implementation so far.
+Several other *different kinds of computations* are available but have been applied to fewer cases so far.
     
-8. **Atomic responses**: With this kind, we partly support computations in intense laser field; they also help 
+8. **Atomic responses**: With this kind, we partly support computations in intense laser fields (modules `StrongField`
+    and `HighHarmonics`, both new in version 0.10.0 and still under development); they also help
     analyze the response of atoms to incident beams of light pulses and particles, such as field-induced 
     ionization processes, high-harmonic generation and several others. For these responses, the detailed 
     structure of atoms and ions has not been considered much until today. A partial-wave formulation of these 
     strong-field processes enables one to clearly distinguish between contributions due to the atomic target,
     the Volkov states, or the shape and phase of the incident light.
-9. **Atomic time-evolution of statistical tensors**: We here wish to simulate the population and coherences
-    of (atomic) levels using the *Liouville equation*, when atoms and ions are irradiated by (intense) light
-    pulses. For these computations, however, we shall assume always that the level structure of the atoms is kept 
-    intact. Further (decay) processes of the excited atoms and ions can be taken into account by some *loss 
-    rate*, but without that the atoms can leave the *pre-specified space of sublevels*. In particular, we here 
-    plan to consider the interaction of atoms and ions with pulses of different shape, polarization strength 
-    and duration.
+9. **Time evolution of a few driven levels**: The module `Liouville` follows the density matrix of selected levels in one or
+    two light pulses, with decay and loss rates, for stimulated emission, stimulated Raman scattering and transient
+    absorption. The levels themselves are taken as fixed.
+10. **Close-coupling computations**: A `CloseCoupling.Computation` treats a free electron and several levels of the target ion
+    as one coupled system, so far for photoionization with autoionizing resonances by the B-spline R-matrix method.
+11. **Photon scattering**: Rayleigh, Raman, resonant-inelastic (RIXS) and Compton scattering in second order, with
+    angle-differential cross sections and the polarization of the scattered photon.
 
 
 # Installation
 
-The development version of JAC can installed installed directly in the interactive Julia REPL (Read-Eval-Print-Loop)
-Press `]` to enter the Julia package mode and type `add https://github.com/OpenJAC/JenaAtomicCalculator.jl` to install JAC.
+JAC is a registered Julia package and requires **Julia 1.12** or a later 1.x version. In the Julia REPL, press `]` to enter
+the package mode and install the latest release by
 
 ```
 julia> ]
-(@v1.10) pkg> add https://github.com/OpenJAC/JenaAtomicCalculator.jl
+(@v1.12) pkg> add JenaAtomicCalculator
 ```
+
+An earlier installation is updated by `up JenaAtomicCalculator`; the [News](news.md) tell which older results need a
+correction. The development version is obtained by `add https://github.com/OpenJAC/JenaAtomicCalculator.jl`.
 
 # Development
 
@@ -179,7 +181,7 @@ shell> julia
 Then activate the `JenaAtomicCalculator.jl` environment and install the dependancy packages of `JenaAtomicCalculator.jl`
 ```
 julia> ]                   # Change to the Julia package mode
-(@v1.10) pkg> activate .
+(@v1.12) pkg> activate .
 (JenaAtomicCalculator) pkg> instantiate     # Installs the dependancy packages of JAC
 (JenaAtomicCalculator) pkg> resolve         # Required **Only if** there is a cinflict in the dependancies
 (JenaAtomicCalculator) pkg> develop .       # Adds the current directory path to Julia local Registry
@@ -208,10 +210,9 @@ particular number in mind: it maps the scope quantity by quantity, says plainly 
 and where to look instead, and names the two caveats worth hearing from us rather than discovering.
 
 Although JAC has been designed for all atoms and ions across the periodic table, a number of limitations occur:
-* All self-consistent-field computations are based on a **local** potential. Several are available and under the
-  user's control -- core-Hartree, Kohn-Sham, Dirac-Hartree-Slater, Hartree-Slater, and the level-optimized
-  average-level (AL) and (extended) optimized-level (EOL) fields -- but none of them carries a nonlocal exchange
-  term in the SCF itself.
+* The default self-consistent field is a **local** potential (Dirac-Fock-Slater; core-Hartree, Kohn-Sham and
+  Hartree-Slater are available as well). The average-level (AL) and (extended) optimized-level (EOL) fields include
+  the full, nonlocal Dirac-Fock exchange but need more computing time, see [Self-consistent fields](scf-routes.md).
 * Continuum orbitals are generated in such a local potential of the ionic core. Exchange with the bound electrons
   **can** be included as a frozen nonlocal Dirac-Fock operator (`Continuum.Settings.includeExchange`); the
   local-potential core remains the default, and not every route switches it on.
