@@ -288,6 +288,10 @@ function Basics.computeMultipletForGreenApproach(approach::AtomicState.SingleCSF
     # (2) Compute Hamiltonian matrix with only diagonal ME with given settings; issue a message which flags are considered.
     if  asfSettings.qedModel != NoneQed()   println("   ++ No QED terms included for this Green function approach.")               end
     if  asfSettings.jjLS.makeIt             println("   ++ No jj-LS transformation included for this Green function approach.")    end
+    eeint       = asfSettings.eeInteractionCI
+    withCoulomb = typeof(eeint) in [DiagonalCoulomb, CoulombInteraction, CoulombBreit, CoulombGaunt]
+    withBreit   = typeof(eeint) in [BreitInteraction, CoulombBreit, CoulombGaunt]
+    withCoulomb  ||  withBreit  ||  error("$approach: the electron-electron interaction eeInteractionCI = $eeint is not supported.")
     potential = Nuclear.nuclearPotential(nModel, grid)
     ncsf      = length(basis.csfs);    matrix = zeros(Float64, ncsf, ncsf)
     for  (r, csf)  in enumerate(basis.csfs)
@@ -306,13 +310,13 @@ function Basics.computeMultipletForGreenApproach(approach::AtomicState.SingleCSF
         end
 
         for  coeff in wa[2]
-            if  asfSettings.coulombCI    
+            if  withCoulomb
                 me = me + coeff.V * InteractionStrength.XL_Coulomb(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
                                                                                 basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid)   end
-            if  asfSettings.breitCI
+            if  withBreit
                 me = me + coeff.V * InteractionStrength.XL_Breit(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
                                                                             basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid,
-                                                                            Basics.CoulombBreit(0.))     end
+                                                                            eeint)     end
         end
         matrix[r,r] = me
     end
@@ -336,12 +340,13 @@ end
 `Basics.computeMultipletForGreenApproach(approach::AtomicState.CoreSpaceCI, basis::Basis, nModel::Nuclear.Model, grid::Radial.Grid, 
                                             asfSettings::AsfSettings, greenSettings::GreenSettings; printout::Bool=false)`  
     ... computes the (Green channel) multiplet from the given basis with the CoreSpaceCI approach in which the electron-electron 
-        interaction is taken into account only between the bound-state orbitals.
+        interaction is taken into account only between the bound-state orbitals. An electron in an unbound orbital (orbital.energy >= 0)
+        contributes its orbital energy, i.e. the energy in the mean field in which this orbital was generated.
 """
 function Basics.computeMultipletForGreenApproach(approach::AtomicState.CoreSpaceCI, basis::Basis, nModel::Nuclear.Model, 
                                                     grid::Radial.Grid, asfSettings::AsfSettings, greenSettings::GreenSettings; printout::Bool=false)
     print("Compute a Green function multiplet in $approach approach ... ")
-    # In the SingleCSFwithoutCI, only the diagonal ME are included into the Hamiltonian matrix
+    # In the CoreSpaceCI, the e-e interaction is included for the bound-state orbitals only
     # (1) Check that all CSF have same (level) symmetry; issue an error if not
     sym = LevelSymmetry(0, Basics.plus)
     for  (r, csf)  in enumerate(basis.csfs)
@@ -350,9 +355,13 @@ function Basics.computeMultipletForGreenApproach(approach::AtomicState.CoreSpace
         end
     end
     
-    # (2) Compute Hamiltonian matrix with only diagonal ME with given settings; issue a message which flags are considered.
+    # (2) Compute Hamiltonian matrix with given settings; issue a message which flags are considered.
     if  asfSettings.qedModel != NoneQed()   println("   ++ No QED terms included for this Green function approach.")               end
     if  asfSettings.jjLS.makeIt             println("   ++ No jj-LS transformation included for this Green function approach.")    end
+    eeint       = asfSettings.eeInteractionCI
+    withCoulomb = typeof(eeint) in [CoulombInteraction, CoulombBreit, CoulombGaunt]
+    withBreit   = typeof(eeint) in [BreitInteraction, CoulombBreit, CoulombGaunt]
+    withCoulomb  ||  withBreit  ||  error("$approach: the electron-electron interaction eeInteractionCI = $eeint is not supported.")
     potential = Nuclear.nuclearPotential(nModel, grid)
     ncsf      = length(basis.csfs);    matrix = zeros(Float64, ncsf, ncsf)
     # Hermitian-symmetry shortcut (28-Jul-2026): only the UPPER triangle (r<=s) is computed -- exact, not
@@ -374,19 +383,23 @@ function Basics.computeMultipletForGreenApproach(approach::AtomicState.CoreSpace
             for  coeff in wa[1]
                 if  basis.orbitals[coeff.a].isBound   &&   basis.orbitals[coeff.b].isBound
                     me = me + coeff.T * RadialIntegrals.GrantIab(basis.orbitals[coeff.a], basis.orbitals[coeff.b], grid, potential)
+                elseif  coeff.a == coeff.b
+                    # An unbound orbital is an eigenfunction of the mean field, which already contains the screening of the nucleus.
+                    # Until 01-Jan-2027, this term was missing and all levels with an unbound electron came out at the energy of the ion.
+                    me = me + coeff.T * basis.orbitals[coeff.a].energy
                 end
             end
 
             for  coeff in wa[2]
                 if  basis.orbitals[coeff.a].isBound   &&   basis.orbitals[coeff.b].isBound   &&
                     basis.orbitals[coeff.c].isBound   &&   basis.orbitals[coeff.d].isBound
-                    if  asfSettings.coulombCI
+                    if  withCoulomb
                         me = me + coeff.V * InteractionStrength.XL_Coulomb(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
                                                                                         basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid)   end
-                    if  asfSettings.breitCI
+                    if  withBreit
                         me = me + coeff.V * InteractionStrength.XL_Breit(coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
                                                                                     basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid,
-                                                                                    Basics.CoulombBreit(0.))                                    end
+                                                                                    eeint)                                    end
                 end
             end
             matrix[r,s] = me
@@ -430,6 +443,10 @@ function Basics.computeMultipletForGreenApproach(approach::AtomicState.DampedSpa
     # (2) Compute Hamiltonian matrix with only diagonal ME with given settings; issue a message which flags are considered.
     if  asfSettings.qedModel != NoneQed()   println("   ++ No QED terms included for this Green function approach.")               end
     if  asfSettings.jjLS.makeIt             println("   ++ No jj-LS transformation included for this Green function approach.")    end
+    eeint       = asfSettings.eeInteractionCI
+    withCoulomb = typeof(eeint) in [CoulombInteraction, CoulombBreit, CoulombGaunt]
+    withBreit   = typeof(eeint) in [BreitInteraction, CoulombBreit, CoulombGaunt]
+    withCoulomb  ||  withBreit  ||  error("$approach: the electron-electron interaction eeInteractionCI = $eeint is not supported.")
     potential = Nuclear.nuclearPotential(nModel, grid)
     ncsf      = length(basis.csfs);    matrix = zeros(Float64, ncsf, ncsf);    tau = greenSettings.dampingTau
     # Hermitian-symmetry shortcut (28-Jul-2026): only the UPPER triangle (r<=s) is computed -- see
@@ -451,13 +468,13 @@ function Basics.computeMultipletForGreenApproach(approach::AtomicState.DampedSpa
             end
 
             for  coeff in wa[2]
-                if  typeof(asfSettings.eeInteraction) in [CoulombInteraction, CoulombBreit]   
+                if  withCoulomb
                     me = me + coeff.V * InteractionStrength.XL_CoulombDamped(tau, coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
                                                                                             basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid)   end
-                if  typeof(asfSettings.eeInteraction) in [BreitInteraction, CoulombBreit]
+                if  withBreit
                     me = me + coeff.V * InteractionStrength.XL_BreitDamped(tau, coeff.nu, basis.orbitals[coeff.a], basis.orbitals[coeff.b],
                                                                                             basis.orbitals[coeff.c], basis.orbitals[coeff.d], grid,
-                                                                                            asfSettings.eeInteraction)                                  end
+                                                                                            eeint)                                  end
             end
             matrix[r,s] = me
         end

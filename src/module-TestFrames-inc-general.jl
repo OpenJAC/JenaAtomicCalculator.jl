@@ -7210,6 +7210,38 @@ function testRepresentation_GreenExpansion(; short::Bool=true)
         if printTest   info(iostream, "gMultiplet.levels[1].energy $(wb[ResultKeys.GreenChannels][1].gMultiplet.levels[1].energy) != -64.080705")   end
     end
 
+    # Compare the SingleCSFwithoutCI and CoreSpaceCI approaches with relations that hold exactly, here for the 1s np (1^-) channels of
+    # helium, where all np orbitals are unbound in the mean field, and of helium-like oxygen, where all of them are bound.
+    sym = LevelSymmetry(1, Basics.minus);    grid = Radial.Grid(true)
+    greenMultiplet(Z::Float64, approach) = generate( Representation("He-like 1s^2", Nuclear.Model(Z), grid, [Configuration("1s^2")],
+                                                                    GreenExpansion(approach, Basics.DeExciteSingleElectron(), [sym], 2,
+                                                                                   GreenSettings(4, [1], 0., false, LevelSelection()))),
+                                                     output=true )[ResultKeys.GreenChannels][1].gMultiplet
+    energies(multiplet) = sort([level.energy  for level in multiplet.levels])
+    for  Z in [2., 8.]
+        full   = energies( greenMultiplet(Z, AtomicState.DampedSpaceCI()) )
+        single = energies( greenMultiplet(Z, AtomicState.SingleCSFwithoutCI()) )
+        core   = greenMultiplet(Z, AtomicState.CoreSpaceCI())
+        # The trace of the Hamiltonian matrix does not depend on the configuration interaction
+        if  abs(sum(single) - sum(full)) > 1.0e-3
+            success = false
+            if printTest   info(iostream, "SingleCSFwithoutCI, Z = $Z: sum of energies $(sum(single)) != $(sum(full))")   end
+        end
+        # Bound orbitals: full CI; unbound orbitals: energy of the 1s ion plus the orbital energy of the np electron
+        orbitals = core.levels[1].basis.orbitals;    npSubshells = [sh  for sh in core.levels[1].basis.subshells  if sh.n > 1]
+        if      all(orbitals[sh].isBound  for sh in npSubshells)    expected = full
+        elseif  any(orbitals[sh].isBound  for sh in npSubshells)    expected = zeros(length(full))
+        else
+            orb1s    = orbitals[Subshell("1s_1/2")]
+            ionEn    = RadialIntegrals.GrantIab(orb1s, orb1s, grid, Nuclear.nuclearPotential(Nuclear.Model(Z), grid))
+            expected = ionEn .+ sort([orbitals[sh].energy  for sh in npSubshells])
+        end
+        if  maximum(abs.(energies(core) .- expected)) > 1.0e-3
+            success = false
+            if printTest   info(iostream, "CoreSpaceCI, Z = $Z: energies $(energies(core)) != $expected")   end
+        end
+    end
+
     testPrint("testRepresentation_GreenExpansion()::", success)
     return(success)
 end
