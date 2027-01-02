@@ -238,6 +238,9 @@ elseif true
     #                            branch's physics is SOUND in every truncation that has been measured and still
     #                            lands about a fifth above the measurement, which is a MODEL statement.
     #
+    # NOTE, 02-Jan-2027:  the last branch of this file computes helium with TwoActiveElectrons() and agrees with the measurement;  the
+    #                            overshoot belongs to the SecondOrderSum, which is not repaired.  Do not use the values of this branch.
+    #
     # Photo-double ionization of HELIUM at 200 eV on ONE orbital set -- the same construction as branch (c) above,
     # on the one system for which a measurement exists.  This branch is the written record of priority item 6
     # (Nov-2026 numbering), which was carried for four days and is closed onto the challenges list with the
@@ -431,6 +434,48 @@ elseif true
                             processSettings = doubleSettings )
 
     wd = perform(wc)
+    #
+elseif true
+    # Last visit:  02-Jan-2027
+    # Last successful:  02-Jan-2027 ... double/single ratio within about 4 % of Samson et al. (1998) at 100-700 eV, 8 % below at 85 eV;
+    #                                   gauges within 0.1 %
+    # Photo-double ionization of helium, 1s^2 --> 2 e, by the complete solution for two active electrons.
+    # This approach needs no multiplet of intermediate levels.
+    #
+    # Results in length (Babushkin) form, with 8 energy sharings; measured: Samson et al. (Phys. Rev. A 57, 1906, 1998), taken from the data
+    # of Fig. 1 in Schneider, Chocian and Rost (arXiv:physics/0205017) and interpolated to the given photon energies:
+    #
+    #   photon energy   double ionization   double/single      measured
+    #      85 eV             5.04 kb             0.81 %             0.88 %
+    #     100 eV             8.83 kb             2.20 %             2.28 %
+    #     120 eV             7.47 kb             3.10 %             3.15 %
+    #     150 eV             4.56 kb             3.57 %             3.62 %
+    #     200 eV             2.03 kb             3.68 %             3.75 %
+    #     300 eV            0.554 kb             3.38 %             3.38 %
+    #     500 eV            0.097 kb             2.85 %             2.85 %
+    #     700 eV            0.029 kb             2.49 %             2.60 %
+    #
+    # The ratio agrees with the measured one within about 4 % at 100-700 eV but is 8 % lower at 85 eV, 6 eV above the threshold. The Coulomb
+    # form differs by less than 0.1 %. With maxL=3, the ratio changes by less than 2 %; a larger box at 85 and 200 eV or 16 sharings at 200
+    # and 500 eV change it by less than 0.3 %. The threshold of 79.01 eV agrees with experiment. The SecondOrderSum of branch (d) gives
+    # 4.7 % (Coulomb) and 13.1 % (Babushkin) at 200 eV.
+    #
+    # All photon energies of one computation share the same radial grid: slow electrons need a large box and fast electrons narrow elements.
+    # They are therefore computed in four groups; a single computation for 85-700 eV takes very long and exhausts the memory of a desktop.
+    # This branch needs about 5 GB of memory and 8 minutes.
+    grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 40.0)
+    for  photonEnergies in [ [85.], [100., 120., 150.], [200., 300.], [500., 700.] ]
+        doubleSettings = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
+                             photonEnergies=photonEnergies, NoEnergySharings=8, printBefore=true,
+                             approach=PhotoDoubleIonization.TwoActiveElectrons(maxL=5) )
+
+        wc = Atomic.Computation(Atomic.Computation(), name="He, two active electrons", grid=grid, nuclearModel=Nuclear.Model(2.),
+                                initialConfigs  = [Configuration("1s^2")],
+                                finalConfigs    = [Configuration("1s^0")],
+                                processSettings = doubleSettings )
+
+        wd = perform(wc)
+    end
     #
 end
 #
