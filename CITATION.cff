@@ -14,6 +14,8 @@ authors:
     affiliation: "Helmholtz Institute Jena & GSI Helmholtz Centre for Heavy Ion Research"
 version: "0.10.0"
 date-released: "2027-01-01"
+# This DOI stands for all versions and always leads to the newest one; Zenodo gives each version its own DOI as well.
+doi: "10.5281/zenodo.25892999"
 url: "https://github.com/OpenJAC/JenaAtomicCalculator.jl"
 license: MIT
 keywords:

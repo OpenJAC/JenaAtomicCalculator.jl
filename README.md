@@ -161,6 +161,13 @@ If you use JAC in published work, please cite the reference article:
 > Comput. Phys. Commun. **240**, 1–14 (2019).
 > DOI: [10.1016/j.cpc.2019.01.012](https://doi.org/10.1016/j.cpc.2019.01.012)
 
+Please cite also the software itself, which is archived at Zenodo:
+
+> DOI (all versions): [10.5281/zenodo.25892999](https://doi.org/10.5281/zenodo.25892999)
+
+This DOI always leads to the newest version. Each release since 0.10.0 has in addition its own DOI, listed on the same
+page; please use that one to name the version with which your results were obtained.
+
 A `CITATION.cff` file is included in this repository; GitHub displays a *Cite this repository*
 button in the sidebar that formats the citation automatically.
 
