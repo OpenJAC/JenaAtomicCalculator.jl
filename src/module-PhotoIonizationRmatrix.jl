@@ -544,6 +544,36 @@ end
 
 
 """
+`PhotoIonizationRmatrix.computeDipoleCoefficients(initialLevel::Level, finalSymmetry::Basics.LevelSymmetry, basis::Basis,
+                                                  multipole::Basics.EmMultipole)`
+    ... computes, for each CSF of the final states in `basis`, the coefficients of the one-electron matrix elements in its absorption
+        amplitude from `initialLevel`, summed over all CSF of this level. They contain the normalization of `PhotoEmission.amplitude` and
+        depend neither on the gauge nor on the photon energy. The CSF are distributed over all threads. An
+        `Array{Dict{Tuple{Subshell,Subshell},Float64},1}` is returned with one dictionary per final CSF, whose keys are the subshells of
+        the initial level and of the final state.
+"""
+function computeDipoleCoefficients(initialLevel::Level, finalSymmetry::Basics.LevelSymmetry, basis::Basis, multipole::Basics.EmMultipole)
+    subshells = Basics.merge(basis.subshells, initialLevel.basis.subshells)
+    iLevel    = initialLevel.basis.subshells == subshells   ?   initialLevel   :   Level(initialLevel, subshells)
+    fBasis    = basis.subshells              == subshells   ?   basis          :   Basis(basis, subshells)
+    operator  = SpinAngular.OneParticleOperator(multipole.L, Basics.multipoleParity(multipole))
+    active    = findall( csf -> LevelSymmetry(csf.J, csf.parity) == LevelSymmetry(iLevel.J, iLevel.parity), iLevel.basis.csfs )
+
+    coefficients = [ Dict{Tuple{Subshell,Subshell},Float64}()   for  csf in fBasis.csfs ]
+    Threads.@threads  for  r  in  eachindex(fBasis.csfs)
+        csff = fBasis.csfs[r]
+        LevelSymmetry(csff.J, csff.parity) == finalSymmetry   ||   continue
+        for  s in active,  coeff in SpinAngular.computeCoefficients(operator, iLevel.basis.csfs[s], csff, subshells)
+            weight = iLevel.mc[s] * coeff.T * sqrt( (Basics.twice(iLevel.J) + 1) / (Basics.subshell_2j(coeff.a) + 1) )
+            coefficients[r][(coeff.a, coeff.b)] = get(coefficients[r], (coeff.a, coeff.b), 0.) + weight
+        end
+    end
+
+    return( coefficients )
+end
+
+
+"""
 `PhotoIonizationRmatrix.computePoleAmplitudes(initialLevel::Level, finalSymmetry::Basics.LevelSymmetry, inner::NamedTuple,
                                               photonEnergies::Array{Float64,1}, multipole::Basics.EmMultipole, nm::Nuclear.Model,
                                               grid::Radial.Grid; coreExchange::Bool=false,
@@ -552,8 +582,12 @@ end
         the photon energy. They are calculated for the individual CSF at the lowest, middle and highest of the given photon energies,
         and by quadratic interpolation in between; for a single photon energy, there is no interpolation. With `coreExchange`, the
         exchange with the closed subshells is included in the Coulomb gauge (`computeCoreExchangeAmplitude`), and with
-        `corePolarization` the dipole moment of the core in both gauges (`computeCorePolarizationAmplitude`). A function
-        `(gauge::EmGauge, omega::Float64) -> amplitudes::Vector{ComplexF64}` is returned, with one amplitude per pole.
+        `corePolarization` the dipole moment of the core in both gauges (`computeCorePolarizationAmplitude`).
+
+        The angular coefficients (`computeDipoleCoefficients`) are computed only once for both gauges and all photon energies, and each
+        one-electron matrix element only once per gauge and photon energy. The amplitudes are those of `PhotoEmission.amplitude` and of the
+        two functions above, apart from rounding. A function `(gauge::EmGauge, omega::Float64) -> amplitudes::Vector{ComplexF64}` is
+        returned, with one amplitude per pole.
 """
 function computePoleAmplitudes(initialLevel::Level, finalSymmetry::Basics.LevelSymmetry, inner::NamedTuple,
                                photonEnergies::Array{Float64,1}, multipole::Basics.EmMultipole, nm::Nuclear.Model, grid::Radial.Grid;
@@ -561,24 +595,34 @@ function computePoleAmplitudes(initialLevel::Level, finalSymmetry::Basics.LevelS
     low, high = extrema(photonEnergies)
     nodes     = high - low < 1.0e-6 * high   ?   [low]   :   [low, (low + high)/2, high]
     vectors   = reduce(hcat, inner.eigen.vectors)
-    basis     = inner.basis;    M = AngularM64(finalSymmetry.J.num//finalSymmetry.J.den)
+    basis     = inner.basis;    iOrbitals = initialLevel.basis.orbitals
     exchanged = coreExchange  ?  generateExchangeOrbitals(initialLevel, basis, multipole, nm, grid, corePolarization)  :  nothing
+
+    coefficients = computeDipoleCoefficients(initialLevel, finalSymmetry, basis, multipole)
+    pairs        = collect( union(Set{Tuple{Subshell,Subshell}}(), keys.(coefficients)...) )
+
+    # The amplitudes of all final CSF with the given orbitals of the initial level and of the final states. As in PhotoEmission.amplitude,
+    # the absorption amplitude is the complex conjugate of that of the emission with exchanged levels.
+    function csfAmplitudes(gauge, omega, initialOrbitals, finalOrbitals)
+        strengths = zeros(ComplexF64, length(pairs))
+        Threads.@threads  for  i  in  eachindex(pairs)
+            orbi = initialOrbitals[pairs[i][1]];    orbf = finalOrbitals[pairs[i][2]]
+            strengths[i] = conj( InteractionStrength.MabEmission(multipole, gauge, omega, orbf, orbi, grid; orientation=-1.0) )
+            if  corePolarization.doApply
+                strengths[i] = strengths[i] + InteractionStrength.MabCorePolarization(multipole, gauge, omega, orbf, orbi, grid,
+                                                                                      corePolarization; orientation=-1.0)
+            end
+        end
+        strengthOf = Dict( zip(pairs, strengths) )
+        return( ComplexF64[ sum( weight * strengthOf[pair]   for  (pair, weight) in cs; init=ComplexF64(0.) )   for  cs in coefficients ] )
+    end
 
     amplitudes = Dict{Tuple{EmGauge,Int64},Vector{ComplexF64}}()
     for  gauge in (Coulomb, Babushkin),  (n, omega) in enumerate(nodes)
-        ampCsf = zeros(ComplexF64, length(basis.csfs))
-        for  (r, csf)  in  enumerate(basis.csfs)
-            csfBasis  = ManyElectron.Basis(true, basis.NoElectrons, basis.subshells, [csf], Subshell[], basis.orbitals)
-            level     = Level(finalSymmetry.J, M, finalSymmetry.parity, r, initialLevel.energy + omega, 0., true, csfBasis, [1.0])
-            ampCsf[r] = PhotoEmission.amplitude(Absorption(), multipole, gauge, omega, level, initialLevel, grid)
-            if  coreExchange   &&   gauge == Coulomb
-                ampCsf[r] = ampCsf[r] + computeCoreExchangeAmplitude(level, initialLevel, exchanged, multipole, omega, corePolarization,
-                                                                     grid)
-            end
-            if  corePolarization.doApply
-                ampCsf[r] = ampCsf[r] + computeCorePolarizationAmplitude(level, initialLevel, multipole, gauge, omega, corePolarization,
-                                                                         grid)
-            end
+        ampCsf = csfAmplitudes(gauge, omega, iOrbitals, basis.orbitals)
+        if  coreExchange   &&   gauge == Coulomb
+            ampCsf = ampCsf + ( csfAmplitudes(Babushkin, omega, iOrbitals, exchanged.final) -
+                                csfAmplitudes(Babushkin, omega, exchanged.initial, basis.orbitals) ) / omega
         end
         amplitudes[(gauge, n)] = transpose(vectors) * ampCsf
     end
