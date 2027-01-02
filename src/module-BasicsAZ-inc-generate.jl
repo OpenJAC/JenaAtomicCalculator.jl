@@ -873,6 +873,44 @@ end
 
 
 """
+`BasicsAZ.checkGreenFieldIsSupported(scField::Basics.AbstractScField)`
+    ... raises an error if the orbitals of a Green expansion cannot be generated in the given field. They are the eigenfunctions of one
+        local potential, and this is available for the DFSField, HSField and NuclearField. Nothing is returned.
+"""
+function checkGreenFieldIsSupported(scField::Basics.AbstractScField)
+    if  typeof(scField) in [Basics.DFSField, Basics.HSField, Basics.NuclearField]     return( nothing )    end
+    error("\n\nBasics.generate(::GreenExpansion): GreenSettings.scField = $scField cannot be used to generate a Green expansion.\n"    *
+          ">>> All orbitals of the Green space are generated in one local potential; the $(nameof(typeof(scField))) provides none that " *
+          "belongs to a self-consistent field.\n"                                                                                        *
+          ">>> Use Basics.DFSField(), Basics.HSField() or Basics.NuclearField(), or supply your own set of orbitals by means of "        *
+          "orbitalSource = Basics.GivenOrbitals(orbitals) in the Representation.\n")
+end
+
+
+
+"""
+`BasicsAZ.computeGreenPotential(scField::Basics.AbstractScField, grid::Radial.Grid, basis::Basis)`
+    ... computes the electronic part of the local potential in which the orbitals of a Green expansion are generated, for the given field
+        and the mean occupation of the reference basis. It is zero for a NuclearField and also for a single electron, for which
+        SelfConsistent.performSCF() replaces any mean field by the NuclearField, since an electron does not repel itself.
+        A potential::Radial.Potential is returned.
+"""
+function computeGreenPotential(scField::Basics.AbstractScField, grid::Radial.Grid, basis::Basis)
+    if      scField isa Basics.NuclearField  ||  basis.NoElectrons == 1
+        return( Radial.Potential("zero", zeros(length(grid.r)), grid) )
+    elseif  scField isa Basics.DFSField
+        return( Basics.computePotential(scField, grid, basis) )
+    else
+        # The same mean level as in SelfConsistent.solveMeanFieldBasis(), so that the potential is the one of the SCF
+        weights = [Basics.twice(csf.J) + 1.0  for csf in basis.csfs];    weights = weights / sqrt( sum(weights.^2) )
+        level   = Level( AngularJ64(0), AngularM64(0), Basics.plus, 0, -1., 0., true, basis, weights)
+        return( Basics.computePotential(scField, grid, level) )
+    end
+end
+
+
+
+"""
 `Basics.generate(repType::AtomicState.GreenExpansion, rep::AtomicState.Representation; output::Bool=false)`
     ... to generate a Green (function) expansion for a given approach and excitation scheme of the electron, based on the reference
         configurations of rep, a list of level symmetries and the given settings; all relevant intermediate and final results are
@@ -902,17 +940,12 @@ function Basics.generate(repType::AtomicState.GreenExpansion, rep::AtomicState.R
     # So the SCF, the potential and the spectrum are all skipped, and the given orbitals are used directly.
     frozenOrbitals = BasicsAZ.representationOrbitals(rep, "GreenExpansion")
     if  isnothing(frozenOrbitals)
+        BasicsAZ.checkGreenFieldIsSupported(settings.scField)
         asfSettings   = AsfSettings(AsfSettings(); scField=settings.scField)
         refMultiplet  = SelfConsistent.performSCF(rep.refConfigs, nModel, rep.grid, asfSettings; printout=true)
         refBasis      = refMultiplet.levels[1].basis
         nuclearPot    = Nuclear.nuclearPotential(nModel, rep.grid)
-        # A NuclearField carries no electronic part at all; adding a DFS screening term on top of it would silently
-        # reintroduce the very mismatch this field exists to remove.
-        if  typeof(settings.scField) == Basics.NuclearField
-            electronicPot = Radial.Potential("zero", zeros(length(rep.grid.r)), rep.grid)
-        else
-            electronicPot = Basics.computePotential(Basics.DFSField(1.0), rep.grid, refBasis)
-        end
+        electronicPot = BasicsAZ.computeGreenPotential(settings.scField, rep.grid, refBasis)
         meanPot       = Basics.add(nuclearPot, electronicPot)
     end
     

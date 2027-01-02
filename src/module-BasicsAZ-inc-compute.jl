@@ -715,7 +715,7 @@ function Basics.computePotential(scField::Basics.DFSField, grid::Radial.Grid, ba
     # rhot is EXACTLY zero past rhoMtp (item 7); see AaDFSField above for the ykOnGrid identity this uses.
     wb = Bsplines.ykOnGrid(0, rhot, 1, rhoMtp, npoints, grid)
     for i = 1:npoints
-        wb[i] = wb[i] - (3 /(4*pi^2 * grid.r[i]^2) * rhot[i])^(1/3)
+        wb[i] = wb[i] - (3 /(4*pi^2 * grid.r[i]^2) * rhot[i])^(1/3) * scField.strength
     end
     # Define the potential with regard to Z(r)
     for i = 2:npoints    wb[i] = - wb[i] * grid.r[i]   end;    wb[1] = 0.

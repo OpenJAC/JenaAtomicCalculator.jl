@@ -7242,6 +7242,34 @@ function testRepresentation_GreenExpansion(; short::Bool=true)
         end
     end
 
+    # The orbitals of the Green expansion must be those of the self-consistent field that is requested by GreenSettings.scField; a single
+    # electron does not repel itself in any of these fields. All other fields are refused.
+    greenSettings = GreenSettings(3, [0, 1], 0., false, LevelSelection())
+    greenRep(config::String, nm::Nuclear.Model, sym::LevelSymmetry, field) =
+        Representation(config, nm, grid, [Configuration(config)],
+                       GreenExpansion(AtomicState.DampedSpaceCI(), Basics.DeExciteSingleElectron(), [sym], 2,
+                                      GreenSettings(greenSettings, scField=field)))
+    for  (config, nm, sym) in [("1s^2 2s^2 2p^6", Nuclear.Model(10.), LevelSymmetry(1, Basics.minus)),
+                               ("1s", Nuclear.Model(1.0, PointNucleus()), LevelSymmetry(1//2, Basics.minus))],
+         field in [Basics.DFSField(), Basics.DFSField(0.7), Basics.HSField(), Basics.NuclearField()]
+        orbitals     = generate(greenRep(config, nm, sym, field), output=true)[ResultKeys.GreenChannels][1].gMultiplet.levels[1].basis.orbitals
+        scfMultiplet = SelfConsistent.performSCF([Configuration(config)], nm, grid, AsfSettings(AsfSettings(), scField=field); printout=false)
+        for  (sh, orbital) in scfMultiplet.levels[1].basis.orbitals
+            if  abs(orbitals[sh].energy - orbital.energy) > 1.0e-6
+                success = false
+                if printTest   info(iostream, "$config, $field, $sh: orbital energy $(orbitals[sh].energy) != $(orbital.energy)")   end
+            end
+        end
+    end
+    for  field in [Basics.ALField(), Basics.EOLField(), Basics.KSField()]
+        isRefused = try   generate(greenRep("1s^2", Nuclear.Model(10.), sym, field), output=true);   false
+                    catch err   occursin("GreenSettings.scField", sprint(showerror, err))   end
+        if  !isRefused
+            success = false
+            if printTest   info(iostream, "GreenSettings.scField = $field is not refused.")   end
+        end
+    end
+
     testPrint("testRepresentation_GreenExpansion()::", success)
     return(success)
 end

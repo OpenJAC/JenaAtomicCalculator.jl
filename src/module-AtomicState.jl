@@ -1394,7 +1394,8 @@ struct         DampedSpaceCI       <:  AtomicState.AbstractGreenApproach   end
     + printBefore              ::Bool             ... True if a short overview is to be printed before. 
     + levelSelection           ::LevelSelection   ... Specifies the selected levels, if any.
     + scField                  ::AbstractScField
-        ... the self-consistent field in which the Green space is generated.
+        ... the self-consistent field in which the Green space is generated: a DFSField(), HSField() or NuclearField(); any other
+            field is refused. The field is not used if the orbitals are given by means of Representation.orbitalSource.
 
         WHY THIS FIELD EXISTS (added 07-Aug-2026). A Green expansion is used as the INTERMEDIATE spectrum of a
         second-order calculation, and gauge invariance there requires the intermediate states to be eigenstates
