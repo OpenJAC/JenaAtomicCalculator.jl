@@ -366,22 +366,28 @@ end
     + corePolarizability      ::Float64                 ... Static dipole polarizability [a.u.] of the core; 0. omits the core polarization.
     + polarizationRadius      ::Float64                 ... Cutoff radius [a.u.] of the polarization potential; it should be chosen such
                                                             that the ionization energy of the singly-charged ion agrees with experiment.
+    + checkMemory             ::Bool                    ... True, if the computation is stopped before it starts when its estimated memory
+                                                            is not available; false to try it nevertheless.
+
+        Photon energies that need very different radial grids are computed in groups, each with its own grid.
 """
 struct  TwoActiveElectrons  <:  AbstractDoubleIonizationApproach
     maxL                      ::Int64
     boxRadius                 ::Float64
     corePolarizability        ::Float64
     polarizationRadius        ::Float64
+    checkMemory               ::Bool
 end
 
 
 """
 `PhotoDoubleIonization.TwoActiveElectrons(; maxL::Int64=5, boxRadius::Float64=0., corePolarizability::Float64=0.,
-                                            polarizationRadius::Float64=1.)`
+                                            polarizationRadius::Float64=1., checkMemory::Bool=true)`
     ... constructor for the default values and for selecting individual parameters.
 """
-function TwoActiveElectrons(; maxL::Int64=5, boxRadius::Float64=0., corePolarizability::Float64=0., polarizationRadius::Float64=1.)
-    TwoActiveElectrons(maxL, boxRadius, corePolarizability, polarizationRadius)
+function TwoActiveElectrons(; maxL::Int64=5, boxRadius::Float64=0., corePolarizability::Float64=0., polarizationRadius::Float64=1.,
+                              checkMemory::Bool=true)
+    TwoActiveElectrons(maxL, boxRadius, corePolarizability, polarizationRadius, checkMemory)
 end
 
 

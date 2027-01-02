@@ -120,12 +120,11 @@ end
 
 
 """
-`PhotoDoubleIonization.generateRadialSpace(Z::Float64, charge::Float64, lMax::Int64, boxRadius::Float64, maxEnergy::Float64)`
-    ... to generate the radial basis for a nucleus with charge Z and an ion with the given charge. The elements grow with r until their
-        width resolves an electron with maxEnergy [Hartree]; a space::RadialSpace is returned.
+`PhotoDoubleIonization.generateElements(Z::Float64, charge::Float64, boxRadius::Float64, maxEnergy::Float64)`
+    ... to determine the edges of the radial elements, see generateRadialSpace(); a tuple (edges::Array{Float64,1}, noInner::Int64) is
+        returned, where noInner is the number of elements within the box.
 """
-function generateRadialSpace(Z::Float64, charge::Float64, lMax::Int64, boxRadius::Float64, maxEnergy::Float64)
-    n = 11;     angle = 30*pi/180;      x, w, D = lobattoElement(n)
+function generateElements(Z::Float64, charge::Float64, boxRadius::Float64, maxEnergy::Float64)
     # Eleven points resolve a phase of about 6 within one element
     maxWidth = min(5. / charge, 6. / sqrt(2*maxEnergy))
     edges    = [0.];    width = 0.8 / Z
@@ -134,6 +133,19 @@ function generateRadialSpace(Z::Float64, charge::Float64, lMax::Int64, boxRadius
     append!(edges, range(edges[end], boxRadius, length=noOuter+1)[2:end])
     noInner  = length(edges) - 1
     append!(edges, boxRadius .+ [3., 8., 16., 28., 45.] .* (2. / charge))
+
+    return( edges, noInner )
+end
+
+
+"""
+`PhotoDoubleIonization.generateRadialSpace(Z::Float64, charge::Float64, lMax::Int64, boxRadius::Float64, maxEnergy::Float64)`
+    ... to generate the radial basis for a nucleus with charge Z and an ion with the given charge. The elements grow with r until their
+        width resolves an electron with maxEnergy [Hartree]; a space::RadialSpace is returned.
+"""
+function generateRadialSpace(Z::Float64, charge::Float64, lMax::Int64, boxRadius::Float64, maxEnergy::Float64)
+    n = 11;     angle = 30*pi/180;      x, w, D = lobattoElement(n)
+    edges, noInner = generateElements(Z, charge, boxRadius, maxEnergy)
     noElements = length(edges) - 1;     N = noElements*(n-1) + 1
     r = zeros(ComplexF64, N);    wt = zeros(ComplexF64, N);    T = zeros(ComplexF64, N, N);    G = zeros(ComplexF64, N, N)
     for  e = 1:noElements
@@ -485,6 +497,93 @@ end
 
 
 """
+`PhotoDoubleIonization.determineBoxRadius(approach::TwoActiveElectrons, charge::Float64, minEnergy::Float64)`
+    ... to determine the radius of the box for two free electrons with the total energy minEnergy [Hartree]; slow electrons need a large
+        box. The value of approach.boxRadius is taken if it is given; a value::Float64 is returned.
+"""
+function determineBoxRadius(approach::TwoActiveElectrons, charge::Float64, minEnergy::Float64)
+    if  approach.boxRadius > 0.    return( approach.boxRadius )    end
+    return( 120. / charge * clamp(charge / sqrt(8*minEnergy), 1/3, 1.) )
+end
+
+
+"""
+`PhotoDoubleIonization.determineGridSize(approach::TwoActiveElectrons, Z::Float64, charge::Float64, minEnergy::Float64, maxEnergy::Float64)`
+    ... to determine the number of radial functions of a grid that serves all total energies [Hartree] of the two free electrons between
+        minEnergy and maxEnergy; a value::Int64 is returned.
+"""
+function determineGridSize(approach::TwoActiveElectrons, Z::Float64, charge::Float64, minEnergy::Float64, maxEnergy::Float64)
+    edges, noInner = generateElements(Z, charge, determineBoxRadius(approach, charge, minEnergy), maxEnergy)
+    return( 10 * (length(edges) - 1) - 1 )
+end
+
+
+"""
+`PhotoDoubleIonization.groupEnergies(approach::TwoActiveElectrons, Z::Float64, charge::Float64, energies::Array{Float64,1})`
+    ... to group the total energies [Hartree] of the two free electrons such that each group can share one radial grid. Slow electrons need
+        a large box and fast electrons narrow elements, and both together a much larger grid than each of them alone. Neighboured energies
+        are put together as long as the common grid is at most 20 % larger than the smallest grid of a single energy in this group. An
+        Array{Array{Int64,1},1} with the indices of the energies in each group is returned.
+"""
+function groupEnergies(approach::TwoActiveElectrons, Z::Float64, charge::Float64, energies::Array{Float64,1})
+    groups = Array{Int64,1}[];     smallest = 0
+    for  i in sortperm(energies)
+        single = determineGridSize(approach, Z, charge, energies[i], energies[i])
+        if  length(groups) > 0  &&
+            determineGridSize(approach, Z, charge, energies[groups[end][1]], energies[i]) <= 1.2 * min(smallest, single)
+            push!(groups[end], i);     smallest = min(smallest, single)
+        else
+            push!(groups, [i]);        smallest = single
+        end
+    end
+
+    return( groups )
+end
+
+
+"""
+`PhotoDoubleIonization.estimateMemory(approach::TwoActiveElectrons, Z::Float64, charge::Float64, minEnergy::Float64, maxEnergy::Float64)`
+    ... to estimate the memory [GB] of a computation with one grid for all total energies [Hartree] of the two free electrons between
+        minEnergy and maxEnergy. All steps of the iterative solution are kept, and their number increases for a large box and slow
+        electrons; it has been fitted to computations for helium with 13 to 80 steps. This is a lower limit, since Julia may use two to
+        three times more as long as memory is free. A value::Float64 is returned.
+"""
+function estimateMemory(approach::TwoActiveElectrons, Z::Float64, charge::Float64, minEnergy::Float64, maxEnergy::Float64)
+    boxRadius  = determineBoxRadius(approach, charge, minEnergy)
+    noSteps    = min(120., 12. + 0.23 * charge * boxRadius * (minEnergy / charge^2)^(-0.3))
+    noPairs    = 2 * approach.maxL
+    noMatrices = (approach.maxL + 1)^2 + noPairs^2 + 50 + noPairs * (noSteps + 12)
+
+    return( 1.3 * noMatrices * 16. * determineGridSize(approach, Z, charge, minEnergy, maxEnergy)^2 / 2^30 )
+end
+
+
+"""
+`PhotoDoubleIonization.checkMemory(approach::TwoActiveElectrons, memory::Float64, available::Float64)`
+    ... to check that the estimated memory [GB] is available; an error is raised otherwise, before the computation starts, unless this check
+        is switched off by approach.checkMemory = false. Nothing is returned.
+"""
+function checkMemory(approach::TwoActiveElectrons, memory::Float64, available::Float64)
+    if  memory <= available  ||  !approach.checkMemory    return( nothing )    end
+    toGB(x) = @sprintf("%.1f", x)
+    error("\n\nPhotoDoubleIonization with TwoActiveElectrons(): STOPPED before the computation, since it needs at least " *
+          "$(toGB(memory)) GB of memory, but only $(toGB(available)) GB are available.\n"                              *
+          ">>> Reduce maxL = $(approach.maxL) or boxRadius, omit the lowest photon energy, or close other programs.\n" *
+          ">>> Use  checkMemory = false  in TwoActiveElectrons(..) in order to try it nevertheless.\n")
+end
+
+
+"""
+`PhotoDoubleIonization.availableMemory()`
+    ... to determine the memory [GB] that is available for a computation. The free memory is known reliably only for Linux; 70 % of the
+        total memory are assumed otherwise. A value::Float64 is returned.
+"""
+function availableMemory()
+    return( (Sys.islinux()  ?  Sys.free_memory()  :  0.7 * Sys.total_memory()) / 2^30 )
+end
+
+
+"""
 `PhotoDoubleIonization.computeLines(approach::TwoActiveElectrons, finalMultiplet::Multiplet, initialMultiplet::Multiplet,
                                     nm::Nuclear.Model, grid::Radial.Grid, settings::PhotoDoubleIonization.Settings)`
     ... to compute the cross sections by solving the equation of two active electrons. The levels of the two multiplets only select the
@@ -505,66 +604,93 @@ function computeLines(approach::TwoActiveElectrons, finalMultiplet::Multiplet, i
                 error("PhotoDoubleIonization with TwoActiveElectrons(): only the lowest level 0+ can be ionized, but level " *
                       "$(iLevel.index) was selected.")
         end
-        threshold = fLevel.energy - iLevel.energy;      excess = [omega - threshold  for omega in omegas  if  omega > threshold]
-        if  length(excess) == 0
+        threshold = fLevel.energy - iLevel.energy;      indices = [i  for i = 1:length(omegas)  if  omegas[i] > threshold]
+        if  length(indices) == 0
             println(">> No photon energy lies above the threshold $(toUser(threshold)) of line $(iLevel.index) - $(fLevel.index).")
             continue
         end
-        # The grid serves all photon energies: fast electrons need narrow elements, slow electrons a large box
-        charge    = nm.Z - fLevel.basis.NoElectrons
-        boxRadius = approach.boxRadius > 0. ? approach.boxRadius : 120. / charge * clamp(charge / sqrt(8*minimum(excess)), 1/3, 1.)
-        space     = generateRadialSpace(nm.Z, charge, approach.maxL, boxRadius, maximum(excess))
-        hamiltonian, coreEnergies, coreEnergy = generateActiveHamiltonian(coreShells, nm.Z, approach, space)
-        ionStates = lowestStates(hamiltonian.free[1], 1);       eIon, cIon = ionStates[1]
-        field     = Diagonal(directPotential(cIon, space))
-        free      = [Spectrum(h)  for h in hamiltonian.free]
-        # The slow electron shields the core for electron 1; this is only a start since the full interaction is iterated to convergence
-        shielded  = [Spectrum(h + Q * field * Q)  for (h, Q) in zip(hamiltonian.free, hamiltonian.projectors)]
-        V0        = generateRepulsion(0, space);      V1 = generateRepulsion(1, space)
-        E0, Psi0  = generateInitialState(free, V0, cIon, eIon, space)
-        coreName  = isempty(coreShells) ? "(none)" : join(string.(coreShells), " ")
-        println("\n>> Two active electrons outside the core $coreName with charge $charge, maxL = $(approach.maxL), box radius = " *
-                "$(@sprintf("%.1f", boxRadius)) a.u. and $(length(space.r)) radial functions:")
-        println(">>   total energy of the core:                   $(@sprintf("%.5f", coreEnergy)) a.u.")
-        println(">>   ionization energy of the singly-charged ion: $(toUser(-eIon))")
-        println(">>   threshold for double ionization:            $(toUser(-E0))  ... from the given levels: $(toUser(threshold))")
-        if  settings.printBefore    PhotoDoubleIonization.displaySharings(stdout, omegas, E0, settings)    end
-        for  omega in omegas
-            E = omega + E0
-            if  E <= 0.
-                println(">>   photon energy $(toUser(omega)) lies below the threshold for double ionization and is omitted.")
-                continue
-            end
-            for  (sh, energy)  in  coreEnergies
-                if  omega > -energy
-                    println(">>   WARNING: the photon energy $(toUser(omega)) can also ionize the core shell $sh, which is not included.")
-                end
-            end
-            eSharings = Basics.determineEnergySharings(E, settings.NoEnergySharings);        dcs = Dict{EmGauge,Array{Float64,1}}()
-            alpha     = Defaults.getDefaults("alpha");                                       total = Dict{EmGauge,Float64}()
-            for  gauge in [Basics.Coulomb, Basics.Babushkin]
-                D1    = applyDipole(gauge, hamiltonian, V0, V1, Psi0, space)
-                green = F -> applyGreen(E, shielded, free, V1.pairs, F)
-                shift = F -> addScaled(-1., applyRepulsion(V1, F), [field * f  for f in F])
-                F     = solveLinear(X -> addScaled(-1., X, green(shift(X))), green(D1))
-                Psi   = [F[i] + transpose(F[findfirst(==((lb,la)), V1.pairs)])  for (i, (la,lb)) in enumerate(V1.pairs)]
-                factor       = gauge == Basics.Babushkin ? omega : 1/omega
-                # The absorption by both electrons is twice that of electron 1. The differential cross section refers to the full range of
-                # epsilon1, so that the total cross section is one half of its integral, as for the second-order sum.
-                total[gauge] = -8*pi * alpha * factor * imag(bilinear(D1, Psi))
-                dcs[gauge]   = [8*pi^2 * alpha * factor * emissionStrength(es[1], es[2], Psi, V1, hamiltonian, space)  for es in eSharings]
-            end
-            sharings  = PhotoDoubleIonization.Sharing[]
-            for  (i, es)  in  enumerate(eSharings)
-                differentialCs = EmProperty(dcs[Basics.Coulomb][i], dcs[Basics.Babushkin][i])
-                push!(sharings, PhotoDoubleIonization.Sharing(omega, es[1], es[2], es[3], differentialCs,
-                                                              PhotoDoubleIonization.PartialWavePair[]))
-            end
-            crossSection = EmProperty(0., 0.)
-            for  sh in sharings    crossSection = crossSection + 0.5 * sh.weight * sh.differentialCs    end
-            single    = EmProperty(total[Basics.Coulomb] - crossSection.Coulomb, total[Basics.Babushkin] - crossSection.Babushkin)
-            push!(newLines, PhotoDoubleIonization.Line(iLevel, fLevel, omega, crossSection, single, sharings))
+        charge    = nm.Z - fLevel.basis.NoElectrons;    energies = omegas[indices] .- threshold
+        groups    = groupEnergies(approach, nm.Z, charge, energies)
+        memory    = maximum( estimateMemory(approach, nm.Z, charge, extrema(energies[group])...)  for group in groups )
+        available = availableMemory()
+        println("\n>> Two active electrons: $(length(energies)) photon energies are computed on $(length(groups)) radial grid(s); " *
+                "at least $(@sprintf("%.1f", memory)) GB of memory are needed, $(@sprintf("%.1f", available)) GB are available.")
+        checkMemory(approach, memory, available)
+        lines     = PhotoDoubleIonization.Line[]
+        for  group in groups
+            append!(lines, computeLinesOnGrid(approach, iLevel, fLevel, coreShells, omegas[indices[group]], nm, settings))
         end
+        # Return the lines in the sequence of the given photon energies
+        for  i in indices    append!(newLines, splice!(lines, findall(line -> line.photonEnergy == omegas[i], lines)))    end
+    end
+
+    return( newLines )
+end
+
+
+"""
+`PhotoDoubleIonization.computeLinesOnGrid(approach::TwoActiveElectrons, iLevel::Level, fLevel::Level, coreShells::Array{Shell,1},
+                                          omegas::Array{Float64,1}, nm::Nuclear.Model, settings::PhotoDoubleIonization.Settings)`
+    ... to compute the cross sections of one line for all photon energies omegas [Hartree] with the same radial grid, cf. groupEnergies().
+        An Array{PhotoDoubleIonization.Line,1} is returned.
+"""
+function computeLinesOnGrid(approach::TwoActiveElectrons, iLevel::Level, fLevel::Level, coreShells::Array{Shell,1},
+                            omegas::Array{Float64,1}, nm::Nuclear.Model, settings::PhotoDoubleIonization.Settings)
+    newLines  = PhotoDoubleIonization.Line[];           threshold = fLevel.energy - iLevel.energy
+    toUser(energy) = @sprintf("%.4f ", Defaults.convertUnits("energy: from atomic", energy)) * TableStrings.inUnits("energy")
+    charge    = nm.Z - fLevel.basis.NoElectrons
+    boxRadius = determineBoxRadius(approach, charge, minimum(omegas) - threshold)
+    space     = generateRadialSpace(nm.Z, charge, approach.maxL, boxRadius, maximum(omegas) - threshold)
+    hamiltonian, coreEnergies, coreEnergy = generateActiveHamiltonian(coreShells, nm.Z, approach, space)
+    ionStates = lowestStates(hamiltonian.free[1], 1);       eIon, cIon = ionStates[1]
+    field     = Diagonal(directPotential(cIon, space))
+    free      = [Spectrum(h)  for h in hamiltonian.free]
+    # The slow electron shields the core for electron 1; this is only a start since the full interaction is iterated to convergence
+    shielded  = [Spectrum(h + Q * field * Q)  for (h, Q) in zip(hamiltonian.free, hamiltonian.projectors)]
+    V0        = generateRepulsion(0, space);      V1 = generateRepulsion(1, space)
+    E0, Psi0  = generateInitialState(free, V0, cIon, eIon, space)
+    coreName  = isempty(coreShells) ? "(none)" : join(string.(coreShells), " ")
+    println("\n>> Two active electrons outside the core $coreName with charge $charge, maxL = $(approach.maxL), box radius = " *
+            "$(@sprintf("%.1f", boxRadius)) a.u. and $(length(space.r)) radial functions:")
+    println(">>   total energy of the core:                   $(@sprintf("%.5f", coreEnergy)) a.u.")
+    println(">>   ionization energy of the singly-charged ion: $(toUser(-eIon))")
+    println(">>   threshold for double ionization:            $(toUser(-E0))  ... from the given levels: $(toUser(threshold))")
+    if  settings.printBefore    PhotoDoubleIonization.displaySharings(stdout, omegas, E0, settings)    end
+    for  omega in omegas
+        E = omega + E0
+        if  E <= 0.
+            println(">>   photon energy $(toUser(omega)) lies below the threshold for double ionization and is omitted.")
+            continue
+        end
+        for  (sh, energy)  in  coreEnergies
+            if  omega > -energy
+                println(">>   WARNING: the photon energy $(toUser(omega)) can also ionize the core shell $sh, which is not included.")
+            end
+        end
+        eSharings = Basics.determineEnergySharings(E, settings.NoEnergySharings);        dcs = Dict{EmGauge,Array{Float64,1}}()
+        alpha     = Defaults.getDefaults("alpha");                                       total = Dict{EmGauge,Float64}()
+        for  gauge in [Basics.Coulomb, Basics.Babushkin]
+            D1    = applyDipole(gauge, hamiltonian, V0, V1, Psi0, space)
+            green = F -> applyGreen(E, shielded, free, V1.pairs, F)
+            shift = F -> addScaled(-1., applyRepulsion(V1, F), [field * f  for f in F])
+            F     = solveLinear(X -> addScaled(-1., X, green(shift(X))), green(D1))
+            Psi   = [F[i] + transpose(F[findfirst(==((lb,la)), V1.pairs)])  for (i, (la,lb)) in enumerate(V1.pairs)]
+            factor       = gauge == Basics.Babushkin ? omega : 1/omega
+            # The absorption by both electrons is twice that of electron 1. The differential cross section refers to the full range of
+            # epsilon1, so that the total cross section is one half of its integral, as for the second-order sum.
+            total[gauge] = -8*pi * alpha * factor * imag(bilinear(D1, Psi))
+            dcs[gauge]   = [8*pi^2 * alpha * factor * emissionStrength(es[1], es[2], Psi, V1, hamiltonian, space)  for es in eSharings]
+        end
+        sharings  = PhotoDoubleIonization.Sharing[]
+        for  (i, es)  in  enumerate(eSharings)
+            differentialCs = EmProperty(dcs[Basics.Coulomb][i], dcs[Basics.Babushkin][i])
+            push!(sharings, PhotoDoubleIonization.Sharing(omega, es[1], es[2], es[3], differentialCs,
+                                                          PhotoDoubleIonization.PartialWavePair[]))
+        end
+        crossSection = EmProperty(0., 0.)
+        for  sh in sharings    crossSection = crossSection + 0.5 * sh.weight * sh.differentialCs    end
+        single    = EmProperty(total[Basics.Coulomb] - crossSection.Coulomb, total[Basics.Babushkin] - crossSection.Babushkin)
+        push!(newLines, PhotoDoubleIonization.Line(iLevel, fLevel, omega, crossSection, single, sharings))
     end
 
     return( newLines )

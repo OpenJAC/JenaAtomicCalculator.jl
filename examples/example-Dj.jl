@@ -385,10 +385,10 @@ elseif true
     # core. This approach needs no multiplet of intermediate levels. Results in length (Babushkin) form, with 8 energy sharings:
     #
     #   photon energy   excess energy   double ionization   double/single      Yip et al. (2010, OSTI 983243), from their Fig. 3
-    #     32.42 eV          5 eV            10.63 kb            1.17 %                  11.1 kb
+    #     32.42 eV          5 eV            10.64 kb            1.17 %                  11.1 kb
     #     37.42 eV         10 eV            13.27 kb            1.84 %                  13.5 kb
     #     47.42 eV         20 eV            11.51 kb            2.43 %                  11.5 kb
-    #     57.42 eV         30 eV             8.58 kb            2.60 %                   8.6 kb
+    #     57.42 eV         30 eV             8.55 kb            2.59 %                   8.6 kb
     #
     # The Coulomb form differs by less than 0.4 %. The threshold of 27.42 eV is 0.1 eV below experiment (27.53 eV).
     grid = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 20.0)
@@ -447,9 +447,9 @@ elseif true
     #
     #   photon energy   double ionization   double/single      measured
     #      85 eV             5.04 kb             0.81 %             0.88 %
-    #     100 eV             8.83 kb             2.20 %             2.28 %
-    #     120 eV             7.47 kb             3.10 %             3.15 %
-    #     150 eV             4.56 kb             3.57 %             3.62 %
+    #     100 eV             8.84 kb             2.20 %             2.28 %
+    #     120 eV             7.44 kb             3.09 %             3.15 %
+    #     150 eV             4.57 kb             3.58 %             3.62 %
     #     200 eV             2.03 kb             3.68 %             3.75 %
     #     300 eV            0.554 kb             3.38 %             3.38 %
     #     500 eV            0.097 kb             2.85 %             2.85 %
@@ -460,22 +460,19 @@ elseif true
     # and 500 eV change it by less than 0.3 %. The threshold of 79.01 eV agrees with experiment. The SecondOrderSum of branch (d) gives
     # 4.7 % (Coulomb) and 13.1 % (Babushkin) at 200 eV.
     #
-    # All photon energies of one computation share the same radial grid: slow electrons need a large box and fast electrons narrow elements.
-    # They are therefore computed in four groups; a single computation for 85-700 eV takes very long and exhausts the memory of a desktop.
-    # This branch needs about 5 GB of memory and 8 minutes.
+    # Slow electrons need a large box and fast electrons narrow elements; JAC therefore computes these photon energies on several radial
+    # grids. This branch needs about 6 GB of memory and 5-8 minutes.
     grid = Radial.Grid(Radial.Grid(false), rnt = 4.0e-6, h = 5.0e-2, hp = 1.0e-2, rbox = 40.0)
-    for  photonEnergies in [ [85.], [100., 120., 150.], [200., 300.], [500., 700.] ]
-        doubleSettings = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
-                             photonEnergies=photonEnergies, NoEnergySharings=8, printBefore=true,
-                             approach=PhotoDoubleIonization.TwoActiveElectrons(maxL=5) )
+    doubleSettings = PhotoDoubleIonization.Settings(PhotoDoubleIonization.Settings();
+                         photonEnergies=[85., 100., 120., 150., 200., 300., 500., 700.], NoEnergySharings=8, printBefore=true,
+                         approach=PhotoDoubleIonization.TwoActiveElectrons(maxL=5) )
 
-        wc = Atomic.Computation(Atomic.Computation(), name="He, two active electrons", grid=grid, nuclearModel=Nuclear.Model(2.),
-                                initialConfigs  = [Configuration("1s^2")],
-                                finalConfigs    = [Configuration("1s^0")],
-                                processSettings = doubleSettings )
+    wc = Atomic.Computation(Atomic.Computation(), name="He, two active electrons", grid=grid, nuclearModel=Nuclear.Model(2.),
+                            initialConfigs  = [Configuration("1s^2")],
+                            finalConfigs    = [Configuration("1s^0")],
+                            processSettings = doubleSettings )
 
-        wd = perform(wc)
-    end
+    wd = perform(wc)
     #
 end
 #

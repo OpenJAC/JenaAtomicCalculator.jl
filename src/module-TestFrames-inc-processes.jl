@@ -1639,6 +1639,24 @@ function testModule_PhotoDoubleIonization(; short::Bool=true)
                                   "TwoActiveElectrons also the values for He and the core of Mg are tested. " *
                                   "No approved data is used.")   end
     Defaults.setDefaults("print summary: close", "")
+    # (6) Slow and fast electrons are computed on different grids, but all lines are returned in the given sequence; a computation that
+    #     needs more memory than available is stopped before it starts.
+    app      = PhotoDoubleIonization.TwoActiveElectrons()
+    energies = [620.0, 6.0, 120.0, 21.0] ./ 27.2114
+    groups   = PhotoDoubleIonization.groupEnergies(app, 2.0, 2.0, energies)
+    isStopped(approach) = try   PhotoDoubleIonization.checkMemory(approach, 12.0, 8.0);   false
+                          catch err   occursin("STOPPED before the computation", sprint(showerror, err))   end
+    small    = PhotoDoubleIonization.TwoActiveElectrons(maxL=1, boxRadius=20.0)
+    omegas   = [700.0, 200.0, 100.0]
+    lines    = compute(mf, mi, nm, twoSet(small; photonEnergies=omegas))
+    found    = [Defaults.convertUnits("energy: from atomic", line.photonEnergy)  for line in lines]
+    if  groups != [[2, 4], [3], [1]]   ||
+        !isStopped(app)   ||   isStopped(PhotoDoubleIonization.TwoActiveElectrons(checkMemory=false))   ||
+        length(found) != 3   ||   maximum(abs.(found .- omegas)) > 1.0e-6
+        success = false
+        if printTest   info(iostream, "TwoActiveElectrons: groups of energies $groups, photon energies $found")   end
+    end
+
     testPrint("testModule_PhotoDoubleIonization()::", success)
     return( success )
 end
