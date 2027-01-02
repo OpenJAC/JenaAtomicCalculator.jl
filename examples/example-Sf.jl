@@ -15,16 +15,18 @@ setDefaults("unit: energy", "eV");    setDefaults("unit: cross section", "Mbarn"
 #
 # REFERENCES:  the measured ionization energy of neon is 21.565 eV (NIST). The cross sections are measured with an accuracy of 1 to 3 %
 #              [Samson, Stolte, J. Electron Spectrosc. Relat. Phenom. 123, 265 (2002), Table 2] and are calculated with the B-spline
-#              R-matrix method and up to 38 levels of the ion [Bondy et al., J. Phys. B 59, 105002 (2026)].
+#              R-matrix method and up to 38 levels of the ion [Bondy et al., J. Phys. B 59, 105002 (2026)]. The autoionizing resonance
+#              2s 2p^6 3p of branch c is measured at 45.546 eV, with a width of 13 meV and q = -1.58 (quoted in arXiv:1404.0733).
 
 neonTargets = [Configuration("1s^2 2s^2 2p^5"), Configuration("1s^2 2s 2p^6")]
 
-# The computation for both branches, which differ only in the compact orbitals, i.e. in the largest orbital angular momentum maxL.
-function neonComputation(maxL::Int64)
-    approach = CloseCoupling.RmatrixApproach( CloseCoupling.RmatrixApproach(), continuumEnergyCutoff=4.0, compactOrbitals=1,
+# The computation for all branches. They differ in the compact orbitals, i.e. in the largest orbital angular momentum maxL, and branch c
+# also in the electron energies [eV], the radius of the box [a.u.] and the largest energy of the continuum orbitals [Hartree].
+function neonComputation(maxL::Int64; electronEnergies=[2.0, 5.0, 10.0, 20.0], rbox=10.0, cutoff=4.0)
+    approach = CloseCoupling.RmatrixApproach( CloseCoupling.RmatrixApproach(), continuumEnergyCutoff=cutoff, compactOrbitals=1,
                                               correlationMaxL=maxL, compactShells=[Shell("2p")], ionCorrelation=neonTargets )
-    scheme   = CloseCoupling.PhotoIonizationScheme( CloseCoupling.PhotoIonizationScheme(), electronEnergies=[2.0, 5.0, 10.0, 20.0] )
-    grid     = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = 10.0)
+    scheme   = CloseCoupling.PhotoIonizationScheme( CloseCoupling.PhotoIonizationScheme(), electronEnergies=electronEnergies )
+    grid     = Radial.Grid(Radial.Grid(false), rnt = 2.0e-6, h = 5.0e-2, hp = 2.0e-2, rbox = rbox)
 
     return( CloseCoupling.Computation( CloseCoupling.Computation(), name="Photoionization of neon", nuclearModel=Nuclear.Model(10.),
                                        grid=grid, targetConfigs=neonTargets, approach=approach, scheme=scheme ) )
@@ -46,6 +48,27 @@ function printNeon(results)
     end
 
     return( nothing )
+end
+
+
+# Fits sigma = smooth * (1 + A e/(1+e^2) + B/(1+e^2)) with e = 2 (E-position)/width, where `smooth` is linear in the energy, and returns the
+# position, the width, the shape parameter q and the strength rho^2 of the resonance. The position and width are refined step by step.
+function fitResonance(energies, sigma)
+    function misfit(position, width)
+        e = 2 .* (energies .- position) ./ width;    d = 1 .+ e.^2
+        M = hcat(ones(length(e)), energies .- position, e ./ d, 1 ./ d);    c = M \ sigma
+        return( sum(abs2, M * c - sigma), c )
+    end
+    best(list) = list[argmin([misfit(x...)[1]  for x in list])]
+    position, width = best([(e, w)  for e in energies, w in 0.004 .* 1.3 .^ (0:10)])
+    step = energies[2] - energies[1];    factor = 1.3
+    for  it = 1:60
+        position, width = best([(position + i * step / 2, width * factor^(j/2))  for i = -3:3, j = -3:3])
+        step = 0.75 * step;    factor = 1 + 0.8 * (factor - 1)
+    end
+    c = misfit(position, width)[2];    A = c[3] / c[1];    B = c[4] / c[1];    q = (B + sqrt(A^2 + B^2)) / A
+
+    return( (position=position, width=width, q=q, rho2=A/(2q)) )
 end
 
 
@@ -96,6 +119,50 @@ elseif  false
     #   the ion lacks. The missing configurations 2s 2p^4 3l 3l' lower the ion by 0.73 eV, but the atom by 0.17 eV only.
     #
     #   NOT TESTED:  compact orbitals 4l, partial waves beyond d and a larger box.
+
+elseif  false
+    # Last visit:  02-Jan-2027
+    # Last successful:  unknown ... with maxL = 2, q agrees in both gauges, but the width is 20 % too small and the limit 0.77 eV too high.
+    #
+    # Branch c (THE AUTOIONIZING RESONANCE 2s 2p^6 3p):  Ne + photon -> Ne^+ (2s 2p^6) 3p -> Ne^+ (2s^2 2p^5) + e^-. The resonance is the 3p
+    #   electron bound to the target 2s 2p^6 and lies about 2.9 eV below the energy of this target. It is not put in by hand but follows
+    #   from the coupling of the two targets. The 3p electron needs a larger box, and a smaller cutoff keeps the number of CSF moderate.
+    #
+    #   WITH maxL = 2, the computation needs 32 GB of memory and about two hours with 8 threads. Julia should then be started with the
+    #   option --heap-size-hint=25G.
+    maxL     = 0
+    energies = maxL == 0  ?  collect(26.700:0.005:26.825)  :  collect(24.700:0.005:24.820)
+    results  = perform(neonComputation(maxL; electronEnergies=energies, rbox=20.0, cutoff=1.8); output=true)
+    inEv(x)  = Defaults.convertUnits("energy: from atomic", x)
+    levels   = results[CloseCoupling.TargetLevels];    even = levels[findfirst(level -> level.parity == Basics.plus, levels)]
+    ionization = inEv(levels[1].energy - results[CloseCoupling.InitialLevel].energy);    limit = inEv(even.energy - levels[1].energy)
+    css        = results[CloseCoupling.PhotoIonizationScheme]
+    println("\n  ionization energy $(round(ionization, digits=2)) eV,  " *
+            "limit 2s 2p^6 at the photon energy $(round(ionization + limit, digits=2)) eV")
+    for  gauge in (:Coulomb, :Babushkin)
+        f = fitResonance(energies, [getfield(cs.crossSection, gauge)  for cs in css])
+        println("  $(rpad(gauge, 10)) 2s 2p^6 3p at $(round(ionization + f.position, digits=2)) eV, " *
+                "$(round(limit - f.position, digits=3)) eV below the limit, " *
+                "width $(round(1000 * f.width, digits=1)) meV, q = $(round(f.q, digits=2)), rho^2 = $(round(f.rho2, digits=2))")
+    end
+    #
+    #   REPORT.  Run on 01-Jan-2027 (maxL = 2) and 02-Jan-2027 (maxL = 0), box 20 a.u.;  q and rho^2 are given for Coulomb / Babushkin:
+    #                        photon energy    below the limit    width            q             rho^2       CSF     time and memory
+    #     3s   (maxL = 0)      48.48 eV          2.845 eV       13.5 meV    -1.03 / -0.32    0.84 / 0.87      461     64 s,   2 GB
+    #     3s, 3p, 3d  (2)      46.37 eV          2.883 eV       10.4 meV    -1.72 / -1.73    0.78 / 0.79    12888    128 min, 32 GB
+    #     experiment           45.546 eV         2.93  eV       13   meV        -1.58
+    #
+    #   THE SHAPE:  with the 3d orbital, both gauges give the same q, and it agrees with the measured one within 10 %. Without it, the two
+    #   gauges describe different shapes, although the position below the limit and the width look reasonable already.
+    #
+    #   THE POSITION is 0.82 eV too high, but the limit 2s 2p^6 itself is 0.77 eV too high (49.25 instead of 48.48 eV). Below the limit, the
+    #   error is only 0.05 eV.
+    #
+    #   THE WIDTH is 20 % too small with all orbitals. The small cutoff is not the reason:  for 3s only, the cutoff 4.0 in a box of 25 a.u.
+    #   gives 12.7 instead of 13.5 meV. The better agreement with 3s only is probably an accident, since the shape is wrong there.
+    #
+    #   THE BOX:  without compact orbitals, the boxes of 20, 25 and 35 a.u. give the same position below the limit within 1 meV, but a box
+    #   of 15 a.u. is too small.
 end
 
 setDefaults("print summary: close", "")
