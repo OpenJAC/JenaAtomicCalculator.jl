@@ -677,7 +677,8 @@ gitignored and therefore reaches nobody.
    re-approved to make it pass.
 11. **Commit as `Release X.Y.Z: <one line>`** and push. `documentation.yml` then rebuilds and deploys the site
    automatically, so the docs go live at push, before the registry step.
-12. **Register — the maintainer's step.** Comment on the release commit:
+12. **Register — posted by the maintainer, or by the assistant after an explicit "yes, publish" (`/release`).**
+   Comment on the release commit:
 
        @JuliaRegistrator register
 
@@ -695,6 +696,7 @@ gitignored and therefore reaches nobody.
    registry merges, and doing both yields two tags for one release.
 13. **Afterwards**, read WHICH CI job failed before reacting: JAC's CI has historically failed on the coverage
    step rather than on the tests.
+   Then check tag, installation, stable documentation and Zenodo archive, as in step 6 of `/release`.
 
 ## Where the sqrt(2j+1) sits: one Wigner-Eckart convention for the whole code (Rule 18)
 
@@ -1313,6 +1315,47 @@ finding tagged **quick win** (free or near-free, reversible, no judgement call) 
 (drafting, a real decision, or an ongoing cost like moderating Discussions). **Never proposes or makes a
 change on its own** — report only, the same discipline as `/audit ModuleName` — and quick wins are acted on
 only once the maintainer says to start them.
+
+### /release
+**Guide the maintainer through a public release, one step and one question at a time.**
+Rule 17 says WHAT has to be done; this command says HOW the two of us do it. The maintainer decides about the
+physics, the texts, the version number and the moment of publication; everything technical is the assistant's work.
+
+**How to talk during this command.**
+- One step per message, in plain words: what was done, what it means, and ONE question. Logs and internal names of
+  GitHub or Julia services stay out unless asked for.
+- Start each message with the position, e.g. "Step 3 of 6: reading the texts".
+- If a web page must be used by hand: give the full address in a block to copy (links are not always clickable),
+  say what should be seen there, which button to click, and which button NOT to click. Then wait for the answer.
+- Announce expected e-mails and "failed" marks BEFORE they arrive, and say whether anything has to be done.
+- Record the state after each step in `work/release-X.Y.Z/README.md`. `/release` typed again reads this file and
+  continues there, also on another day.
+
+**The six steps.**
+1. **Ready?** Compare with the last version in the General registry, NOT with the last tag on GitHub. List what is new,
+   what breaks for a user, and what is still open or uncommitted. Suggest the version number and check that it does not
+   skip one. *Question: do you agree with this number and this content?*
+2. **Prepare.** Steps 1-10 of Rule 17, without commit: tests, documentation, examples, news, registration comment.
+   Report only the result and anything that failed. *No question, unless a decision is needed.*
+3. **Read.** Show the release text and each changed page as a readable file. *Question: is the text right?*
+4. **Publish.** Name the files, the version and the commit message. *Question: shall I publish X.Y.Z?* Only an explicit
+   "yes, publish" starts this step; an earlier approval or a "yes" to another question does not count. It covers:
+   commit, push, waiting until the GitHub tests have PASSED, and then the registration comment on the release commit,
+   posted once from the maintainer's GitHub account. If a test fails, stop and report; nothing is registered.
+5. **Register.** Watch the request in the registry until it is accepted. An objection is explained in plain words and
+   answered only after a further "yes" -- e.g. `[merge approved]` for a version number skipped on purpose. A tag or
+   release is never made by hand; both appear by themselves after the acceptance.
+6. **Check.** The tag is the release commit; a fresh `Pkg.add` gives the new version (the download server may lag);
+   the stable documentation shows it; Zenodo has archived it. Report version, commit and DOI, ready to be cited.
+
+**A registered version cannot be taken back**, which is why step 4 has its own question. Anything found afterwards goes
+into the next patch release.
+
+**Every version published on GitHub is also registered.** 0.8.1 and 0.9.0 were released by hand and never registered, so
+that `Pkg.add` gave 0.8.0 until 02-Jan-2027, and 0.10.0 needed an extra approval for skipping a number.
+
+**Small releases, about every 4-8 weeks.** At the start of a session, mention in one line if the last registered version
+is older than eight weeks; do not start a release unasked.
 
 ### /priority
 **Display the working priority list, and drop from it whatever has been closed.**
